@@ -1,6 +1,6 @@
 ---
 name: shape-up-cards
-description: Use when creating, rewriting, merging or splitting cards on the Kourou GitHub project board, or when asked to shape, pitch or size a Kourou feature. Writes each card as a compact Shape Up pitch for a whole feature, with an appetite, a way to test it, rabbit holes and no-gos.
+description: Use when creating, rewriting, merging or splitting cards on the Kourou GitHub project board, or when asked to shape, pitch or size a Kourou feature, or when recording a feature's progress after it is built. Writes each card as a compact Shape Up pitch for a whole feature, with an appetite, a way to test it, rabbit holes and no-gos.
 ---
 
 # Shape Up cards
@@ -52,6 +52,11 @@ A card is a shaped pitch for a whole feature a user notices end to end: a proble
 ## No-gos
 
 - <tempting thing left out>, covered by <other card title> when one exists.
+
+## Progress
+
+- [x] <item that shipped>
+- [ ] <item not done>: <card it moved to | why>
 ```
 
 - Plain business language, no library, language or protocol choice.
@@ -60,6 +65,10 @@ A card is a shaped pitch for a whole feature a user notices end to end: a proble
 - A rabbit hole states the decision taken, not an open question.
 - A no-go is something a reader would reasonably expect inside, not filler.
 - Follow `common-writing-style.md`: bullets, one sentence each, no em dashes.
+- The pitch is never rewritten after the bet: what was built goes in Progress, and the pitch stays as shaped.
+- Progress is added once the feature passes its commit gate, with one item per Solution bullet, How to test case and rabbit hole.
+- An item is checked only once it shipped and was verified.
+- An unchecked item names the card it moved to, or why it was dropped.
 
 ## Commands
 
@@ -67,4 +76,5 @@ A card is a shaped pitch for a whole feature a user notices end to end: a proble
 - Create: `gh project item-create 2 --owner neblens --title "<title>" --body "<body>"`, then set `Epic`, `Appetite` and `Status`.
 - Set a field: `gh project item-edit --id <item id> --project-id <project id> --field-id <field id> --single-select-option-id <option id>`, ids from `gh project field-list 2 --owner neblens --format json` and `gh project list --owner neblens --format json`.
 - Edit a draft's title or body with its content id (`DI_...`), not its item id: `gh project item-edit --id <DI id> --title ... --body ...`.
+- Record progress: append `## Progress` to the body with `gh project item-edit --id <DI id> --body ...`, keeping the pitch unchanged.
 - Merge: rewrite the surviving card, then archive the others with `gh project item-archive 2 --owner neblens --id <item id>`, never delete them.
