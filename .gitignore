@@ -1,0 +1,10 @@
+**/*.local
+**/.env
+
+**/.DS_Store
+**/*.pdf
+
+.claude/settings.local.json
+.mcp.json
+
+/bin/

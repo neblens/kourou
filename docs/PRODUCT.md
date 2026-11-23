@@ -1,0 +1,40 @@
+# Product brief
+
+## Pitch
+
+Kourou stores trained models and turns them into builds ready for embedded devices, self-hosted in the customer's own cloud.
+
+## Problem
+
+- Trained models sit on workstations and shared folders, with nothing saying which file is which version.
+- A file can be replaced or damaged without anyone noticing.
+- A trained model is not what a device runs: each team converts it by hand for the device's runtime, with its own scripts.
+- Two builds of one version can differ, and nobody can trace a build on a device back to its version.
+- Shrinking a model for a small device (quantization) is an expert step done by hand, and easy to get wrong.
+- Devices fetch large files over slow, unstable links, and a permanent key on every device is one leak away from exposing every model.
+
+## Users
+
+- Kourou has no user interface: its clients are systems a company registers, such as a fleet management platform, a training pipeline or a site relay.
+- The people behind those systems are ML and MLOps engineers.
+- Devices only download builds, over links a trusted system gives them.
+
+## Solution
+
+Features are shaped as cards on the [Kourou board](https://github.com/orgs/neblens/projects/2), grouped by epic.
+
+| Epic          | Features                                                                                                       |
+| ------------- | -------------------------------------------------------------------------------------------------------------- |
+| Storage       | Model storage (safetensors), Resumable uploads, TensorFlow models, PyTorch models                              |
+| Export        | Export builds for ONNX Runtime, LiteRT builds, ExecuTorch builds, Quantized builds, Calibrated quantization, Export profiles, Export validation |
+| Delivery      | Device downloads                                                                                               |
+| Notifications | Upload and export notifications                                                                                |
+
+## Non-goals (for now)
+
+- People signing in to Kourou directly.
+- Building or training models.
+- Devices passing builds to each other, or downloading only the parts that changed.
+- Builds for microcontrollers, or accelerated for a specific chip vendor.
+- Task-specific accuracy (detection scores) or build speed measurement.
+- Progress updates during an export.

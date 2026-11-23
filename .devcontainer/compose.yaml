@@ -1,0 +1,65 @@
+services:
+  devcontainer:
+    build:
+      context: .
+      dockerfile: dockerfile
+    volumes:
+      - ..:/workspaces/kourou:cached
+    environment:
+      DATABASE_URL: postgres://kourou:kourou@postgres:5432/kourou
+      TEST_DATABASE_URL: postgres://kourou:kourou@postgres-test:5432/kourou_test
+      E2E_DATABASE_URL: postgres://kourou:kourou@postgres-test:5432/kourou_e2e
+      S3_ENDPOINT: http://localhost:3900
+      S3_BUCKET: kourou
+      S3_ACCESS_KEY_ID: kourou
+      S3_SECRET_ACCESS_KEY: kourou
+    command: sleep infinity
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-test:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: kourou
+      POSTGRES_PASSWORD: kourou
+      POSTGRES_DB: kourou
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kourou -d kourou"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  postgres-test:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: kourou
+      POSTGRES_PASSWORD: kourou
+      POSTGRES_DB: kourou_test
+    volumes:
+      - ./postgres-test-init.sql:/docker-entrypoint-initdb.d/postgres-test-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kourou -d kourou_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.53
+    command: server -dir=/data -s3 -s3.port=3900 -master.port=3901 -volume.port=3902 -filer.port=3903
+    network_mode: service:devcontainer
+    depends_on:
+      - devcontainer
+    environment:
+      AWS_ACCESS_KEY_ID: kourou
+      AWS_SECRET_ACCESS_KEY: kourou
+    volumes:
+      - seaweedfs:/data
+
+volumes:
+  postgres:
+  seaweedfs:

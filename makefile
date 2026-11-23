@@ -1,0 +1,25 @@
+default: help
+
+help:									## Show this help
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
+
+dev:									## Start the API on port 3100
+	@go run ./ce/cmd/api
+
+build:									## Build the binaries into bin/
+	@go build -o bin/ ./ce/cmd/...
+
+test:									## Run the tests
+	@go test ./...
+
+lint-check:								## Lint without writing fixes
+	@golangci-lint run
+
+lint-apply:								## Lint and write fixes
+	@golangci-lint run --fix
+
+fmt-check:								## Check formatting
+	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+fmt-apply:								## Format files
+	@gofmt -w .
