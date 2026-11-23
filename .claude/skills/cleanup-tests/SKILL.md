@@ -73,10 +73,10 @@ Sibling tests that differ only by input are one table-driven test. Merge them, n
 ```sh
 go test ./...                                                  # green, count dropped
 make lint-check fmt-check                                      # unused helpers left by deletions
-git diff --name-only origin/main...HEAD | grep -v '_test\.go$' # must be empty
+git diff --name-only | grep -v '_test\.go$' # must be empty
 ```
 
-**Then mutate.** For every test you collapsed or merged, break the source rule it covers, run `go test ./ce/<package>/...`, confirm it goes red, then revert with `git checkout -- <file>`.
+**Then mutate.** For every test you collapsed or merged, break the source rule it covers, run `go test ./<package>/...`, confirm it goes red, then revert with `git checkout -- <file>`.
 
 Green proves nothing, and a collapsed test that cannot fail is worse than the N it replaced. Done when the suite is green at a lower count, lint and fmt are clean, the delta touches only test files, and every collapsed test was shown to fail.
 
@@ -85,9 +85,9 @@ Green proves nothing, and a collapsed test that cannot fail is worse than the N 
 Per file: what went, why, the count delta, then the mutation evidence.
 
 ```text
-ce/export/runtime_test.go            243 -> 4
+export/runtime_test.go               243 -> 4
   - TestRuntimeExtension/*  x240     parametrised invariant, collapsed to one missing-list test
-ce/export/name_test.go               deleted
+export/name_test.go                  deleted
   - 3 tests                          delegates to build.Name, which has its own test
 
 mutation: dropped the LiteRT extension -> collapsed test red. reverted.

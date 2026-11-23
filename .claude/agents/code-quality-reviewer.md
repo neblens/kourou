@@ -24,10 +24,10 @@ Do:
 
 - Run `/ponytail-review` on the diff and report its scoring line verbatim.
 - Its `delete:`/`stdlib:`/`native:`/`yagni:` findings are candidates, `(blocking)` only once you confirm the cut against the real code.
-- Check the structure `go.md` mandates: package ownership of tables, no `util` package, thin `main`, errors wrapped and mapped to HTTP in `ce/httpapi` only, streamed model bodies.
+- Check the structure `go.md` mandates: SQL only in `driver/postgres`, drivers behind domain interfaces, `api` exporting only its config, constructor and server, no `util` package, thin `main`, errors wrapped and mapped to HTTP in `api` only, streamed model bodies.
 - Block a strong architectural choice landing with no `docs/adr/` entry, and an ADR written for a feature or routine choice.
 - List the added comments (`git diff $BASE | grep -nE '^\+\s*(//|/\*|\*|#)'`) and verdict each against the `cleanup-comments` keep table, its table only and never its edits.
-- Report every comment outside that table as ONE `(blocking)` finding listing each `file:line`, only a business rule, a `shortcut:` marker, a temporary TODO and a tool directive (`//nolint`, `//go:build`, `//go:generate`, `//go:embed`) standing.
+- Report every comment outside that table as ONE `(blocking)` finding listing each `file:line`, only a business rule, a `shortcut:` marker, a temporary TODO or out-of-scope note, and a tool directive (`//nolint`, `//go:build`, `//go:generate`, `//go:embed`) standing.
 - Report duplication only for shared knowledge, two sources of truth for one business rule being the worst finding you can make.
 - Grep prior helpers, inline conditions and checks in other packages before calling a rule new.
 - Name the one future requirement forcing an edit in both sites, or drop the finding.

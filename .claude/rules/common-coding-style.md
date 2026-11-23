@@ -20,7 +20,7 @@ paths:
 ## File organization
 
 - Many small files over few large ones: 200-400 lines typical, 800 max.
-- Organize packages by domain (`ce/version`), never by kind (`ce/models`, `ce/utils`).
+- Organize packages by domain (`domain/model`), never by kind (`models`, `utils`).
 - When an edit would push a file past ~400 lines, extract a module instead of appending.
 
 ## Input validation
@@ -51,7 +51,7 @@ A comment ships only from the `cleanup-comments` keep table, and every other com
 - Everything else goes, a non-obvious why, a library quirk, a workaround's cause and a warning against a future mistake included.
 - One or two lines, for a human, never narration, never the what or the how.
 - Prefer a clear name or a smaller function to a comment explaining an unclear one.
-- Never restate the code, describe past implementations, leave commented-out code, add section banners, or doc-comment a self-evident signature.
+- Never restate the code, describe past implementations, leave commented-out code, add section banners, or doc-comment an exported identifier.
 - Doubt deletes, "might help someone later" being no standing and "someone will break this" being a test to write.
 
 ```go

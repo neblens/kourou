@@ -5,6 +5,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - [docs/PRODUCT.md](docs/PRODUCT.md): the problem, users and scope.
 - [docs/DOMAIN.md](docs/DOMAIN.md): models, versions, builds, profiles and their rules.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the API, the worker, the runners and open technical choices.
+- [docs/API.md](docs/API.md): the routes, headers and error shapes.
 - [Kourou board](https://github.com/orgs/neblens/projects/2): the features, shaped as cards.
 
 ## Start the API in the dev container
@@ -13,15 +14,32 @@ The dev container brings Go, golangci-lint, two Postgres servers (dev and test) 
 
 1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
 2. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
-3. In the container terminal, start the API:
+3. In the container terminal, create the schema, then start the API:
 
    ```bash
+   make migrate-up
    make dev
    ```
 
 4. Check it answers: `curl -i http://localhost:3100/healthz`.
 
 - After a change to `.devcontainer/`, run **Dev Containers: Rebuild Container** to pick it up.
+- The API refuses to start while a migration is pending, or when `ADMIN_KEY` is missing or under 32 characters.
+
+## Try the admin API
+
+The dev container sets `ADMIN_KEY` for you.
+
+```bash
+ORG_ID=$(curl -s -X POST http://localhost:3100/admin/organisations \
+  -H "Authorization: Bearer $ADMIN_KEY" -d '{"name":"acme"}' | jq -r .id)
+
+curl -X POST http://localhost:3100/admin/organisations/$ORG_ID/service-accounts \
+  -H "Authorization: Bearer $ADMIN_KEY" -d '{"name":"pipeline"}'
+```
+
+- The second answer holds the service account's `key`, shown once.
+- Use that key on the client routes described in [docs/API.md](docs/API.md).
 
 ## Services
 
@@ -39,6 +57,9 @@ The dev container brings Go, golangci-lint, two Postgres servers (dev and test) 
 | Command          | What it does                              |
 | ---------------- | ----------------------------------------- |
 | `make dev`       | Start the API on port 3100.               |
+| `make migrate-up` | Apply pending migrations to `DATABASE_URL`. |
+| `make migrate-down` | Revert the latest migration.            |
+| `make migrate-reset` | Revert every migration on `DATABASE_URL` and reapply them. |
 | `make build`     | Build the binaries into `bin/`.           |
 | `make test`      | Run the tests.                            |
 | `make lint-check` | Lint with golangci-lint.                 |
@@ -49,11 +70,16 @@ Run `make` alone to list every command.
 ## Layout
 
 ```
-ce/cmd/api/     API entrypoint
-ce/             Go packages, one per domain concept
-docs/           product, domain and architecture
+cmd/api/                         API entrypoint
+cmd/migrate/                     migration entrypoint
+api/                             the API's entry point and routes
+domain/                          domain packages, one per concept (model, organisation, serviceaccount)
+driver/postgres/                 database driver: SQL queries
+driver/postgres/migrations/      SQL migrations
+driver/s3/                       storage driver
+docs/                            product, domain and architecture
 ```
 
 ## License
 
-- Kourou is under the [Elastic License 2.0](ce/LICENSE).
+[Elastic License 2.0](LICENSE).

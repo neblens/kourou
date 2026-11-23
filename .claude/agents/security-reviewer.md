@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Use to review a ticket's diff for security. Focuses on API input validation, authz, rate limiting, and data protection. Emits VERDICT PASS or BLOCK.
+description: Use to review a ticket's diff for security. Focuses on API input validation, authz, signed links, and data protection. Emits VERDICT PASS or BLOCK.
 tools: Read, Grep, Glob, Bash, Skill, LSP
 model: fable
 effort: high
@@ -25,8 +25,8 @@ Do:
 
 - Run `/security-review` on the diff.
 - Check every endpoint validates and caps its input.
-- Check every route but the health check and signed links requires a valid, non-withdrawn system key.
-- Check every query and object key is scoped by the authenticated system's organisation, answering `404` for another organisation's resource.
+- Check every route but the health check and signed links requires a valid, non-withdrawn service account key.
+- Check every query and object key is scoped by the authenticated service account's organisation, answering `404` for another organisation's resource.
 - Check an uploaded model is opened only inside a runner, with no network, secret or storage access.
 - Check PII, secrets, injection and SSRF last.
 - Ignore ponytail here, boundary validation, authz, data-loss-preventing error handling and secret handling being on its "never simplify away" list.

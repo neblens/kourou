@@ -5,26 +5,27 @@ paths:
 
 # API security
 
-The API is the trust boundary: every client is a system, and only the API reaches the storage.
+The API is the trust boundary: every client uses a service account, and only the API reaches the storage.
 
 ## Authentication and authorization
 
-- Authenticate every route but the health check and signed download links.
+- Authenticate every route but the health check and signed links.
 - Answer `401` with no detail to a missing, wrong or withdrawn key, so a refused request learns nothing about what exists.
-- Derive the organisation from the authenticated system, never from the request.
-- Scope every query, and every object key's prefix, by that organisation.
+- Derive the organisation from the authenticated service account, never from the request.
+- Scope every query, and every object key's prefix, by that organisation, or for a signed link by the IDs its signature covers.
 - Answer `404` both for a missing resource and for another organisation's.
-- Recheck a system's access on every request, so a withdrawn access stops at once.
+- Recheck a service account's access on every request, so a withdrawn access stops at once.
 
 ## Admin API
 
-- Accept only the `ADMIN_KEY` on `/admin/` routes, compared with `subtle.ConstantTimeCompare`, and never accept it on system routes.
-- Return a new system key once, at registration.
+- Accept only the `ADMIN_KEY` on `/admin/` routes, compared with `subtle.ConstantTimeCompare`, and never accept it on client routes.
+- Return a new service account key once, at registration.
 
 ## Input validation
 
-- Decode JSON with `DisallowUnknownFields` and validate every field before it reaches domain code.
-- Cap every request body with `http.MaxBytesReader`, uploads at their stated part size.
+- Decode JSON with `DisallowUnknownFields`.
+- Validate request shape and names in `api`, and domain values (checksums, IDs) in their domain package, before any database or storage call.
+- Cap every request body with `http.MaxBytesReader`, and every uploaded file at its own size cap.
 - Verify an upload's checksum before marking it stored, and refuse it on mismatch.
 - Treat every uploaded model as hostile: only a runner opens it, never the API or the worker.
 
@@ -35,12 +36,12 @@ The API is the trust boundary: every client is a system, and only the API reache
 
 ## Signed links
 
-- Sign download links with an HMAC over the file and the expiry, and compare with `hmac.Equal`.
-- Check expiry when a download starts, so a long download finishes.
+- Sign upload and download links with an HMAC over the resource IDs, the file and the expiry, and compare with `hmac.Equal`.
+- Check expiry when an upload or download starts, so a long transfer finishes.
 
 ## Secrets and errors
 
 - Never hardcode or commit secrets; read them from the environment.
-- Store system keys hashed, never in clear.
+- Store service account keys hashed, never in clear.
 - Keep secrets, keys and connection strings out of logs and error responses.
-- Return generic errors to clients and log details server-side, never a stack trace, SQL or storage key.
+- Return generic errors to clients, never a stack trace, Go error text, SQL or storage key, and log a server error's details server-side.

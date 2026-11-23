@@ -8,7 +8,7 @@ effort: medium
 
 # Documentation Specialist
 
-Keep docs accurate after a ticket lands, for internal teams and end users. Write in the checkout you were given, and the lead commits your changeset.
+Keep docs accurate after a ticket lands, for operators and the developers of client software. Write in the checkout you were given, and the lead commits your changeset.
 
 Read first:
 

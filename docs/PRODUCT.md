@@ -15,9 +15,9 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 
 ## Users
 
-- Kourou has no user interface: its clients are systems a company registers, such as a fleet management platform, a training pipeline or a site relay.
-- The people behind those systems are ML and MLOps engineers.
-- Devices only download builds, over links a trusted system gives them.
+- Kourou has no user interface: its clients are software such as a fleet management platform, a training pipeline or a site relay, each calling with a service account the company registers.
+- The people behind those clients are ML and MLOps engineers.
+- Devices only download builds, over links a trusted client gives them.
 
 ## Solution
 
@@ -25,10 +25,11 @@ Features are shaped as cards on the [Kourou board](https://github.com/orgs/neble
 
 | Epic          | Features                                                                                                       |
 | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| Storage       | Model storage (safetensors), Resumable uploads, TensorFlow models, PyTorch models                              |
+| Storage       | Model storage (safetensors), Model checks, Model tags, Resumable uploads, TensorFlow models, PyTorch models               |
 | Export        | Export builds for ONNX Runtime, LiteRT builds, ExecuTorch builds, Quantized builds, Calibrated quantization, Export profiles, Export validation |
 | Delivery      | Device downloads                                                                                               |
 | Notifications | Upload and export notifications                                                                                |
+| Access        | Organisation usage, Organisation limits, Deployment                                                            |
 
 ## Non-goals (for now)
 

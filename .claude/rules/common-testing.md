@@ -37,7 +37,7 @@ BOUNDARY finds candidates (boundary and out-of-range values, unexpected input, n
 - Keep tests fast and repeatable whatever the date, network, or order.
 - No shared mutable state between tests.
 - A failure names its own reason: `t.Fatalf("status = %d, want %d", got, want)`.
-- Name the test after the behavior: `TestUploadRefusesUnsupportedArchitecture`, never `TestUpload2`.
+- Name the test after the behavior: `TestUploadWithAWrongChecksumIsRefusedAsDamaged`, never `TestUpload2`.
 - Compare whole values (`reflect.DeepEqual`, or `cmp.Diff` if approved), since asserting one field lets the rest regress.
 - Put accepted and rejected cases in separate tables, each row with a `name` for `t.Run`.
 - Only update a test to make it pass if the domain rule changed; otherwise it caught a regression, so fix the code.

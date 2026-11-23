@@ -1,0 +1,29 @@
+# 0001. Database and storage drivers behind domain interfaces
+
+## Status
+
+Accepted.
+
+## Context
+
+- Domain packages took a concrete `*pgxpool.Pool` and S3 bucket, so every rule was tied to one database and one storage.
+- Customers self-host Kourou, and the storage they run varies more than the database.
+
+## Decision
+
+- Each domain package declares the `Repository` it needs, and `model` also declares the `Storage` it needs.
+- Drivers implement them: `driver/postgres` holds every SQL query and the migrations, and `driver/s3` holds every S3 call.
+- Drivers import domain packages for their types and errors, and domain packages never import a driver, pgx or the AWS SDK.
+- Drivers translate their errors into domain errors, such as no rows into `ErrNotFound`.
+- Postgres is the only database driver, with no setting to pick one.
+- S3-compatible storage is the only storage driver for now, with no setting to pick one.
+- `api` takes the domain interfaces and never imports a driver, so it serves any implementation.
+- `cmd/api` opens the drivers, refuses pending migrations, and passes the interfaces to `api`.
+
+## Consequences
+
+- A new storage backend is one new package implementing `model.Storage`, plus the setting picking it in `cmd/api`.
+- Each binary and test harness repeats the few lines opening the drivers.
+- Domain rules read without SQL or S3 calls in the way.
+- Tests still run against real Postgres and SeaweedFS through the drivers, with no fakes.
+- Every interface has one implementation today, a cost accepted so the drivers stay swappable.

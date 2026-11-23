@@ -8,24 +8,27 @@ paths:
 
 ## Stdlib first
 
-- Route with `net/http` `ServeMux` method patterns (`"GET /versions/{id}"`), log with `log/slog`, never a framework.
-- Reach Postgres with pgx through a `*pgxpool.Pool` built in `main` and passed down, never `database/sql`.
+- Route with `net/http` `ServeMux` method patterns (`"GET /models/{model_id}"`), log with `log/slog`, never a framework.
+- Reach Postgres with pgx only inside the `driver/postgres` driver, which builds the `*pgxpool.Pool`, never `database/sql`.
 - Any module added to `go.mod` follows `common-dependencies.md`.
 
 ## Packages
 
-- `cmd/<binary>/main.go` only wires config and dependencies, then calls into packages.
-- One package per domain concept (`ce/version`, `ce/build`), plus `ce/httpapi` for routing and request decoding.
-- A package owns its tables: only its own code queries them, others call its exported functions.
+- `cmd/<binary>/main.go` only reads env vars into a config, then calls `api` or a driver.
+- One package per domain aggregate (`domain/model` holding models and their versions, `domain/organisation`), plus `api`, the API's only entry point, and one package per driver (`driver/postgres`, `driver/s3`).
+- `api` exports only its config, constructor and server, keeping routes and request decoding unexported.
+- Only `driver/postgres` queries the database and owns the schema and migrations, and a domain package reaches it through the `Repository` it declares.
+- A driver (database, storage, runner backend) always sits behind an interface the domain package declares, even with one implementation.
+- A driver imports domain packages for their types and sentinels, never the reverse.
 - No `util`, `common` or `helpers` package.
 - Read config from env vars in `main`, and pass it down as plain values, never read `os.Getenv` deeper.
 
 ## Code
 
 - Accept `context.Context` as the first parameter of every function doing I/O, and honour its cancellation.
-- Wrap errors with context (`fmt.Errorf("store version %s: %w", id, err)`), and compare with `errors.Is` / `errors.As`.
-- Declare domain errors as package-level sentinels (`var ErrNotFound = errors.New("not found")`), mapped to HTTP status in `ce/httpapi` only.
-- Accept interfaces, return structs, and declare an interface in the package that consumes it, only once it has two implementations or a test needs one.
+- Wrap an error where it first appears (`fmt.Errorf("insert version: %w", err)`), add only context no wrap carries yet (such as which file), otherwise pass it up unchanged, and compare with `errors.Is` / `errors.As`.
+- Declare domain errors as package-level sentinels (`var ErrNotFound = errors.New("not found")`), mapped to HTTP status in `api` only.
+- Accept interfaces, return structs, and declare any interface other than a driver's in the package that consumes it, only once it has two implementations or a test needs one.
 - Stream large bodies with `io.Reader` / `io.Copy`, never `io.ReadAll` on a model file.
 - Bound every goroutine's lifetime by a context or a `sync.WaitGroup`, never fire and forget.
 - No `panic` outside `main` and impossible states.
@@ -33,4 +36,4 @@ paths:
 ## Lint and format
 
 - Format with `gofmt` (`make fmt-apply`), lint with `golangci-lint` default linters (`make lint-check`).
-- Run a single package's tests with `go test ./ce/<package>/...`.
+- Run a single package's tests with `go test ./<package>/...`.
