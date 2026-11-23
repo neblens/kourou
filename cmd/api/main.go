@@ -1,0 +1,64 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/neblens/kourou/api"
+	"github.com/neblens/kourou/driver/postgres"
+	"github.com/neblens/kourou/driver/s3"
+)
+
+const defaultPort = "3100"
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("api stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := postgres.Open(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	storage := s3.New(s3.Config{
+		Endpoint:        os.Getenv("S3_ENDPOINT"),
+		Region:          os.Getenv("S3_REGION"),
+		Bucket:          os.Getenv("S3_BUCKET"),
+		AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
+		SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
+	})
+	server, err := api.New(api.Config{
+		Addr:            ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
+		AdminKey:        os.Getenv("ADMIN_KEY"),
+		Organisations:   db.Organisations(),
+		ServiceAccounts: db.ServiceAccounts(),
+		Models:          db.Models(),
+		Storage:         storage,
+	})
+	if err != nil {
+		return err
+	}
+	pending, err := db.Pending(ctx)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return errors.New("migrations are pending: run migrate first")
+	}
+	if err := storage.EnsureBucket(ctx); err != nil {
+		return err
+	}
+	return server.Run(ctx)
+}

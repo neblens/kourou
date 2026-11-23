@@ -1,0 +1,67 @@
+package serviceaccount
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"time"
+	"uuid"
+)
+
+const (
+	keyPrefix = "kou_"
+	keyBytes  = 32
+)
+
+var (
+	ErrUnauthenticated = errors.New("unauthenticated")
+	ErrNotFound        = errors.New("service account not found")
+)
+
+type ServiceAccount struct {
+	ID             string     `json:"id"`
+	OrganisationID string     `json:"-"`
+	Name           string     `json:"name"`
+	CreatedAt      time.Time  `json:"created_at"`
+	WithdrawnAt    *time.Time `json:"withdrawn_at"`
+}
+
+type Repository interface {
+	Register(ctx context.Context, organisationID, name string, keyHash []byte) (ServiceAccount, error)
+	List(ctx context.Context, organisationID string) ([]ServiceAccount, error)
+	Withdraw(ctx context.Context, organisationID, id string) error
+	ActiveByKeyHash(ctx context.Context, keyHash []byte) (ServiceAccount, error)
+}
+
+func Register(ctx context.Context, repo Repository, organisationID, name string) (ServiceAccount, string, error) {
+	b := make([]byte, keyBytes)
+	_, _ = rand.Read(b)
+	key := keyPrefix + hex.EncodeToString(b)
+	s, err := repo.Register(ctx, organisationID, name, hash(key))
+	if err != nil {
+		return ServiceAccount{}, "", err
+	}
+	return s, key, nil
+}
+
+func Authenticate(ctx context.Context, repo Repository, key string) (ServiceAccount, error) {
+	s, err := repo.ActiveByKeyHash(ctx, hash(key))
+	if errors.Is(err, ErrNotFound) {
+		return ServiceAccount{}, ErrUnauthenticated
+	}
+	return s, err
+}
+
+func hash(key string) []byte {
+	sum := sha256.Sum256([]byte(key))
+	return sum[:]
+}
+
+func Withdraw(ctx context.Context, repo Repository, organisationID, id string) error {
+	if u, err := uuid.Parse(id); err != nil || u.String() != id {
+		return ErrNotFound
+	}
+	return repo.Withdraw(ctx, organisationID, id)
+}

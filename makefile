@@ -4,10 +4,10 @@ help:									## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
 dev:									## Start the API on port 3100
-	@go run ./ce/cmd/api
+	@go run ./cmd/api
 
 build:									## Build the binaries into bin/
-	@go build -o bin/ ./ce/cmd/...
+	@go build -o bin/ ./cmd/...
 
 test:									## Run the tests
 	@go test ./...
@@ -23,3 +23,12 @@ fmt-check:								## Check formatting
 
 fmt-apply:								## Format files
 	@gofmt -w .
+
+migrate-up:								## Apply pending migrations to DATABASE_URL
+	@go run ./cmd/migrate up
+
+migrate-down:							## Revert the latest migration on DATABASE_URL
+	@go run ./cmd/migrate down
+
+migrate-reset:							## Revert every migration on DATABASE_URL and reapply them
+	@go run ./cmd/migrate reset --yes

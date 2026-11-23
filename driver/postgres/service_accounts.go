@@ -1,0 +1,68 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/neblens/kourou/domain/serviceaccount"
+)
+
+const serviceAccountColumns = "id, organisation_id, name, created_at, withdrawn_at"
+
+type serviceAccounts struct {
+	pool *pgxpool.Pool
+}
+
+func (r serviceAccounts) Register(ctx context.Context, organisationID, name string, keyHash []byte) (serviceaccount.ServiceAccount, error) {
+	rows, err := r.pool.Query(ctx, "INSERT INTO service_accounts (organisation_id, name, key_hash) VALUES ($1, $2, $3) RETURNING "+serviceAccountColumns, organisationID, name, keyHash)
+	if err != nil {
+		return serviceaccount.ServiceAccount{}, fmt.Errorf("insert service account: %w", err)
+	}
+	s, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[serviceaccount.ServiceAccount])
+	if err != nil {
+		return serviceaccount.ServiceAccount{}, fmt.Errorf("insert service account: %w", err)
+	}
+	return s, nil
+}
+
+func (r serviceAccounts) List(ctx context.Context, organisationID string) ([]serviceaccount.ServiceAccount, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+serviceAccountColumns+" FROM service_accounts WHERE organisation_id = $1 ORDER BY created_at", organisationID)
+	if err != nil {
+		return nil, fmt.Errorf("list service accounts: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[serviceaccount.ServiceAccount])
+	if err != nil {
+		return nil, fmt.Errorf("list service accounts: %w", err)
+	}
+	return list, nil
+}
+
+func (r serviceAccounts) Withdraw(ctx context.Context, organisationID, id string) error {
+	tag, err := r.pool.Exec(ctx, "UPDATE service_accounts SET withdrawn_at = coalesce(withdrawn_at, now()) WHERE id = $1 AND organisation_id = $2", id, organisationID)
+	if err != nil {
+		return fmt.Errorf("withdraw service account %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return serviceaccount.ErrNotFound
+	}
+	return nil
+}
+
+func (r serviceAccounts) ActiveByKeyHash(ctx context.Context, keyHash []byte) (serviceaccount.ServiceAccount, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+serviceAccountColumns+" FROM service_accounts WHERE key_hash = $1 AND withdrawn_at IS NULL", keyHash)
+	if err != nil {
+		return serviceaccount.ServiceAccount{}, fmt.Errorf("find service account by key: %w", err)
+	}
+	s, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[serviceaccount.ServiceAccount])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return serviceaccount.ServiceAccount{}, serviceaccount.ErrNotFound
+	}
+	if err != nil {
+		return serviceaccount.ServiceAccount{}, fmt.Errorf("find service account by key: %w", err)
+	}
+	return s, nil
+}

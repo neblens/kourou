@@ -1,14 +1,12 @@
-package httpapi
+package api
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 )
 
-func TestHealthz(t *testing.T) {
-	server := httptest.NewServer(NewHandler())
-	defer server.Close()
+func TestHealthCheckAnswersNoContent(t *testing.T) {
+	server := newServer(t)
 
 	res, err := http.Get(server.URL + "/healthz")
 	if err != nil {
