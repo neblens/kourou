@@ -38,10 +38,11 @@
   },
   "customizations": {
     "vscode": {
-      "extensions": [],
+      "extensions": ["golang.go"],
       "settings": {
         "dev.containers.dockerCredentialHelper": false,
-        "dev.containers.copyGitConfig": false
+        "dev.containers.copyGitConfig": false,
+        "remote.autoForwardPorts": false
       }
     }
   },
