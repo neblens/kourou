@@ -25,7 +25,7 @@ Features are shaped as cards on the [Kourou board](https://github.com/orgs/neble
 
 | Epic          | Features                                                                                                       |
 | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| Storage       | Model storage (safetensors), Model checks, Model tags, Resumable uploads, TensorFlow models, PyTorch models               |
+| Storage       | Model storage (safetensors), Model deletion, Model checks, Model tags, Resumable uploads, TensorFlow models, PyTorch models |
 | Export        | Export builds for ONNX Runtime, LiteRT builds, ExecuTorch builds, Quantized builds, Calibrated quantization, Export profiles, Export validation |
 | Delivery      | Device downloads                                                                                               |
 | Notifications | Upload and export notifications                                                                                |

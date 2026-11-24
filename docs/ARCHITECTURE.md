@@ -2,7 +2,7 @@
 
 This describes the target the [Kourou board](https://github.com/orgs/neblens/projects/2) sets.
 
-Built so far: the API with organisations, service accounts, model version storage and model tags with their storage totals (routes in [API.md](API.md)), and the `migrate` binary.
+Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, and the `migrate` binary.
 
 ## Overview
 
@@ -32,7 +32,7 @@ flowchart LR
 - Streams every byte between clients and the storage, never loading a whole file in memory.
 - Checks only each file's SHA-256 on arrival for now: the structure and architecture checks wait for the first runner.
 - Takes each file in byte-range chunks resumed from the last byte received, each file within its organisation's size cap.
-- Sweeps unfinished uploads every 10 minutes, cancelling those past their lifetime, until the worker exists.
+- Sweeps unfinished uploads every 10 minutes, cancelling those past their lifetime, until the worker exists, each instance skipping the versions another one is cancelling.
 - Queues check and export jobs for the worker, returning the existing build for an export already made.
 - Issues signed upload links valid for one file and one hour, and receives the raw file itself, so the storage stays private.
 - Issues signed download links valid for one build and a short time, and serves them with HTTP range requests so downloads resume.
@@ -54,13 +54,17 @@ flowchart LR
 - Takes jobs from the job queue, starts one throwaway runner per job through the runner backend, hands it its inputs and collects its outputs.
 - The runner backend is a pluggable interface, picked by configuration.
 - Stores builds beside their version, and records a failure with its reason.
-- Cleans up uploads left unfinished past their lifetime, taking over the API's sweep once it exists.
+- Cancels uploads left unfinished past their lifetime and removes files through `purge-files` jobs, taking both over from the API once it exists.
 
 ### Job queue
 
-- The API enqueues check and export jobs in a Postgres table, and the worker claims them with `FOR UPDATE SKIP LOCKED`, behind no queue interface.
-- Delivery is at least once: a claimed job holds a lease, and a worker that dies lets the lease expire so another worker retries the job.
-- Every job is idempotent, so a retry never produces a second build.
+- Jobs live in one Postgres `jobs` table, each with a kind, and a consumer claims only the kinds it handles with `FOR UPDATE SKIP LOCKED`, behind the `job.Queue` interface, see [ADR 0002](adr/0002-job-queue.md).
+- The API enqueues check and export jobs for the worker, and `purge-files` jobs of at most 100 files of one organisation when uploads are cancelled or a version or model is deleted, in the same transaction as the change that needs it.
+- Removing files from the storage happens only in `purge-files` jobs, while the cancel or deletion clears their rows at once so storage totals drop immediately.
+- Delivery is at least once: a claimed job holds a lease, and a consumer that dies lets the lease expire so another one retries the job.
+- A failed job is retried after 10 seconds, doubling up to one hour, with no attempt limit, and keeps its last error.
+- Every job is idempotent, so a retry never produces a second build or fails on a file already removed.
+- The API drains `purge-files` jobs every 5 seconds until the worker exists.
 - A job carries its organisation from enqueue to claim, and the worker processes it as that organisation.
 
 ### Runner backend
@@ -130,10 +134,10 @@ An install needs one Postgres database, one S3 bucket and an admin key, nothing 
 - How runner inputs and outputs move under each backend: a mounted volume under Docker, a shared volume or init container under Kubernetes.
 - Which setting picks the runner backend, and each backend's own settings.
 - How a serverless runner gets its inputs and returns its outputs with no network and no storage access.
-- Whether an upload's model check, deferred to the first runner card, answers synchronously or through a notification, since it needs a runner.
 - Fixed limits: download link lifetime, sample set size.
 
 ## Settled
 
 - An unfinished upload's lifetime is chosen per upload, 24 hours by default and from 1 hour to 30 days.
 - Received parts of unfinished uploads count toward used storage.
+- An upload answers at once, and its model check runs later, its state read on the version.

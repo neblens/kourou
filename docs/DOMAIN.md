@@ -52,6 +52,7 @@ erDiagram
 - A version holds one weights file and its `config.json`, each with its SHA-256 checked on arrival.
 - Organisation, service account, model and version names are 1 to 64 characters, with no control character or surrounding space, and are never unique.
 - A model appears once registered, and an upload never creates one.
+- Deleting a model removes its versions, unfinished uploads, tags, builds and sample set at once, and their files in the background.
 - A model carries one value per tag key, and setting a key again replaces its value.
 - A model's used storage counts in full toward each of its tags.
 - A tag key is 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit, a value is 1 to 255 characters other than `.` or `..` with no invisible character, and a model carries at most 20 tags.
