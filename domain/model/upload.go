@@ -59,11 +59,11 @@ type UploadStatus struct {
 }
 
 type Abandoned struct {
-	OrganisationID  string
-	VersionID       string
-	File            string
-	Object          string
-	StorageUploadID string
+	OrganisationID  string `json:"-"`
+	VersionID       string `json:"version_id"`
+	File            string `json:"file"`
+	Object          string `json:"object"`
+	StorageUploadID string `json:"storage_upload_id"`
 }
 
 type Receipt struct {
@@ -84,8 +84,10 @@ func ReceiveRange(ctx context.Context, repo Repository, storage Storage, modelID
 		return Receipt{}, ErrCancelled
 	}
 	receipt, err := receive(ctx, repo, storage, pending, file, chunk, body)
-	if errors.Is(err, ErrCancelled) {
-		return Receipt{}, ErrCancelled
+	for _, refused := range []error{ErrCancelled, ErrNotFound} {
+		if errors.Is(err, refused) {
+			return Receipt{}, refused
+		}
 	}
 	if err != nil {
 		return Receipt{}, fmt.Errorf("%s: %w", file, err)
@@ -199,9 +201,6 @@ func saveProgress(ctx context.Context, repo Repository, versionID string, from i
 		return err
 	}
 	current, err := repo.Upload(ctx, versionID, u.File)
-	if errors.Is(err, ErrNotFound) {
-		return ErrAlreadyStored
-	}
 	if err != nil {
 		return err
 	}
@@ -250,7 +249,7 @@ func storeReceived(ctx context.Context, repo Repository, versionID string, s Upl
 			continue
 		}
 		u, err := repo.Upload(ctx, versionID, file)
-		if errors.Is(err, ErrNotFound) {
+		if errors.Is(err, ErrAlreadyStored) {
 			continue
 		}
 		if err != nil {
@@ -263,7 +262,7 @@ func storeReceived(ctx context.Context, repo Repository, versionID string, s Upl
 	return nil
 }
 
-func Cancel(ctx context.Context, repo Repository, storage Storage, organisationID, modelID, versionID string) error {
+func Cancel(ctx context.Context, repo Repository, organisationID, modelID, versionID string) error {
 	s, err := UploadState(ctx, repo, organisationID, modelID, versionID)
 	if err != nil {
 		return err
@@ -271,47 +270,5 @@ func Cancel(ctx context.Context, repo Repository, storage Storage, organisationI
 	if s.State == StateStored {
 		return ErrAlreadyStored
 	}
-	abandoned, err := repo.CancelVersion(ctx, s.VersionID)
-	if err != nil {
-		return err
-	}
-	return release(ctx, repo, storage, abandoned)
-}
-
-func Sweep(ctx context.Context, repo Repository, storage Storage, now time.Time) error {
-	abandoned, err := repo.CancelExpired(ctx, now)
-	if err != nil {
-		return err
-	}
-	return release(ctx, repo, storage, abandoned)
-}
-
-// shortcut: a chunk still in flight when its upload is aborted can leave one orphan part in storage, expire stale multipart uploads with a bucket lifecycle rule once that cost shows.
-func release(ctx context.Context, repo Repository, storage Storage, abandoned []Abandoned) error {
-	released := map[string]bool{}
-	var errs []error
-	for _, a := range abandoned {
-		err := discardAbandoned(ctx, storage, a)
-		ok, seen := released[a.VersionID]
-		released[a.VersionID] = (ok || !seen) && err == nil
-		if err != nil {
-			errs = append(errs, err)
-		}
-	}
-	for versionID, ok := range released {
-		if ok {
-			errs = append(errs, repo.ReleaseFiles(ctx, versionID))
-		}
-	}
-	return errors.Join(errs...)
-}
-
-func discardAbandoned(ctx context.Context, storage Storage, a Abandoned) error {
-	key := objectKey(a.OrganisationID, a.VersionID, a.File, a.Object)
-	if a.StorageUploadID != "" {
-		if err := storage.AbortUpload(ctx, key, a.StorageUploadID); err != nil {
-			return err
-		}
-	}
-	return storage.Delete(ctx, key)
+	return repo.CancelVersion(ctx, s.VersionID)
 }

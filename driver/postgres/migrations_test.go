@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/neblens/kourou/domain/model"
 )
 
 func emptySchema(t *testing.T) *DB {
@@ -178,5 +181,49 @@ func TestResetRevertsKourouTablesOnlyAndReappliesEveryMigration(t *testing.T) {
 	}
 	if !stray || !slices.Equal(organisations, []string{"default"}) {
 		t.Fatalf("stray table kept = %v, organisations = %v, want true, [default]", stray, organisations)
+	}
+}
+
+func TestUpgradeQueuesTheFilesLeftByUploadsCancelledBeforeTheJobQueue(t *testing.T) {
+	ctx := context.Background()
+	db := emptySchema(t)
+	names, err := migrationNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, base := range names {
+		if versionOf(base) >= "20261125090000" {
+			break
+		}
+		if _, err := db.apply(ctx, base); err != nil {
+			t.Fatal(err)
+		}
+	}
+	org, modelID, cancelled, kept := uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String()
+	config, weights := uuid.NewV7().String(), uuid.NewV7().String()
+	_, err = db.pool.Exec(ctx, `WITH o AS (INSERT INTO organisations (id, name) VALUES ($1, 'acme')),
+		m AS (INSERT INTO models (id, organisation_id, name) VALUES ($2, $1, 'detector')),
+		v AS (INSERT INTO versions (id, model_id, name, config_sha256, weights_sha256, upload_expires_at, cancelled_at, config_size, config_object) VALUES
+			($3, $2, 'cancelled', 'config', 'weights', now(), now(), 10, $5), ($4, $2, 'kept', 'config', 'weights', now(), NULL, NULL, NULL))
+		INSERT INTO uploads (version_id, file, size, object, storage_upload_id, received) VALUES
+			($3, 'weights', 20, $6, 'cancelled-upload', 7), ($4, 'weights', 20, $7, 'kept-upload', 3)`,
+		org, modelID, cancelled, kept, config, weights, uuid.NewV7().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatalf("Up = %v", err)
+	}
+
+	want := []model.Abandoned{
+		{OrganisationID: org, VersionID: cancelled, File: model.FileConfig, Object: config},
+		{OrganisationID: org, VersionID: cancelled, File: model.FileWeights, Object: weights, StorageUploadID: "cancelled-upload"},
+	}
+	if queued := queuedPurges(t, db); !reflect.DeepEqual(queued, want) {
+		t.Fatalf("queued files = %+v, want the cancelled upload's only: %+v", queued, want)
+	}
+	if usage, err := db.Models().KeyStorage(ctx, org, "team"); err != nil || usage.Untagged != 3 {
+		t.Fatalf("used storage = %d (%v), want the 3 bytes the kept upload received", usage.Untagged, err)
 	}
 }

@@ -13,7 +13,7 @@
 - `400`: an invalid name, body, size, lifetime, checksum, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
 - `401`: a refused key, with an empty body.
 - `403`: an upload link that is wrong or expired, `{"error": "invalid or expired link"}`.
-- `404`: a missing, malformed or other organisation's ID, a version of another model, or a tag value carried by no model on its storage route.
+- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, or a tag value carried by no model on its storage route.
 - `409`: a file already stored, a chunk at the wrong offset naming the next expected byte, or cancelling an upload already stored.
 - `410`: an upload cancelled, `{"error": "upload cancelled"}`.
 - `413`: a declared file size over the organisation's cap, or a JSON body over 4 KiB, naming the cap.
@@ -32,6 +32,7 @@
 | ----- | ------ |
 | `POST /models` | Takes `{"name": "..."}`, registers a model and answers `201` with `id`, `name`, `created_at` and `tags` as `{}`. |
 | `GET /models` | Every registered model's `id`, `name`, `created_at` and `tags`, by name, or only those carrying one tag with `?tag=<key>=<value>`, see Tags. |
+| `DELETE /models/{model_id}` | Deletes the model with its versions, unfinished uploads and tags and answers `204`, see Deletion. |
 | `PUT /models/{model_id}/tags/{key}` | Takes `{"value": "..."}`, sets or replaces the tag and answers `204`, see Tags. |
 | `DELETE /models/{model_id}/tags/{key}` | Removes the tag and answers `204`, also when the model lacks it. |
 | `GET /tags/{key}/storage` | The used storage of each value of the key, see Tags. |
@@ -43,7 +44,7 @@
 | `DELETE /models/{model_id}/versions/{version_id}/upload` | Cancels the upload and answers `204`, see Upload. |
 | `GET /models/{model_id}/versions/{version_id}/{config\|weights}` | Streams the file, with `Content-Length` and `Kourou-Sha256`. |
 | `HEAD /models/{model_id}/versions/{version_id}/{config\|weights}` | The same headers, with no body. |
-| `DELETE /models/{model_id}/versions/{version_id}` | Answers `204`, and the version answers `404` afterwards. |
+| `DELETE /models/{model_id}/versions/{version_id}` | Answers `204`, the version answers `404` afterwards, and its files leave the storage in the background. |
 
 ### Upload
 
@@ -69,9 +70,9 @@
 - `GET .../upload` answers `id`, `state` (`uploading` or `stored`), `upload_expires_at`, `config` and `weights` each with `size` and `received`, and fresh `config_url`, `weights_url` and `expires_at`.
 - A client resumes by asking `GET .../upload` and sending from each file's `received`.
 - A file whose bytes all arrived but whose last chunk answered `500` is stored by sending that chunk again or by `GET .../upload`, without resending the bytes.
-- `DELETE .../upload` removes the received chunks and any stored file of the version, answering `409` once the version is stored.
+- `DELETE .../upload` cancels the upload, so its received chunks and any stored file of the version stop counting at once and leave the storage in the background within seconds, answering `409` once the version is stored.
 - A cancelled upload answers `410` on `GET`, `DELETE` and `PUT`, and nothing is stored, even when its last chunk was completing.
-- An upload not finished at `upload_expires_at` answers `410` from then on, and a sweep every 10 minutes removes its chunks.
+- An upload not finished at `upload_expires_at` answers `410` from then on, and a sweep every 10 minutes cancels it, its chunks then leaving the storage in the background.
 - A version is listed and fetchable only once both files are stored.
 - The API checks the checksums only, not the safetensors structure or the architecture.
 
@@ -90,6 +91,13 @@
 - `GET /tags/{key}/{value}/storage` answers `{"key", "value", "used_storage", "models": [{"id", "name", "used_storage"}]}`, the models in `GET /models` order.
 - A model's used storage is its stored config and weights files plus the bytes received of its unfinished uploads.
 - Totals are summed per request, never stored.
+
+### Deletion
+
+- `DELETE /models/{model_id}` removes the model from every route and storage total at once, and it answers `404` afterwards.
+- Its files leave the storage in the background within seconds, retried until they are gone.
+- A chunk, cancel or upload start on the model during or after its deletion answers `404`.
+- Deletion is final, and a model registered with the same name gets a new ID with no versions or tags.
 
 ## Admin routes
 

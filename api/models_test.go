@@ -133,7 +133,9 @@ func TestDeletedVersionIsGone(t *testing.T) {
 	deleted := upload(t, server, org.key, modelID, "deleted", newVersion())
 
 	wantStatus(t, call(t, http.MethodDelete, server.URL+"/models/"+modelID+"/versions/"+deleted.ID, org.key, nil), http.StatusNoContent)
+	drain(t)
 
+	wantEmptyBucket(t, versionPrefix(org, deleted.ID))
 	wantStatus(t, call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions/"+deleted.ID+"/weights", org.key, nil), http.StatusNotFound)
 	wantStatus(t, call(t, http.MethodDelete, server.URL+"/models/"+modelID+"/versions/"+deleted.ID, org.key, nil), http.StatusNotFound)
 	if versions := listVersions(t, server, org.key, modelID); !reflect.DeepEqual(versions, []model.Version{kept}) {

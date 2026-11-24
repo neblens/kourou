@@ -2,24 +2,36 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/neblens/kourou/domain/job"
 	"github.com/neblens/kourou/domain/model"
 )
 
 const (
+	deadlockDetected  = "40P01"
+	maxDeleteAttempts = 3
+	purgeBatchSize    = 100
 	versionColumns    = "v.id, v.name, coalesce(v.config_size, 0), v.config_sha256, coalesce(v.weights_size, 0), v.weights_sha256, v.created_at, coalesce(v.config_object::text, ''), coalesce(v.weights_object::text, '')"
 	versionStored     = "v.config_size IS NOT NULL AND v.weights_size IS NOT NULL"
 	fileMissing       = "(v.config_size IS NULL OR v.weights_size IS NULL)"
 	versionUnfinished = "v.cancelled_at IS NULL AND " + fileMissing
 	versionCancelled  = "(v.cancelled_at IS NOT NULL OR (v.upload_expires_at <= now() AND " + fileMissing + "))"
-	modelUsedStorage  = `coalesce((SELECT sum(CASE WHEN v.config_object IS NOT NULL THEN v.config_size ELSE 0 END + CASE WHEN v.weights_object IS NOT NULL THEN v.weights_size ELSE 0 END
+	versionFiles      = `SELECT m.organisation_id, v.id, f.file, coalesce(u.object, f.object)::text, coalesce(u.storage_upload_id, '')
+		FROM versions v JOIN models m ON m.id = v.model_id
+		CROSS JOIN LATERAL (VALUES ('config', v.config_object), ('weights', v.weights_object)) AS f (file, object)
+		LEFT JOIN uploads u ON u.version_id = v.id AND u.file = f.file
+		WHERE coalesce(u.object, f.object) IS NOT NULL`
+	modelUsedStorage = `coalesce((SELECT sum(CASE WHEN v.config_object IS NOT NULL THEN v.config_size ELSE 0 END + CASE WHEN v.weights_object IS NOT NULL THEN v.weights_size ELSE 0 END
 		+ coalesce((SELECT sum(u.received) FROM uploads u WHERE u.version_id = v.id), 0)) FROM versions v WHERE v.model_id = m.id), 0)::bigint`
 )
 
@@ -90,7 +102,7 @@ func (r models) Version(ctx context.Context, organisationID, modelID, versionID 
 func (r models) CreateVersion(ctx context.Context, organisationID, modelID string, v model.Version, uploadExpiresAt time.Time, uploads []model.Upload) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO versions (id, model_id, name, config_sha256, weights_sha256, upload_expires_at)
-			SELECT $3, id, $4, $5, $6, $7 FROM models WHERE id = $2 AND organisation_id = $1`,
+			SELECT $3, id, $4, $5, $6, $7 FROM models WHERE id = $2 AND organisation_id = $1 FOR KEY SHARE`,
 			organisationID, modelID, v.ID, v.Name, v.ConfigSHA256, v.WeightsSHA256, uploadExpiresAt)
 		if err != nil {
 			return fmt.Errorf("insert version: %w", err)
@@ -121,7 +133,11 @@ func (r models) Upload(ctx context.Context, versionID, file string) (model.Uploa
 	if err != nil {
 		return model.Upload{}, fmt.Errorf("find upload: %w", err)
 	}
-	return one[model.Upload](rows, model.ErrNotFound)
+	u, err := one[model.Upload](rows, model.ErrAlreadyStored)
+	if errors.Is(err, model.ErrAlreadyStored) {
+		return model.Upload{}, r.refusal(ctx, versionID, err)
+	}
+	return u, err
 }
 
 func (r models) SaveProgress(ctx context.Context, versionID string, from int64, u model.Upload) error {
@@ -169,45 +185,76 @@ func (r models) UploadStatus(ctx context.Context, organisationID, modelID, versi
 	return s, nil
 }
 
-func (r models) CancelVersion(ctx context.Context, versionID string) ([]model.Abandoned, error) {
-	tag, err := r.pool.Exec(ctx, "UPDATE versions AS v SET cancelled_at = now() WHERE v.id = $1 AND "+versionUnfinished, versionID)
-	if err != nil {
-		return nil, fmt.Errorf("cancel version: %w", err)
+func (r models) CancelVersion(ctx context.Context, versionID string) error {
+	var cancelled bool
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) (err error) {
+		cancelled, err = cancel(ctx, tx, "UPDATE versions AS v SET cancelled_at = now() WHERE v.id = $1 AND "+versionUnfinished+" RETURNING v.id::text", versionID)
+		return err
+	})
+	if err == nil && !cancelled {
+		return r.refusal(ctx, versionID, model.ErrAlreadyStored)
 	}
-	if tag.RowsAffected() == 0 {
-		return nil, r.refusal(ctx, versionID, model.ErrAlreadyStored)
-	}
-	return r.abandoned(ctx, " AND v.id = $1", versionID)
+	return err
 }
 
-func (r models) CancelExpired(ctx context.Context, now time.Time) ([]model.Abandoned, error) {
-	if _, err := r.pool.Exec(ctx, "UPDATE versions AS v SET cancelled_at = now() WHERE v.upload_expires_at <= $1 AND "+versionUnfinished, now); err != nil {
-		return nil, fmt.Errorf("cancel expired versions: %w", err)
-	}
-	return r.abandoned(ctx, "")
+func (r models) CancelExpired(ctx context.Context, now time.Time) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		_, err := cancel(ctx, tx, `UPDATE versions SET cancelled_at = now()
+			WHERE id IN (SELECT v.id FROM versions v WHERE v.upload_expires_at <= $1 AND `+versionUnfinished+` FOR UPDATE SKIP LOCKED)
+			RETURNING id::text`, now)
+		return err
+	})
 }
 
-func (r models) abandoned(ctx context.Context, filter string, args ...any) ([]model.Abandoned, error) {
-	rows, err := r.pool.Query(ctx, `SELECT m.organisation_id, v.id, f.file, coalesce(u.object, f.object)::text, coalesce(u.storage_upload_id, '')
-		FROM versions v JOIN models m ON m.id = v.model_id
-		CROSS JOIN LATERAL (VALUES ('config', v.config_object), ('weights', v.weights_object)) AS f (file, object)
-		LEFT JOIN uploads u ON u.version_id = v.id AND u.file = f.file
-		WHERE v.cancelled_at IS NOT NULL AND coalesce(u.object, f.object) IS NOT NULL`+filter, args...)
+func cancel(ctx context.Context, tx pgx.Tx, update string, args ...any) (bool, error) {
+	rows, err := tx.Query(ctx, update, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list abandoned uploads: %w", err)
+		return false, fmt.Errorf("cancel versions: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return false, fmt.Errorf("cancel versions: %w", err)
+	}
+	if len(ids) == 0 {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads WHERE version_id = ANY($1::uuid[]) FOR UPDATE", ids); err != nil {
+		return false, fmt.Errorf("lock uploads: %w", err)
+	}
+	if err := enqueuePurges(ctx, tx, " AND v.id = ANY($1::uuid[])", ids); err != nil {
+		return false, err
+	}
+	_, err = tx.Exec(ctx, `WITH released AS (DELETE FROM uploads WHERE version_id = ANY($1::uuid[]))
+		UPDATE versions SET config_object = NULL, weights_object = NULL WHERE id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return false, fmt.Errorf("release files: %w", err)
+	}
+	return true, nil
+}
+
+func enqueuePurges(ctx context.Context, tx pgx.Tx, filter string, args ...any) error {
+	rows, err := tx.Query(ctx, versionFiles+filter, args...)
+	if err != nil {
+		return fmt.Errorf("list files: %w", err)
 	}
 	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[model.Abandoned])
 	if err != nil {
-		return nil, fmt.Errorf("list abandoned uploads: %w", err)
+		return fmt.Errorf("list files: %w", err)
 	}
-	return list, nil
-}
-
-func (r models) ReleaseFiles(ctx context.Context, versionID string) error {
-	_, err := r.pool.Exec(ctx, `WITH released AS (DELETE FROM uploads WHERE version_id = $1)
-		UPDATE versions SET config_object = NULL, weights_object = NULL WHERE id = $1 AND cancelled_at IS NOT NULL`, versionID)
-	if err != nil {
-		return fmt.Errorf("release files: %w", err)
+	byOrganisation := map[string][]model.Abandoned{}
+	for _, f := range list {
+		byOrganisation[f.OrganisationID] = append(byOrganisation[f.OrganisationID], f)
+	}
+	for organisationID, group := range byOrganisation {
+		for batch := range slices.Chunk(group, purgeBatchSize) {
+			payload, err := json.Marshal(batch)
+			if err != nil {
+				return fmt.Errorf("encode files to purge: %w", err)
+			}
+			if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganisationID: organisationID, Kind: model.KindPurgeFiles, Payload: payload}); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -215,7 +262,10 @@ func (r models) ReleaseFiles(ctx context.Context, versionID string) error {
 func (r models) refusal(ctx context.Context, versionID string, otherwise error) error {
 	var cancelled bool
 	err := r.pool.QueryRow(ctx, "SELECT "+versionCancelled+" FROM versions v WHERE v.id = $1", versionID).Scan(&cancelled)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.ErrNotFound
+	}
+	if err != nil {
 		return fmt.Errorf("find version state: %w", err)
 	}
 	if cancelled {
@@ -225,10 +275,53 @@ func (r models) refusal(ctx context.Context, versionID string, otherwise error) 
 }
 
 func (r models) DeleteVersion(ctx context.Context, organisationID, versionID string) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM versions v USING models m
-		WHERE m.id = v.model_id AND m.organisation_id = $1 AND v.id = $2`, organisationID, versionID)
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM versions WHERE id = $1 FOR UPDATE", versionID); err != nil {
+			return fmt.Errorf("lock version: %w", err)
+		}
+		if err := enqueuePurges(ctx, tx, " AND m.organisation_id = $1 AND v.id = $2", organisationID, versionID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM versions v USING models m
+			WHERE m.id = v.model_id AND m.organisation_id = $1 AND v.id = $2`, organisationID, versionID)
+		if err != nil {
+			return fmt.Errorf("delete version: %w", err)
+		}
+		return nil
+	})
+}
+
+func (r models) DeleteModel(ctx context.Context, organisationID, modelID string) error {
+	for attempt := 1; ; attempt++ {
+		err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return deleteModel(ctx, tx, organisationID, modelID) })
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != deadlockDetected || attempt == maxDeleteAttempts {
+			return err
+		}
+	}
+}
+
+func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string) error {
+	locked, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organisation_id = $2 FOR UPDATE", modelID, organisationID)
 	if err != nil {
-		return fmt.Errorf("delete version: %w", err)
+		return fmt.Errorf("lock model: %w", err)
+	}
+	if locked.RowsAffected() == 0 {
+		return model.ErrNotFound
+	}
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM versions WHERE model_id = $1 FOR UPDATE", modelID); err != nil {
+		return fmt.Errorf("lock versions: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN versions v ON v.id = u.version_id WHERE v.model_id = $1 FOR UPDATE OF u", modelID); err != nil {
+		return fmt.Errorf("lock uploads: %w", err)
+	}
+	if err := enqueuePurges(ctx, tx, " AND v.model_id = $1", modelID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM versions WHERE model_id = $1", modelID); err != nil {
+		return fmt.Errorf("delete versions: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM models WHERE id = $1", modelID); err != nil {
+		return fmt.Errorf("delete model: %w", err)
 	}
 	return nil
 }

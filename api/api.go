@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neblens/kourou/domain/job"
 	"github.com/neblens/kourou/domain/model"
 	"github.com/neblens/kourou/domain/organisation"
 	"github.com/neblens/kourou/domain/serviceaccount"
@@ -19,6 +20,8 @@ const (
 	shutdownTimeout       = 10 * time.Second
 	readHeaderTimeout     = 10 * time.Second
 	sweepInterval         = 10 * time.Minute
+	jobInterval           = 5 * time.Second
+	jobLease              = time.Minute
 	minAdminKeyLength     = 32
 	defaultMaxConfigSize  = 1 << 20
 	defaultMaxWeightsSize = 2 << 30
@@ -33,6 +36,7 @@ type Config struct {
 	ServiceAccounts serviceaccount.Repository
 	Models          model.Repository
 	Storage         model.Storage
+	Jobs            job.Queue
 }
 
 type Server struct {
@@ -85,7 +89,17 @@ func (s *Server) Run(ctx context.Context) error {
 	var sweeper sync.WaitGroup
 	defer sweeper.Wait()
 	defer stopSweep()
-	sweeper.Go(func() { s.sweep(sweepCtx) })
+	sweeper.Go(func() {
+		every(sweepCtx, sweepInterval, "sweep unfinished uploads", func(ctx context.Context) error {
+			return s.cfg.Models.CancelExpired(ctx, time.Now())
+		})
+	})
+	handlers := jobHandlers(s.cfg.Storage)
+	sweeper.Go(func() {
+		every(sweepCtx, jobInterval, "run jobs", func(ctx context.Context) error {
+			return job.Drain(ctx, s.cfg.Jobs, jobLease, handlers)
+		})
+	})
 
 	server := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: readHeaderTimeout}
 	errs := make(chan error, 1)
@@ -111,17 +125,21 @@ func (s *Server) Run(ctx context.Context) error {
 	return nil
 }
 
-func (s *Server) sweep(ctx context.Context) {
-	ticker := time.NewTicker(sweepInterval)
+func every(ctx context.Context, interval time.Duration, task string, run func(context.Context) error) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := model.Sweep(ctx, s.cfg.Models, s.cfg.Storage, time.Now()); err != nil {
-				slog.Error("sweep unfinished uploads", "error", err)
+			if err := run(ctx); err != nil {
+				slog.Error(task, "error", err)
 			}
 		}
 	}
+}
+
+func jobHandlers(storage model.Storage) map[string]job.Handler {
+	return map[string]job.Handler{model.KindPurgeFiles: model.PurgeFiles(storage)}
 }

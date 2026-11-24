@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/neblens/kourou/domain/job"
 	"github.com/neblens/kourou/domain/model"
 	"github.com/neblens/kourou/domain/organisation"
 	"github.com/neblens/kourou/domain/serviceaccount"
@@ -30,3 +31,5 @@ func (db *DB) Organisations() organisation.Repository { return organisations{db.
 func (db *DB) ServiceAccounts() serviceaccount.Repository { return serviceAccounts{db.pool} }
 
 func (db *DB) Models() model.Repository { return models{db.pool} }
+
+func (db *DB) Jobs() job.Queue { return jobs{db.pool} }

@@ -226,6 +226,7 @@ func TestCancelledUploadRefusesChunksAndLeavesNothingInTheBucket(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) { wantCancelled(t, res) })
 	}
+	drain(t)
 	wantEmptyBucket(t, versionPrefix(org, links.ID))
 }
 
@@ -272,9 +273,10 @@ func TestSweepCancelsOnlyUploadsPastTheirLifetime(t *testing.T) {
 	expired, kept := decode[pendingUpload](t, res), startUpload(t, server, org.key, modelID, "kept", v)
 	wantStatus(t, put(t, server, expired.ConfigURL, v.config), http.StatusNoContent)
 
-	if err := model.Sweep(context.Background(), testConfig.Models, testConfig.Storage, time.Now().Add(2*time.Hour)); err != nil {
-		t.Fatalf("Sweep = %v", err)
+	if err := testConfig.Models.CancelExpired(context.Background(), time.Now().Add(2*time.Hour)); err != nil {
+		t.Fatalf("CancelExpired = %v", err)
 	}
+	drain(t)
 
 	wantStatus(t, call(t, http.MethodGet, uploadURL(server, modelID, expired.ID), org.key, nil), http.StatusGone)
 	wantEmptyBucket(t, versionPrefix(org, expired.ID))
@@ -389,10 +391,25 @@ func (s *cancelDuring) CompleteUpload(ctx context.Context, key, uploadID string,
 	return s.cancel(ctx)
 }
 
+type cancelBeforeProgressIsRead struct {
+	model.Repository
+	storage *cancelDuring
+}
+
+func (r cancelBeforeProgressIsRead) Upload(ctx context.Context, versionID, file string) (model.Upload, error) {
+	if r.storage.step == "before its progress is read" {
+		if err := r.storage.cancel(ctx); err != nil {
+			return model.Upload{}, err
+		}
+	}
+	return r.Repository.Upload(ctx, versionID, file)
+}
+
 func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) {
 	storage := &cancelDuring{Storage: testConfig.Storage}
 	cfg := testConfig
 	cfg.Storage = storage
+	cfg.Models = cancelBeforeProgressIsRead{Repository: testConfig.Models, storage: storage}
 	server := newServerWith(t, cfg)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
@@ -401,6 +418,7 @@ func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) 
 		step string
 		send func(links pendingUpload, v version) response
 	}{
+		{"before its progress is read", wholeConfig},
 		{"before its part is stored", wholeConfig},
 		{"after its part is stored", func(links pendingUpload, v version) response {
 			return chunk(t, server, links.WeightsURL, 0, len(v.weights), v.weights[:5*mib])
@@ -413,10 +431,11 @@ func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) 
 			links := startUpload(t, server, org.key, modelID, tt.step, v)
 			storage.step = tt.step
 			storage.cancel = func(ctx context.Context) error {
-				return model.Cancel(ctx, cfg.Models, testConfig.Storage, org.id, modelID, links.ID)
+				return model.Cancel(ctx, testConfig.Models, org.id, modelID, links.ID)
 			}
 
 			res := tt.send(links, v)
+			drain(t)
 
 			wantCancelled(t, res)
 			wantEmptyBucket(t, versionPrefix(org, links.ID))

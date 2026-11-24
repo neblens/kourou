@@ -48,6 +48,7 @@ func run() error {
 		ServiceAccounts: db.ServiceAccounts(),
 		Models:          db.Models(),
 		Storage:         storage,
+		Jobs:            db.Jobs(),
 	})
 	if err != nil {
 		return err
