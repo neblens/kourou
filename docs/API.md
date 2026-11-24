@@ -10,10 +10,10 @@
 ## Errors
 
 - An error body is `{"error": "<reason>"}`.
-- `400`: an invalid name, body, size, lifetime, checksum or `Content-Range`, or a chunk cut short or out of bounds.
+- `400`: an invalid name, body, size, lifetime, checksum, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
 - `401`: a refused key, with an empty body.
 - `403`: an upload link that is wrong or expired, `{"error": "invalid or expired link"}`.
-- `404`: a missing, malformed or other organisation's ID, or a version of another model.
+- `404`: a missing, malformed or other organisation's ID, a version of another model, or a tag value carried by no model on its storage route.
 - `409`: a file already stored, a chunk at the wrong offset naming the next expected byte, or cancelling an upload already stored.
 - `410`: an upload cancelled, `{"error": "upload cancelled"}`.
 - `413`: a declared file size over the organisation's cap, or a JSON body over 4 KiB, naming the cap.
@@ -30,8 +30,12 @@
 
 | Route | Result |
 | ----- | ------ |
-| `POST /models` | Takes `{"name": "..."}`, registers a model and answers `201` with `id`, `name` and `created_at`. |
-| `GET /models` | Every registered model's `id`, `name` and `created_at`, by name. |
+| `POST /models` | Takes `{"name": "..."}`, registers a model and answers `201` with `id`, `name`, `created_at` and `tags` as `{}`. |
+| `GET /models` | Every registered model's `id`, `name`, `created_at` and `tags`, by name, or only those carrying one tag with `?tag=<key>=<value>`, see Tags. |
+| `PUT /models/{model_id}/tags/{key}` | Takes `{"value": "..."}`, sets or replaces the tag and answers `204`, see Tags. |
+| `DELETE /models/{model_id}/tags/{key}` | Removes the tag and answers `204`, also when the model lacks it. |
+| `GET /tags/{key}/storage` | The used storage of each value of the key, see Tags. |
+| `GET /tags/{key}/{value}/storage` | The used storage of one tag and of each model carrying it, see Tags. |
 | `GET /models/{model_id}/versions` | Each stored version's `id`, `name`, `config_size`, `config_sha256`, `weights_size`, `weights_sha256` and `created_at`, or `[]` for a model with none. |
 | `POST /models/{model_id}/versions` | Creates a version and answers `201` with its upload links, see Upload. |
 | `PUT /models/{model_id}/versions/{version_id}/{config\|weights}` | Sends one chunk of a file through a signed upload link, with no key, see Upload. |
@@ -70,6 +74,22 @@
 - An upload not finished at `upload_expires_at` answers `410` from then on, and a sweep every 10 minutes removes its chunks.
 - A version is listed and fetchable only once both files are stored.
 - The API checks the checksums only, not the safetensors structure or the architecture.
+
+### Tags
+
+- A key matches `^[a-z0-9][a-z0-9._-]{0,62}$`.
+- A value is 1 to 255 characters of valid UTF-8 other than `.` or `..`, with no control (Cc) or format (Cf) character or surrounding space.
+- A model carries at most 20 tags, and replacing a value at 20 succeeds.
+- A 21st key answers `400` with `invalid tag: a model carries at most 20 tags`.
+- An invalid key or value answers `400` on every tag route, `GET` and `DELETE` included.
+- A value holding `/` is percent-encoded in the path.
+- `GET /models?tag=<key>=<value>` splits on the first `=` and lists the models with that exact tag in the same order, or `[]`.
+- A `tag` with no `=`, or of only `=`, answers `400`, and only the first `tag` parameter is used.
+- `GET /tags/{key}/storage` answers `{"key", "values": [{"value", "used_storage"}], "untagged"}`, with `values` in database collation order and `[]` for an unused key.
+- `untagged` is the used storage of the models without the key, so `values` and `untagged` add up to the organisation's used storage.
+- `GET /tags/{key}/{value}/storage` answers `{"key", "value", "used_storage", "models": [{"id", "name", "used_storage"}]}`, the models in `GET /models` order.
+- A model's used storage is its stored config and weights files plus the bytes received of its unfinished uploads.
+- Totals are summed per request, never stored.
 
 ## Admin routes
 
