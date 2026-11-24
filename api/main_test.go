@@ -66,6 +66,7 @@ func setup(ctx context.Context, db *postgres.DB) error {
 		ServiceAccounts: db.ServiceAccounts(),
 		Models:          db.Models(),
 		Storage:         bucket,
+		Jobs:            db.Jobs(),
 		MaxConfigSize:   strconv.Itoa(testMaxConfigSize),
 		MaxWeightsSize:  strconv.Itoa(testMaxWeightsSize),
 	}

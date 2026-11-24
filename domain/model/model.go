@@ -69,10 +69,10 @@ type Repository interface {
 	SaveProgress(ctx context.Context, versionID string, from int64, u Upload) error
 	StoreFile(ctx context.Context, versionID, file string, size int64, object string) (Version, error)
 	UploadStatus(ctx context.Context, organisationID, modelID, versionID string) (UploadStatus, error)
-	CancelVersion(ctx context.Context, versionID string) ([]Abandoned, error)
-	CancelExpired(ctx context.Context, now time.Time) ([]Abandoned, error)
-	ReleaseFiles(ctx context.Context, versionID string) error
+	CancelVersion(ctx context.Context, versionID string) error
+	CancelExpired(ctx context.Context, now time.Time) error
 	DeleteVersion(ctx context.Context, organisationID, versionID string) error
+	DeleteModel(ctx context.Context, organisationID, modelID string) error
 }
 
 type Storage interface {
@@ -118,15 +118,12 @@ func Open(ctx context.Context, repo Repository, storage Storage, organisationID,
 	return File{Body: body, Size: size, SHA256: sum}, nil
 }
 
-func Delete(ctx context.Context, repo Repository, storage Storage, organisationID, modelID, versionID string) error {
+func Delete(ctx context.Context, repo Repository, organisationID, modelID, versionID string) error {
 	if !validID(modelID) || !validID(versionID) {
 		return ErrNotFound
 	}
 	v, err := repo.Version(ctx, organisationID, modelID, versionID)
 	if err != nil {
-		return err
-	}
-	if err := storage.Delete(ctx, objectKey(organisationID, v.ID, FileConfig, v.ConfigObject), objectKey(organisationID, v.ID, FileWeights, v.WeightsObject)); err != nil {
 		return err
 	}
 	return repo.DeleteVersion(ctx, organisationID, v.ID)

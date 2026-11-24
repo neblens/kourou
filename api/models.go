@@ -77,6 +77,14 @@ func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceacco
 	return nil
 }
 
+func (m routes) deleteModel(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	if err := model.DeleteModel(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
 	versions, err := model.ListVersions(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"))
 	if err != nil {
@@ -127,7 +135,7 @@ func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceac
 }
 
 func (m routes) cancelUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	if err := model.Cancel(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
+	if err := model.Cancel(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -206,7 +214,7 @@ func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccou
 }
 
 func (m routes) deleteVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	if err := model.Delete(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
+	if err := model.Delete(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
