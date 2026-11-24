@@ -19,12 +19,12 @@ erDiagram
 
 | Concept      | Definition                                                                                                  | Example                                              |
 | ------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Organisation | A company or team using Kourou, owning its service accounts, models and profiles, within an optional storage limit   | A machine maker, or one of its divisions             |
+| Organisation | A company or team using Kourou, owning its service accounts, models and profiles, within an optional storage limit and its config and weights size caps, which default to the install's   | A machine maker, or one of its divisions             |
 | Service account | The identity a client uses, registered by the operator in one organisation, with its own key, withdrawn at any time | The training pipeline's account                  |
 | Model        | A named trained model                                                                                       | A person detector                                    |
 | Version      | One uploaded iteration of a model, in a supported input format, that never changes once stored              | The detector's third version, as safetensors         |
 | Tag          | A key with one value set on a model, to group and report on models                                          | `project=acme`                                       |
-| Upload       | A file sent in parts, resumable until it completes or is cancelled                                          | A 4 GB version cut halfway and resumed               |
+| Upload       | A file sent in byte ranges, resumable until it completes, is cancelled or its lifetime ends                  | A 4 GB version cut halfway and resumed               |
 | Build        | A version converted for one runtime, in one quantization, traceable to its version                          | The third version for LiteRT in int8                 |
 | Profile      | Named export choices for one kind of device: runtime, input size, quantization                              | "Door camera": ONNX Runtime, 640x640, int8           |
 | Sample set   | Representative inputs for a model, already prepared the way it expects, reused across its versions          | 500 preprocessed camera frames                       |
@@ -59,7 +59,8 @@ erDiagram
 - A damaged or unsupported upload is refused with a clear reason.
 - A plain `.pt` file is refused, since rebuilding the model needs the team's own code.
 - A version is deleted only when no build uses it, otherwise the refusal lists the builds.
-- An unfinished upload is cancelled after a fixed limit, and its parts are removed.
+- An unfinished upload is cancelled when the lifetime chosen as it starts ends, and its parts are removed.
+- A file over its organisation's size cap is refused, naming the cap.
 - Exporting the same version with the same choices returns the existing build.
 - A build records its version, quantization, profile choices and sample set, so editing a profile leaves existing builds unchanged.
 - A failed export says why, and never falls back to another runtime or quantization.

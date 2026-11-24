@@ -31,7 +31,8 @@ flowchart LR
 - Scopes every query by the service account's organisation, answering the same `404` for a missing resource and another organisation's.
 - Streams every byte between clients and the storage, never loading a whole file in memory.
 - Checks only each file's SHA-256 on arrival for now: the structure and architecture checks wait for the first runner.
-- Takes each file in one `PUT` for now, and in parts resumed from the last part received once the Resumable uploads card lands.
+- Takes each file in byte-range chunks resumed from the last byte received, each file within its organisation's size cap.
+- Sweeps unfinished uploads every 10 minutes, cancelling those past their lifetime, until the worker exists.
 - Queues check and export jobs for the worker, returning the existing build for an export already made.
 - Issues signed upload links valid for one file and one hour, and receives the raw file itself, so the storage stays private.
 - Issues signed download links valid for one build and a short time, and serves them with HTTP range requests so downloads resume.
@@ -53,7 +54,7 @@ flowchart LR
 - Takes jobs from the job queue, starts one throwaway runner per job through the runner backend, hands it its inputs and collects its outputs.
 - The runner backend is a pluggable interface, picked by configuration.
 - Stores builds beside their version, and records a failure with its reason.
-- Cleans up uploads left unfinished past the fixed limit.
+- Cleans up uploads left unfinished past their lifetime, taking over the API's sweep once it exists.
 
 ### Job queue
 
@@ -114,6 +115,8 @@ An install needs one Postgres database, one S3 bucket and an admin key, nothing 
 | `S3_SECRET_ACCESS_KEY` | The storage secret key                       |
 | `ADMIN_KEY`            | The key the admin API accepts, from which the signed link key is derived, so rotating it voids open links |
 | `PORT`                 | The API port, `3100` by default              |
+| `MAX_CONFIG_SIZE`      | The default cap in bytes on a config file, `1048576` by default |
+| `MAX_WEIGHTS_SIZE`     | The default cap in bytes on a weights file, `2147483648` by default |
 
 ## Deployment
 
@@ -130,4 +133,8 @@ An install needs one Postgres database, one S3 bucket and an admin key, nothing 
 - How a serverless runner gets its inputs and returns its outputs with no network and no storage access.
 - Whether an upload's model check, deferred to the first runner card, answers synchronously or through a notification, since it needs a runner.
 - Whether parts of unfinished uploads count toward an organisation's storage limit.
-- Fixed limits: unfinished upload lifetime, download link lifetime, sample set size.
+- Fixed limits: download link lifetime, sample set size.
+
+## Settled
+
+- An unfinished upload's lifetime is chosen per upload, 24 hours by default and from 1 hour to 30 days.
