@@ -65,7 +65,11 @@ func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceacc
 }
 
 func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	models, err := m.Models.ListModels(r.Context(), s.OrganisationID)
+	tag, err := tagFilter(r)
+	if err != nil {
+		return err
+	}
+	models, err := model.ListModels(r.Context(), m.Models, s.OrganisationID, tag)
 	if err != nil {
 		return err
 	}

@@ -123,6 +123,11 @@ func send(t *testing.T, req *http.Request) response {
 
 func call(t *testing.T, method, url, key string, body any) response {
 	t.Helper()
+	return send(t, request(t, method, url, key, body))
+}
+
+func request(t *testing.T, method, url, key string, body any) *http.Request {
+	t.Helper()
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
@@ -138,7 +143,7 @@ func call(t *testing.T, method, url, key string, body any) response {
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
-	return send(t, req)
+	return req
 }
 
 func decode[T any](t *testing.T, res response) T {
@@ -201,11 +206,16 @@ type pendingUpload struct {
 	UploadExpiresAt time.Time `json:"upload_expires_at"`
 }
 
-func newModel(t *testing.T, server *httptest.Server, key, name string) string {
+func registerModel(t *testing.T, server *httptest.Server, key, name string) model.Model {
 	t.Helper()
 	res := call(t, http.MethodPost, server.URL+"/models", key, map[string]string{"name": name})
 	wantStatus(t, res, http.StatusCreated)
-	return decode[model.Model](t, res).ID
+	return decode[model.Model](t, res)
+}
+
+func newModel(t *testing.T, server *httptest.Server, key, name string) string {
+	t.Helper()
+	return registerModel(t, server, key, name).ID
 }
 
 func startRequest(name string, v version) map[string]any {

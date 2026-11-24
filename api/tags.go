@@ -1,0 +1,64 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/neblens/kourou/domain/model"
+	"github.com/neblens/kourou/domain/serviceaccount"
+)
+
+type tagRequest struct {
+	Value string `json:"value"`
+}
+
+func tagFilter(r *http.Request) (model.Tag, error) {
+	query := r.URL.Query()
+	if !query.Has("tag") {
+		return model.Tag{}, nil
+	}
+	key, value, found := strings.Cut(query.Get("tag"), "=")
+	if !found || key+value == "" {
+		return model.Tag{}, fmt.Errorf("%w: tag must be key=value", errInvalidRequest)
+	}
+	return model.Tag{Key: key, Value: value}, nil
+}
+
+func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	var req tagRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		return err
+	}
+	if err := model.SetTag(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), model.Tag{Key: r.PathValue("key"), Value: req.Value}); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (m routes) removeTag(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	if err := model.RemoveTag(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("key")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	storage, err := model.StorageByKey(r.Context(), m.Models, s.OrganisationID, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, storage)
+	return nil
+}
+
+func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	storage, err := model.StorageByTag(r.Context(), m.Models, s.OrganisationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")})
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, storage)
+	return nil
+}
