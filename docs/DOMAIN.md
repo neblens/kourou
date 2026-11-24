@@ -45,7 +45,7 @@ erDiagram
 - A request without a valid key is refused, learning nothing about what exists.
 - An install starts with one default organisation, so a single company needs no setup.
 - Only the admin API creates organisations, sets their storage limits and registers or withdraws service accounts.
-- An organisation's used storage counts its versions, builds and sample sets.
+- An organisation's used storage counts its versions, the received parts of their unfinished uploads, builds and sample sets.
 - An upload or export that would push an organisation past its storage limit is refused, naming the limit.
 - A storage limit of `-1` means unlimited storage, and the default organisation starts at `-1`.
 - Every upload and export notification carries the model's used storage, per version, per build and in total.
@@ -54,7 +54,7 @@ erDiagram
 - A model appears once registered, and an upload never creates one.
 - A model carries one value per tag key, and setting a key again replaces its value.
 - A model's used storage counts in full toward each of its tags.
-- Tag key and value length and the number of tags per model are capped by fixed limits.
+- A tag key is 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit, a value is 1 to 255 characters other than `.` or `..` with no invisible character, and a model carries at most 20 tags.
 - Another organisation's tag answers like a missing one.
 - A damaged or unsupported upload is refused with a clear reason.
 - A plain `.pt` file is refused, since rebuilding the model needs the team's own code.

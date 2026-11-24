@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+      - run: make fmt-check
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: kourou
+          POSTGRES_PASSWORD: kourou
+          POSTGRES_DB: kourou_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kourou -d kourou_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://kourou:kourou@localhost:5432/kourou_test
+      S3_ENDPOINT: http://localhost:3900
+      S3_BUCKET: kourou
+      S3_ACCESS_KEY_ID: kourou
+      S3_SECRET_ACCESS_KEY: kourou
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start SeaweedFS
+        run: |
+          docker run -d -p 3900:3900 -e AWS_ACCESS_KEY_ID=kourou -e AWS_SECRET_ACCESS_KEY=kourou chrislusf/seaweedfs:4.53 \
+            server -dir=/data -s3 -s3.port=3900 -master.port=3901 -volume.port=3902 -filer.port=3903
+          timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:3900; do sleep 1; done'
+      - run: make test

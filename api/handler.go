@@ -36,5 +36,9 @@ func newHandler(cfg Config, caps model.Caps) http.Handler {
 	mux.Handle("PUT /models/{model_id}/versions/{version_id}/{file}", requireSignedLink(rt.links, rt.receiveChunk))
 	mux.Handle("GET /models/{model_id}/versions/{version_id}/{file}", requireServiceAccount(cfg.ServiceAccounts, rt.fetchFile))
 	mux.Handle("DELETE /models/{model_id}/versions/{version_id}", requireServiceAccount(cfg.ServiceAccounts, rt.deleteVersion))
+	mux.Handle("PUT /models/{model_id}/tags/{key}", requireServiceAccount(cfg.ServiceAccounts, rt.setTag))
+	mux.Handle("DELETE /models/{model_id}/tags/{key}", requireServiceAccount(cfg.ServiceAccounts, rt.removeTag))
+	mux.Handle("GET /tags/{key}/storage", requireServiceAccount(cfg.ServiceAccounts, rt.keyStorage))
+	mux.Handle("GET /tags/{key}/{value}/storage", requireServiceAccount(cfg.ServiceAccounts, rt.tagStorage))
 	return mux
 }

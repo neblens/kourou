@@ -19,6 +19,8 @@ const (
 	fileMissing       = "(v.config_size IS NULL OR v.weights_size IS NULL)"
 	versionUnfinished = "v.cancelled_at IS NULL AND " + fileMissing
 	versionCancelled  = "(v.cancelled_at IS NOT NULL OR (v.upload_expires_at <= now() AND " + fileMissing + "))"
+	modelUsedStorage  = `coalesce((SELECT sum(CASE WHEN v.config_object IS NOT NULL THEN v.config_size ELSE 0 END + CASE WHEN v.weights_object IS NOT NULL THEN v.weights_size ELSE 0 END
+		+ coalesce((SELECT sum(u.received) FROM uploads u WHERE u.version_id = v.id), 0)) FROM versions v WHERE v.model_id = m.id), 0)::bigint`
 )
 
 var storeFile = map[string]string{
@@ -31,7 +33,7 @@ type models struct {
 }
 
 func (r models) CreateModel(ctx context.Context, organisationID, name string) (model.Model, error) {
-	m := model.Model{Name: name}
+	m := model.Model{Name: name, Tags: map[string]string{}}
 	err := r.pool.QueryRow(ctx, "INSERT INTO models (id, organisation_id, name) VALUES ($1, $2, $3) RETURNING id, created_at", uuid.NewV7().String(), organisationID, name).Scan(&m.ID, &m.CreatedAt)
 	if err != nil {
 		return model.Model{}, fmt.Errorf("create model: %w", err)
@@ -39,8 +41,14 @@ func (r models) CreateModel(ctx context.Context, organisationID, name string) (m
 	return m, nil
 }
 
-func (r models) ListModels(ctx context.Context, organisationID string) ([]model.Model, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id, name, created_at FROM models WHERE organisation_id = $1 ORDER BY name, created_at", organisationID)
+func (r models) ListModels(ctx context.Context, organisationID string, tag model.Tag) ([]model.Model, error) {
+	query := `SELECT m.id, m.name, m.created_at, coalesce((SELECT jsonb_object_agg(t.key, t.value) FROM model_tags t WHERE t.model_id = m.id), '{}') FROM models m`
+	args := []any{organisationID}
+	if tag != (model.Tag{}) {
+		query += " JOIN model_tags f ON f.model_id = m.id AND f.key = $2 AND f.value = $3"
+		args = append(args, tag.Key, tag.Value)
+	}
+	rows, err := r.pool.Query(ctx, query+" WHERE m.organisation_id = $1 ORDER BY m.name, m.created_at", args...)
 	if err != nil {
 		return nil, fmt.Errorf("list models: %w", err)
 	}
@@ -223,6 +231,81 @@ func (r models) DeleteVersion(ctx context.Context, organisationID, versionID str
 		return fmt.Errorf("delete version: %w", err)
 	}
 	return nil
+}
+
+func (r models) SetTag(ctx context.Context, organisationID, modelID string, t model.Tag, limit int) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		locked, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organisation_id = $2 FOR NO KEY UPDATE", modelID, organisationID)
+		if err != nil {
+			return fmt.Errorf("lock model: %w", err)
+		}
+		if locked.RowsAffected() == 0 {
+			return model.ErrNotFound
+		}
+		set, err := tx.Exec(ctx, `INSERT INTO model_tags (model_id, key, value) SELECT $1::uuid, $2, $3
+			WHERE (SELECT count(*) FROM model_tags WHERE model_id = $1::uuid AND key <> $2) < $4
+			ON CONFLICT (model_id, key) DO UPDATE SET value = EXCLUDED.value`, modelID, t.Key, t.Value, limit)
+		if err != nil {
+			return fmt.Errorf("set tag: %w", err)
+		}
+		if set.RowsAffected() == 0 {
+			return model.ErrTooManyTags
+		}
+		return nil
+	})
+}
+
+func (r models) RemoveTag(ctx context.Context, organisationID, modelID, key string) error {
+	var found bool
+	err := r.pool.QueryRow(ctx, `WITH m AS (SELECT id FROM models WHERE id = $1 AND organisation_id = $2),
+		removed AS (DELETE FROM model_tags t USING m WHERE t.model_id = m.id AND t.key = $3)
+		SELECT EXISTS (SELECT 1 FROM m)`, modelID, organisationID, key).Scan(&found)
+	if err != nil {
+		return fmt.Errorf("remove tag: %w", err)
+	}
+	if !found {
+		return model.ErrNotFound
+	}
+	return nil
+}
+
+func (r models) KeyStorage(ctx context.Context, organisationID, key string) (model.KeyStorage, error) {
+	rows, err := r.pool.Query(ctx, `SELECT t.value, sum(s.used)::bigint
+		FROM (SELECT m.id, `+modelUsedStorage+` AS used FROM models m WHERE m.organisation_id = $1) s
+		LEFT JOIN model_tags t ON t.model_id = s.id AND t.key = $2
+		GROUP BY t.value ORDER BY t.value`, organisationID, key)
+	if err != nil {
+		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
+	}
+	s := model.KeyStorage{Key: key, Values: []model.TagUsage{}}
+	var value *string
+	var used int64
+	_, err = pgx.ForEachRow(rows, []any{&value, &used}, func() error {
+		if value == nil {
+			s.Untagged = used
+		} else {
+			s.Values = append(s.Values, model.TagUsage{Value: *value, UsedStorage: used})
+		}
+		return nil
+	})
+	if err != nil {
+		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
+	}
+	return s, nil
+}
+
+func (r models) TaggedModels(ctx context.Context, organisationID string, t model.Tag) ([]model.ModelUsage, error) {
+	rows, err := r.pool.Query(ctx, `SELECT m.id, m.name, `+modelUsedStorage+`
+		FROM models m JOIN model_tags t ON t.model_id = m.id AND t.key = $2 AND t.value = $3
+		WHERE m.organisation_id = $1 ORDER BY m.name, m.created_at`, organisationID, t.Key, t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("list tagged models: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[model.ModelUsage])
+	if err != nil {
+		return nil, fmt.Errorf("list tagged models: %w", err)
+	}
+	return list, nil
 }
 
 func one[T any](rows pgx.Rows, missing error) (T, error) {

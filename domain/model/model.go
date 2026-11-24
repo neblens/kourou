@@ -24,9 +24,10 @@ var (
 )
 
 type Model struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        string            `json:"id"`
+	Name      string            `json:"name"`
+	CreatedAt time.Time         `json:"created_at"`
+	Tags      map[string]string `json:"tags"`
 }
 
 type Version struct {
@@ -55,7 +56,11 @@ type File struct {
 
 type Repository interface {
 	CreateModel(ctx context.Context, organisationID, name string) (Model, error)
-	ListModels(ctx context.Context, organisationID string) ([]Model, error)
+	ListModels(ctx context.Context, organisationID string, tag Tag) ([]Model, error)
+	SetTag(ctx context.Context, organisationID, modelID string, t Tag, limit int) error
+	RemoveTag(ctx context.Context, organisationID, modelID, key string) error
+	KeyStorage(ctx context.Context, organisationID, key string) (KeyStorage, error)
+	TaggedModels(ctx context.Context, organisationID string, t Tag) ([]ModelUsage, error)
 	ListVersions(ctx context.Context, organisationID, modelID string) ([]Version, error)
 	Version(ctx context.Context, organisationID, modelID, versionID string) (Version, error)
 	CreateVersion(ctx context.Context, organisationID, modelID string, v Version, uploadExpiresAt time.Time, uploads []Upload) error

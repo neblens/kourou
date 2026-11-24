@@ -2,7 +2,7 @@
 
 This describes the target the [Kourou board](https://github.com/orgs/neblens/projects/2) sets.
 
-Built so far: the API with organisations, service accounts and model version storage (routes in [API.md](API.md)), and the `migrate` binary.
+Built so far: the API with organisations, service accounts, model version storage and model tags with their storage totals (routes in [API.md](API.md)), and the `migrate` binary.
 
 ## Overview
 
@@ -84,8 +84,7 @@ flowchart LR
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
 - The Go code owns the schema and its migrations, embedded SQL files in `driver/postgres/migrations` applied by `migrate` before the API, which refuses to start while one is pending.
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
-- Each tag's used storage total is kept ready, changed with each file stored or deleted and each tag set or removed.
-- A background check on a fixed schedule corrects those totals.
+- Tag storage totals are summed at query time in one query per request, with no stored total and no background check.
 
 ### S3-compatible storage
 
@@ -132,9 +131,9 @@ An install needs one Postgres database, one S3 bucket and an admin key, nothing 
 - Which setting picks the runner backend, and each backend's own settings.
 - How a serverless runner gets its inputs and returns its outputs with no network and no storage access.
 - Whether an upload's model check, deferred to the first runner card, answers synchronously or through a notification, since it needs a runner.
-- Whether parts of unfinished uploads count toward an organisation's storage limit.
 - Fixed limits: download link lifetime, sample set size.
 
 ## Settled
 
 - An unfinished upload's lifetime is chosen per upload, 24 hours by default and from 1 hour to 30 days.
+- Received parts of unfinished uploads count toward used storage.
