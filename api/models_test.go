@@ -285,7 +285,7 @@ func TestStartingAnUploadOnAnUnknownModelIsNotFound(t *testing.T) {
 		modelID string
 	}{
 		{"another organisation's", newModel(t, server, owner.key, "detector")},
-		{"unknown", uuid.New().String()},
+		{"unknown", uuid.NewV7().String()},
 		{"malformed", "not-a-uuid"},
 	}
 	for _, tt := range tests {
@@ -303,7 +303,7 @@ func TestOtherOrganisationsOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 	modelID := newModel(t, server, owner.key, "detector")
 	stored := upload(t, server, owner.key, modelID, "v1", newVersion())
 	pending := startUpload(t, server, owner.key, modelID, "v2", newVersion())
-	missing := uuid.New().String()
+	missing := uuid.NewV7().String()
 	tests := []struct {
 		name    string
 		key     string
@@ -348,7 +348,7 @@ func TestVersionUnderAnotherModelIsNotFound(t *testing.T) {
 
 func TestUploadOverTheConcurrencyCapIsAskedToRetry(t *testing.T) {
 	full := routes{uploads: make(chan struct{}), links: newUploadLinks(testAdminKey)}
-	modelID, versionID := uuid.New().String(), uuid.New().String()
+	modelID, versionID := uuid.NewV7().String(), uuid.NewV7().String()
 	req := httptest.NewRequest(http.MethodPut, full.links.url(modelID, versionID, model.FileConfig, time.Now().Add(time.Hour)), nil)
 	req.SetPathValue("model_id", modelID)
 	req.SetPathValue("version_id", versionID)

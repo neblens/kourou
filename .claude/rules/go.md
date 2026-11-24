@@ -32,6 +32,7 @@ paths:
 - Stream large bodies with `io.Reader` / `io.Copy`, never `io.ReadAll` on a model file.
 - Bound every goroutine's lifetime by a context or a `sync.WaitGroup`, never fire and forget.
 - No `panic` outside `main` and impossible states.
+- Generate every ID in Go with `uuid.NewV7()`, never with a database default.
 
 ## Lint and format
 

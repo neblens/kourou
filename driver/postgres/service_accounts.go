@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,7 +19,7 @@ type serviceAccounts struct {
 }
 
 func (r serviceAccounts) Register(ctx context.Context, organisationID, name string, keyHash []byte) (serviceaccount.ServiceAccount, error) {
-	rows, err := r.pool.Query(ctx, "INSERT INTO service_accounts (organisation_id, name, key_hash) VALUES ($1, $2, $3) RETURNING "+serviceAccountColumns, organisationID, name, keyHash)
+	rows, err := r.pool.Query(ctx, "INSERT INTO service_accounts (id, organisation_id, name, key_hash) VALUES ($1, $2, $3, $4) RETURNING "+serviceAccountColumns, uuid.NewV7().String(), organisationID, name, keyHash)
 	if err != nil {
 		return serviceaccount.ServiceAccount{}, fmt.Errorf("insert service account: %w", err)
 	}

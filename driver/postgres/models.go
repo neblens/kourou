@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,7 +32,7 @@ type models struct {
 
 func (r models) CreateModel(ctx context.Context, organisationID, name string) (model.Model, error) {
 	m := model.Model{Name: name}
-	err := r.pool.QueryRow(ctx, "INSERT INTO models (organisation_id, name) VALUES ($1, $2) RETURNING id, created_at", organisationID, name).Scan(&m.ID, &m.CreatedAt)
+	err := r.pool.QueryRow(ctx, "INSERT INTO models (id, organisation_id, name) VALUES ($1, $2, $3) RETURNING id, created_at", uuid.NewV7().String(), organisationID, name).Scan(&m.ID, &m.CreatedAt)
 	if err != nil {
 		return model.Model{}, fmt.Errorf("create model: %w", err)
 	}

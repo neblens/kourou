@@ -31,8 +31,8 @@ func TestUploadPastItsLifetimeIsCancelledBeforeTheSweep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := model.Version{ID: uuid.New().String(), Name: "v1", ConfigSHA256: "config", WeightsSHA256: "weights"}
-	config := model.Upload{File: model.FileConfig, Size: 10, Object: uuid.New().String(), StorageUploadID: "storage-upload"}
+	v := model.Version{ID: uuid.NewV7().String(), Name: "v1", ConfigSHA256: "config", WeightsSHA256: "weights"}
+	config := model.Upload{File: model.FileConfig, Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
 	if err := repo.CreateVersion(ctx, orgID, m.ID, v, time.Now().Add(-time.Minute), []model.Upload{config}); err != nil {
 		t.Fatal(err)
 	}
@@ -54,14 +54,15 @@ func TestSweepReleasesFilesOfVersionsLeftPendingBeforeResumableUploads(t *testin
 	if _, err := db.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Down(ctx); err != nil {
-		t.Fatal(err)
+	for reverted := ""; reverted != "20261124120000_resumable_uploads"; {
+		var err error
+		if reverted, err = db.Down(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
-	orgID := defaultOrganisation(t, db)
-	var versionID, object string
-	err := db.pool.QueryRow(ctx, `WITH m AS (INSERT INTO models (organisation_id, name) VALUES ($1, 'detector') RETURNING id)
-		INSERT INTO versions (model_id, name, config_size, config_sha256, config_object, weights_sha256)
-		SELECT id, 'v1', 10, 'config', gen_random_uuid(), 'weights' FROM m RETURNING id, config_object::text`, orgID).Scan(&versionID, &object)
+	orgID, modelID, versionID, object := defaultOrganisation(t, db), uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String()
+	_, err := db.pool.Exec(ctx, `WITH m AS (INSERT INTO models (id, organisation_id, name) VALUES ($2, $1, 'detector'))
+		INSERT INTO versions (id, model_id, name, config_size, config_sha256, config_object, weights_sha256) VALUES ($3, $2, 'v1', 10, 'config', $4, 'weights')`, orgID, modelID, versionID, object)
 	if err != nil {
 		t.Fatal(err)
 	}

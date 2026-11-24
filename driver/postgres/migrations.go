@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -57,7 +58,21 @@ func (db *DB) Up(ctx context.Context) ([]string, error) {
 			applied = append(applied, base)
 		}
 	}
-	return applied, nil
+	return applied, db.seedDefaultOrganisation(ctx)
+}
+
+func (db *DB) seedDefaultOrganisation(ctx context.Context) error {
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO organisations (id, name) SELECT $1, 'default' WHERE NOT EXISTS (SELECT 1 FROM organisations)", uuid.NewV7().String())
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("seed default organisation: %w", err)
+	}
+	return nil
 }
 
 func (db *DB) apply(ctx context.Context, base string) (bool, error) {

@@ -219,7 +219,7 @@ func TestRegisteringAServiceAccountInAnUnknownOrganisationIsNotFound(t *testing.
 		name           string
 		organisationID string
 	}{
-		{"unknown", uuid.New().String()},
+		{"unknown", uuid.NewV7().String()},
 		{"malformed", "not-a-uuid"},
 	}
 	for _, tt := range tests {
@@ -290,5 +290,24 @@ func TestCapsOutOfBoundsAreRefused(t *testing.T) {
 				t.Fatalf("reason = %q, want %q", reason, tt.reason)
 			}
 		})
+	}
+}
+
+func TestEveryCreatedIDIsAUUIDv7(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t, server)
+	modelID := newModel(t, server, org.key, "detector")
+	serviceAccounts := decode[[]serviceaccount.ServiceAccount](t, call(t, http.MethodGet, server.URL+"/admin/organisations/"+org.id+"/service-accounts", testAdminKey, nil))
+
+	ids := map[string]string{"organisation": org.id, "service account": serviceAccounts[0].ID, "model": modelID, "version": upload(t, server, org.key, modelID, "v1", newVersion()).ID}
+
+	var notV7 []string
+	for kind, id := range ids {
+		if u, err := uuid.Parse(id); err != nil || u[6]>>4 != 7 {
+			notV7 = append(notV7, kind+" "+id)
+		}
+	}
+	if len(notV7) > 0 {
+		t.Fatalf("IDs not UUID v7: %v", notV7)
 	}
 }

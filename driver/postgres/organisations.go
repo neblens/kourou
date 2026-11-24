@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,7 +19,7 @@ type organisations struct {
 
 func (r organisations) Create(ctx context.Context, name string) (organisation.Organisation, error) {
 	o := organisation.Organisation{Name: name}
-	err := r.pool.QueryRow(ctx, "INSERT INTO organisations (name) VALUES ($1) RETURNING id, created_at", name).Scan(&o.ID, &o.CreatedAt)
+	err := r.pool.QueryRow(ctx, "INSERT INTO organisations (id, name) VALUES ($1, $2) RETURNING id, created_at", uuid.NewV7().String(), name).Scan(&o.ID, &o.CreatedAt)
 	if err != nil {
 		return organisation.Organisation{}, fmt.Errorf("create organisation: %w", err)
 	}

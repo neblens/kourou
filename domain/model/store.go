@@ -41,7 +41,7 @@ func StartUpload(ctx context.Context, repo Repository, storage Storage, organisa
 	if lifetimeSeconds < minUploadLifetime || lifetimeSeconds > maxUploadLifetime {
 		return UploadStatus{}, fmt.Errorf("%w: upload lifetime must be %d to %d seconds", ErrInvalidUpload, minUploadLifetime, maxUploadLifetime)
 	}
-	v.ID = uuid.New().String()
+	v.ID = uuid.NewV7().String()
 	uploads, err := createUploads(ctx, storage, organisationID, v)
 	if err != nil {
 		return UploadStatus{}, err
@@ -68,7 +68,7 @@ func createUploads(ctx context.Context, storage Storage, organisationID string, 
 	var uploads []Upload
 	for _, file := range []string{FileConfig, FileWeights} {
 		size, _, _ := v.file(file)
-		object := uuid.New().String()
+		object := uuid.NewV7().String()
 		uploadID, err := storage.CreateUpload(ctx, objectKey(organisationID, v.ID, file, object))
 		if err != nil {
 			abortAll(ctx, storage, organisationID, v.ID, uploads)

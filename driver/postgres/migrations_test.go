@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -75,11 +76,12 @@ func TestUpLeavesExactlyOneDefaultOrganisation(t *testing.T) {
 	}
 
 	var count int
-	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM organisations WHERE name = 'default'").Scan(&count); err != nil {
+	var id string
+	if err := db.pool.QueryRow(ctx, "SELECT count(*), coalesce(min(id::text), '') FROM organisations WHERE name = 'default'").Scan(&count, &id); err != nil {
 		t.Fatal(err)
 	}
-	if count != 1 {
-		t.Fatalf("default organisations = %d, want 1", count)
+	if u, err := uuid.Parse(id); count != 1 || err != nil || u[6]>>4 != 7 {
+		t.Fatalf("default organisations = %d with id %q, want 1 with a UUID v7", count, id)
 	}
 }
 
@@ -158,7 +160,10 @@ func TestResetRevertsKourouTablesOnlyAndReappliesEveryMigration(t *testing.T) {
 	if _, err := db.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.pool.Exec(ctx, "CREATE TABLE stray (id int); INSERT INTO organisations (name) VALUES ('acme')"); err != nil {
+	if _, err := db.pool.Exec(ctx, "CREATE TABLE stray (id int)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.pool.Exec(ctx, "INSERT INTO organisations (id, name) VALUES ($1, 'acme')", uuid.NewV7().String()); err != nil {
 		t.Fatal(err)
 	}
 
