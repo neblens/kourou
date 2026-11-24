@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/neblens/kourou/domain/model"
 )
 
 // shortcut: a link keeps working until it expires, up to an hour after its service account is withdrawn, bind links to the account once withdrawal must stop uploads at once.
@@ -57,4 +59,15 @@ func requireSignedLink(links uploadLinks, next func(w http.ResponseWriter, r *ht
 			fail(w, r, err)
 		}
 	})
+}
+
+type signedLinks struct {
+	ConfigURL  string    `json:"config_url"`
+	WeightsURL string    `json:"weights_url"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}
+
+func (l uploadLinks) fresh(modelID, versionID string) signedLinks {
+	expires := time.Now().Add(linkLifetime).Truncate(time.Second).UTC()
+	return signedLinks{l.url(modelID, versionID, model.FileConfig, expires), l.url(modelID, versionID, model.FileWeights, expires), expires}
 }

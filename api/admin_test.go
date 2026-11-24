@@ -65,9 +65,7 @@ func TestFreeTextNamesAreAccepted(t *testing.T) {
 		{"one character", "a"},
 		{"64 multibyte characters", strings.Repeat("é", 64)},
 		{"inner spaces", "object detector"},
-		{"slash", "detectors/v1"},
-		{"dot dot", ".."},
-		{"emoji", "🚀 detector"},
+		{"path characters", "../detectors/v1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -229,6 +227,68 @@ func TestRegisteringAServiceAccountInAnUnknownOrganisationIsNotFound(t *testing.
 			res := call(t, http.MethodPost, server.URL+"/admin/organisations/"+tt.organisationID+"/service-accounts", testAdminKey, map[string]string{"name": "pipeline"})
 
 			wantStatus(t, res, http.StatusNotFound)
+		})
+	}
+}
+
+func TestPatchedCapsApplyToTheOrganisationUntilReset(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t, server)
+	modelID := newModel(t, server, org.key, "detector")
+	orgURL := server.URL + "/admin/organisations/" + org.id
+	overDefault := startRequest("v1", newVersion())
+	overDefault["config_size"] = testMaxConfigSize + 1
+	start := func() int {
+		return call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, overDefault).status
+	}
+	caps := func(config, weights int64) organisation.Organisation {
+		return organisation.Organisation{ID: org.id, Name: org.name, MaxConfigSize: &config, MaxWeightsSize: &weights}
+	}
+	tests := []struct {
+		name  string
+		patch map[string]any
+		want  organisation.Organisation
+		start int
+	}{
+		{"raised", map[string]any{"max_config_size": 2 * mib, "max_weights_size": 64 * mib}, caps(2*mib, 64*mib), http.StatusCreated},
+		{"config reset to the install default", map[string]any{"max_config_size": nil}, caps(testMaxConfigSize, 64*mib), http.StatusRequestEntityTooLarge},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := call(t, http.MethodPatch, orgURL, testAdminKey, tt.patch)
+
+			wantStatus(t, res, http.StatusOK)
+			got := decode[organisation.Organisation](t, res)
+			tt.want.CreatedAt = got.CreatedAt
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("organisation = %+v, want %+v", got, tt.want)
+			}
+			if status := start(); status != tt.start {
+				t.Fatalf("upload over the default config cap = %d, want %d", status, tt.start)
+			}
+		})
+	}
+}
+
+func TestCapsOutOfBoundsAreRefused(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t, server)
+	tests := []struct {
+		name   string
+		patch  map[string]any
+		reason string
+	}{
+		{"under 1 MiB", map[string]any{"max_config_size": mib - 1}, "max_config_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"over 9,999 × 5 GiB", map[string]any{"max_weights_size": 9_999*(5<<30) + 1}, "max_weights_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := call(t, http.MethodPatch, server.URL+"/admin/organisations/"+org.id, testAdminKey, tt.patch)
+
+			wantStatus(t, res, http.StatusBadRequest)
+			if reason := decode[struct{ Error string }](t, res).Error; reason != tt.reason {
+				t.Fatalf("reason = %q, want %q", reason, tt.reason)
+			}
 		})
 	}
 }

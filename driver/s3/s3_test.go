@@ -5,28 +5,7 @@ import (
 	"crypto/rand"
 	"os"
 	"testing"
-
-	"github.com/aws/aws-sdk-go-v2/aws"
-	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 )
-
-const interruptedAfter = 32 << 20
-
-type interruptedBody struct {
-	read       int
-	disconnect context.CancelFunc
-}
-
-func (b *interruptedBody) Read(p []byte) (int, error) {
-	if b.read >= interruptedAfter {
-		b.disconnect()
-		return 0, context.Canceled
-	}
-	n := min(len(p), interruptedAfter-b.read)
-	clear(p[:n])
-	b.read += n
-	return n, nil
-}
 
 func testConfig() Config {
 	return Config{
@@ -46,24 +25,22 @@ func TestEnsureBucketRefusesAWrongSecret(t *testing.T) {
 	}
 }
 
-func TestPutInterruptedByADisconnectLeavesNoParts(t *testing.T) {
+func TestAbortingAnUploadTwiceIsNotAnError(t *testing.T) {
+	ctx := context.Background()
 	bucket := New(testConfig())
-	if err := bucket.EnsureBucket(context.Background()); err != nil {
+	if err := bucket.EnsureBucket(ctx); err != nil {
 		t.Fatal(err)
 	}
 	key := "test/" + rand.Text()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	if err := bucket.Put(ctx, key, &interruptedBody{disconnect: cancel}); err == nil {
-		t.Fatal("Put succeeded, want an error")
-	}
-
-	out, err := bucket.client.ListMultipartUploads(context.Background(), &awss3.ListMultipartUploadsInput{Bucket: aws.String(bucket.name), Prefix: aws.String(key)})
+	uploadID, err := bucket.CreateUpload(ctx, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Uploads) != 0 {
-		t.Fatalf("multipart uploads left = %d, want 0", len(out.Uploads))
+	if err := bucket.AbortUpload(ctx, key, uploadID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := bucket.AbortUpload(ctx, key, uploadID); err != nil {
+		t.Fatalf("second AbortUpload = %v, want nil", err)
 	}
 }

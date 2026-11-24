@@ -18,6 +18,9 @@ var (
 	ErrChecksumMismatch = errors.New("checksum mismatch, upload refused as damaged")
 	ErrInvalidUpload    = errors.New("invalid upload")
 	ErrTooLarge         = errors.New("file too large")
+	ErrCancelled        = errors.New("upload cancelled")
+	ErrWrongOffset      = errors.New("wrong offset")
+	ErrUploadGone       = errors.New("storage upload gone")
 )
 
 type Model struct {
@@ -41,6 +44,7 @@ type Version struct {
 type PendingVersion struct {
 	OrganisationID string
 	Version
+	Cancelled bool
 }
 
 type File struct {
@@ -54,14 +58,23 @@ type Repository interface {
 	ListModels(ctx context.Context, organisationID string) ([]Model, error)
 	ListVersions(ctx context.Context, organisationID, modelID string) ([]Version, error)
 	Version(ctx context.Context, organisationID, modelID, versionID string) (Version, error)
-	CreateVersion(ctx context.Context, organisationID, modelID string, v Version) (Version, error)
+	CreateVersion(ctx context.Context, organisationID, modelID string, v Version, uploadExpiresAt time.Time, uploads []Upload) error
 	PendingVersion(ctx context.Context, modelID, versionID string) (PendingVersion, error)
+	Upload(ctx context.Context, versionID, file string) (Upload, error)
+	SaveProgress(ctx context.Context, versionID string, from int64, u Upload) error
 	StoreFile(ctx context.Context, versionID, file string, size int64, object string) (Version, error)
+	UploadStatus(ctx context.Context, organisationID, modelID, versionID string) (UploadStatus, error)
+	CancelVersion(ctx context.Context, versionID string) ([]Abandoned, error)
+	CancelExpired(ctx context.Context, now time.Time) ([]Abandoned, error)
+	ReleaseFiles(ctx context.Context, versionID string) error
 	DeleteVersion(ctx context.Context, organisationID, versionID string) error
 }
 
 type Storage interface {
-	Put(ctx context.Context, key string, r io.Reader) error
+	CreateUpload(ctx context.Context, key string) (string, error)
+	PutPart(ctx context.Context, key, uploadID string, part int, r io.Reader, size int64) (string, error)
+	CompleteUpload(ctx context.Context, key, uploadID string, etags []string) error
+	AbortUpload(ctx context.Context, key, uploadID string) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, keys ...string) error
 }

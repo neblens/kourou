@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,9 +25,17 @@ import (
 	"github.com/neblens/kourou/driver/s3"
 )
 
-const testAdminKey = "test-admin-key-of-at-least-32-characters"
+const (
+	testAdminKey       = "test-admin-key-of-at-least-32-characters"
+	testMaxConfigSize  = 1 << 20
+	testMaxWeightsSize = 32 << 20
+	mib                = 1 << 20
+)
 
-var testAPI *Server
+var (
+	testAPI    *Server
+	testConfig Config
+)
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
@@ -51,14 +60,17 @@ func setup(ctx context.Context, db *postgres.DB) error {
 	if err := bucket.EnsureBucket(ctx); err != nil {
 		return err
 	}
-	var err error
-	testAPI, err = New(Config{
+	testConfig = Config{
 		AdminKey:        testAdminKey,
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		Models:          db.Models(),
 		Storage:         bucket,
-	})
+		MaxConfigSize:   strconv.Itoa(testMaxConfigSize),
+		MaxWeightsSize:  strconv.Itoa(testMaxWeightsSize),
+	}
+	var err error
+	testAPI, err = New(testConfig)
 	return err
 }
 
@@ -80,6 +92,17 @@ type response struct {
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	testServer := httptest.NewServer(testAPI.handler)
+	t.Cleanup(testServer.Close)
+	return testServer
+}
+
+func newServerWith(t *testing.T, cfg Config) *httptest.Server {
+	t.Helper()
+	api, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testServer := httptest.NewServer(api.handler)
 	t.Cleanup(testServer.Close)
 	return testServer
 }
@@ -171,10 +194,11 @@ func checksum(b []byte) string {
 }
 
 type pendingUpload struct {
-	ID         string    `json:"id"`
-	ConfigURL  string    `json:"config_url"`
-	WeightsURL string    `json:"weights_url"`
-	ExpiresAt  time.Time `json:"expires_at"`
+	ID              string    `json:"id"`
+	ConfigURL       string    `json:"config_url"`
+	WeightsURL      string    `json:"weights_url"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	UploadExpiresAt time.Time `json:"upload_expires_at"`
 }
 
 func newModel(t *testing.T, server *httptest.Server, key, name string) string {
@@ -184,25 +208,35 @@ func newModel(t *testing.T, server *httptest.Server, key, name string) string {
 	return decode[model.Model](t, res).ID
 }
 
+func startRequest(name string, v version) map[string]any {
+	return map[string]any{"name": name, "config_sha256": checksum(v.config), "weights_sha256": checksum(v.weights), "config_size": len(v.config), "weights_size": len(v.weights)}
+}
+
 func startUpload(t *testing.T, server *httptest.Server, key, modelID, name string, v version) pendingUpload {
 	t.Helper()
-	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", key, map[string]string{"name": name, "config_sha256": checksum(v.config), "weights_sha256": checksum(v.weights)})
+	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", key, startRequest(name, v))
 	wantStatus(t, res, http.StatusCreated)
 	return decode[pendingUpload](t, res)
 }
 
-func uploadRequest(t *testing.T, server *httptest.Server, link string, body []byte) *http.Request {
+func chunkRequest(t *testing.T, server *httptest.Server, link string, start, total int, body []byte) *http.Request {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPut, server.URL+link, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, start+len(body)-1, total))
 	return req
+}
+
+func chunk(t *testing.T, server *httptest.Server, link string, start, total int, body []byte) response {
+	t.Helper()
+	return send(t, chunkRequest(t, server, link, start, total, body))
 }
 
 func put(t *testing.T, server *httptest.Server, link string, body []byte) response {
 	t.Helper()
-	return send(t, uploadRequest(t, server, link, body))
+	return chunk(t, server, link, 0, len(body), body)
 }
 
 func upload(t *testing.T, server *httptest.Server, key, modelID, name string, v version) model.Version {
@@ -221,10 +255,9 @@ func listVersions(t *testing.T, server *httptest.Server, key, modelID string) []
 	return decode[[]model.Version](t, res)
 }
 
-func objectsUnder(t *testing.T, prefix string) []string {
-	t.Helper()
+func bucketClient() *awss3.Client {
 	cfg := storageConfig()
-	client := awss3.New(awss3.Options{
+	return awss3.New(awss3.Options{
 		Region:       "us-east-1",
 		BaseEndpoint: aws.String(cfg.Endpoint),
 		UsePathStyle: true,
@@ -232,13 +265,30 @@ func objectsUnder(t *testing.T, prefix string) []string {
 			return aws.Credentials{AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey}, nil
 		}),
 	})
-	out, err := client.ListObjectsV2(context.Background(), &awss3.ListObjectsV2Input{Bucket: aws.String(cfg.Bucket), Prefix: aws.String(prefix)})
+}
+
+func objectsUnder(t *testing.T, prefix string) []string {
+	t.Helper()
+	out, err := bucketClient().ListObjectsV2(context.Background(), &awss3.ListObjectsV2Input{Bucket: aws.String(storageConfig().Bucket), Prefix: aws.String(prefix)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var keys []string
 	for _, object := range out.Contents {
 		keys = append(keys, aws.ToString(object.Key))
+	}
+	return keys
+}
+
+func unfinishedUploadsUnder(t *testing.T, prefix string) []string {
+	t.Helper()
+	out, err := bucketClient().ListMultipartUploads(context.Background(), &awss3.ListMultipartUploadsInput{Bucket: aws.String(storageConfig().Bucket), Prefix: aws.String(prefix)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, upload := range out.Uploads {
+		keys = append(keys, aws.ToString(upload.Key))
 	}
 	return keys
 }

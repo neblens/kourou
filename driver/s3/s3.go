@@ -6,22 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 
 	"github.com/neblens/kourou/domain/model"
 )
 
-const (
-	defaultRegion    = "us-east-1"
-	abortPartTimeout = 30 * time.Second
-	partSize         = 5 << 20
-	partConcurrency  = 2
-)
+const defaultRegion = "us-east-1"
 
 type Config struct {
 	Endpoint        string
@@ -32,10 +27,9 @@ type Config struct {
 }
 
 type Bucket struct {
-	name     string
-	region   string
-	client   *awss3.Client
-	uploader *transfermanager.Client
+	name   string
+	region string
+	client *awss3.Client
 }
 
 func New(cfg Config) *Bucket {
@@ -50,14 +44,7 @@ func New(cfg Config) *Bucket {
 		options.BaseEndpoint = aws.String(cfg.Endpoint)
 		options.UsePathStyle = true
 	}
-	client := awss3.New(options)
-	uploader := transfermanager.New(client, func(o *transfermanager.Options) {
-		o.FailTimeout = abortPartTimeout
-		o.PartSizeBytes = partSize
-		o.MultipartUploadThreshold = partSize
-		o.Concurrency = partConcurrency
-	})
-	return &Bucket{name: cfg.Bucket, region: region, client: client, uploader: uploader}
+	return &Bucket{name: cfg.Bucket, region: region, client: awss3.New(options)}
 }
 
 func (b *Bucket) EnsureBucket(ctx context.Context) error {
@@ -75,10 +62,62 @@ func (b *Bucket) EnsureBucket(ctx context.Context) error {
 	return nil
 }
 
-func (b *Bucket) Put(ctx context.Context, key string, r io.Reader) error {
-	_, err := b.uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{Bucket: aws.String(b.name), Key: aws.String(key), Body: r})
+func (b *Bucket) CreateUpload(ctx context.Context, key string) (string, error) {
+	out, err := b.client.CreateMultipartUpload(ctx, &awss3.CreateMultipartUploadInput{Bucket: aws.String(b.name), Key: aws.String(key)})
 	if err != nil {
-		return fmt.Errorf("put object: %w", err)
+		return "", fmt.Errorf("create multipart upload: %w", err)
+	}
+	return aws.ToString(out.UploadId), nil
+}
+
+func (b *Bucket) PutPart(ctx context.Context, key, uploadID string, part int, r io.Reader, size int64) (string, error) {
+	out, err := b.client.UploadPart(ctx, &awss3.UploadPartInput{
+		Bucket:        aws.String(b.name),
+		Key:           aws.String(key),
+		UploadId:      aws.String(uploadID),
+		PartNumber:    aws.Int32(int32(part)),
+		Body:          r,
+		ContentLength: aws.Int64(size),
+	}, awss3.WithAPIOptions(v4.SwapComputePayloadSHA256ForUnsignedPayloadMiddleware))
+	if errorCode(err) == "NoSuchUpload" {
+		return "", fmt.Errorf("upload part %d: %w", part, model.ErrUploadGone)
+	}
+	if err != nil {
+		return "", fmt.Errorf("upload part %d: %w", part, err)
+	}
+	return aws.ToString(out.ETag), nil
+}
+
+func (b *Bucket) CompleteUpload(ctx context.Context, key, uploadID string, etags []string) error {
+	parts := make([]types.CompletedPart, len(etags))
+	for i, etag := range etags {
+		parts[i] = types.CompletedPart{PartNumber: aws.Int32(int32(i + 1)), ETag: aws.String(etag)}
+	}
+	_, err := b.client.CompleteMultipartUpload(ctx, &awss3.CompleteMultipartUploadInput{
+		Bucket:          aws.String(b.name),
+		Key:             aws.String(key),
+		UploadId:        aws.String(uploadID),
+		MultipartUpload: &types.CompletedMultipartUpload{Parts: parts},
+	})
+	switch errorCode(err) {
+	case "InvalidPart":
+		return fmt.Errorf("complete multipart upload: %w", model.ErrChecksumMismatch)
+	case "NoSuchUpload":
+		return fmt.Errorf("complete multipart upload: %w", model.ErrUploadGone)
+	}
+	if err != nil {
+		return fmt.Errorf("complete multipart upload: %w", err)
+	}
+	return nil
+}
+
+func (b *Bucket) AbortUpload(ctx context.Context, key, uploadID string) error {
+	_, err := b.client.AbortMultipartUpload(ctx, &awss3.AbortMultipartUploadInput{Bucket: aws.String(b.name), Key: aws.String(key), UploadId: aws.String(uploadID)})
+	if errorCode(err) == "NoSuchUpload" {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("abort multipart upload: %w", err)
 	}
 	return nil
 }
@@ -107,4 +146,11 @@ func (b *Bucket) Delete(ctx context.Context, keys ...string) error {
 		return fmt.Errorf("delete object %s: %s", aws.ToString(out.Errors[0].Key), aws.ToString(out.Errors[0].Message))
 	}
 	return nil
+}
+
+func errorCode(err error) string {
+	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
+		return apiErr.ErrorCode()
+	}
+	return ""
 }

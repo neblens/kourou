@@ -2,9 +2,11 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -13,13 +15,14 @@ import (
 )
 
 const (
-	maxUploadBody        = model.MaxWeightsSize
 	maxConcurrentUploads = 8
 	uploadIdleTimeout    = time.Minute
 	uploadRetryAfter     = "10"
 )
 
 var errBusy = errors.New("too many uploads in progress, retry later")
+
+var contentRange = regexp.MustCompile(`^bytes (\d+)-(\d+)/(\d+)$`)
 
 type idleTimeoutBody struct {
 	io.ReadCloser
@@ -40,9 +43,12 @@ func (b idleTimeoutBody) Read(p []byte) (int, error) {
 }
 
 type startUploadRequest struct {
-	Name          string `json:"name"`
-	ConfigSHA256  string `json:"config_sha256"`
-	WeightsSHA256 string `json:"weights_sha256"`
+	Name           string `json:"name"`
+	ConfigSHA256   string `json:"config_sha256"`
+	WeightsSHA256  string `json:"weights_sha256"`
+	ConfigSize     int64  `json:"config_size"`
+	WeightsSize    int64  `json:"weights_size"`
+	UploadLifetime int64  `json:"upload_lifetime"`
 }
 
 func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
@@ -77,29 +83,54 @@ func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceac
 }
 
 func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	var req startUploadRequest
+	req := startUploadRequest{UploadLifetime: model.DefaultUploadLifetime}
 	if err := decodeJSON(w, r, &req); err != nil {
 		return err
 	}
 	if err := validName(req.Name); err != nil {
 		return err
 	}
-	modelID := r.PathValue("model_id")
-	v, err := model.StartUpload(r.Context(), m.Models, s.OrganisationID, modelID, model.Version{Name: req.Name, ConfigSHA256: req.ConfigSHA256, WeightsSHA256: req.WeightsSHA256})
+	o, err := m.Organisations.ByID(r.Context(), s.OrganisationID)
 	if err != nil {
 		return err
 	}
-	expires := time.Now().Add(linkLifetime).Truncate(time.Second).UTC()
+	o = m.withCaps(o)
+	modelID := r.PathValue("model_id")
+	v := model.Version{Name: req.Name, ConfigSHA256: req.ConfigSHA256, WeightsSHA256: req.WeightsSHA256, ConfigSize: req.ConfigSize, WeightsSize: req.WeightsSize}
+	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, modelID, v, model.Caps{Config: *o.MaxConfigSize, Weights: *o.MaxWeightsSize}, req.UploadLifetime)
+	if err != nil {
+		return err
+	}
 	writeJSON(w, http.StatusCreated, struct {
-		ID         string    `json:"id"`
-		ConfigURL  string    `json:"config_url"`
-		WeightsURL string    `json:"weights_url"`
-		ExpiresAt  time.Time `json:"expires_at"`
-	}{v.ID, m.links.url(modelID, v.ID, model.FileConfig, expires), m.links.url(modelID, v.ID, model.FileWeights, expires), expires})
+		ID string `json:"id"`
+		signedLinks
+		UploadExpiresAt time.Time `json:"upload_expires_at"`
+	}{started.VersionID, m.links.fresh(modelID, started.VersionID), started.UploadExpiresAt})
 	return nil
 }
 
-func (m routes) receiveFile(w http.ResponseWriter, r *http.Request) error {
+func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	modelID := r.PathValue("model_id")
+	status, err := model.UploadState(r.Context(), m.Models, s.OrganisationID, modelID, r.PathValue("version_id"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, struct {
+		model.UploadStatus
+		signedLinks
+	}{status, m.links.fresh(modelID, status.VersionID)})
+	return nil
+}
+
+func (m routes) cancelUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	if err := model.Cancel(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 	select {
 	case m.uploads <- struct{}{}:
 		defer func() { <-m.uploads }()
@@ -107,17 +138,45 @@ func (m routes) receiveFile(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Retry-After", uploadRetryAfter)
 		return errBusy
 	}
-	body := http.MaxBytesReader(w, idleTimeoutBody{r.Body, http.NewResponseController(w)}, maxUploadBody)
-	v, stored, err := model.ReceiveFile(r.Context(), m.Models, m.Storage, r.PathValue("model_id"), r.PathValue("version_id"), r.PathValue("file"), body)
+	chunk, err := parseContentRange(r)
 	if err != nil {
 		return err
 	}
-	if !stored {
+	body := http.MaxBytesReader(w, idleTimeoutBody{r.Body, http.NewResponseController(w)}, chunk.Len())
+	receipt, err := model.ReceiveRange(r.Context(), m.Models, m.Storage, r.PathValue("model_id"), r.PathValue("version_id"), r.PathValue("file"), chunk, body)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", receipt.Received-1))
+	if !receipt.Stored {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	writeJSON(w, http.StatusCreated, v)
+	writeJSON(w, http.StatusCreated, receipt.Version)
 	return nil
+}
+
+func parseContentRange(r *http.Request) (model.Range, error) {
+	invalid := fmt.Errorf("%w: Content-Range must be bytes start-end/total", errInvalidRequest)
+	m := contentRange.FindStringSubmatch(r.Header.Get("Content-Range"))
+	if m == nil {
+		return model.Range{}, invalid
+	}
+	var n [3]int64
+	for i, digits := range m[1:] {
+		var err error
+		if n[i], err = strconv.ParseInt(digits, 10, 64); err != nil {
+			return model.Range{}, invalid
+		}
+	}
+	chunk := model.Range{Start: n[0], End: n[1], Total: n[2]}
+	if chunk.End < chunk.Start || chunk.End >= chunk.Total {
+		return model.Range{}, invalid
+	}
+	if r.ContentLength != chunk.Len() {
+		return model.Range{}, fmt.Errorf("%w: Content-Length must equal the range length", errInvalidRequest)
+	}
+	return chunk, nil
 }
 
 func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {

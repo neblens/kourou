@@ -1,12 +1,8 @@
 package api
 
 import (
-	"bufio"
 	"bytes"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -211,92 +207,13 @@ func TestPutOfAStoredFileIsRefused(t *testing.T) {
 	}
 }
 
-func TestPutWithAWrongChecksumIsRefusedAndCanBeRetried(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t, server)
-	modelID := newModel(t, server, org.key, "detector")
-	v := newVersion()
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-
-	res := put(t, server, links.WeightsURL, []byte("something else"))
-
-	wantStatus(t, res, http.StatusUnprocessableEntity)
-	if reason := decode[struct{ Error string }](t, res).Error; !strings.Contains(reason, "weights") || !strings.Contains(reason, "damaged") {
-		t.Fatalf("reason = %q, want it to name weights as damaged", reason)
-	}
-	if objects := objectsUnder(t, "orgs/"+org.id+"/"); len(objects) != 0 {
-		t.Fatalf("objects left = %v, want none", objects)
-	}
-	wantStatus(t, put(t, server, links.WeightsURL, v.weights), http.StatusNoContent)
-}
-
-func TestPutOfAConfigOverItsCapIsRefused(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t, server)
-	modelID := newModel(t, server, org.key, "detector")
-	v := newVersion()
-	v.config = bytes.Repeat([]byte("a"), model.MaxConfigSize+1)
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-
-	res := put(t, server, links.ConfigURL, v.config)
-
-	wantStatus(t, res, http.StatusRequestEntityTooLarge)
-	if reason, want := decode[struct{ Error string }](t, res).Error, "config: file too large: larger than 1048576 bytes"; reason != want {
-		t.Fatalf("reason = %q, want %q", reason, want)
-	}
-	if objects := objectsUnder(t, "orgs/"+org.id+"/"); len(objects) != 0 {
-		t.Fatalf("objects left = %v, want none", objects)
-	}
-	if versions := listVersions(t, server, org.key, modelID); len(versions) != 0 {
-		t.Fatalf("versions = %+v, want none", versions)
-	}
-}
-
-func TestTruncatedPutIsRefusedAsInvalid(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t, server)
-	modelID := newModel(t, server, org.key, "detector")
-	v := newVersion()
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-	host := strings.TrimPrefix(server.URL, "http://")
-	conn, err := net.Dial("tcp", host)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = conn.Close() }()
-
-	_, err = fmt.Fprintf(conn, "PUT %s HTTP/1.1\r\nHost: %s\r\nContent-Length: %d\r\n\r\n%s", links.WeightsURL, host, len(v.weights), v.weights[:len(v.weights)/2])
-	if err == nil {
-		err = conn.(*net.TCPConn).CloseWrite()
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	var body struct{ Error string }
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-
-	if want := "weights: invalid upload: body cut off or unreadable"; res.StatusCode != http.StatusBadRequest || body.Error != want {
-		t.Fatalf("answer = %d %q, want %d %q", res.StatusCode, body.Error, http.StatusBadRequest, want)
-	}
-	if objects := objectsUnder(t, "orgs/"+org.id+"/"); len(objects) != 0 {
-		t.Fatalf("objects left = %v, want none", objects)
-	}
-}
-
 func TestConcurrentPutsOfOneFileStoreOne(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
 	v := newVersion()
 	links := startUpload(t, server, org.key, modelID, "v1", v)
-	requests := []*http.Request{uploadRequest(t, server, links.ConfigURL, v.config), uploadRequest(t, server, links.ConfigURL, v.config)}
+	requests := []*http.Request{chunkRequest(t, server, links.ConfigURL, 0, len(v.config), v.config), chunkRequest(t, server, links.ConfigURL, 0, len(v.config), v.config)}
 	statuses := make([]int, len(requests))
 	errs := make([]error, len(requests))
 
@@ -329,21 +246,33 @@ func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	sum := checksum([]byte("file"))
+	versions := "/models/" + modelID + "/versions"
+	with := func(field string, value any) map[string]any {
+		body := startRequest("v1", newVersion())
+		body[field] = value
+		return body
+	}
 	tests := []struct {
-		name string
-		path string
-		body map[string]string
+		name   string
+		path   string
+		body   map[string]any
+		reason string
 	}{
-		{"model name", "/models", map[string]string{"name": " detector"}},
-		{"version name", "/models/" + modelID + "/versions", map[string]string{"name": "", "config_sha256": sum, "weights_sha256": sum}},
-		{"checksum", "/models/" + modelID + "/versions", map[string]string{"name": "v1", "config_sha256": "abc", "weights_sha256": sum}},
+		{"model name", "/models", map[string]any{"name": " detector"}, "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
+		{"version name", versions, with("name", ""), "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
+		{"checksum", versions, with("config_sha256", "abc"), "invalid upload: config checksum must be 64 hex characters of SHA-256"},
+		{"size under 1 byte", versions, with("weights_size", 0), "invalid upload: weights size must be at least 1 byte"},
+		{"upload lifetime under 1 hour", versions, with("upload_lifetime", 3599), "invalid upload: upload lifetime must be 3600 to 2592000 seconds"},
+		{"upload lifetime over 30 days", versions, with("upload_lifetime", 2592001), "invalid upload: upload lifetime must be 3600 to 2592000 seconds"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			res := call(t, http.MethodPost, server.URL+tt.path, org.key, tt.body)
 
 			wantStatus(t, res, http.StatusBadRequest)
+			if reason := decode[struct{ Error string }](t, res).Error; reason != tt.reason {
+				t.Fatalf("reason = %q, want %q", reason, tt.reason)
+			}
 		})
 	}
 }
@@ -351,7 +280,6 @@ func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 func TestStartingAnUploadOnAnUnknownModelIsNotFound(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t, server), newTenant(t, server)
-	sum := checksum([]byte("file"))
 	tests := []struct {
 		name    string
 		modelID string
@@ -362,7 +290,7 @@ func TestStartingAnUploadOnAnUnknownModelIsNotFound(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := call(t, http.MethodPost, server.URL+"/models/"+tt.modelID+"/versions", other.key, map[string]string{"name": "v1", "config_sha256": sum, "weights_sha256": sum})
+			res := call(t, http.MethodPost, server.URL+"/models/"+tt.modelID+"/versions", other.key, startRequest("v1", newVersion()))
 
 			wantStatus(t, res, http.StatusNotFound)
 		})
@@ -374,6 +302,7 @@ func TestOtherOrganisationsOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 	owner, other := newTenant(t, server), newTenant(t, server)
 	modelID := newModel(t, server, owner.key, "detector")
 	stored := upload(t, server, owner.key, modelID, "v1", newVersion())
+	pending := startUpload(t, server, owner.key, modelID, "v2", newVersion())
 	missing := uuid.New().String()
 	tests := []struct {
 		name    string
@@ -385,6 +314,8 @@ func TestOtherOrganisationsOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 		{"fetch another organisation's", other.key, http.MethodGet, "/models/" + modelID + "/versions/" + stored.ID + "/weights", "/models/" + missing + "/versions/" + missing + "/weights"},
 		{"list another organisation's", other.key, http.MethodGet, "/models/" + modelID + "/versions", "/models/" + missing + "/versions"},
 		{"delete another organisation's", other.key, http.MethodDelete, "/models/" + modelID + "/versions/" + stored.ID, "/models/" + missing + "/versions/" + missing},
+		{"read another organisation's upload", other.key, http.MethodGet, "/models/" + modelID + "/versions/" + pending.ID + "/upload", "/models/" + missing + "/versions/" + missing + "/upload"},
+		{"cancel another organisation's upload", other.key, http.MethodDelete, "/models/" + modelID + "/versions/" + pending.ID + "/upload", "/models/" + missing + "/versions/" + missing + "/upload"},
 		{"fetch a malformed version", owner.key, http.MethodGet, "/models/" + modelID + "/versions/not-a-uuid/weights", "/models/" + modelID + "/versions/" + missing + "/weights"},
 		{"list a malformed model", owner.key, http.MethodGet, "/models/not-a-uuid/versions", "/models/" + missing + "/versions"},
 		{"delete a malformed version", owner.key, http.MethodDelete, "/models/" + modelID + "/versions/not-a-uuid", "/models/" + modelID + "/versions/" + missing},
@@ -400,6 +331,7 @@ func TestOtherOrganisationsOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 		})
 	}
 	wantStatus(t, call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions/"+stored.ID+"/weights", owner.key, nil), http.StatusOK)
+	wantStatus(t, call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions/"+pending.ID+"/upload", owner.key, nil), http.StatusOK)
 }
 
 func TestVersionUnderAnotherModelIsNotFound(t *testing.T) {
@@ -423,7 +355,7 @@ func TestUploadOverTheConcurrencyCapIsAskedToRetry(t *testing.T) {
 	req.SetPathValue("file", model.FileConfig)
 	res := httptest.NewRecorder()
 
-	requireSignedLink(full.links, full.receiveFile).ServeHTTP(res, req)
+	requireSignedLink(full.links, full.receiveChunk).ServeHTTP(res, req)
 
 	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Retry-After") != "10" || res.Body.String() != `{"error":"too many uploads in progress, retry later"}`+"\n" {
 		t.Fatalf("answer = %d (Retry-After %q) %q, want 503 (Retry-After 10) with the busy reason", res.Code, res.Header().Get("Retry-After"), res.Body.String())

@@ -42,6 +42,8 @@ func run() error {
 	server, err := api.New(api.Config{
 		Addr:            ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
 		AdminKey:        os.Getenv("ADMIN_KEY"),
+		MaxConfigSize:   os.Getenv("MAX_CONFIG_SIZE"),
+		MaxWeightsSize:  os.Getenv("MAX_WEIGHTS_SIZE"),
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		Models:          db.Models(),

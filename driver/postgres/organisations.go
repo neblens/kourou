@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -10,6 +9,8 @@ import (
 
 	"github.com/neblens/kourou/domain/organisation"
 )
+
+const organisationColumns = "id, name, created_at, max_config_size, max_weights_size"
 
 type organisations struct {
 	pool *pgxpool.Pool
@@ -25,7 +26,7 @@ func (r organisations) Create(ctx context.Context, name string) (organisation.Or
 }
 
 func (r organisations) List(ctx context.Context) ([]organisation.Organisation, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id, name, created_at FROM organisations ORDER BY name, created_at")
+	rows, err := r.pool.Query(ctx, "SELECT "+organisationColumns+" FROM organisations ORDER BY name, created_at")
 	if err != nil {
 		return nil, fmt.Errorf("list organisations: %w", err)
 	}
@@ -37,13 +38,17 @@ func (r organisations) List(ctx context.Context) ([]organisation.Organisation, e
 }
 
 func (r organisations) ByID(ctx context.Context, id string) (organisation.Organisation, error) {
-	o := organisation.Organisation{ID: id}
-	err := r.pool.QueryRow(ctx, "SELECT name, created_at FROM organisations WHERE id = $1", id).Scan(&o.Name, &o.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return organisation.Organisation{}, organisation.ErrNotFound
-	}
+	rows, err := r.pool.Query(ctx, "SELECT "+organisationColumns+" FROM organisations WHERE id = $1", id)
 	if err != nil {
 		return organisation.Organisation{}, fmt.Errorf("find organisation %s: %w", id, err)
 	}
-	return o, nil
+	return one[organisation.Organisation](rows, organisation.ErrNotFound)
+}
+
+func (r organisations) SetCaps(ctx context.Context, id string, maxConfigSize, maxWeightsSize *int64) (organisation.Organisation, error) {
+	rows, err := r.pool.Query(ctx, "UPDATE organisations SET max_config_size = $2, max_weights_size = $3 WHERE id = $1 RETURNING "+organisationColumns, id, maxConfigSize, maxWeightsSize)
+	if err != nil {
+		return organisation.Organisation{}, fmt.Errorf("set caps of organisation %s: %w", id, err)
+	}
+	return one[organisation.Organisation](rows, organisation.ErrNotFound)
 }
