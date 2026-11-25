@@ -2,7 +2,7 @@
 
 This describes the target the [Kourou board](https://github.com/orgs/neblens/projects/2) sets.
 
-Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, and the `migrate` binary.
+Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, and the `migrate` binary.
 
 ## Overview
 
@@ -30,11 +30,11 @@ flowchart LR
 - Answers `401` with no detail to a refused key, so it learns nothing about what exists.
 - Scopes every query by the service account's organisation, answering the same `404` for a missing resource and another organisation's.
 - Streams every byte between clients and the storage, never loading a whole file in memory.
-- Checks only each file's SHA-256 on arrival for now: the structure and architecture checks wait for the first runner.
-- Takes each file in byte-range chunks resumed from the last byte received, each file within its organisation's size cap.
-- Sweeps unfinished uploads every 10 minutes, cancelling those past their lifetime, until the worker exists, each instance skipping the versions another one is cancelling.
-- Queues check and export jobs for the worker, returning the existing build for an export already made.
-- Issues signed upload links valid for one file and one hour, and receives the raw file itself, so the storage stays private.
+- Takes each version as one archive in byte-range chunks resumed from the last byte received, within its organisation's size cap.
+- Checks the archive's SHA-256 on arrival and queues a `check-model` job in the same transaction that stores it, the runner doing the rest of the check.
+- Sweeps unfinished uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the versions another one is cancelling.
+- Queues export jobs for the worker, returning the existing build for an export already made.
+- Issues signed upload links valid for one archive and one hour, and receives the raw archive itself, so the storage stays private.
 - Issues signed download links valid for one build and a short time, and serves them with HTTP range requests so downloads resume.
 - Notifies subscribed service accounts by webhook when an upload completes and when an export completes or fails, retrying for a while before dropping.
 - Every notification carries the model's used storage: each version and each build with its size, and the model's total.
@@ -50,11 +50,18 @@ flowchart LR
 
 ### Worker
 
-- Go, runs apart from the API, so a slow or crashing export never slows uploads and downloads.
+- Go, `cmd/worker`, runs apart from the API, so a slow or crashing check or export never slows uploads and downloads.
 - Takes jobs from the job queue, starts one throwaway runner per job through the runner backend, hands it its inputs and collects its outputs.
-- The runner backend is a pluggable interface, picked by configuration.
-- Stores builds beside their version, and records a failure with its reason.
-- Cancels uploads left unfinished past their lifetime and removes files through `purge-files` jobs, taking both over from the API once it exists.
+- The runner backend is a pluggable interface, picked by `RUNNER_BACKEND`.
+- Claims only `check-model` jobs for now, polling every 5 seconds.
+- A `check-model` job downloads the version's archive from the storage, hands it to the check runner and records the verdict on the version: `pending`, then `accepted` or `refused` with a reason, final once set.
+- The 10 minute limit covers only the runner, and a storage failure retries the job.
+- A check past 10 minutes, out of memory or crashed is refused, and an infrastructure failure is retried with the version still `pending`.
+- An archive download past 30 minutes is retried, and the job's lease covers that download, the check and a margin, so no second worker claims a running check.
+- Treats the runner's output as hostile: an invalid verdict is refused, and the reason is capped at 512 characters.
+- Holds no admin key, only the database and storage settings and its runner backend's.
+- Will store builds beside their version and record a failure with its reason.
+- The API still cancels expired uploads and drains `purge-files` jobs, which move to the worker later.
 
 ### Job queue
 
@@ -63,22 +70,41 @@ flowchart LR
 - Removing files from the storage happens only in `purge-files` jobs, while the cancel or deletion clears their rows at once so storage totals drop immediately.
 - Delivery is at least once: a claimed job holds a lease, and a consumer that dies lets the lease expire so another one retries the job.
 - A failed job is retried after 10 seconds, doubling up to one hour, with no attempt limit, and keeps its last error.
+- A job stopped by its consumer shutting down is released at once, without counting the attempt.
 - Every job is idempotent, so a retry never produces a second build or fails on a file already removed.
-- The API drains `purge-files` jobs every 5 seconds until the worker exists.
+- The API drains `purge-files` jobs every 5 seconds, and the worker claims only `check-model` jobs.
 - A job carries its organisation from enqueue to claim, and the worker processes it as that organisation.
 
 ### Runner backend
 
 - Starts one runner for a job, behind one `RunnerBackend` interface: image, inputs, CPU, GPU, memory and time limits in, outputs or a failure reason out.
-- Every backend guarantees the runner isolation below: no network, no secret, no storage access, gone after the job.
-- Cancelling the job context stops the runner.
-- First backends: the Docker API under Compose, Kubernetes Jobs under Helm.
+- Every production backend guarantees the runner isolation below: no network, no secret, no storage access, gone after the job.
+- The worker creates `<JOBS_DIR>/<job-id>/in` (holding `archive`) and `out` on one shared jobs volume, see [ADR 0003](adr/0003-runner-jobs-volume.md).
+- A runner sees `in` read-only as `/in` and `out` read-write as `/out`, and writes `/out/verdict.json`.
+- The worker reads the verdict back as a regular file of at most 1 MiB, then removes `<job-id>`.
+- Cancelling the job context stops the runner, and the time limit travels in that context.
+- `RUNNER_BACKEND` picks the backend: `docker` (default) or `local`.
+- `docker` talks to the Docker Engine API over the unix socket `DOCKER_SOCKET`, with the image `CHECK_IMAGE`.
+- The `docker` container runs as the worker's user, or 65534 when the worker is root so a runner is never root, with no network, a read-only root, every capability dropped, `no-new-privileges`, no environment and only its two job subdirectories of `JOBS_VOLUME` mounted (needs Docker Engine 26 or later), limited to 512 MiB, 1 CPU and 32 processes, and is removed afterwards.
+- The Docker socket is root-equivalent on the host, so the worker holds no admin key and the socket is never given to anything else.
+- `local` is for development only: it runs `python3 -I` on `CHECK_SCRIPT` with the in and out directories as its two arguments, an empty environment and no isolation, and logs a warning.
+- `local` is the one exception to the isolation guarantee, and an install never uses it, since an uploaded model is hostile.
+- The devcontainer has no Docker, so it sets `RUNNER_BACKEND=local`, and CI tests both backends.
+- Next backend: Kubernetes Jobs under Helm, not built yet.
+- Under Kubernetes the same contract uses `subPath` mounts, one `readOnly`, on a ReadWriteMany volume shared by the worker and runner pods.
+- That volume is an extra requirement for Kubernetes installs.
+- An install puts the jobs volume on its own size-capped filesystem (a sized PVC under Kubernetes), so a runner filling it fails jobs, never the host: the Deployment card ships it.
+- Model bytes sit on the jobs volume during the job.
+- The worker makes every directory of a job writable before removing it, so nothing a runner leaves survives, the runner sharing the worker's user.
+- Not built yet: a tmpfs `/tmp` scratch for runners and a startup sweep of leftover job directories.
 - Serverless backends, each built when a customer asks, learn a job's end through a webhook the platform calls on the API.
 
 ### Runners
 
 - Python containers holding the ML toolchains, started only by the worker.
 - Check uploaded models, convert them per runtime, quantize them and compare a build's answers with the original's.
+- Only the check runner exists: `runners/check`, Python stdlib only, reads `/in/archive` and writes one JSON verdict to `/out/verdict.json`.
+- It has no architecture allow-list and does not read inputs and outputs yet, see [DOMAIN.md](DOMAIN.md) for its rules.
 - Run with no network, no secret and no access to the storage or other models, since opening an uploaded model can run code it carries.
 
 ### Postgres
@@ -106,7 +132,7 @@ flowchart LR
 
 ## Configuration
 
-An install needs one Postgres database, one S3 bucket and an admin key, nothing else.
+An install needs one Postgres database, one S3 bucket, an admin key and a size-capped jobs volume, nothing else.
 
 | Variable               | What it sets                                 |
 | ---------------------- | -------------------------------------------- |
@@ -118,8 +144,13 @@ An install needs one Postgres database, one S3 bucket and an admin key, nothing 
 | `S3_SECRET_ACCESS_KEY` | The storage secret key                       |
 | `ADMIN_KEY`            | The key the admin API accepts, from which the signed link key is derived, so rotating it voids open links |
 | `PORT`                 | The API port, `3100` by default              |
-| `MAX_CONFIG_SIZE`      | The default cap in bytes on a config file, `1048576` by default |
-| `MAX_WEIGHTS_SIZE`     | The default cap in bytes on a weights file, `2147483648` by default |
+| `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive, `2147483648` by default |
+| `RUNNER_BACKEND`       | The worker's runner backend, `docker` by default or `local` for development only |
+| `DOCKER_SOCKET`        | The worker's Docker Engine socket, `/var/run/docker.sock` by default |
+| `CHECK_IMAGE`          | The worker's check runner image, `kourou-check` by default |
+| `CHECK_SCRIPT`         | The worker's check script under the `local` backend, `runners/check/check.py` by default |
+| `JOBS_DIR`             | The worker's jobs directory, `$TMPDIR/kourou-jobs` by default, on the filesystem of `JOBS_VOLUME` |
+| `JOBS_VOLUME`          | The Docker volume the `docker` backend mounts per job, `kourou-jobs` by default |
 
 ## Deployment
 
@@ -131,8 +162,6 @@ An install needs one Postgres database, one S3 bucket and an admin key, nothing 
 
 ## Open questions
 
-- How runner inputs and outputs move under each backend: a mounted volume under Docker, a shared volume or init container under Kubernetes.
-- Which setting picks the runner backend, and each backend's own settings.
 - How a serverless runner gets its inputs and returns its outputs with no network and no storage access.
 - Fixed limits: download link lifetime, sample set size.
 
@@ -141,3 +170,6 @@ An install needs one Postgres database, one S3 bucket and an admin key, nothing 
 - An unfinished upload's lifetime is chosen per upload, 24 hours by default and from 1 hour to 30 days.
 - Received parts of unfinished uploads count toward used storage.
 - An upload answers at once, and its model check runs later, its state read on the version.
+- A version is one archive, and a check verdict is final.
+- A runner reads `/in` and writes `/out` on a shared jobs volume, on Docker and, once built, on Kubernetes with a ReadWriteMany volume, see [ADR 0003](adr/0003-runner-jobs-volume.md).
+- `RUNNER_BACKEND` picks the runner backend, `docker` by default.
