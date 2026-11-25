@@ -38,6 +38,14 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
+      seaweedfs:
+        image: chrislusf/seaweedfs:4.53
+        command: server -dir=/data -s3 -s3.port=3900 -master.port=3901 -volume.port=3902 -filer.port=3903
+        env:
+          AWS_ACCESS_KEY_ID: kourou
+          AWS_SECRET_ACCESS_KEY: kourou
+        ports:
+          - 3900:3900
     env:
       TEST_DATABASE_URL: postgres://kourou:kourou@localhost:5432/kourou_test
       S3_ENDPOINT: http://localhost:3900
@@ -49,9 +57,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Start SeaweedFS
-        run: |
-          docker run -d -p 3900:3900 -e AWS_ACCESS_KEY_ID=kourou -e AWS_SECRET_ACCESS_KEY=kourou chrislusf/seaweedfs:4.53 \
-            server -dir=/data -s3 -s3.port=3900 -master.port=3901 -volume.port=3902 -filer.port=3903
-          timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:3900; do sleep 1; done'
+      - name: Wait for SeaweedFS
+        run: timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:3900; do sleep 1; done'
       - run: make test
