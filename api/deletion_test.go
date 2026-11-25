@@ -51,7 +51,7 @@ func TestDeletedModelLeavesTheListAndItsFilesTheBucket(t *testing.T) {
 			deleted := newModel(t, server, org.key, "deleted")
 			var stored []model.Version
 			for range tt.versions {
-				stored = append(stored, upload(t, server, org.key, deleted, "v", newVersion()))
+				stored = append(stored, upload(t, server, org.key, deleted, "v", newArchive()))
 			}
 
 			wantStatus(t, call(t, http.MethodDelete, modelURL(server, deleted), org.key, nil), http.StatusNoContent)
@@ -61,7 +61,7 @@ func TestDeletedModelLeavesTheListAndItsFilesTheBucket(t *testing.T) {
 				t.Fatalf("models = %+v, want only %+v", models, kept)
 			}
 			for _, v := range stored {
-				wantStatus(t, call(t, http.MethodGet, modelURL(server, deleted)+"/versions/"+v.ID+"/weights", org.key, nil), http.StatusNotFound)
+				wantStatus(t, call(t, http.MethodGet, archiveURL(server, deleted, v.ID), org.key, nil), http.StatusNotFound)
 				wantEmptyBucket(t, versionPrefix(org, v.ID))
 			}
 		})
@@ -72,12 +72,12 @@ func TestDeletedModelsHalfSentUploadIsRefusedAndRemoved(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	v := bigVersion(t, 6*mib)
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-	wantStatus(t, chunk(t, server, links.WeightsURL, 0, len(v.weights), v.weights[:5*mib]), http.StatusNoContent)
+	archive := bigArchive(t, 6*mib)
+	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
 
 	wantStatus(t, call(t, http.MethodDelete, modelURL(server, modelID), org.key, nil), http.StatusNoContent)
-	next := chunk(t, server, links.WeightsURL, 5*mib, len(v.weights), v.weights[5*mib:])
+	next := chunk(t, server, links.URL, 5*mib, len(archive), archive[5*mib:])
 	drain(t)
 
 	wantStatus(t, next, http.StatusNotFound)
@@ -141,7 +141,7 @@ func TestFailedFileRemovalIsRetriedUntilTheBucketIsEmpty(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	stored := upload(t, server, org.key, modelID, "v1", newVersion())
+	stored := upload(t, server, org.key, modelID, "v1", newArchive())
 	storage := &failDeleteOnce{Storage: testConfig.Storage, prefix: "orgs/" + org.id + "/"}
 	queue := &retryAtOnce{Queue: testConfig.Jobs}
 	wantStatus(t, call(t, http.MethodDelete, modelURL(server, modelID), org.key, nil), http.StatusNoContent)
@@ -163,11 +163,11 @@ func TestFileCompletedAsItsModelIsDeletedIsNotFoundAndRemoved(t *testing.T) {
 	server := newServerWith(t, cfg)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	v := newVersion()
-	links := startUpload(t, server, org.key, modelID, "v1", v)
+	archive := newArchive()
+	links := startUpload(t, server, org.key, modelID, "v1", archive)
 	storage.cancel = func(ctx context.Context) error { return model.DeleteModel(ctx, cfg.Models, org.id, modelID) }
 
-	res := put(t, server, links.ConfigURL, v.config)
+	res := put(t, server, links.URL, archive)
 	drain(t)
 
 	if missing := `{"error":"not found"}` + "\n"; res.status != http.StatusNotFound || string(res.body) != missing {
@@ -180,10 +180,10 @@ func TestUploadsStartingDuringADeletionLeaveNothingBehind(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	upload(t, server, org.key, modelID, "v1", newVersion())
+	upload(t, server, org.key, modelID, "v1", newArchive())
 	requests := []*http.Request{request(t, http.MethodDelete, modelURL(server, modelID), org.key, nil)}
 	for range 5 {
-		requests = append(requests, request(t, http.MethodPost, modelURL(server, modelID)+"/versions", org.key, startRequest("v2", newVersion())))
+		requests = append(requests, request(t, http.MethodPost, modelURL(server, modelID)+"/versions", org.key, startRequest("v2", newArchive())))
 	}
 	statuses := make([]int, len(requests))
 	errs := make([]error, len(requests))

@@ -7,10 +7,7 @@ import (
 	"time"
 )
 
-const (
-	FileConfig  = "config"
-	FileWeights = "weights"
-)
+const FileArchive = "archive"
 
 var (
 	ErrNotFound         = errors.New("not found")
@@ -30,16 +27,19 @@ type Model struct {
 	Tags      map[string]string `json:"tags"`
 }
 
+type Check struct {
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+}
+
 type Version struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	ConfigSize    int64     `json:"config_size"`
-	ConfigSHA256  string    `json:"config_sha256"`
-	WeightsSize   int64     `json:"weights_size"`
-	WeightsSHA256 string    `json:"weights_sha256"`
-	CreatedAt     time.Time `json:"created_at"`
-	ConfigObject  string    `json:"-"`
-	WeightsObject string    `json:"-"`
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Size      int64     `json:"size"`
+	SHA256    string    `json:"sha256"`
+	CreatedAt time.Time `json:"created_at"`
+	Check     `json:"check"`
+	Object    string `json:"-"`
 }
 
 type PendingVersion struct {
@@ -63,16 +63,18 @@ type Repository interface {
 	TaggedModels(ctx context.Context, organisationID string, t Tag) ([]ModelUsage, error)
 	ListVersions(ctx context.Context, organisationID, modelID string) ([]Version, error)
 	Version(ctx context.Context, organisationID, modelID, versionID string) (Version, error)
-	CreateVersion(ctx context.Context, organisationID, modelID string, v Version, uploadExpiresAt time.Time, uploads []Upload) error
+	CreateVersion(ctx context.Context, organisationID, modelID string, v Version, uploadExpiresAt time.Time, u Upload) error
 	PendingVersion(ctx context.Context, modelID, versionID string) (PendingVersion, error)
-	Upload(ctx context.Context, versionID, file string) (Upload, error)
+	Upload(ctx context.Context, versionID string) (Upload, error)
 	SaveProgress(ctx context.Context, versionID string, from int64, u Upload) error
-	StoreFile(ctx context.Context, versionID, file string, size int64, object string) (Version, error)
+	StoreFile(ctx context.Context, versionID string, size int64, object string) (Version, error)
 	UploadStatus(ctx context.Context, organisationID, modelID, versionID string) (UploadStatus, error)
 	CancelVersion(ctx context.Context, versionID string) error
 	CancelExpired(ctx context.Context, now time.Time) error
 	DeleteVersion(ctx context.Context, organisationID, versionID string) error
 	DeleteModel(ctx context.Context, organisationID, modelID string) error
+	VersionToCheck(ctx context.Context, organisationID, versionID string) (Version, error)
+	RecordCheck(ctx context.Context, versionID string, c Check) error
 }
 
 type Storage interface {
@@ -84,15 +86,8 @@ type Storage interface {
 	Delete(ctx context.Context, keys ...string) error
 }
 
-func (v Version) file(name string) (size int64, sha256, object string) {
-	if name == FileConfig {
-		return v.ConfigSize, v.ConfigSHA256, v.ConfigObject
-	}
-	return v.WeightsSize, v.WeightsSHA256, v.WeightsObject
-}
-
 func (v Version) stored() bool {
-	return v.ConfigObject != "" && v.WeightsObject != ""
+	return v.Object != ""
 }
 
 func ListVersions(ctx context.Context, repo Repository, organisationID, modelID string) ([]Version, error) {
@@ -102,20 +97,19 @@ func ListVersions(ctx context.Context, repo Repository, organisationID, modelID 
 	return repo.ListVersions(ctx, organisationID, modelID)
 }
 
-func Open(ctx context.Context, repo Repository, storage Storage, organisationID, modelID, versionID, file string) (File, error) {
-	if (file != FileConfig && file != FileWeights) || !validID(modelID) || !validID(versionID) {
+func Open(ctx context.Context, repo Repository, storage Storage, organisationID, modelID, versionID string) (File, error) {
+	if !validID(modelID) || !validID(versionID) {
 		return File{}, ErrNotFound
 	}
 	v, err := repo.Version(ctx, organisationID, modelID, versionID)
 	if err != nil {
 		return File{}, err
 	}
-	size, sum, object := v.file(file)
-	body, err := storage.Get(ctx, objectKey(organisationID, v.ID, file, object))
+	body, err := storage.Get(ctx, objectKey(organisationID, v.ID, FileArchive, v.Object))
 	if err != nil {
 		return File{}, err
 	}
-	return File{Body: body, Size: size, SHA256: sum}, nil
+	return File{Body: body, Size: v.Size, SHA256: v.SHA256}, nil
 }
 
 func Delete(ctx context.Context, repo Repository, organisationID, modelID, versionID string) error {

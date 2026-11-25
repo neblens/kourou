@@ -27,8 +27,7 @@ import (
 
 const (
 	testAdminKey       = "test-admin-key-of-at-least-32-characters"
-	testMaxConfigSize  = 1 << 20
-	testMaxWeightsSize = 32 << 20
+	testMaxArchiveSize = 32 << 20
 	mib                = 1 << 20
 )
 
@@ -67,8 +66,7 @@ func setup(ctx context.Context, db *postgres.DB) error {
 		Models:          db.Models(),
 		Storage:         bucket,
 		Jobs:            db.Jobs(),
-		MaxConfigSize:   strconv.Itoa(testMaxConfigSize),
-		MaxWeightsSize:  strconv.Itoa(testMaxWeightsSize),
+		MaxArchiveSize:  strconv.Itoa(testMaxArchiveSize),
 	}
 	var err error
 	testAPI, err = New(testConfig)
@@ -185,13 +183,8 @@ func registerServiceAccount(t *testing.T, server *httptest.Server, organisationI
 	return decode[struct{ Key string }](t, res).Key
 }
 
-type version struct {
-	config  []byte
-	weights []byte
-}
-
-func newVersion() version {
-	return version{config: []byte(`{"model_type":"detector"}`), weights: []byte(rand.Text() + rand.Text())}
+func newArchive() []byte {
+	return []byte(rand.Text() + rand.Text())
 }
 
 func checksum(b []byte) string {
@@ -201,8 +194,7 @@ func checksum(b []byte) string {
 
 type pendingUpload struct {
 	ID              string    `json:"id"`
-	ConfigURL       string    `json:"config_url"`
-	WeightsURL      string    `json:"weights_url"`
+	URL             string    `json:"url"`
 	ExpiresAt       time.Time `json:"expires_at"`
 	UploadExpiresAt time.Time `json:"upload_expires_at"`
 }
@@ -219,13 +211,13 @@ func newModel(t *testing.T, server *httptest.Server, key, name string) string {
 	return registerModel(t, server, key, name).ID
 }
 
-func startRequest(name string, v version) map[string]any {
-	return map[string]any{"name": name, "config_sha256": checksum(v.config), "weights_sha256": checksum(v.weights), "config_size": len(v.config), "weights_size": len(v.weights)}
+func startRequest(name string, archive []byte) map[string]any {
+	return map[string]any{"name": name, "sha256": checksum(archive), "size": len(archive)}
 }
 
-func startUpload(t *testing.T, server *httptest.Server, key, modelID, name string, v version) pendingUpload {
+func startUpload(t *testing.T, server *httptest.Server, key, modelID, name string, archive []byte) pendingUpload {
 	t.Helper()
-	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", key, startRequest(name, v))
+	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", key, startRequest(name, archive))
 	wantStatus(t, res, http.StatusCreated)
 	return decode[pendingUpload](t, res)
 }
@@ -250,13 +242,16 @@ func put(t *testing.T, server *httptest.Server, link string, body []byte) respon
 	return chunk(t, server, link, 0, len(body), body)
 }
 
-func upload(t *testing.T, server *httptest.Server, key, modelID, name string, v version) model.Version {
+func upload(t *testing.T, server *httptest.Server, key, modelID, name string, archive []byte) model.Version {
 	t.Helper()
-	links := startUpload(t, server, key, modelID, name, v)
-	wantStatus(t, put(t, server, links.ConfigURL, v.config), http.StatusNoContent)
-	res := put(t, server, links.WeightsURL, v.weights)
+	links := startUpload(t, server, key, modelID, name, archive)
+	res := put(t, server, links.URL, archive)
 	wantStatus(t, res, http.StatusCreated)
 	return decode[model.Version](t, res)
+}
+
+func archiveURL(server *httptest.Server, modelID, versionID string) string {
+	return server.URL + "/models/" + modelID + "/versions/" + versionID + "/archive"
 }
 
 func listVersions(t *testing.T, server *httptest.Server, key, modelID string) []model.Version {

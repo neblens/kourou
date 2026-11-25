@@ -20,20 +20,14 @@ import (
 	"github.com/neblens/kourou/domain/model"
 )
 
-type fileProgress struct {
-	Size     int64 `json:"size"`
-	Received int64 `json:"received"`
-}
-
 type uploadStatus struct {
-	ID              string       `json:"id"`
-	State           string       `json:"state"`
-	UploadExpiresAt time.Time    `json:"upload_expires_at"`
-	Config          fileProgress `json:"config"`
-	Weights         fileProgress `json:"weights"`
-	ConfigURL       string       `json:"config_url"`
-	WeightsURL      string       `json:"weights_url"`
-	ExpiresAt       time.Time    `json:"expires_at"`
+	ID              string    `json:"id"`
+	State           string    `json:"state"`
+	UploadExpiresAt time.Time `json:"upload_expires_at"`
+	Size            int64     `json:"size"`
+	Received        int64     `json:"received"`
+	URL             string    `json:"url"`
+	ExpiresAt       time.Time `json:"expires_at"`
 }
 
 func uploadURL(server *httptest.Server, modelID, versionID string) string {
@@ -58,14 +52,13 @@ func wantEmptyBucket(t *testing.T, prefix string) {
 	}
 }
 
-func bigVersion(t *testing.T, weightsSize int) version {
+func bigArchive(t *testing.T, size int) []byte {
 	t.Helper()
-	v := newVersion()
-	v.weights = make([]byte, weightsSize)
-	if _, err := rand.Read(v.weights); err != nil {
+	archive := make([]byte, size)
+	if _, err := rand.Read(archive); err != nil {
 		t.Fatal(err)
 	}
-	return v
+	return archive
 }
 
 func cutChunk(t *testing.T, server *httptest.Server, link, contentRange string, length int, sent []byte) (int, string) {
@@ -99,32 +92,31 @@ func TestCutChunkIsResumedFromTheReceivedBytesThroughFreshLinks(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	v := bigVersion(t, 13*mib)
-	total := len(v.weights)
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-	wantStatus(t, put(t, server, links.ConfigURL, v.config), http.StatusNoContent)
-	first := chunk(t, server, links.WeightsURL, 0, total, v.weights[:5*mib])
+	archive := bigArchive(t, 13*mib)
+	total := len(archive)
+	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	first := chunk(t, server, links.URL, 0, total, archive[:5*mib])
 	wantStatus(t, first, http.StatusNoContent)
 	if got, want := first.header.Get("Range"), fmt.Sprintf("bytes=0-%d", 5*mib-1); got != want {
 		t.Fatalf("Range = %q, want %q", got, want)
 	}
 
-	status, reason := cutChunk(t, server, links.WeightsURL, fmt.Sprintf("bytes %d-%d/%d", 5*mib, 11*mib-1, total), 6*mib, v.weights[5*mib:8*mib])
+	status, reason := cutChunk(t, server, links.URL, fmt.Sprintf("bytes %d-%d/%d", 5*mib, 11*mib-1, total), 6*mib, archive[5*mib:8*mib])
 
-	if want := "weights: invalid upload: body cut off or unreadable"; status != http.StatusBadRequest || reason != want {
+	if want := "invalid upload: body cut off or unreadable"; status != http.StatusBadRequest || reason != want {
 		t.Fatalf("cut chunk = %d %q, want %d %q", status, reason, http.StatusBadRequest, want)
 	}
 	res := call(t, http.MethodGet, uploadURL(server, modelID, links.ID), org.key, nil)
 	wantStatus(t, res, http.StatusOK)
 	got := decode[uploadStatus](t, res)
-	want := uploadStatus{ID: links.ID, State: "uploading", UploadExpiresAt: got.UploadExpiresAt, Config: fileProgress{int64(len(v.config)), int64(len(v.config))}, Weights: fileProgress{int64(total), 5 * mib}, ConfigURL: got.ConfigURL, WeightsURL: got.WeightsURL, ExpiresAt: got.ExpiresAt}
-	if got != want || !got.UploadExpiresAt.Equal(links.UploadExpiresAt) || !got.ExpiresAt.After(time.Now()) || got.WeightsURL == "" {
-		t.Fatalf("status = %+v, want %+v expiring at %v, with fresh links", got, want, links.UploadExpiresAt)
+	want := uploadStatus{ID: links.ID, State: "uploading", UploadExpiresAt: got.UploadExpiresAt, Size: int64(total), Received: 5 * mib, URL: got.URL, ExpiresAt: got.ExpiresAt}
+	if got != want || !got.UploadExpiresAt.Equal(links.UploadExpiresAt) || !got.ExpiresAt.After(time.Now()) || got.URL == "" {
+		t.Fatalf("status = %+v, want %+v expiring at %v, with a fresh link", got, want, links.UploadExpiresAt)
 	}
-	resumed := int(got.Weights.Received)
-	wantStatus(t, chunk(t, server, got.WeightsURL, resumed, total, v.weights[resumed:11*mib]), http.StatusNoContent)
-	wantStatus(t, chunk(t, server, got.WeightsURL, 11*mib, total, v.weights[11*mib:]), http.StatusCreated)
-	if fetched := call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions/"+links.ID+"/weights", org.key, nil); !bytes.Equal(fetched.body, v.weights) {
+	resumed := int(got.Received)
+	wantStatus(t, chunk(t, server, got.URL, resumed, total, archive[resumed:11*mib]), http.StatusNoContent)
+	wantStatus(t, chunk(t, server, got.URL, 11*mib, total, archive[11*mib:]), http.StatusCreated)
+	if fetched := call(t, http.MethodGet, archiveURL(server, modelID, links.ID), org.key, nil); !bytes.Equal(fetched.body, archive) {
 		t.Fatalf("fetched %d bytes, want the %d sent byte for byte", len(fetched.body), total)
 	}
 }
@@ -133,23 +125,24 @@ func TestMalformedChunksAreRefusedAndChangeNothing(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	v := bigVersion(t, 13*mib)
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-	lengthMismatch := chunkRequest(t, server, links.ConfigURL, 0, len(v.config), v.config[:len(v.config)-1])
-	lengthMismatch.Header.Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", len(v.config)-1, len(v.config)))
-	noRange := chunkRequest(t, server, links.ConfigURL, 0, len(v.config), v.config)
+	archive := bigArchive(t, 13*mib)
+	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	head := archive[:16]
+	lengthMismatch := chunkRequest(t, server, links.URL, 0, len(archive), head[:len(head)-1])
+	lengthMismatch.Header.Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", len(head)-1, len(archive)))
+	noRange := chunkRequest(t, server, links.URL, 0, len(archive), head)
 	noRange.Header.Del("Content-Range")
-	trailing := chunkRequest(t, server, links.ConfigURL, 0, len(v.config), v.config)
+	trailing := chunkRequest(t, server, links.URL, 0, len(archive), head)
 	trailing.Header.Set("Content-Range", trailing.Header.Get("Content-Range")+", extra")
-	signed := chunkRequest(t, server, links.ConfigURL, 0, len(v.config), v.config)
-	signed.Header.Set("Content-Range", fmt.Sprintf("bytes +0-%d/%d", len(v.config)-1, len(v.config)))
+	signed := chunkRequest(t, server, links.URL, 0, len(archive), head)
+	signed.Header.Set("Content-Range", fmt.Sprintf("bytes +0-%d/%d", len(head)-1, len(archive)))
 	tests := []struct {
 		name   string
 		req    *http.Request
 		reason string
 	}{
-		{"non-final chunk under 5 MiB", chunkRequest(t, server, links.WeightsURL, 0, len(v.weights), v.weights[:5*mib-1]), "weights: invalid upload: a chunk must be at most 5368709120 bytes, and at least 5242880 unless it ends the file"},
-		{"total other than the declared size", chunkRequest(t, server, links.ConfigURL, 0, len(v.config)+1, v.config), fmt.Sprintf("config: invalid upload: total must be the declared size %d", len(v.config))},
+		{"non-final chunk under 5 MiB", chunkRequest(t, server, links.URL, 0, len(archive), archive[:5*mib-1]), "invalid upload: a chunk must be at most 5368709120 bytes, and at least 5242880 unless it ends the file"},
+		{"total other than the declared size", chunkRequest(t, server, links.URL, 0, len(archive)+1, archive[:5*mib]), fmt.Sprintf("invalid upload: total must be the declared size %d", len(archive))},
 		{"Content-Length other than the range length", lengthMismatch, "invalid request: Content-Length must equal the range length"},
 		{"no Content-Range", noRange, "invalid request: Content-Range must be bytes start-end/total"},
 		{"data after the Content-Range", trailing, "invalid request: Content-Range must be bytes start-end/total"},
@@ -166,8 +159,8 @@ func TestMalformedChunksAreRefusedAndChangeNothing(t *testing.T) {
 		})
 	}
 	got := decode[uploadStatus](t, call(t, http.MethodGet, uploadURL(server, modelID, links.ID), org.key, nil))
-	if got.Config.Received != 0 || got.Weights.Received != 0 {
-		t.Fatalf("received = %d config, %d weights, want 0 and 0", got.Config.Received, got.Weights.Received)
+	if got.Received != 0 {
+		t.Fatalf("received = %d, want 0", got.Received)
 	}
 }
 
@@ -175,14 +168,14 @@ func TestChunkAtAnotherOffsetThanTheReceivedBytesIsRefusedNamingTheNextByte(t *t
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	v := bigVersion(t, 6*mib)
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-	wantStatus(t, chunk(t, server, links.WeightsURL, 0, len(v.weights), v.weights[:5*mib]), http.StatusNoContent)
+	archive := bigArchive(t, 6*mib)
+	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
 
-	res := chunk(t, server, links.WeightsURL, 0, len(v.weights), v.weights[:mib])
+	res := chunk(t, server, links.URL, 0, len(archive), archive[:mib])
 
 	wantStatus(t, res, http.StatusConflict)
-	if reason, want := decode[struct{ Error string }](t, res).Error, "weights: wrong offset: next expected byte is 5242880"; reason != want {
+	if reason, want := decode[struct{ Error string }](t, res).Error, "wrong offset: next expected byte is 5242880"; reason != want {
 		t.Fatalf("reason = %q, want %q", reason, want)
 	}
 }
@@ -191,37 +184,37 @@ func TestFileWithAWrongChecksumRestartsFromByteZero(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	v := bigVersion(t, 5*mib+1024)
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-	wantStatus(t, chunk(t, server, links.WeightsURL, 0, len(v.weights), v.weights[:5*mib]), http.StatusNoContent)
+	archive := bigArchive(t, 5*mib+1024)
+	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
 
-	res := chunk(t, server, links.WeightsURL, 5*mib, len(v.weights), bytes.Repeat([]byte("x"), 1024))
+	res := chunk(t, server, links.URL, 5*mib, len(archive), bytes.Repeat([]byte("x"), 1024))
 
 	wantStatus(t, res, http.StatusUnprocessableEntity)
-	if reason := decode[struct{ Error string }](t, res).Error; !strings.Contains(reason, "weights") || !strings.Contains(reason, "damaged") {
-		t.Fatalf("reason = %q, want it to name weights as damaged", reason)
+	if reason := decode[struct{ Error string }](t, res).Error; !strings.Contains(reason, "damaged") {
+		t.Fatalf("reason = %q, want it to name the archive as damaged", reason)
 	}
-	if got := decode[uploadStatus](t, call(t, http.MethodGet, uploadURL(server, modelID, links.ID), org.key, nil)); got.Weights.Received != 0 {
-		t.Fatalf("weights received = %d, want 0", got.Weights.Received)
+	if got := decode[uploadStatus](t, call(t, http.MethodGet, uploadURL(server, modelID, links.ID), org.key, nil)); got.Received != 0 {
+		t.Fatalf("received = %d, want 0", got.Received)
 	}
 	if objects := objectsUnder(t, versionPrefix(org, links.ID)); len(objects) != 0 {
 		t.Fatalf("objects left = %v, want none", objects)
 	}
-	wantStatus(t, put(t, server, links.WeightsURL, v.weights), http.StatusNoContent)
+	wantStatus(t, put(t, server, links.URL, archive), http.StatusCreated)
 }
 
 func TestCancelledUploadRefusesChunksAndLeavesNothingInTheBucket(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	v := newVersion()
-	links := startUpload(t, server, org.key, modelID, "v1", v)
-	wantStatus(t, put(t, server, links.ConfigURL, v.config), http.StatusNoContent)
+	archive := bigArchive(t, 6*mib)
+	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
 
 	wantStatus(t, call(t, http.MethodDelete, uploadURL(server, modelID, links.ID), org.key, nil), http.StatusNoContent)
 
 	for name, res := range map[string]response{
-		"chunk":  put(t, server, links.WeightsURL, v.weights),
+		"chunk":  chunk(t, server, links.URL, 5*mib, len(archive), archive[5*mib:]),
 		"status": call(t, http.MethodGet, uploadURL(server, modelID, links.ID), org.key, nil),
 	} {
 		t.Run(name, func(t *testing.T) { wantCancelled(t, res) })
@@ -244,7 +237,7 @@ func TestUploadStaysResumableForItsLifetime(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			body := startRequest("v1", newVersion())
+			body := startRequest("v1", newArchive())
 			if tt.lifetime != nil {
 				body["upload_lifetime"] = tt.lifetime
 			}
@@ -265,13 +258,13 @@ func TestSweepCancelsOnlyUploadsPastTheirLifetime(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	v := newVersion()
-	hourLong := startRequest("expired", v)
+	archive := bigArchive(t, 6*mib)
+	hourLong := startRequest("expired", archive)
 	hourLong["upload_lifetime"] = 3600
 	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, hourLong)
 	wantStatus(t, res, http.StatusCreated)
-	expired, kept := decode[pendingUpload](t, res), startUpload(t, server, org.key, modelID, "kept", v)
-	wantStatus(t, put(t, server, expired.ConfigURL, v.config), http.StatusNoContent)
+	expired, kept := decode[pendingUpload](t, res), startUpload(t, server, org.key, modelID, "kept", archive)
+	wantStatus(t, chunk(t, server, expired.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
 
 	if err := testConfig.Models.CancelExpired(context.Background(), time.Now().Add(2*time.Hour)); err != nil {
 		t.Fatalf("CancelExpired = %v", err)
@@ -283,8 +276,8 @@ func TestSweepCancelsOnlyUploadsPastTheirLifetime(t *testing.T) {
 	if got := decode[uploadStatus](t, call(t, http.MethodGet, uploadURL(server, modelID, kept.ID), org.key, nil)); got.State != "uploading" {
 		t.Fatalf("kept state = %q, want uploading", got.State)
 	}
-	if unfinished := unfinishedUploadsUnder(t, versionPrefix(org, kept.ID)); len(unfinished) != 2 {
-		t.Fatalf("kept unfinished uploads = %v, want both files", unfinished)
+	if unfinished := unfinishedUploadsUnder(t, versionPrefix(org, kept.ID)); len(unfinished) != 1 {
+		t.Fatalf("kept unfinished uploads = %v, want its archive's", unfinished)
 	}
 }
 
@@ -292,27 +285,14 @@ func TestDeclaredSizeOverTheOrganisationCapIsRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	tests := []struct {
-		name   string
-		field  string
-		size   int
-		reason string
-	}{
-		{"config", "config_size", testMaxConfigSize + 1, "config: file too large: larger than 1048576 bytes"},
-		{"weights", "weights_size", testMaxWeightsSize + 1, "weights: file too large: larger than 33554432 bytes"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			body := startRequest("v1", newVersion())
-			body[tt.field] = tt.size
+	body := startRequest("v1", newArchive())
+	body["size"] = testMaxArchiveSize + 1
 
-			res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, body)
+	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, body)
 
-			wantStatus(t, res, http.StatusRequestEntityTooLarge)
-			if reason := decode[struct{ Error string }](t, res).Error; reason != tt.reason {
-				t.Fatalf("reason = %q, want %q", reason, tt.reason)
-			}
-		})
+	wantStatus(t, res, http.StatusRequestEntityTooLarge)
+	if reason, want := decode[struct{ Error string }](t, res).Error, "file too large: larger than 33554432 bytes"; reason != want {
+		t.Fatalf("reason = %q, want %q", reason, want)
 	}
 }
 
@@ -321,12 +301,12 @@ type failStoreOnce struct {
 	failed bool
 }
 
-func (r *failStoreOnce) StoreFile(ctx context.Context, versionID, file string, size int64, object string) (model.Version, error) {
+func (r *failStoreOnce) StoreFile(ctx context.Context, versionID string, size int64, object string) (model.Version, error) {
 	if !r.failed {
 		r.failed = true
 		return model.Version{}, errors.New("database unreachable")
 	}
-	return r.Repository.StoreFile(ctx, versionID, file, size, object)
+	return r.Repository.StoreFile(ctx, versionID, size, object)
 }
 
 func TestFileWhoseStoringFailedIsStoredWithoutResendingIt(t *testing.T) {
@@ -338,28 +318,27 @@ func TestFileWhoseStoringFailedIsStoredWithoutResendingIt(t *testing.T) {
 	modelID := newModel(t, server, org.key, "detector")
 	tests := []struct {
 		name   string
-		retry  func(t *testing.T, links pendingUpload, v version) response
+		retry  func(t *testing.T, links pendingUpload, archive []byte) response
 		status int
 	}{
-		{"by sending the last chunk again", func(t *testing.T, links pendingUpload, v version) response {
-			return put(t, server, links.ConfigURL, v.config)
-		}, http.StatusNoContent},
-		{"by asking the upload status", func(t *testing.T, links pendingUpload, _ version) response {
+		{"by sending the last chunk again", func(t *testing.T, links pendingUpload, archive []byte) response {
+			return put(t, server, links.URL, archive)
+		}, http.StatusCreated},
+		{"by asking the upload status", func(t *testing.T, links pendingUpload, _ []byte) response {
 			return call(t, http.MethodGet, uploadURL(server, modelID, links.ID), org.key, nil)
 		}, http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo.failed = false
-			v := newVersion()
-			links := startUpload(t, server, org.key, modelID, tt.name, v)
-			wantStatus(t, put(t, server, links.ConfigURL, v.config), http.StatusInternalServerError)
+			archive := newArchive()
+			links := startUpload(t, server, org.key, modelID, tt.name, archive)
+			wantStatus(t, put(t, server, links.URL, archive), http.StatusInternalServerError)
 
-			wantStatus(t, tt.retry(t, links, v), tt.status)
+			wantStatus(t, tt.retry(t, links, archive), tt.status)
 
-			wantStatus(t, put(t, server, links.WeightsURL, v.weights), http.StatusCreated)
-			if fetched := call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions/"+links.ID+"/config", org.key, nil); !bytes.Equal(fetched.body, v.config) {
-				t.Fatalf("fetched config %q, want %q", fetched.body, v.config)
+			if fetched := call(t, http.MethodGet, archiveURL(server, modelID, links.ID), org.key, nil); !bytes.Equal(fetched.body, archive) {
+				t.Fatalf("fetched archive %q, want %q", fetched.body, archive)
 			}
 		})
 	}
@@ -396,13 +375,13 @@ type cancelBeforeProgressIsRead struct {
 	storage *cancelDuring
 }
 
-func (r cancelBeforeProgressIsRead) Upload(ctx context.Context, versionID, file string) (model.Upload, error) {
+func (r cancelBeforeProgressIsRead) Upload(ctx context.Context, versionID string) (model.Upload, error) {
 	if r.storage.step == "before its progress is read" {
 		if err := r.storage.cancel(ctx); err != nil {
 			return model.Upload{}, err
 		}
 	}
-	return r.Repository.Upload(ctx, versionID, file)
+	return r.Repository.Upload(ctx, versionID)
 }
 
 func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) {
@@ -413,21 +392,21 @@ func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) 
 	server := newServerWith(t, cfg)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	wholeConfig := func(links pendingUpload, v version) response { return put(t, server, links.ConfigURL, v.config) }
+	whole := func(links pendingUpload, archive []byte) response { return put(t, server, links.URL, archive) }
 	tests := []struct {
 		step string
-		send func(links pendingUpload, v version) response
+		send func(links pendingUpload, archive []byte) response
 	}{
-		{"before its progress is read", wholeConfig},
-		{"before its part is stored", wholeConfig},
-		{"after its part is stored", func(links pendingUpload, v version) response {
-			return chunk(t, server, links.WeightsURL, 0, len(v.weights), v.weights[:5*mib])
+		{"before its progress is read", whole},
+		{"before its part is stored", whole},
+		{"after its part is stored", func(links pendingUpload, archive []byte) response {
+			return chunk(t, server, links.URL, 0, len(archive), archive[:5*mib])
 		}},
-		{"after its file is completed", wholeConfig},
+		{"after its file is completed", whole},
 	}
 	for _, tt := range tests {
 		t.Run(tt.step, func(t *testing.T) {
-			v := bigVersion(t, 6*mib)
+			v := bigArchive(t, 6*mib)
 			links := startUpload(t, server, org.key, modelID, tt.step, v)
 			storage.step = tt.step
 			storage.cancel = func(ctx context.Context) error {
@@ -459,7 +438,7 @@ func TestCancelThatRacesTheLastChunkOfAStoredVersionIsRefused(t *testing.T) {
 	server := newServerWith(t, cfg)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	stored := upload(t, server, org.key, modelID, "v1", newVersion())
+	stored := upload(t, server, org.key, modelID, "v1", newArchive())
 
 	res := call(t, http.MethodDelete, uploadURL(server, modelID, stored.ID), org.key, nil)
 

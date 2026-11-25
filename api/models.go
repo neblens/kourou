@@ -44,10 +44,8 @@ func (b idleTimeoutBody) Read(p []byte) (int, error) {
 
 type startUploadRequest struct {
 	Name           string `json:"name"`
-	ConfigSHA256   string `json:"config_sha256"`
-	WeightsSHA256  string `json:"weights_sha256"`
-	ConfigSize     int64  `json:"config_size"`
-	WeightsSize    int64  `json:"weights_size"`
+	SHA256         string `json:"sha256"`
+	Size           int64  `json:"size"`
 	UploadLifetime int64  `json:"upload_lifetime"`
 }
 
@@ -106,16 +104,16 @@ func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceacc
 	if err != nil {
 		return err
 	}
-	o = m.withCaps(o)
+	o = m.withCap(o)
 	modelID := r.PathValue("model_id")
-	v := model.Version{Name: req.Name, ConfigSHA256: req.ConfigSHA256, WeightsSHA256: req.WeightsSHA256, ConfigSize: req.ConfigSize, WeightsSize: req.WeightsSize}
-	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, modelID, v, model.Caps{Config: *o.MaxConfigSize, Weights: *o.MaxWeightsSize}, req.UploadLifetime)
+	v := model.Version{Name: req.Name, SHA256: req.SHA256, Size: req.Size}
+	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, modelID, v, *o.MaxArchiveSize, req.UploadLifetime)
 	if err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusCreated, struct {
 		ID string `json:"id"`
-		signedLinks
+		signedLink
 		UploadExpiresAt time.Time `json:"upload_expires_at"`
 	}{started.VersionID, m.links.fresh(modelID, started.VersionID), started.UploadExpiresAt})
 	return nil
@@ -129,7 +127,7 @@ func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceac
 	}
 	writeJSON(w, http.StatusOK, struct {
 		model.UploadStatus
-		signedLinks
+		signedLink
 	}{status, m.links.fresh(modelID, status.VersionID)})
 	return nil
 }
@@ -155,12 +153,12 @@ func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	body := http.MaxBytesReader(w, idleTimeoutBody{r.Body, http.NewResponseController(w)}, chunk.Len())
-	receipt, err := model.ReceiveRange(r.Context(), m.Models, m.Storage, r.PathValue("model_id"), r.PathValue("version_id"), r.PathValue("file"), chunk, body)
+	receipt, err := model.ReceiveRange(r.Context(), m.Models, m.Storage, r.PathValue("model_id"), r.PathValue("version_id"), chunk, body)
 	if err != nil {
 		return err
 	}
 	w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", receipt.Received-1))
-	if !receipt.Stored {
+	if receipt.Version.ID == "" {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
@@ -191,8 +189,8 @@ func parseContentRange(r *http.Request) (model.Range, error) {
 	return chunk, nil
 }
 
-func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	f, err := model.Open(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id"), r.PathValue("file"))
+func (m routes) fetchArchive(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	f, err := model.Open(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id"))
 	if err != nil {
 		return err
 	}

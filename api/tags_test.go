@@ -51,8 +51,8 @@ func modelsTagged(t *testing.T, server *httptest.Server, apiKey, tag string) []m
 	return decode[[]model.Model](t, res)
 }
 
-func sizeOf(v version) int64 {
-	return int64(len(v.config) + len(v.weights))
+func sizeOf(archive []byte) int64 {
+	return int64(len(archive))
 }
 
 func wantKeyStorage(t *testing.T, got, want model.KeyStorage) {
@@ -66,7 +66,7 @@ func TestTagStorageFollowsEachStoredVersion(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	first, second := newVersion(), newVersion()
+	first, second := newArchive(), newArchive()
 	upload(t, server, org.key, modelID, "v1", first)
 	setTag(t, server, org.key, modelID, "project", "acme")
 
@@ -82,7 +82,7 @@ func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	a, b, c := newModel(t, server, org.key, "a"), newModel(t, server, org.key, "b"), newModel(t, server, org.key, "c")
-	va, vb, vc := newVersion(), newVersion(), newVersion()
+	va, vb, vc := newArchive(), newArchive(), newArchive()
 	upload(t, server, org.key, a, "v1", va)
 	upload(t, server, org.key, b, "v1", vb)
 	upload(t, server, org.key, c, "v1", vc)
@@ -99,7 +99,7 @@ func TestTagStorageListsEachTaggedModelWithItsShare(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	a, b := newModel(t, server, org.key, "a"), newModel(t, server, org.key, "b")
-	va := newVersion()
+	va := newArchive()
 	upload(t, server, org.key, a, "v1", va)
 	setTag(t, server, org.key, a, "project", "acme")
 	setTag(t, server, org.key, b, "project", "acme")
@@ -116,7 +116,7 @@ func TestModelUnderTwoKeysCountsInFullUnderEach(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	a := newModel(t, server, org.key, "a")
-	va := newVersion()
+	va := newArchive()
 	upload(t, server, org.key, a, "v1", va)
 	setTag(t, server, org.key, a, "project", "acme")
 	setTag(t, server, org.key, a, "site", "lyon")
@@ -154,7 +154,7 @@ func TestRemovedTagLeavesTheModelUntagged(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	a := newModel(t, server, org.key, "a")
-	va := newVersion()
+	va := newArchive()
 	upload(t, server, org.key, a, "v1", va)
 	setTag(t, server, org.key, a, "project", "acme")
 
@@ -169,17 +169,16 @@ func TestUploadInProgressCountsItsReceivedBytesUntilCancelled(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	a := newModel(t, server, org.key, "a")
-	v := bigVersion(t, 6*mib)
-	links := startUpload(t, server, org.key, a, "v1", v)
+	archive := bigArchive(t, 6*mib)
+	links := startUpload(t, server, org.key, a, "v1", archive)
 	setTag(t, server, org.key, a, "project", "acme")
-	wantStatus(t, put(t, server, links.ConfigURL, v.config), http.StatusNoContent)
-	wantStatus(t, chunk(t, server, links.WeightsURL, 0, len(v.weights), v.weights[:5*mib]), http.StatusNoContent)
+	wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
 
 	uploading := tagStorage(t, server, org.key, "project", "acme").UsedStorage
 	wantStatus(t, call(t, http.MethodDelete, uploadURL(server, a, links.ID), org.key, nil), http.StatusNoContent)
 	cancelled := tagStorage(t, server, org.key, "project", "acme").UsedStorage
 
-	if want := int64(len(v.config) + 5*mib); uploading != want || cancelled != 0 {
+	if want := int64(5 * mib); uploading != want || cancelled != 0 {
 		t.Fatalf("used storage = %d uploading then %d cancelled, want %d then 0", uploading, cancelled, want)
 	}
 }

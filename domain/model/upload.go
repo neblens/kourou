@@ -25,7 +25,6 @@ const (
 var errRestarted = fmt.Errorf("%w: next expected byte is 0", ErrWrongOffset)
 
 type Upload struct {
-	File            string
 	Size            int64
 	Object          string
 	StorageUploadID string
@@ -44,18 +43,12 @@ func (r Range) Len() int64 {
 	return r.End - r.Start + 1
 }
 
-type Progress struct {
-	Size     int64 `json:"size"`
-	Received int64 `json:"received"`
-	Ready    bool  `json:"-"`
-}
-
 type UploadStatus struct {
 	VersionID       string    `json:"id"`
 	State           string    `json:"state"`
 	UploadExpiresAt time.Time `json:"upload_expires_at"`
-	Config          Progress  `json:"config"`
-	Weights         Progress  `json:"weights"`
+	Size            int64     `json:"size"`
+	Received        int64     `json:"received"`
 }
 
 type Abandoned struct {
@@ -68,12 +61,11 @@ type Abandoned struct {
 
 type Receipt struct {
 	Received int64
-	Stored   bool
 	Version  Version
 }
 
-func ReceiveRange(ctx context.Context, repo Repository, storage Storage, modelID, versionID, file string, chunk Range, body io.Reader) (Receipt, error) {
-	if (file != FileConfig && file != FileWeights) || !validID(modelID) || !validID(versionID) {
+func ReceiveRange(ctx context.Context, repo Repository, storage Storage, modelID, versionID string, chunk Range, body io.Reader) (Receipt, error) {
+	if !validID(modelID) || !validID(versionID) {
 		return Receipt{}, ErrNotFound
 	}
 	pending, err := repo.PendingVersion(ctx, modelID, versionID)
@@ -83,24 +75,10 @@ func ReceiveRange(ctx context.Context, repo Repository, storage Storage, modelID
 	if pending.Cancelled {
 		return Receipt{}, ErrCancelled
 	}
-	receipt, err := receive(ctx, repo, storage, pending, file, chunk, body)
-	for _, refused := range []error{ErrCancelled, ErrNotFound} {
-		if errors.Is(err, refused) {
-			return Receipt{}, refused
-		}
-	}
-	if err != nil {
-		return Receipt{}, fmt.Errorf("%s: %w", file, err)
-	}
-	return receipt, nil
-}
-
-func receive(ctx context.Context, repo Repository, storage Storage, pending PendingVersion, file string, chunk Range, body io.Reader) (Receipt, error) {
-	_, want, stored := pending.file(file)
-	if stored != "" {
+	if pending.stored() {
 		return Receipt{}, ErrAlreadyStored
 	}
-	before, err := repo.Upload(ctx, pending.ID, file)
+	before, err := repo.Upload(ctx, pending.ID)
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -110,7 +88,7 @@ func receive(ctx context.Context, repo Repository, storage Storage, pending Pend
 	if err := checkChunk(before, chunk); err != nil {
 		return Receipt{}, err
 	}
-	key := objectKey(pending.OrganisationID, pending.ID, file, before.Object)
+	key := objectKey(pending.OrganisationID, pending.ID, FileArchive, before.Object)
 	after, sum, err := putChunk(ctx, storage, key, before, chunk.Len(), body)
 	if errors.Is(err, ErrUploadGone) {
 		return Receipt{}, restart(ctx, repo, storage, pending.ID, key, before, errRestarted)
@@ -124,7 +102,7 @@ func receive(ctx context.Context, repo Repository, storage Storage, pending Pend
 		}
 		return Receipt{Received: after.Received}, nil
 	}
-	if sum != want {
+	if sum != pending.SHA256 {
 		return Receipt{}, restart(ctx, repo, storage, pending.ID, key, before, ErrChecksumMismatch)
 	}
 	return finish(ctx, repo, storage, pending.ID, key, before, after)
@@ -188,11 +166,11 @@ func finish(ctx context.Context, repo Repository, storage Storage, versionID, ke
 }
 
 func store(ctx context.Context, repo Repository, versionID string, done Upload) (Receipt, error) {
-	v, err := repo.StoreFile(ctx, versionID, done.File, done.Size, done.Object)
+	v, err := repo.StoreFile(ctx, versionID, done.Size, done.Object)
 	if err != nil {
 		return Receipt{}, err
 	}
-	return Receipt{Received: done.Size, Stored: v.stored(), Version: v}, nil
+	return Receipt{Received: done.Size, Version: v}, nil
 }
 
 func saveProgress(ctx context.Context, repo Repository, versionID string, from int64, u Upload) error {
@@ -200,7 +178,7 @@ func saveProgress(ctx context.Context, repo Repository, versionID string, from i
 	if !errors.Is(err, ErrWrongOffset) {
 		return err
 	}
-	current, err := repo.Upload(ctx, versionID, u.File)
+	current, err := repo.Upload(ctx, versionID)
 	if err != nil {
 		return err
 	}
@@ -212,7 +190,7 @@ func restart(ctx context.Context, repo Repository, storage Storage, versionID, k
 	if err != nil {
 		return err
 	}
-	fresh := Upload{File: current.File, Size: current.Size, Object: current.Object, StorageUploadID: uploadID}
+	fresh := Upload{Size: current.Size, Object: current.Object, StorageUploadID: uploadID}
 	if err := saveProgress(ctx, repo, versionID, current.Received, fresh); err != nil {
 		abort(ctx, storage, key, uploadID)
 		return err
@@ -229,8 +207,8 @@ func UploadState(ctx context.Context, repo Repository, organisationID, modelID, 
 	if err != nil {
 		return UploadStatus{}, err
 	}
-	if s.State == StateUploading && (s.Config.Ready || s.Weights.Ready) {
-		if err := storeReceived(ctx, repo, versionID, s); err != nil {
+	if s.State == StateUploading && s.Size > 0 && s.Received == s.Size {
+		if err := storeReceived(ctx, repo, versionID); err != nil {
 			return UploadStatus{}, err
 		}
 		if s, err = repo.UploadStatus(ctx, organisationID, modelID, versionID); err != nil {
@@ -243,21 +221,16 @@ func UploadState(ctx context.Context, repo Repository, organisationID, modelID, 
 	return s, nil
 }
 
-func storeReceived(ctx context.Context, repo Repository, versionID string, s UploadStatus) error {
-	for file, p := range map[string]Progress{FileConfig: s.Config, FileWeights: s.Weights} {
-		if !p.Ready {
-			continue
-		}
-		u, err := repo.Upload(ctx, versionID, file)
-		if errors.Is(err, ErrAlreadyStored) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := store(ctx, repo, versionID, u); err != nil && !errors.Is(err, ErrAlreadyStored) {
-			return err
-		}
+func storeReceived(ctx context.Context, repo Repository, versionID string) error {
+	u, err := repo.Upload(ctx, versionID)
+	if errors.Is(err, ErrAlreadyStored) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := store(ctx, repo, versionID, u); err != nil && !errors.Is(err, ErrAlreadyStored) {
+		return err
 	}
 	return nil
 }

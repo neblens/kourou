@@ -19,7 +19,7 @@ func (a routes) createOrganisation(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, a.withCaps(o))
+	writeJSON(w, http.StatusCreated, a.withCap(o))
 	return nil
 }
 
@@ -29,7 +29,7 @@ func (a routes) listOrganisations(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	for i, o := range organisations {
-		organisations[i] = a.withCaps(o)
+		organisations[i] = a.withCap(o)
 	}
 	writeJSON(w, http.StatusOK, organisations)
 	return nil
@@ -80,13 +80,12 @@ func (a routes) withdrawServiceAccount(w http.ResponseWriter, r *http.Request) e
 	return nil
 }
 
-type capsRequest struct {
-	MaxConfigSize  json.RawMessage `json:"max_config_size"`
-	MaxWeightsSize json.RawMessage `json:"max_weights_size"`
+type capRequest struct {
+	MaxArchiveSize json.RawMessage `json:"max_archive_size"`
 }
 
-func (a routes) setCaps(w http.ResponseWriter, r *http.Request) error {
-	var req capsRequest
+func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
+	var req capRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		return err
 	}
@@ -94,39 +93,35 @@ func (a routes) setCaps(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if o.MaxConfigSize, err = patchCap("max_config_size", req.MaxConfigSize, o.MaxConfigSize); err != nil {
+	if o.MaxArchiveSize, err = patchCap(req.MaxArchiveSize, o.MaxArchiveSize); err != nil {
 		return err
 	}
-	if o.MaxWeightsSize, err = patchCap("max_weights_size", req.MaxWeightsSize, o.MaxWeightsSize); err != nil {
-		return err
-	}
-	o, err = a.Organisations.SetCaps(r.Context(), o.ID, o.MaxConfigSize, o.MaxWeightsSize)
+	o, err = a.Organisations.SetCap(r.Context(), o.ID, o.MaxArchiveSize)
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, a.withCaps(o))
+	writeJSON(w, http.StatusOK, a.withCap(o))
 	return nil
 }
 
-func patchCap(field string, patch json.RawMessage, current *int64) (*int64, error) {
+func patchCap(patch json.RawMessage, current *int64) (*int64, error) {
 	if patch == nil {
 		return current, nil
 	}
 	var size *int64
 	if err := json.Unmarshal(patch, &size); err != nil {
-		return nil, fmt.Errorf("%w: %s must be a number of bytes or null", errInvalidRequest, field)
+		return nil, fmt.Errorf("%w: max_archive_size must be a number of bytes or null", errInvalidRequest)
 	}
 	if size == nil {
 		return nil, nil
 	}
 	if err := organisation.ValidCap(*size); err != nil {
-		return nil, fmt.Errorf("%s: %w", field, err)
+		return nil, fmt.Errorf("max_archive_size: %w", err)
 	}
 	return size, nil
 }
 
-func (a routes) withCaps(o organisation.Organisation) organisation.Organisation {
-	o.MaxConfigSize = cmp.Or(o.MaxConfigSize, &a.caps.Config)
-	o.MaxWeightsSize = cmp.Or(o.MaxWeightsSize, &a.caps.Weights)
+func (a routes) withCap(o organisation.Organisation) organisation.Organisation {
+	o.MaxArchiveSize = cmp.Or(o.MaxArchiveSize, &a.maxArchiveSize)
 	return o
 }

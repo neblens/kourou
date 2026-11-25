@@ -22,15 +22,14 @@ type Organisation struct {
 	ID             string    `json:"id"`
 	Name           string    `json:"name"`
 	CreatedAt      time.Time `json:"created_at"`
-	MaxConfigSize  *int64    `json:"max_config_size"`
-	MaxWeightsSize *int64    `json:"max_weights_size"`
+	MaxArchiveSize *int64    `json:"max_archive_size"`
 }
 
 type Repository interface {
 	Create(ctx context.Context, name string) (Organisation, error)
 	List(ctx context.Context) ([]Organisation, error)
 	ByID(ctx context.Context, id string) (Organisation, error)
-	SetCaps(ctx context.Context, id string, maxConfigSize, maxWeightsSize *int64) (Organisation, error)
+	SetCap(ctx context.Context, id string, maxArchiveSize *int64) (Organisation, error)
 }
 
 func Find(ctx context.Context, repo Repository, id string) (Organisation, error) {

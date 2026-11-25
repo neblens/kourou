@@ -28,6 +28,7 @@ type Queue interface {
 	Claim(ctx context.Context, kinds []string, lease time.Duration) (Job, bool, error)
 	Done(ctx context.Context, id string) error
 	Retry(ctx context.Context, id string, delay time.Duration, reason string) error
+	Release(ctx context.Context, id string) error
 }
 
 func Drain(ctx context.Context, queue Queue, lease time.Duration, handlers map[string]Handler) error {
@@ -37,15 +38,37 @@ func Drain(ctx context.Context, queue Queue, lease time.Duration, handlers map[s
 		if err != nil || !ok {
 			return err
 		}
-		if err := handlers[j.Kind](ctx, j); err != nil {
+		err = handlers[j.Kind](ctx, j)
+		switch {
+		case err == nil:
+			err = queue.Done(ctx, j.ID)
+		case ctx.Err() != nil:
+			return queue.Release(context.WithoutCancel(ctx), j.ID)
+		default:
 			slog.Error("job failed", "id", j.ID, "kind", j.Kind, "attempts", j.Attempts, "error", err)
-			if err := queue.Retry(ctx, j.ID, retryDelay(j.Attempts), err.Error()); err != nil {
-				return err
-			}
-			continue
+			err = queue.Retry(context.WithoutCancel(ctx), j.ID, retryDelay(j.Attempts), err.Error())
 		}
-		if err := queue.Done(ctx, j.ID); err != nil {
+		if err != nil {
 			return err
+		}
+	}
+}
+
+func Run(ctx context.Context, queue Queue, interval, lease time.Duration, handlers map[string]Handler) {
+	Every(ctx, interval, "run jobs", func(ctx context.Context) error { return Drain(ctx, queue, lease, handlers) })
+}
+
+func Every(ctx context.Context, interval time.Duration, task string, run func(context.Context) error) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := run(ctx); err != nil {
+				slog.Error(task, "error", err)
+			}
 		}
 	}
 }

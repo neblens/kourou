@@ -14,7 +14,7 @@ paths:
 
 ## Packages
 
-- `cmd/<binary>/main.go` only reads env vars into a config, then calls `api` or a driver.
+- `cmd/<binary>/main.go` only reads env vars into a config, picks the driver they name, then calls `api`, a driver or `job.Run`.
 - One package per domain aggregate (`domain/model` holding models and their versions, `domain/organisation`), plus `api`, the API's only entry point, and one package per driver (`driver/postgres`, `driver/s3`).
 - `api` exports only its config, constructor and server, keeping routes and request decoding unexported.
 - Only `driver/postgres` queries the database and owns the schema and migrations, and a domain package reaches it through the `Repository` it declares.
@@ -32,7 +32,7 @@ paths:
 - Stream large bodies with `io.Reader` / `io.Copy`, never `io.ReadAll` on a model file.
 - Bound every goroutine's lifetime by a context or a `sync.WaitGroup`, never fire and forget.
 - No `panic` outside `main` and impossible states.
-- Generate every ID in Go with `uuid.NewV7()`, never with a database default.
+- Generate every ID in Go with `uuid.NewV7()`, never with a database default, except in a migration, which has no Go to call.
 
 ## Lint and format
 
