@@ -55,11 +55,20 @@ func (b *Bucket) EnsureBucket(ctx context.Context) error {
 			input.CreateBucketConfiguration = &types.CreateBucketConfiguration{LocationConstraint: types.BucketLocationConstraint(b.region)}
 		}
 		_, err = b.client.CreateBucket(ctx, input)
+		if alreadyCreated(err) {
+			err = nil
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("ensure bucket %s: %w", b.name, err)
 	}
 	return nil
+}
+
+func alreadyCreated(err error) bool {
+	_, owned := errors.AsType[*types.BucketAlreadyOwnedByYou](err)
+	_, exists := errors.AsType[*types.BucketAlreadyExists](err)
+	return owned || exists
 }
 
 func (b *Bucket) CreateUpload(ctx context.Context, key string) (string, error) {

@@ -74,6 +74,9 @@ func (c *cappedReader) Read(p []byte) (int, error) {
 		c.err = fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, c.limit)
 		return n, c.err
 	}
+	if errors.Is(err, io.EOF) && c.remaining > 0 {
+		err = io.ErrUnexpectedEOF
+	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		c.err = unreadableBody{err}
 		return n, c.err

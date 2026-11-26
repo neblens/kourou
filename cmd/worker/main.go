@@ -14,10 +14,11 @@ import (
 
 	"github.com/neblens/kourou/domain/job"
 	"github.com/neblens/kourou/domain/model"
-	"github.com/neblens/kourou/driver/docker"
-	"github.com/neblens/kourou/driver/local"
 	"github.com/neblens/kourou/driver/postgres"
-	"github.com/neblens/kourou/driver/s3"
+	"github.com/neblens/kourou/driver/runner/docker"
+	"github.com/neblens/kourou/driver/runner/local"
+	"github.com/neblens/kourou/driver/storage"
+	"github.com/neblens/kourou/driver/storage/s3"
 )
 
 const (
@@ -59,16 +60,23 @@ func run() error {
 	if pending {
 		return errors.New("migrations are pending: run migrate first")
 	}
-	storage := s3.New(s3.Config{
-		Endpoint:        os.Getenv("S3_ENDPOINT"),
-		Region:          os.Getenv("S3_REGION"),
-		Bucket:          os.Getenv("S3_BUCKET"),
-		AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
-		SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
+	store, err := storage.Open(ctx, storage.Config{
+		Driver: os.Getenv("STORAGE_DRIVER"),
+		S3: s3.Config{
+			Endpoint:        os.Getenv("S3_ENDPOINT"),
+			Region:          os.Getenv("S3_REGION"),
+			Bucket:          os.Getenv("S3_BUCKET"),
+			AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
+		},
+		Dir: os.Getenv("STORAGE_DIR"),
 	})
+	if err != nil {
+		return err
+	}
 	// shortcut: one check at a time per process, scale by running more workers until a check queue backs up.
 	job.Run(ctx, db.Jobs(), jobInterval, model.CheckLease, map[string]job.Handler{
-		model.KindCheckModel: model.CheckModel(db.Models(), storage, runner, jobs),
+		model.KindCheckModel: model.CheckModel(db.Models(), store, runner, jobs),
 	})
 	return nil
 }
