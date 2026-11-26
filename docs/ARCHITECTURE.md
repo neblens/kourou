@@ -2,7 +2,7 @@
 
 This describes the target the [Kourou board](https://github.com/orgs/neblens/projects/2) sets.
 
-Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, and the `migrate` binary.
+Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
 
 ## Overview
 
@@ -12,7 +12,7 @@ flowchart LR
   client[Clients] -- HTTPS, service account key --> api
   device[Devices, site relays] -- HTTPS, signed link --> api
   api --> pg[(Postgres)]
-  api --> s3[(S3-compatible storage)]
+  api --> s3[(Storage)]
   api -- webhooks --> client
   worker[Worker] --> pg
   worker --> s3
@@ -116,13 +116,17 @@ flowchart LR
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
 - Tag storage totals are summed at query time in one query per request, with no stored total and no background check.
 
-### S3-compatible storage
+### Storage
 
 - Holds version files, builds and sample sets.
-- Any S3-compatible backend (AWS S3, MinIO, Ceph, SeaweedFS), so customers self-host it.
-- Reached through the `model.Storage` interface, implemented by the `driver/s3` driver, the only driver until a customer asks for another, such as Azure Blob.
+- Either an S3-compatible backend (AWS S3, MinIO, Ceph, SeaweedFS), so customers self-host it, or a filesystem directory.
+- `STORAGE_DRIVER` picks `s3` (default) or `fs`, through `storage.Open`.
+- Reached through the `model.Storage` interface, implemented by the `driver/storage/s3` and `driver/storage/fs` drivers, another driver such as Azure Blob being built only when a customer asks.
+- The `fs` driver suits small single-host installs: the API and the worker must share the `STORAGE_DIR` directory and run as the same user, since its files are readable by their owner only.
+- The `fs` driver confines every key to the directory, writes each file to a temporary file then renames it, and leaves empty parent directories behind after a delete.
+- The API and the worker both create the S3 bucket at startup if it is missing, and accept one the other just created.
 - Reachable only from the API and the worker, never from outside.
-- One bucket for every organisation, each under its own key prefix, derived from the authenticated organisation, never from the request.
+- One bucket or directory for every organisation, each under its own key prefix, derived from the authenticated organisation, never from the request.
 
 ## Edition
 
@@ -132,16 +136,18 @@ flowchart LR
 
 ## Configuration
 
-An install needs one Postgres database, one S3 bucket, an admin key and a size-capped jobs volume, nothing else.
+An install needs one Postgres database, one S3 bucket or one directory the API and worker share, an admin key and a size-capped jobs volume, nothing else.
 
 | Variable               | What it sets                                 |
 | ---------------------- | -------------------------------------------- |
 | `DATABASE_URL`         | The Postgres database                        |
-| `S3_ENDPOINT`          | The S3-compatible endpoint, empty for AWS S3 |
-| `S3_REGION`            | The bucket region, `us-east-1` by default    |
-| `S3_BUCKET`            | The bucket holding every file                |
-| `S3_ACCESS_KEY_ID`     | The storage access key                       |
-| `S3_SECRET_ACCESS_KEY` | The storage secret key                       |
+| `STORAGE_DRIVER`       | The storage driver, `s3` by default or `fs`  |
+| `STORAGE_DIR`          | The directory holding every file, required with `fs`, shared by the API and the worker |
+| `S3_ENDPOINT`          | The S3-compatible endpoint, empty for AWS S3, only with `s3` |
+| `S3_REGION`            | The bucket region, `us-east-1` by default, only with `s3` |
+| `S3_BUCKET`            | The bucket holding every file, only with `s3` |
+| `S3_ACCESS_KEY_ID`     | The storage access key, only with `s3`       |
+| `S3_SECRET_ACCESS_KEY` | The storage secret key, only with `s3`       |
 | `ADMIN_KEY`            | The key the admin API accepts, from which the signed link key is derived, so rotating it voids open links |
 | `PORT`                 | The API port, `3100` by default              |
 | `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive, `2147483648` by default |
