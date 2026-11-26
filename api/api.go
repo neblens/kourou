@@ -23,15 +23,13 @@ const (
 	jobInterval           = 5 * time.Second
 	jobLease              = time.Minute
 	minAdminKeyLength     = 32
-	defaultMaxConfigSize  = 1 << 20
-	defaultMaxWeightsSize = 2 << 30
+	defaultMaxArchiveSize = 2 << 30
 )
 
 type Config struct {
 	Addr            string
 	AdminKey        string
-	MaxConfigSize   string
-	MaxWeightsSize  string
+	MaxArchiveSize  string
 	Organisations   organisation.Repository
 	ServiceAccounts serviceaccount.Repository
 	Models          model.Repository
@@ -45,41 +43,29 @@ type Server struct {
 }
 
 func New(cfg Config) (*Server, error) {
-	caps, err := preflight(cfg)
+	maxArchiveSize, err := preflight(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, caps)}, nil
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxArchiveSize)}, nil
 }
 
-func preflight(cfg Config) (model.Caps, error) {
+func preflight(cfg Config) (int64, error) {
 	if cfg.AdminKey == "" {
-		return model.Caps{}, errors.New("ADMIN_KEY is not set")
+		return 0, errors.New("ADMIN_KEY is not set")
 	}
 	if len(cfg.AdminKey) < minAdminKeyLength {
-		return model.Caps{}, fmt.Errorf("ADMIN_KEY must be at least %d characters", minAdminKeyLength)
+		return 0, fmt.Errorf("ADMIN_KEY must be at least %d characters", minAdminKeyLength)
 	}
-	config, err := parseCap("MAX_CONFIG_SIZE", cfg.MaxConfigSize, defaultMaxConfigSize)
+	if cfg.MaxArchiveSize == "" {
+		return defaultMaxArchiveSize, nil
+	}
+	size, err := strconv.ParseInt(cfg.MaxArchiveSize, 10, 64)
 	if err != nil {
-		return model.Caps{}, err
-	}
-	weights, err := parseCap("MAX_WEIGHTS_SIZE", cfg.MaxWeightsSize, defaultMaxWeightsSize)
-	if err != nil {
-		return model.Caps{}, err
-	}
-	return model.Caps{Config: config, Weights: weights}, nil
-}
-
-func parseCap(name, value string, fallback int64) (int64, error) {
-	if value == "" {
-		return fallback, nil
-	}
-	size, err := strconv.ParseInt(value, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("%s must be a number of bytes", name)
+		return 0, errors.New("MAX_ARCHIVE_SIZE must be a number of bytes")
 	}
 	if err := organisation.ValidCap(size); err != nil {
-		return 0, fmt.Errorf("%s: %w", name, err)
+		return 0, fmt.Errorf("MAX_ARCHIVE_SIZE: %w", err)
 	}
 	return size, nil
 }
@@ -90,16 +76,12 @@ func (s *Server) Run(ctx context.Context) error {
 	defer sweeper.Wait()
 	defer stopSweep()
 	sweeper.Go(func() {
-		every(sweepCtx, sweepInterval, "sweep unfinished uploads", func(ctx context.Context) error {
+		job.Every(sweepCtx, sweepInterval, "sweep unfinished uploads", func(ctx context.Context) error {
 			return s.cfg.Models.CancelExpired(ctx, time.Now())
 		})
 	})
 	handlers := jobHandlers(s.cfg.Storage)
-	sweeper.Go(func() {
-		every(sweepCtx, jobInterval, "run jobs", func(ctx context.Context) error {
-			return job.Drain(ctx, s.cfg.Jobs, jobLease, handlers)
-		})
-	})
+	sweeper.Go(func() { job.Run(sweepCtx, s.cfg.Jobs, jobInterval, jobLease, handlers) })
 
 	server := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: readHeaderTimeout}
 	errs := make(chan error, 1)
@@ -123,21 +105,6 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	}
 	return nil
-}
-
-func every(ctx context.Context, interval time.Duration, task string, run func(context.Context) error) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if err := run(ctx); err != nil {
-				slog.Error(task, "error", err)
-			}
-		}
-	}
 }
 
 func jobHandlers(storage model.Storage) map[string]job.Handler {

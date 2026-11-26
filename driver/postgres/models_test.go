@@ -41,24 +41,24 @@ func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 
 func pendingVersion(t *testing.T, repo model.Repository, orgID, modelID string, uploadExpiresAt time.Time) (model.Version, model.Upload) {
 	t.Helper()
-	v := model.Version{ID: uuid.NewV7().String(), Name: "v1", ConfigSHA256: "config", WeightsSHA256: "weights"}
-	config := model.Upload{File: model.FileConfig, Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
-	if err := repo.CreateVersion(context.Background(), orgID, modelID, v, uploadExpiresAt, []model.Upload{config}); err != nil {
+	v := model.Version{ID: uuid.NewV7().String(), Name: "v1", SHA256: "archive"}
+	archive := model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
+	if err := repo.CreateVersion(context.Background(), orgID, modelID, v, uploadExpiresAt, archive); err != nil {
 		t.Fatal(err)
 	}
-	return v, config
+	return v, archive
 }
 
 func TestUploadPastItsLifetimeIsCancelledBeforeTheSweep(t *testing.T) {
 	ctx := context.Background()
 	_, repo, orgID, modelID := modelSchema(t)
-	v, config := pendingVersion(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
-	received := config
-	received.Received = config.Size
+	v, archive := pendingVersion(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
+	received := archive
+	received.Received = archive.Size
 
 	pending, pendingErr := repo.PendingVersion(ctx, modelID, v.ID)
 	progressErr := repo.SaveProgress(ctx, v.ID, 0, received)
-	_, storeErr := repo.StoreFile(ctx, v.ID, model.FileConfig, config.Size, config.Object)
+	_, storeErr := repo.StoreFile(ctx, v.ID, archive.Size, archive.Object)
 
 	if pendingErr != nil || !pending.Cancelled || !errors.Is(progressErr, model.ErrCancelled) || !errors.Is(storeErr, model.ErrCancelled) {
 		t.Fatalf("cancelled = %v (%v), save progress = %v, store = %v, want true and upload cancelled twice", pending.Cancelled, pendingErr, progressErr, storeErr)
@@ -138,8 +138,8 @@ func TestConcurrentSweepsQueueEachExpiredUploadsFilesOnce(t *testing.T) {
 	db, repo, orgID, modelID := modelSchema(t)
 	var want []model.Abandoned
 	for range 2 {
-		v, config := pendingVersion(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
-		want = append(want, model.Abandoned{OrganisationID: orgID, VersionID: v.ID, File: config.File, Object: config.Object, StorageUploadID: config.StorageUploadID})
+		v, archive := pendingVersion(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
+		want = append(want, model.Abandoned{OrganisationID: orgID, VersionID: v.ID, File: model.FileArchive, Object: archive.Object, StorageUploadID: archive.StorageUploadID})
 	}
 
 	var wg sync.WaitGroup

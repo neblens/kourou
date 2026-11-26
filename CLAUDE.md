@@ -6,9 +6,9 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - Read [docs/DOMAIN.md](docs/DOMAIN.md) for the concepts and their rules.
 - Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the components and open technical choices.
 - Features are cards on the Kourou board (project `2` of the `neblens` org), see the `shape-up-cards` skill.
-- The API is Go; the worker (Go) and the runners (Python containers the worker starts) are not built yet.
+- The API is Go; the worker (Go) checks uploaded models in throwaway runners (Python containers it starts, only the check runner built so far).
 - Clients are software calling with a service account, never people: there is no UI.
-- An install needs only a Postgres database, one bucket and an admin key, and serves one or many organisations, starting with a default one.
+- An install needs only a Postgres database, one bucket, an admin key and a size-capped jobs volume, and serves one or many organisations, starting with a default one.
 - Operators manage organisations and service accounts through the admin API; storage limits and the CLI wrapping it are not built yet.
 - Every byte passes through the API, and the storage is never reachable from outside.
 - An uploaded model is hostile: only a runner with no network, secret or storage access opens it.

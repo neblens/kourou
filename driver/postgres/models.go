@@ -21,23 +21,21 @@ const (
 	deadlockDetected  = "40P01"
 	maxDeleteAttempts = 3
 	purgeBatchSize    = 100
-	versionColumns    = "v.id, v.name, coalesce(v.config_size, 0), v.config_sha256, coalesce(v.weights_size, 0), v.weights_sha256, v.created_at, coalesce(v.config_object::text, ''), coalesce(v.weights_object::text, '')"
-	versionStored     = "v.config_size IS NOT NULL AND v.weights_size IS NOT NULL"
-	fileMissing       = "(v.config_size IS NULL OR v.weights_size IS NULL)"
-	versionUnfinished = "v.cancelled_at IS NULL AND " + fileMissing
-	versionCancelled  = "(v.cancelled_at IS NOT NULL OR (v.upload_expires_at <= now() AND " + fileMissing + "))"
-	versionFiles      = `SELECT m.organisation_id, v.id, f.file, coalesce(u.object, f.object)::text, coalesce(u.storage_upload_id, '')
+	versionColumns    = "v.id, v.name, coalesce(v.size, 0), v.sha256, v.created_at, v.check_state, v.check_reason, coalesce(v.object::text, '')"
+	versionStored     = "v.size IS NOT NULL"
+	versionUnfinished = "v.cancelled_at IS NULL AND v.size IS NULL"
+	versionCancelled  = "(v.cancelled_at IS NOT NULL OR (v.upload_expires_at <= now() AND v.size IS NULL))"
+	versionFiles      = `SELECT m.organisation_id, v.id, 'archive', coalesce(u.object, v.object)::text, coalesce(u.storage_upload_id, '')
 		FROM versions v JOIN models m ON m.id = v.model_id
-		CROSS JOIN LATERAL (VALUES ('config', v.config_object), ('weights', v.weights_object)) AS f (file, object)
-		LEFT JOIN uploads u ON u.version_id = v.id AND u.file = f.file
-		WHERE coalesce(u.object, f.object) IS NOT NULL`
-	modelUsedStorage = `coalesce((SELECT sum(CASE WHEN v.config_object IS NOT NULL THEN v.config_size ELSE 0 END + CASE WHEN v.weights_object IS NOT NULL THEN v.weights_size ELSE 0 END
-		+ coalesce((SELECT sum(u.received) FROM uploads u WHERE u.version_id = v.id), 0)) FROM versions v WHERE v.model_id = m.id), 0)::bigint`
+		LEFT JOIN uploads u ON u.version_id = v.id
+		WHERE coalesce(u.object, v.object) IS NOT NULL`
+	modelUsedStorage = `coalesce((SELECT sum(CASE WHEN v.object IS NOT NULL THEN v.size ELSE 0 END
+		+ coalesce((SELECT u.received FROM uploads u WHERE u.version_id = v.id), 0)) FROM versions v WHERE v.model_id = m.id), 0)::bigint`
 )
 
-var storeFile = map[string]string{
-	model.FileConfig:  "UPDATE versions AS v SET config_size = $2, config_object = $3 WHERE v.id = $1 AND v.config_size IS NULL AND NOT " + versionCancelled + " RETURNING " + versionColumns,
-	model.FileWeights: "UPDATE versions AS v SET weights_size = $2, weights_object = $3 WHERE v.id = $1 AND v.weights_size IS NULL AND NOT " + versionCancelled + " RETURNING " + versionColumns,
+type storedVersion struct {
+	OrganisationID string
+	model.Version
 }
 
 type models struct {
@@ -99,21 +97,19 @@ func (r models) Version(ctx context.Context, organisationID, modelID, versionID 
 	return one[model.Version](rows, model.ErrNotFound)
 }
 
-func (r models) CreateVersion(ctx context.Context, organisationID, modelID string, v model.Version, uploadExpiresAt time.Time, uploads []model.Upload) error {
+func (r models) CreateVersion(ctx context.Context, organisationID, modelID string, v model.Version, uploadExpiresAt time.Time, u model.Upload) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO versions (id, model_id, name, config_sha256, weights_sha256, upload_expires_at)
-			SELECT $3, id, $4, $5, $6, $7 FROM models WHERE id = $2 AND organisation_id = $1 FOR KEY SHARE`,
-			organisationID, modelID, v.ID, v.Name, v.ConfigSHA256, v.WeightsSHA256, uploadExpiresAt)
+		tag, err := tx.Exec(ctx, `INSERT INTO versions (id, model_id, name, sha256, upload_expires_at)
+			SELECT $3, id, $4, $5, $6 FROM models WHERE id = $2 AND organisation_id = $1 FOR KEY SHARE`,
+			organisationID, modelID, v.ID, v.Name, v.SHA256, uploadExpiresAt)
 		if err != nil {
 			return fmt.Errorf("insert version: %w", err)
 		}
 		if tag.RowsAffected() == 0 {
 			return model.ErrNotFound
 		}
-		for _, u := range uploads {
-			if _, err := tx.Exec(ctx, "INSERT INTO uploads (version_id, file, size, object, storage_upload_id) VALUES ($1, $2, $3, $4, $5)", v.ID, u.File, u.Size, u.Object, u.StorageUploadID); err != nil {
-				return fmt.Errorf("insert %s upload: %w", u.File, err)
-			}
+		if _, err := tx.Exec(ctx, "INSERT INTO uploads (version_id, size, object, storage_upload_id) VALUES ($1, $2, $3, $4)", v.ID, u.Size, u.Object, u.StorageUploadID); err != nil {
+			return fmt.Errorf("insert upload: %w", err)
 		}
 		return nil
 	})
@@ -128,8 +124,8 @@ func (r models) PendingVersion(ctx context.Context, modelID, versionID string) (
 	return one[model.PendingVersion](rows, model.ErrNotFound)
 }
 
-func (r models) Upload(ctx context.Context, versionID, file string) (model.Upload, error) {
-	rows, err := r.pool.Query(ctx, "SELECT file, size, object::text, storage_upload_id, received, hash_state, etags FROM uploads WHERE version_id = $1 AND file = $2", versionID, file)
+func (r models) Upload(ctx context.Context, versionID string) (model.Upload, error) {
+	rows, err := r.pool.Query(ctx, "SELECT size, object::text, storage_upload_id, received, hash_state, etags FROM uploads WHERE version_id = $1", versionID)
 	if err != nil {
 		return model.Upload{}, fmt.Errorf("find upload: %w", err)
 	}
@@ -141,9 +137,9 @@ func (r models) Upload(ctx context.Context, versionID, file string) (model.Uploa
 }
 
 func (r models) SaveProgress(ctx context.Context, versionID string, from int64, u model.Upload) error {
-	tag, err := r.pool.Exec(ctx, `UPDATE uploads AS u SET storage_upload_id = $4, received = $5, hash_state = coalesce($6::bytea, ''), etags = coalesce($7::text[], '{}')
-		FROM versions v WHERE v.id = u.version_id AND NOT `+versionCancelled+` AND u.version_id = $1 AND u.file = $2 AND u.received = $3`,
-		versionID, u.File, from, u.StorageUploadID, u.Received, u.HashState, u.ETags)
+	tag, err := r.pool.Exec(ctx, `UPDATE uploads AS u SET storage_upload_id = $3, received = $4, hash_state = coalesce($5::bytea, ''), etags = coalesce($6::text[], '{}')
+		FROM versions v WHERE v.id = u.version_id AND NOT `+versionCancelled+` AND u.version_id = $1 AND u.received = $2`,
+		versionID, from, u.StorageUploadID, u.Received, u.HashState, u.ETags)
 	if err != nil {
 		return fmt.Errorf("save upload progress: %w", err)
 	}
@@ -153,29 +149,39 @@ func (r models) SaveProgress(ctx context.Context, versionID string, from int64, 
 	return nil
 }
 
-func (r models) StoreFile(ctx context.Context, versionID, file string, size int64, object string) (model.Version, error) {
-	rows, err := r.pool.Query(ctx, "WITH v AS ("+storeFile[file]+`), done AS (DELETE FROM uploads u USING v WHERE u.version_id = v.id AND u.file = $4)
-		SELECT * FROM v`, versionID, size, object, file)
-	if err != nil {
-		return model.Version{}, fmt.Errorf("store file: %w", err)
-	}
-	v, err := one[model.Version](rows, model.ErrAlreadyStored)
+func (r models) StoreFile(ctx context.Context, versionID string, size int64, object string) (model.Version, error) {
+	var stored storedVersion
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `WITH v AS (UPDATE versions AS v SET size = $2, object = $3 FROM models m
+				WHERE m.id = v.model_id AND v.id = $1 AND v.size IS NULL AND NOT `+versionCancelled+` RETURNING m.organisation_id, `+versionColumns+`),
+			done AS (DELETE FROM uploads u USING v WHERE u.version_id = v.id)
+			SELECT * FROM v`, versionID, size, object)
+		if err != nil {
+			return fmt.Errorf("store file: %w", err)
+		}
+		if stored, err = one[storedVersion](rows, model.ErrAlreadyStored); err != nil {
+			return err
+		}
+		payload, err := json.Marshal(model.CheckRequest{VersionID: versionID})
+		if err != nil {
+			return fmt.Errorf("encode version to check: %w", err)
+		}
+		return enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganisationID: stored.OrganisationID, Kind: model.KindCheckModel, Payload: payload})
+	})
 	if errors.Is(err, model.ErrAlreadyStored) {
 		return model.Version{}, r.refusal(ctx, versionID, err)
 	}
-	return v, err
+	return stored.Version, err
 }
 
 func (r models) UploadStatus(ctx context.Context, organisationID, modelID, versionID string) (model.UploadStatus, error) {
 	s := model.UploadStatus{VersionID: versionID}
 	err := r.pool.QueryRow(ctx, `SELECT CASE WHEN `+versionCancelled+` THEN 'cancelled' WHEN `+versionStored+` THEN 'stored' ELSE 'uploading' END, v.upload_expires_at,
-			coalesce(v.config_size, c.size, 0), coalesce(v.config_size, c.received, 0), coalesce(v.weights_size, w.size, 0), coalesce(v.weights_size, w.received, 0),
-			coalesce(c.received = c.size, false), coalesce(w.received = w.size, false)
+			coalesce(v.size, u.size, 0), coalesce(v.size, u.received, 0)
 		FROM versions v JOIN models m ON m.id = v.model_id
-		LEFT JOIN uploads c ON c.version_id = v.id AND c.file = 'config'
-		LEFT JOIN uploads w ON w.version_id = v.id AND w.file = 'weights'
+		LEFT JOIN uploads u ON u.version_id = v.id
 		WHERE m.organisation_id = $1 AND v.model_id = $2 AND v.id = $3`, organisationID, modelID, versionID,
-	).Scan(&s.State, &s.UploadExpiresAt, &s.Config.Size, &s.Config.Received, &s.Weights.Size, &s.Weights.Received, &s.Config.Ready, &s.Weights.Ready)
+	).Scan(&s.State, &s.UploadExpiresAt, &s.Size, &s.Received)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.UploadStatus{}, model.ErrNotFound
 	}
@@ -224,10 +230,8 @@ func cancel(ctx context.Context, tx pgx.Tx, update string, args ...any) (bool, e
 	if err := enqueuePurges(ctx, tx, " AND v.id = ANY($1::uuid[])", ids); err != nil {
 		return false, err
 	}
-	_, err = tx.Exec(ctx, `WITH released AS (DELETE FROM uploads WHERE version_id = ANY($1::uuid[]))
-		UPDATE versions SET config_object = NULL, weights_object = NULL WHERE id = ANY($1::uuid[])`, ids)
-	if err != nil {
-		return false, fmt.Errorf("release files: %w", err)
+	if _, err := tx.Exec(ctx, "DELETE FROM uploads WHERE version_id = ANY($1::uuid[])", ids); err != nil {
+		return false, fmt.Errorf("release uploads: %w", err)
 	}
 	return true, nil
 }
@@ -322,6 +326,23 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string)
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM models WHERE id = $1", modelID); err != nil {
 		return fmt.Errorf("delete model: %w", err)
+	}
+	return nil
+}
+
+func (r models) VersionToCheck(ctx context.Context, organisationID, versionID string) (model.Version, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+` FROM versions v JOIN models m ON m.id = v.model_id
+		WHERE m.organisation_id = $1 AND v.id = $2 AND v.check_state = 'pending' AND `+versionStored, organisationID, versionID)
+	if err != nil {
+		return model.Version{}, fmt.Errorf("find version to check: %w", err)
+	}
+	return one[model.Version](rows, model.ErrNotFound)
+}
+
+func (r models) RecordCheck(ctx context.Context, versionID string, c model.Check) error {
+	_, err := r.pool.Exec(ctx, "UPDATE versions SET check_state = $2, check_reason = $3 WHERE id = $1 AND check_state = 'pending'", versionID, c.State, c.Reason)
+	if err != nil {
+		return fmt.Errorf("record check: %w", err)
 	}
 	return nil
 }

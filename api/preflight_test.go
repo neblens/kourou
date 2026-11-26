@@ -19,9 +19,8 @@ func TestServerRefusesToStart(t *testing.T) {
 	}{
 		{"missing admin key", Config{}},
 		{"admin key under 32 characters", Config{AdminKey: strings.Repeat("k", 31)}},
-		{"MAX_CONFIG_SIZE not a number", Config{AdminKey: adminKey, MaxConfigSize: "1MiB"}},
-		{"MAX_CONFIG_SIZE under 1 MiB", Config{AdminKey: adminKey, MaxConfigSize: "1048575"}},
-		{"MAX_WEIGHTS_SIZE over 9,999 × 5 GiB", Config{AdminKey: adminKey, MaxWeightsSize: "53681722490881"}},
+		{"MAX_ARCHIVE_SIZE not a number", Config{AdminKey: adminKey, MaxArchiveSize: "1MiB"}},
+		{"MAX_ARCHIVE_SIZE under 1 MiB", Config{AdminKey: adminKey, MaxArchiveSize: "1048575"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

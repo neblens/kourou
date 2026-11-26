@@ -231,18 +231,18 @@ func TestRegisteringAServiceAccountInAnUnknownOrganisationIsNotFound(t *testing.
 	}
 }
 
-func TestPatchedCapsApplyToTheOrganisationUntilReset(t *testing.T) {
+func TestPatchedCapAppliesToTheOrganisationUntilReset(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
 	orgURL := server.URL + "/admin/organisations/" + org.id
-	overDefault := startRequest("v1", newVersion())
-	overDefault["config_size"] = testMaxConfigSize + 1
+	overDefault := startRequest("v1", newArchive())
+	overDefault["size"] = testMaxArchiveSize + 1
 	start := func() int {
 		return call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, overDefault).status
 	}
-	caps := func(config, weights int64) organisation.Organisation {
-		return organisation.Organisation{ID: org.id, Name: org.name, MaxConfigSize: &config, MaxWeightsSize: &weights}
+	capped := func(size int64) organisation.Organisation {
+		return organisation.Organisation{ID: org.id, Name: org.name, MaxArchiveSize: &size}
 	}
 	tests := []struct {
 		name  string
@@ -250,8 +250,8 @@ func TestPatchedCapsApplyToTheOrganisationUntilReset(t *testing.T) {
 		want  organisation.Organisation
 		start int
 	}{
-		{"raised", map[string]any{"max_config_size": 2 * mib, "max_weights_size": 64 * mib}, caps(2*mib, 64*mib), http.StatusCreated},
-		{"config reset to the install default", map[string]any{"max_config_size": nil}, caps(testMaxConfigSize, 64*mib), http.StatusRequestEntityTooLarge},
+		{"raised", map[string]any{"max_archive_size": 64 * mib}, capped(64 * mib), http.StatusCreated},
+		{"reset to the install default", map[string]any{"max_archive_size": nil}, capped(testMaxArchiveSize), http.StatusRequestEntityTooLarge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -264,13 +264,13 @@ func TestPatchedCapsApplyToTheOrganisationUntilReset(t *testing.T) {
 				t.Fatalf("organisation = %+v, want %+v", got, tt.want)
 			}
 			if status := start(); status != tt.start {
-				t.Fatalf("upload over the default config cap = %d, want %d", status, tt.start)
+				t.Fatalf("upload over the default cap = %d, want %d", status, tt.start)
 			}
 		})
 	}
 }
 
-func TestCapsOutOfBoundsAreRefused(t *testing.T) {
+func TestInvalidCapPatchesAreRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	tests := []struct {
@@ -278,8 +278,9 @@ func TestCapsOutOfBoundsAreRefused(t *testing.T) {
 		patch  map[string]any
 		reason string
 	}{
-		{"under 1 MiB", map[string]any{"max_config_size": mib - 1}, "max_config_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
-		{"over 9,999 × 5 GiB", map[string]any{"max_weights_size": 9_999*(5<<30) + 1}, "max_weights_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"under 1 MiB", map[string]any{"max_archive_size": mib - 1}, "max_archive_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"over 9,999 × 5 GiB", map[string]any{"max_archive_size": 9_999*(5<<30) + 1}, "max_archive_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"unknown field", map[string]any{"x": 1}, "invalid request: expected a JSON object with only the documented fields"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -299,7 +300,7 @@ func TestEveryCreatedIDIsAUUIDv7(t *testing.T) {
 	modelID := newModel(t, server, org.key, "detector")
 	serviceAccounts := decode[[]serviceaccount.ServiceAccount](t, call(t, http.MethodGet, server.URL+"/admin/organisations/"+org.id+"/service-accounts", testAdminKey, nil))
 
-	ids := map[string]string{"organisation": org.id, "service account": serviceAccounts[0].ID, "model": modelID, "version": upload(t, server, org.key, modelID, "v1", newVersion()).ID}
+	ids := map[string]string{"organisation": org.id, "service account": serviceAccounts[0].ID, "model": modelID, "version": upload(t, server, org.key, modelID, "v1", newArchive()).ID}
 
 	var notV7 []string
 	for kind, id := range ids {

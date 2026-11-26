@@ -8,3 +8,4 @@
 .mcp.json
 
 /bin/
+__pycache__/

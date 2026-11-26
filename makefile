@@ -6,11 +6,20 @@ help:									## Show this help
 dev:									## Start the API on port 3100
 	@go run ./cmd/api
 
+worker:									## Start the worker checking stored models
+	@go run ./cmd/worker
+
 build:									## Build the binaries into bin/
 	@go build -o bin/ ./cmd/...
 
 test:									## Run the tests
 	@go test ./...
+
+runner-image:							## Build the check runner image
+	@docker build -q -t kourou-check runners/check
+
+runner-test:							## Run the check runner tests with local Python
+	@cd runners/check && python3 -m unittest
 
 lint-check:								## Lint without writing fixes
 	@golangci-lint run

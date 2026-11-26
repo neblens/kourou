@@ -16,73 +16,42 @@ const (
 	maxUploadLifetime     = int64(30 * 24 * time.Hour / time.Second)
 )
 
-type Caps struct {
-	Config  int64
-	Weights int64
-}
-
-func StartUpload(ctx context.Context, repo Repository, storage Storage, organisationID, modelID string, v Version, caps Caps, lifetimeSeconds int64) (UploadStatus, error) {
+func StartUpload(ctx context.Context, repo Repository, storage Storage, organisationID, modelID string, v Version, maxSize, lifetimeSeconds int64) (UploadStatus, error) {
 	if !validID(modelID) {
 		return UploadStatus{}, ErrNotFound
 	}
 	var err error
-	if v.ConfigSHA256, err = parseSHA256(v.ConfigSHA256); err != nil {
-		return UploadStatus{}, fmt.Errorf("%w: config checksum %w", ErrInvalidUpload, err)
+	if v.SHA256, err = parseSHA256(v.SHA256); err != nil {
+		return UploadStatus{}, fmt.Errorf("%w: checksum %w", ErrInvalidUpload, err)
 	}
-	if v.WeightsSHA256, err = parseSHA256(v.WeightsSHA256); err != nil {
-		return UploadStatus{}, fmt.Errorf("%w: weights checksum %w", ErrInvalidUpload, err)
-	}
-	if err := checkSize(FileConfig, v.ConfigSize, caps.Config); err != nil {
-		return UploadStatus{}, err
-	}
-	if err := checkSize(FileWeights, v.WeightsSize, caps.Weights); err != nil {
+	if err := checkSize(v.Size, maxSize); err != nil {
 		return UploadStatus{}, err
 	}
 	if lifetimeSeconds < minUploadLifetime || lifetimeSeconds > maxUploadLifetime {
 		return UploadStatus{}, fmt.Errorf("%w: upload lifetime must be %d to %d seconds", ErrInvalidUpload, minUploadLifetime, maxUploadLifetime)
 	}
 	v.ID = uuid.NewV7().String()
-	uploads, err := createUploads(ctx, storage, organisationID, v)
-	if err != nil {
+	u := Upload{Size: v.Size, Object: uuid.NewV7().String()}
+	key := objectKey(organisationID, v.ID, FileArchive, u.Object)
+	if u.StorageUploadID, err = storage.CreateUpload(ctx, key); err != nil {
 		return UploadStatus{}, err
 	}
 	expiresAt := time.Now().Add(time.Duration(lifetimeSeconds) * time.Second).Truncate(time.Second).UTC()
-	if err := repo.CreateVersion(ctx, organisationID, modelID, v, expiresAt, uploads); err != nil {
-		abortAll(ctx, storage, organisationID, v.ID, uploads)
+	if err := repo.CreateVersion(ctx, organisationID, modelID, v, expiresAt, u); err != nil {
+		abort(ctx, storage, key, u.StorageUploadID)
 		return UploadStatus{}, err
 	}
 	return UploadStatus{VersionID: v.ID, UploadExpiresAt: expiresAt}, nil
 }
 
-func checkSize(file string, size, limit int64) error {
+func checkSize(size, limit int64) error {
 	if size < 1 {
-		return fmt.Errorf("%w: %s size must be at least 1 byte", ErrInvalidUpload, file)
+		return fmt.Errorf("%w: size must be at least 1 byte", ErrInvalidUpload)
 	}
 	if size > limit {
-		return fmt.Errorf("%s: %w: larger than %d bytes", file, ErrTooLarge, limit)
+		return fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, limit)
 	}
 	return nil
-}
-
-func createUploads(ctx context.Context, storage Storage, organisationID string, v Version) ([]Upload, error) {
-	var uploads []Upload
-	for _, file := range []string{FileConfig, FileWeights} {
-		size, _, _ := v.file(file)
-		object := uuid.NewV7().String()
-		uploadID, err := storage.CreateUpload(ctx, objectKey(organisationID, v.ID, file, object))
-		if err != nil {
-			abortAll(ctx, storage, organisationID, v.ID, uploads)
-			return nil, err
-		}
-		uploads = append(uploads, Upload{File: file, Size: size, Object: object, StorageUploadID: uploadID})
-	}
-	return uploads, nil
-}
-
-func abortAll(ctx context.Context, storage Storage, organisationID, versionID string, uploads []Upload) {
-	for _, u := range uploads {
-		abort(ctx, storage, objectKey(organisationID, versionID, u.File, u.Object), u.StorageUploadID)
-	}
 }
 
 func abort(ctx context.Context, storage Storage, key, uploadID string) {

@@ -52,3 +52,10 @@ func (q jobs) Retry(ctx context.Context, id string, delay time.Duration, reason 
 	}
 	return nil
 }
+
+func (q jobs) Release(ctx context.Context, id string) error {
+	if _, err := q.pool.Exec(ctx, "UPDATE jobs SET run_after = now(), attempts = attempts - 1 WHERE id = $1", id); err != nil {
+		return fmt.Errorf("release job: %w", err)
+	}
+	return nil
+}

@@ -52,7 +52,7 @@ func (l uploadLinks) verify(modelID, versionID, file string, query url.Values) b
 func requireSignedLink(links uploadLinks, next func(w http.ResponseWriter, r *http.Request) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := errInvalidLink
-		if links.verify(r.PathValue("model_id"), r.PathValue("version_id"), r.PathValue("file"), r.URL.Query()) {
+		if links.verify(r.PathValue("model_id"), r.PathValue("version_id"), model.FileArchive, r.URL.Query()) {
 			err = next(w, r)
 		}
 		if err != nil {
@@ -61,13 +61,12 @@ func requireSignedLink(links uploadLinks, next func(w http.ResponseWriter, r *ht
 	})
 }
 
-type signedLinks struct {
-	ConfigURL  string    `json:"config_url"`
-	WeightsURL string    `json:"weights_url"`
-	ExpiresAt  time.Time `json:"expires_at"`
+type signedLink struct {
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
-func (l uploadLinks) fresh(modelID, versionID string) signedLinks {
+func (l uploadLinks) fresh(modelID, versionID string) signedLink {
 	expires := time.Now().Add(linkLifetime).Truncate(time.Second).UTC()
-	return signedLinks{l.url(modelID, versionID, model.FileConfig, expires), l.url(modelID, versionID, model.FileWeights, expires), expires}
+	return signedLink{l.url(modelID, versionID, model.FileArchive, expires), expires}
 }

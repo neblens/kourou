@@ -97,6 +97,21 @@ func TestRetriedJobIsNotClaimedBeforeItsDelay(t *testing.T) {
 	}
 }
 
+func TestReleasedJobIsClaimedAtOnceWithoutCountingTheAttempt(t *testing.T) {
+	db, queue := newQueue(t)
+	enqueued := enqueueJob(t, db, "purge-files")
+	claim(t, queue, "purge-files", time.Hour)
+	if err := queue.Release(context.Background(), enqueued.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	again, ok := claim(t, queue, "purge-files", time.Minute)
+
+	if !ok || again.ID != enqueued.ID || again.Attempts != 1 {
+		t.Fatalf("claimed after release = %v (%+v), want %s on attempt 1", ok, again, enqueued.ID)
+	}
+}
+
 func TestConsumerNeverClaimsAKindItDoesNotHandle(t *testing.T) {
 	db, queue := newQueue(t)
 	enqueueJob(t, db, "export")
