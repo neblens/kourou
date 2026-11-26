@@ -1,7 +1,6 @@
 import hashlib
 import json
 import os
-import signal
 import socket
 import sys
 import time
@@ -22,7 +21,7 @@ if data == b"exit":
 if data == b"not found":
     sys.exit(127)
 if data == b"killed":
-    os.kill(os.getpid(), signal.SIGKILL)
+    sys.exit(137)
 if data == b"memory":
     hog = b"x" * (1 << 30)
     sys.exit(0)
