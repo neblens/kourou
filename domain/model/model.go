@@ -75,6 +75,10 @@ type Repository interface {
 	DeleteModel(ctx context.Context, organisationID, modelID string) error
 	VersionToCheck(ctx context.Context, organisationID, versionID string) (Version, error)
 	RecordCheck(ctx context.Context, versionID string, c Check) error
+	CreateProfile(ctx context.Context, organisationID, modelID string, p Profile) (Profile, error)
+	ListProfiles(ctx context.Context, organisationID, modelID string) ([]Profile, error)
+	DeleteProfile(ctx context.Context, organisationID, modelID, profileID string) error
+	ListBuilds(ctx context.Context, organisationID, modelID, versionID string) ([]Build, error)
 }
 
 type Storage interface {

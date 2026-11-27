@@ -19,6 +19,7 @@ import (
 
 const (
 	deadlockDetected  = "40P01"
+	uniqueViolation   = "23505"
 	maxDeleteAttempts = 3
 	purgeBatchSize    = 100
 	versionColumns    = "v.id, v.name, coalesce(v.size, 0), v.sha256, v.created_at, v.check_state, v.check_reason, coalesce(v.object::text, '')"
@@ -70,12 +71,8 @@ func (r models) ListModels(ctx context.Context, organisationID string, tag model
 }
 
 func (r models) ListVersions(ctx context.Context, organisationID, modelID string) ([]model.Version, error) {
-	var exists bool
-	if err := r.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM models WHERE id = $1 AND organisation_id = $2)", modelID, organisationID).Scan(&exists); err != nil {
-		return nil, fmt.Errorf("find model: %w", err)
-	}
-	if !exists {
-		return nil, model.ErrNotFound
+	if err := r.modelExists(ctx, organisationID, modelID); err != nil {
+		return nil, err
 	}
 	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+" FROM versions v WHERE v.model_id = $1 AND "+versionStored+" ORDER BY v.created_at, v.name", modelID)
 	if err != nil {
@@ -86,6 +83,17 @@ func (r models) ListVersions(ctx context.Context, organisationID, modelID string
 		return nil, fmt.Errorf("list versions: %w", err)
 	}
 	return versions, nil
+}
+
+func (r models) modelExists(ctx context.Context, organisationID, modelID string) error {
+	var exists bool
+	if err := r.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM models WHERE id = $1 AND organisation_id = $2)", modelID, organisationID).Scan(&exists); err != nil {
+		return fmt.Errorf("find model: %w", err)
+	}
+	if !exists {
+		return model.ErrNotFound
+	}
+	return nil
 }
 
 func (r models) Version(ctx context.Context, organisationID, modelID, versionID string) (model.Version, error) {
@@ -318,6 +326,9 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string)
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN versions v ON v.id = u.version_id WHERE v.model_id = $1 FOR UPDATE OF u", modelID); err != nil {
 		return fmt.Errorf("lock uploads: %w", err)
 	}
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM profiles WHERE model_id = $1 FOR UPDATE", modelID); err != nil {
+		return fmt.Errorf("lock profiles: %w", err)
+	}
 	if err := enqueuePurges(ctx, tx, " AND v.model_id = $1", modelID); err != nil {
 		return err
 	}
@@ -340,11 +351,21 @@ func (r models) VersionToCheck(ctx context.Context, organisationID, versionID st
 }
 
 func (r models) RecordCheck(ctx context.Context, versionID string, c model.Check) error {
-	_, err := r.pool.Exec(ctx, "UPDATE versions SET check_state = $2, check_reason = $3 WHERE id = $1 AND check_state = 'pending'", versionID, c.State, c.Reason)
-	if err != nil {
-		return fmt.Errorf("record check: %w", err)
-	}
-	return nil
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var organisationID, modelID string
+		err := tx.QueryRow(ctx, `UPDATE versions v SET check_state = $2, check_reason = $3 FROM models m
+			WHERE m.id = v.model_id AND v.id = $1 AND v.check_state = 'pending' RETURNING m.organisation_id, m.id`, versionID, c.State, c.Reason).Scan(&organisationID, &modelID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("record check: %w", err)
+		}
+		if c.State != model.CheckAccepted {
+			return nil
+		}
+		return queueBuilds(ctx, tx, organisationID, modelID, versionID)
+	})
 }
 
 func (r models) SetTag(ctx context.Context, organisationID, modelID string, t model.Tag, limit int) error {
