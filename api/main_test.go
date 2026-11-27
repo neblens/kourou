@@ -22,7 +22,7 @@ import (
 
 	"github.com/neblens/kourou/domain/model"
 	"github.com/neblens/kourou/driver/postgres"
-	"github.com/neblens/kourou/driver/s3"
+	"github.com/neblens/kourou/driver/storage/s3"
 )
 
 const (

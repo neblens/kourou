@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/neblens/kourou/domain/model"
-	"github.com/neblens/kourou/driver/docker"
-	"github.com/neblens/kourou/driver/local"
+	"github.com/neblens/kourou/driver/runner/docker"
+	"github.com/neblens/kourou/driver/runner/local"
 )
 
 func TestRunnerBackendIsChosenByRunnerBackend(t *testing.T) {

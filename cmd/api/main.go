@@ -11,7 +11,8 @@ import (
 
 	"github.com/neblens/kourou/api"
 	"github.com/neblens/kourou/driver/postgres"
-	"github.com/neblens/kourou/driver/s3"
+	"github.com/neblens/kourou/driver/storage"
+	"github.com/neblens/kourou/driver/storage/s3"
 )
 
 const defaultPort = "3100"
@@ -32,26 +33,6 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	storage := s3.New(s3.Config{
-		Endpoint:        os.Getenv("S3_ENDPOINT"),
-		Region:          os.Getenv("S3_REGION"),
-		Bucket:          os.Getenv("S3_BUCKET"),
-		AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
-		SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
-	})
-	server, err := api.New(api.Config{
-		Addr:            ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
-		AdminKey:        os.Getenv("ADMIN_KEY"),
-		MaxArchiveSize:  os.Getenv("MAX_ARCHIVE_SIZE"),
-		Organisations:   db.Organisations(),
-		ServiceAccounts: db.ServiceAccounts(),
-		Models:          db.Models(),
-		Storage:         storage,
-		Jobs:            db.Jobs(),
-	})
-	if err != nil {
-		return err
-	}
 	pending, err := db.Pending(ctx)
 	if err != nil {
 		return err
@@ -59,7 +40,31 @@ func run() error {
 	if pending {
 		return errors.New("migrations are pending: run migrate first")
 	}
-	if err := storage.EnsureBucket(ctx); err != nil {
+	store, err := storage.Open(ctx, storage.Config{
+		Driver: os.Getenv("STORAGE_DRIVER"),
+		S3: s3.Config{
+			Endpoint:        os.Getenv("S3_ENDPOINT"),
+			Region:          os.Getenv("S3_REGION"),
+			Bucket:          os.Getenv("S3_BUCKET"),
+			AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
+		},
+		Dir: os.Getenv("STORAGE_DIR"),
+	})
+	if err != nil {
+		return err
+	}
+	server, err := api.New(api.Config{
+		Addr:            ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
+		AdminKey:        os.Getenv("ADMIN_KEY"),
+		MaxArchiveSize:  os.Getenv("MAX_ARCHIVE_SIZE"),
+		Organisations:   db.Organisations(),
+		ServiceAccounts: db.ServiceAccounts(),
+		Models:          db.Models(),
+		Storage:         store,
+		Jobs:            db.Jobs(),
+	})
+	if err != nil {
 		return err
 	}
 	return server.Run(ctx)

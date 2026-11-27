@@ -6,7 +6,7 @@
 - The API serves every request and streams every byte between clients and the storage.
 - The worker claims export and check jobs from a Postgres table and starts one throwaway runner per job through a runner backend.
 - Domain code depends on the `Repository`, `Storage` and `RunnerBackend` interfaces only, never on one implementation.
-- Postgres is the only database, S3-compatible storage the only storage driver, and Docker and Kubernetes the first runner backends.
+- Postgres is the only database, the storage drivers are S3-compatible and filesystem, and Docker and Kubernetes the first runner backends.
 - The `local` runner backend, development only and with no isolation, is the one exception to the runner isolation below, and an install never sets it.
 - A new storage driver or runner backend is built only when a customer asks for it.
 - A runner gets its inputs from the worker and returns its outputs to it, with no network, no secret and no storage access.
@@ -22,7 +22,7 @@
 ## Layout
 
 - One Go module at the root.
-- `cmd/<binary>/` for entrypoints, `api/` for the API, `domain/<concept>/` for domain packages, `driver/<driver>/` for drivers.
+- `cmd/<binary>/` for entrypoints, `api/` for the API, `domain/<concept>/` for domain packages, `driver/postgres/`, `driver/storage/<driver>/` and `driver/runner/<backend>/` for drivers.
 - Runner code will live in `runners/`, never imported by Go.
 
 ## Decision records (ADR)

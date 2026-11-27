@@ -22,8 +22,8 @@ import (
 
 	"github.com/neblens/kourou/domain/job"
 	"github.com/neblens/kourou/domain/model"
-	"github.com/neblens/kourou/driver/docker"
-	"github.com/neblens/kourou/driver/local"
+	"github.com/neblens/kourou/driver/runner/docker"
+	"github.com/neblens/kourou/driver/runner/local"
 )
 
 type runFunc func(ctx context.Context, job string, limits model.Limits) error
