@@ -2,7 +2,7 @@
 
 This describes the target the [Kourou board](https://github.com/orgs/neblens/projects/2) sets.
 
-Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
+Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the pending builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
 
 ## Overview
 
@@ -73,6 +73,7 @@ flowchart LR
 - A job stopped by its consumer shutting down is released at once, without counting the attempt.
 - Every job is idempotent, so a retry never produces a second build or fails on a file already removed.
 - The API drains `purge-files` jobs every 5 seconds, and the worker claims only `check-model` jobs.
+- Accepting a version queues one `export-model` job per profile's pending build, in the same transaction, with no consumer yet.
 - A job carries its organisation from enqueue to claim, and the worker processes it as that organisation.
 
 ### Runner backend
@@ -110,7 +111,7 @@ flowchart LR
 ### Postgres
 
 - Holds organisations, service accounts, models, versions, uploads, builds, profiles, sample sets, subscriptions and jobs.
-- Root tables (service accounts, models, profiles, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
+- Root tables (service accounts, models, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
 - The Go code owns the schema and its migrations, embedded SQL files in `driver/postgres/migrations` applied by `migrate` before the API, which refuses to start while one is pending.
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.

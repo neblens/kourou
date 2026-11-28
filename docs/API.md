@@ -10,11 +10,11 @@
 ## Errors
 
 - An error body is `{"error": "<reason>"}`.
-- `400`: an invalid name, body, size, lifetime, checksum, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
+- `400`: an invalid name, body, size, lifetime, checksum, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds, and for a profile a missing or unsupported runtime, an unsupported quantization or an unknown field.
 - `401`: a refused key, with an empty body.
 - `403`: an upload link that is wrong or expired, `{"error": "invalid or expired link"}`.
-- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, or a tag value carried by no model on its storage route.
-- `409`: an archive already stored, a chunk at the wrong offset naming the next expected byte, or cancelling an upload already stored.
+- `404`: a missing, malformed, deleted or other organisation's ID, a version or profile of another model, or a tag value carried by no model on its storage route.
+- `409`: an archive already stored, a chunk at the wrong offset naming the next expected byte, cancelling an upload already stored, or a second profile with a runtime and quantization the model already has.
 - `410`: an upload cancelled, `{"error": "upload cancelled"}`.
 - `413`: a declared archive size over the organisation's cap, or a JSON body over 4 KiB, naming the cap.
 - `422`: an archive whose SHA-256 does not match the one given for it, refused as damaged.
@@ -23,7 +23,7 @@
 
 ## Names
 
-- Organisation, service account, model and version names are 1 to 64 characters, with no control character or surrounding space.
+- Organisation, service account, model, version and profile names are 1 to 64 characters, with no control character or surrounding space.
 - Names are never unique, and a resource is found by its ID.
 
 ## Client routes
@@ -32,7 +32,7 @@
 | ----- | ------ |
 | `POST /models` | Takes `{"name": "..."}`, registers a model and answers `201` with `id`, `name`, `created_at` and `tags` as `{}`. |
 | `GET /models` | Every registered model's `id`, `name`, `created_at` and `tags`, by name, or only those carrying one tag with `?tag=<key>=<value>`, see Tags. |
-| `DELETE /models/{model_id}` | Deletes the model with its versions, unfinished uploads and tags and answers `204`, see Deletion. |
+| `DELETE /models/{model_id}` | Deletes the model with its versions, unfinished uploads, tags, profiles and builds and answers `204`, see Deletion. |
 | `PUT /models/{model_id}/tags/{key}` | Takes `{"value": "..."}`, sets or replaces the tag and answers `204`, see Tags. |
 | `DELETE /models/{model_id}/tags/{key}` | Removes the tag and answers `204`, also when the model lacks it. |
 | `GET /tags/{key}/storage` | The used storage of each value of the key, see Tags. |
@@ -44,7 +44,11 @@
 | `DELETE /models/{model_id}/versions/{version_id}/upload` | Cancels the upload and answers `204`, see Upload. |
 | `GET /models/{model_id}/versions/{version_id}/archive` | Streams the archive in any check state, with `Content-Length` and `Kourou-Sha256`. |
 | `HEAD /models/{model_id}/versions/{version_id}/archive` | The same headers, with no body. |
-| `DELETE /models/{model_id}/versions/{version_id}` | Answers `204`, the version answers `404` afterwards, and its archive leaves the storage in the background. |
+| `DELETE /models/{model_id}/versions/{version_id}` | Answers `204`, the version answers `404` afterwards, and its builds are removed at once, and its archive leaves the storage in the background. |
+| `POST /models/{model_id}/profiles` | Takes `{"name", "runtime", "quantization"?}` and answers `201` with `id`, `name`, `runtime`, `quantization` and `created_at`, see Profiles. |
+| `GET /models/{model_id}/profiles` | The model's profiles by name, then creation, or `[]`, see Profiles. |
+| `DELETE /models/{model_id}/profiles/{profile_id}` | Removes the profile and answers `204`, see Profiles. |
+| `GET /models/{model_id}/versions/{version_id}/builds` | Each build's `id`, `runtime`, `quantization`, `profile_id`, `state` and `created_at`, or `[]`, see Profiles. |
 
 ### Upload
 
@@ -106,9 +110,23 @@
 - A model's used storage is its stored archives plus the bytes received of its unfinished uploads.
 - Totals are summed per request, never stored.
 
+### Profiles
+
+- `runtime` is `onnxruntime`, `litert` or `executorch`, and is required.
+- `quantization` is `fp32` (default), `fp16`, `int8` or `int4`.
+- An unsupported `runtime` or `quantization`, a missing `runtime`, an invalid `name` or an unknown field answers `400`.
+- A model carries at most one profile per runtime and quantization pair, and a second one answers `409`.
+- When a version's check accepts it, one `pending` build per profile of its model is created, and one `export-model` job is queued per build, in the same transaction.
+- A refused version gets no build.
+- A profile applies only to versions accepted after it is set, with no backfill.
+- A build's `state` is only `pending` for now, since nothing claims `export-model` jobs yet.
+- Removing a profile keeps its builds, with `profile_id` set to `null`.
+- Another model's profile or version, or a malformed ID, answers `404`.
+
 ### Deletion
 
 - `DELETE /models/{model_id}` removes the model from every route and storage total at once, and it answers `404` afterwards.
+- It also removes the model's profiles and builds.
 - Its files leave the storage in the background within seconds, retried until they are gone.
 - A chunk, cancel or upload start on the model during or after its deletion answers `404`.
 - Deletion is final, and a model registered with the same name gets a new ID with no versions or tags.
