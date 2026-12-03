@@ -51,5 +51,16 @@
       },
       "autoUpdate": true
     }
-  }
+  },
+  "deniedMcpServers": [
+    {
+      "serverUrl": "https://drivemcp.googleapis.com/*"
+    },
+    {
+      "serverUrl": "https://gmailmcp.googleapis.com/*"
+    },
+    {
+      "serverUrl": "https://calendarmcp.googleapis.com/*"
+    }
+  ]
 }
