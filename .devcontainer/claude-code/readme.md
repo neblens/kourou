@@ -2,7 +2,7 @@
 
 This feature installs the [Claude Code](https://claude.ai/code) command line tool and its VS Code extension.
 
-It also sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` and, on create, marks the workspace as trusted so Claude skips the trust dialog.
+On create, it marks the workspace as trusted so Claude skips the trust dialog.
 
 ## What is kept between rebuilds
 
