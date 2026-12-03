@@ -51,5 +51,19 @@
       },
       "autoUpdate": true
     }
-  }
+  },
+  "deniedMcpServers": [
+    {
+      "serverUrl": "https://api.anthropic.com/v1/pages/mcp"
+    },
+    {
+      "serverUrl": "https://drivemcp.googleapis.com/*"
+    },
+    {
+      "serverUrl": "https://gmailmcp.googleapis.com/*"
+    },
+    {
+      "serverUrl": "https://calendarmcp.googleapis.com/*"
+    }
+  ]
 }

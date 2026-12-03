@@ -2,10 +2,9 @@
   "id": "claude-code",
   "version": "1.0.0",
   "name": "Claude Code",
-  "installsAfter": ["ghcr.io/devcontainers/features/common-utils:1"],
-  "containerEnv": {
-    "ENABLE_CLAUDEAI_MCP_SERVERS": "false"
-  },
+  "installsAfter": [
+    "ghcr.io/devcontainers/features/common-utils:1"
+  ],
   "postCreateCommand": "/usr/local/share/claude-code/post-create.sh",
   "mounts": [
     {
@@ -26,7 +25,9 @@
   ],
   "customizations": {
     "vscode": {
-      "extensions": ["Anthropic.claude-code"]
+      "extensions": [
+        "Anthropic.claude-code"
+      ]
     }
   }
 }
