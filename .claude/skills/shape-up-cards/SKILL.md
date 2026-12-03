@@ -1,6 +1,6 @@
 ---
 name: shape-up-cards
-description: Use when creating, rewriting, merging or splitting cards on the Kourou GitHub project board, or when asked to shape, pitch or size a Kourou feature, or when recording a feature's progress after it is built. Writes each card as a compact Shape Up pitch for a whole feature, with an appetite, a way to test it, rabbit holes and no-gos.
+description: Use when creating, rewriting, merging, splitting or scheduling cards (pitches) in the neblens Notion product backlog, or when asked to shape, pitch or size a feature, or when recording a Kourou feature's progress after it is built. Writes each card as a compact Shape Up pitch for a whole feature, with an appetite, a way to test it, rabbit holes and no-gos.
 ---
 
 # Shape Up cards
@@ -9,14 +9,27 @@ A card is a shaped pitch for a whole feature a user notices end to end: a proble
 
 - Never a step of a feature: a card that would not fill a small batch on its own is merged into the feature it serves.
 - Never two features a user tells apart in one card, even when they touch the same component.
+- Only product work is pitched: company tasks (discovery, funding, sales, legal) and the shaping of the next cycle go to the Notion `Tasks` database (`collection://42be2309-ac1c-8173-bb09-000b06a370dc`).
 
-## Boards
+## Backlog
 
-- This repository's board is Kourou, project `2` of the `neblens` org.
-- The other boards belong to other repositories: Neblens (`1`, platform) and Neblens Agent (`3`, device agent).
-- A board holds only work for its own repository.
-- A feature spanning several repositories gets one card per board, with the same title, each pitching only its own side.
-- Cards are draft issues, grouped by the `Epic` field (Storage, Export, Delivery, Notifications, Access), sized by `Appetite`, placed by `Status` (Backlog, Todo, In Progress, To be fixed, Done).
+- Cards live in the Notion database `Pitches`, page Neblens > Product > Product backlog, data source `collection://42be2309-ac1c-8198-8c3c-000b89b97881`.
+- `Component`: `Neblens` (web app, device API and device agent) or `Kourou` (model storage and export).
+- This repository's cards have `Component` `Kourou` and an `Epic` among Storage, Export, Delivery, Notifications and Access.
+- A feature with a platform side and a device side is one Neblens card.
+- A feature spanning Neblens and Kourou gets one card per component, with the same title and `Epic`, each pitching only its own side.
+- `Status`: Draft, Backlog, Todo, In Progress, To be fixed, Done.
+- A Draft is still being shaped: a one-sentence summary, no `Phase` or `Appetite`, and it never goes to the betting table.
+- `Phase` (Phase 1, Phase 2, Swarm, Phase 3) comes from the Notion page Roadmap and open questions.
+- `Target` is the planned window, the window of its phase by default: Phase 1 from 2027-04-01 to 2027-09-30, Phase 2 from 2027-10-01 to 2028-09-30, Swarm and Phase 3 from 2028-10-01, where a single date means not before.
+- `Depends on` lists the cards to build first, and `Blocks` is its reverse.
+- On Neblens, `Edition` tags the edition that unlocks the feature, from `docs/FEATURES.md`: `Community`, `Silver`, `Gold` (Gold and Platinum) or `Partner`.
+
+## Cycles
+
+- The `Cycles` database (`collection://42be2309-ac1c-8155-b454-000b1d61384a`) holds six-week builds, each followed by a two-week cool-down.
+- Before each cycle, the betting table picks cards from Todo and links them through `Cycle`.
+- A card bet on a cycle moves to In Progress and takes the cycle's build dates as `Target`.
 
 ## Appetite
 
@@ -59,11 +72,13 @@ A card is a shaped pitch for a whole feature a user notices end to end: a proble
 - [ ] <item not done>: <card it moved to | why>
 ```
 
+- A Neblens card with a device side splits its Solution into `### Platform` and `### Device agent`.
 - Plain business language, no library, language or protocol choice.
 - The problem never names the solution.
 - How to test lists the checks that prove the solution works, edge cases included, as a person would run them.
 - A rabbit hole states the decision taken, not an open question.
 - A no-go is something a reader would reasonably expect inside, not filler.
+- Never mix editions in one card: a free, Silver and Gold feature each get their own (see `docs/FEATURES.md`).
 - Follow `common-writing-style.md`: bullets, one sentence each, no em dashes.
 - The pitch is never rewritten after the bet: what was built goes in Progress, and the pitch stays as shaped.
 - Progress is added once the feature passes its commit gate, with one item per Solution bullet, How to test case and rabbit hole.
@@ -72,9 +87,10 @@ A card is a shaped pitch for a whole feature a user notices end to end: a proble
 
 ## Commands
 
-- Read the board: `gh project item-list 2 --owner neblens --limit 200 --format json`.
-- Create: `gh project item-create 2 --owner neblens --title "<title>" --body "<body>"`, then set `Epic`, `Appetite` and `Status`.
-- Set a field: `gh project item-edit --id <item id> --project-id <project id> --field-id <field id> --single-select-option-id <option id>`, ids from `gh project field-list 2 --owner neblens --format json` and `gh project list --owner neblens --format json`.
-- Edit a draft's title or body with its content id (`DI_...`), not its item id: `gh project item-edit --id <DI id> --title ... --body ...`.
-- Record progress: append `## Progress` to the body with `gh project item-edit --id <DI id> --body ...`, keeping the pitch unchanged.
-- Merge: rewrite the surviving card, then archive the others with `gh project item-archive 2 --owner neblens --id <item id>`, never delete them.
+- Use the Notion MCP tools, fetching the data source first for its exact property names.
+- Read: `notion-query-data-sources` in SQL mode on the `Pitches` data source.
+- Create: `notion-create-pages` with parent `data_source_id`, the title in `Name`, the fields as properties and the body as content.
+- Set `Target` with `date:Target:start`, `date:Target:end` and `date:Target:is_datetime` set to 0.
+- Edit fields with `notion-update-page` `update_properties`, and the body with `update_content`.
+- Record progress: append `## Progress` to the body with `update_content`, keeping the pitch unchanged.
+- Merge: rewrite the surviving card, move the others' `Depends on` and `Blocks` links to it, then move them to the Notion trash with `notion-delete-pages`, which keeps them restorable.
