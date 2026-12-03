@@ -1,6 +1,6 @@
 # Architecture (v1)
 
-This describes the target the [Kourou board](https://github.com/orgs/neblens/projects/2) sets.
+This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
 Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the pending builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
 

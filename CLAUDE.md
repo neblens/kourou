@@ -5,7 +5,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - Read [docs/PRODUCT.md](docs/PRODUCT.md) for the problem, users, scope and non-goals.
 - Read [docs/DOMAIN.md](docs/DOMAIN.md) for the concepts and their rules.
 - Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the components and open technical choices.
-- Features are cards on the Kourou board (project `2` of the `neblens` org), see the `shape-up-cards` skill.
+- Features are pitches with Component `Kourou` in the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532), see the `shape-up-cards` skill.
 - The API is Go; the worker (Go) checks uploaded models in throwaway runners (Python containers it starts, only the check runner built so far).
 - Clients are software calling with a service account, never people: there is no UI.
 - An install needs only a Postgres database, one bucket or directory, an admin key and a size-capped jobs volume, and serves one or many organisations, starting with a default one.

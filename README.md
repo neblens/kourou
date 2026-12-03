@@ -6,7 +6,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - [docs/DOMAIN.md](docs/DOMAIN.md): models, versions, builds, profiles and their rules.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the API, the worker, the runners and open technical choices.
 - [docs/API.md](docs/API.md): the routes, headers and error shapes.
-- [Kourou board](https://github.com/orgs/neblens/projects/2): the features, shaped as cards.
+- [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) (Notion): the features, shaped as pitches.
 
 ## Start the API in the dev container
 
