@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kourou-export"
+version = "0.0.0"
+
+[project.optional-dependencies]
+onnxruntime = ["torch", "transformers", "optimum-onnx", "onnxruntime", "setuptools"]
+
+[tool.setuptools]
+packages = ["kourou_export"]
+
+[tool.uv]
+# Supply-chain cooldown: a file uploaded less than 3 days ago never enters a lock.
+exclude-newer = "3 days"
+
+# Explicit, so only torch comes from it: its mirrors of other packages carry no upload date and fail the cooldown.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

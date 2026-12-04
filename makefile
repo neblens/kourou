@@ -18,8 +18,19 @@ test:									## Run the tests
 runner-image:							## Build the check runner image
 	@docker build -q -t kourou-check runners/check
 
-runner-test:							## Run the check runner tests with local Python
+export-image:							## Build the ONNX Runtime export runner image
+	@docker build -q -t kourou-export-onnxruntime -f runners/export/onnxruntime/Dockerfile runners/export
+
+runner-deps:							## Install the export runner dependencies into the current Python
+	@python3 -m pip install --require-hashes --extra-index-url https://download.pytorch.org/whl/cpu -r runners/export/onnxruntime/requirements.txt
+	@python3 -m pip install --no-build-isolation -e runners/export
+
+runner-lock:							## Lock the export runner dependencies with uv
+	@cd runners/export && uv pip compile pyproject.toml --extra onnxruntime --universal --python-version 3.14 --generate-hashes -o onnxruntime/requirements.txt
+
+runner-test:							## Run the check and export runner tests with local Python
 	@cd runners/check && python3 -m unittest
+	@python3 -m unittest discover -s runners/export/tests
 
 lint-check:								## Lint without writing fixes
 	@golangci-lint run

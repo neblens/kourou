@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
-Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the pending builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
+Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the pending builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, the ONNX Runtime export runner (`runners/export`) that nothing starts yet, the S3 and filesystem storage drivers, and the `migrate` binary.
 
 ## Overview
 
@@ -104,8 +104,9 @@ flowchart LR
 
 - Python containers holding the ML toolchains, started only by the worker.
 - Check uploaded models, convert them per runtime, quantize them and compare a build's answers with the original's.
-- Only the check runner exists: `runners/check`, Python stdlib only, reads `/in/archive` and writes one JSON verdict to `/out/verdict.json`.
+- The check runner: `runners/check`, Python stdlib only, reads `/in/archive` and writes one JSON verdict to `/out/verdict.json`.
 - It has no architecture allow-list and does not read inputs and outputs yet, see [DOMAIN.md](DOMAIN.md) for its rules.
+- `runners/export` holds the ONNX Runtime export, one module and one image per runtime, which writes `/out/model.onnx` and `/out/result.json`, and nothing starts it yet.
 - Run with no network, no secret and no access to the storage or other models, since opening an uploaded model can run code it carries.
 
 ### Postgres
