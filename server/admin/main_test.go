@@ -22,7 +22,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -30,10 +29,7 @@ import (
 	"github.com/neblens/kourou/server/common/driver/postgres"
 )
 
-const (
-	testMaxArchiveSize = 32 << 20
-	mib                = 1 << 20
-)
+const mib = 1 << 20
 
 var testConfig Config
 
@@ -50,7 +46,6 @@ func TestMain(m *testing.M) {
 	testConfig = Config{
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),
-		MaxArchiveSize:  strconv.Itoa(testMaxArchiveSize),
 	}
 	code := m.Run()
 	db.Close()

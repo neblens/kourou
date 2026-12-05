@@ -152,7 +152,7 @@
 | `DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}` | Withdraws the service account and answers `204`, its versions staying with the organisation. |
 
 - `{org_id}` is the organisation's ID.
-- An organisation carries `max_archive_size`, the cap in effect in bytes.
-- `max_archive_size` is a number from 1 MiB to 9,999 times 5 GiB, else `400`, or `null` to fall back to the install default.
+- An organisation carries `max_archive_size`, its own cap in bytes, or `null` when the API's `MAX_ARCHIVE_SIZE` applies.
+- `max_archive_size` is a number from 1 MiB to 9,999 times 5 GiB, else `400`, or `null` to fall back to `MAX_ARCHIVE_SIZE`.
 - A `PATCH` field left out keeps its value.
 - A body with an unknown field or data after the JSON object answers `400`.

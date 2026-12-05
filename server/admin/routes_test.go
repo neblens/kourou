@@ -13,15 +13,14 @@ import (
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
-func TestCreatedOrganisationIsListedWithTheInstallDefaultCap(t *testing.T) {
+func TestCreatedOrganisationIsListedWithNoCapOfItsOwn(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 
 	res := admin.call(t, http.MethodGet, "/admin/organisations", nil)
 
 	wantStatus(t, res, http.StatusOK)
-	size := int64(testMaxArchiveSize)
-	want := organisation.Organisation{ID: org.id, Name: org.name, MaxArchiveSize: &size}
+	want := organisation.Organisation{ID: org.id, Name: org.name}
 	for _, got := range decode[[]organisation.Organisation](t, res) {
 		if got.ID == org.id {
 			want.CreatedAt = got.CreatedAt
@@ -193,7 +192,8 @@ func TestPatchedCapAppliesToTheOrganisationUntilReset(t *testing.T) {
 		want  organisation.Organisation
 	}{
 		{"raised", map[string]any{"max_archive_size": 64 * mib}, capped(64 * mib)},
-		{"reset to the install default", map[string]any{"max_archive_size": nil}, capped(testMaxArchiveSize)},
+		{"left out", map[string]any{}, capped(64 * mib)},
+		{"reset to the install default", map[string]any{"max_archive_size": nil}, organisation.Organisation{ID: org.id, Name: org.name}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

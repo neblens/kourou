@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/neblens/kourou/core/domain/organisation"
@@ -15,7 +14,6 @@ type Config struct {
 	CertFile        string
 	KeyFile         string
 	ClientCAFile    string
-	MaxArchiveSize  string
 	Organisations   organisation.Repository
 	ServiceAccounts serviceaccount.Repository
 }
@@ -25,17 +23,13 @@ type Server struct {
 }
 
 func New(cfg Config) (*Server, error) {
-	maxArchiveSize, err := organisation.ParseDefaultCap(cfg.MaxArchiveSize)
-	if err != nil {
-		return nil, fmt.Errorf("MAX_ARCHIVE_SIZE: %w", err)
-	}
 	tlsCfg, err := tlsConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
 	return &Server{&http.Server{
 		Addr:      cfg.Addr,
-		Handler:   newHandler(cfg, maxArchiveSize),
+		Handler:   newHandler(cfg),
 		TLSConfig: tlsCfg,
 	}}, nil
 }

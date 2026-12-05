@@ -35,7 +35,6 @@ func run() error {
 		CertFile:        os.Getenv("ADMIN_TLS_CERT"),
 		KeyFile:         os.Getenv("ADMIN_TLS_KEY"),
 		ClientCAFile:    os.Getenv("ADMIN_CLIENT_CA"),
-		MaxArchiveSize:  os.Getenv("MAX_ARCHIVE_SIZE"),
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),
 	})

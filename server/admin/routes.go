@@ -12,11 +12,10 @@ import (
 
 type routes struct {
 	Config
-	maxArchiveSize int64
 }
 
-func newHandler(cfg Config, maxArchiveSize int64) http.Handler {
-	rt := routes{cfg, maxArchiveSize}
+func newHandler(cfg Config) http.Handler {
+	rt := routes{cfg}
 	mux := http.NewServeMux()
 	mux.Handle("POST /admin/organisations", requireCert(rt.createOrganisation))
 	mux.Handle("GET /admin/organisations", requireCert(rt.listOrganisations))
@@ -48,7 +47,7 @@ func (a routes) createOrganisation(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusCreated, o.WithDefaultCap(a.maxArchiveSize))
+	web.WriteJSON(w, http.StatusCreated, o)
 	return nil
 }
 
@@ -56,9 +55,6 @@ func (a routes) listOrganisations(w http.ResponseWriter, r *http.Request) error 
 	organisations, err := a.Organisations.List(r.Context())
 	if err != nil {
 		return err
-	}
-	for i, o := range organisations {
-		organisations[i] = o.WithDefaultCap(a.maxArchiveSize)
 	}
 	web.WriteJSON(w, http.StatusOK, organisations)
 	return nil
@@ -122,21 +118,20 @@ func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if o.MaxArchiveSize, err = patchCap(req.MaxArchiveSize, o.MaxArchiveSize); err != nil {
-		return err
+	if req.MaxArchiveSize != nil {
+		size, err := parseCap(req.MaxArchiveSize)
+		if err != nil {
+			return err
+		}
+		if o, err = a.Organisations.SetCap(r.Context(), o.ID, size); err != nil {
+			return err
+		}
 	}
-	o, err = a.Organisations.SetCap(r.Context(), o.ID, o.MaxArchiveSize)
-	if err != nil {
-		return err
-	}
-	web.WriteJSON(w, http.StatusOK, o.WithDefaultCap(a.maxArchiveSize))
+	web.WriteJSON(w, http.StatusOK, o)
 	return nil
 }
 
-func patchCap(patch json.RawMessage, current *int64) (*int64, error) {
-	if patch == nil {
-		return current, nil
-	}
+func parseCap(patch json.RawMessage) (*int64, error) {
 	var size *int64
 	if err := json.Unmarshal(patch, &size); err != nil {
 		return nil, fmt.Errorf("%w: max_archive_size must be a number of bytes or null", web.ErrInvalidRequest)

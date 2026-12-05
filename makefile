@@ -1,8 +1,8 @@
 .PHONY: admin worker
 
-MODULES := $(shell go list -f '{{.Dir}}/...' -m)
+MODULES = $(shell go list -f '{{.Dir}}/...' -m)
 MLDSA_REQ = openssl req -x509 -newkey mldsa65 -provparam ml-dsa.output_formats=seed-only -nodes -keyout $(@:.pem=.key) -out $@
-MLDSA_LEAF = $(MLDSA_REQ) -days 365 -CA .certs/ca.pem -CAkey .certs/ca.key -addext basicConstraints=critical,CA:FALSE
+MLDSA_LEAF = $(MLDSA_REQ) -days 3650 -CA .certs/ca.pem -CAkey .certs/ca.key -addext basicConstraints=critical,CA:FALSE
 
 default: help
 

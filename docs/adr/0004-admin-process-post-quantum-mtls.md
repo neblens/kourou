@@ -13,7 +13,7 @@ Accepted.
 ## Decision
 
 - The admin API runs as its own binary, `server/admin/cmd/admin`, on `ADMIN_PORT`, and the API answers `404` on `/admin/`.
-- The admin process reads only the database settings, `MAX_ARCHIVE_SIZE` and its TLS files, with no storage credentials and no link key.
+- The admin process reads only the database settings and its TLS files, with no storage credentials and no link key.
 - The API reads `LINK_KEY` instead of `ADMIN_KEY`, only to sign upload links.
 - The admin process terminates TLS itself: TLS 1.3 only, with key exchange limited to X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024.
 - It requires a client certificate verified against `ADMIN_CLIENT_CA`, and every certificate of the chain, like the server's, carries an ML-DSA key.

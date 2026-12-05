@@ -2,6 +2,8 @@ package admin
 
 import (
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -44,6 +46,13 @@ func TestAdminRefusesToStart(t *testing.T) {
 	dir := t.TempDir()
 	classicalServer := p.ca.issueServer(t, ecdsaKey(t))
 	classicalCA := newCA(t, ecdsaKey(t))
+	classicalIntermediate := issue(t, &p.ca, ecdsaKey(t), &x509.Certificate{
+		Subject:               pkix.Name{CommonName: "classical intermediate"},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	})
+	behindClassical := classicalIntermediate.issueServer(t, mldsaKey(t))
 	missing := filepath.Join(dir, "missing.pem")
 	tests := []struct {
 		name   string
@@ -55,11 +64,14 @@ func TestAdminRefusesToStart(t *testing.T) {
 			c.CertFile = writeFile(t, dir, "ecdsa.pem", certBlock(classicalServer))
 			c.KeyFile = writeFile(t, dir, "ecdsa.key", keyBlock(t, classicalServer))
 		}},
+		{"ML-DSA server certificate behind an ECDSA intermediate", func(c *Config) {
+			c.CertFile = writeFile(t, dir, "chain.pem", certBlock(behindClassical), certBlock(classicalIntermediate))
+			c.KeyFile = writeFile(t, dir, "chain.key", keyBlock(t, behindClassical))
+		}},
 		{"ECDSA certificate in the CA bundle", func(c *Config) {
 			c.ClientCAFile = writeFile(t, dir, "mixed.pem", certBlock(p.ca), certBlock(classicalCA))
 		}},
 		{"empty CA bundle", func(c *Config) { c.ClientCAFile = writeFile(t, dir, "empty.pem") }},
-		{"MAX_ARCHIVE_SIZE not a number", func(c *Config) { c.MaxArchiveSize = "1MiB" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
