@@ -18,7 +18,7 @@ The API is the trust boundary: every client uses a service account, and only the
 
 ## Admin API
 
-- Accept only the `ADMIN_KEY` on `/admin/` routes, compared with `subtle.ConstantTimeCompare`, and never accept it on client routes.
+- Serve `/admin/` routes only from the admin process, to clients holding a trusted ML-DSA certificate over TLS 1.3 with an ML-KEM key exchange.
 - Return a new service account key once, at registration.
 
 ## Input validation

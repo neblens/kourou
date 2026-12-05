@@ -3,7 +3,7 @@
 ## Components
 
 - Components as in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): the API and the worker in Go, the runners in Python.
-- The API serves every request and streams every byte between clients and the storage.
+- The API serves every client request and streams every byte between clients and the storage, and an admin process serves the admin API.
 - The worker claims export and check jobs from a Postgres table and starts one throwaway runner per job through a runner backend.
 - Domain code depends on the `Repository`, `Storage` and `RunnerBackend` interfaces only, never on one implementation.
 - Postgres is the only database, the storage drivers are S3-compatible and filesystem, and Docker and Kubernetes the first runner backends.
@@ -21,8 +21,10 @@
 
 ## Layout
 
-- One Go module at the root.
-- `cmd/<binary>/` for entrypoints, `api/` for the API, `domain/<concept>/` for domain packages, `driver/postgres/`, `driver/storage/<driver>/` and `driver/runner/<backend>/` for drivers.
+- A Go workspace (`go.work`): a root core module (`domain/<concept>/`, `driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`, `cmd/migrate`) plus one module per service (`api/`, `admin/`, `worker/`).
+- Each service entrypoint lives under its module's `cmd/<binary>/`.
+- No service module imports another.
+- Add a new module to `go.work`, the makefile lint patterns and CI.
 - Runner code will live in `runners/`, never imported by Go.
 
 ## Decision records (ADR)

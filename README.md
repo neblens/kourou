@@ -24,18 +24,64 @@ The dev container brings Go, golangci-lint, two Postgres servers (dev and test) 
 4. Check it answers: `curl -i http://localhost:3100/healthz`.
 
 - After a change to `.devcontainer/`, run **Dev Containers: Rebuild Container** to pick it up.
-- The API refuses to start while a migration is pending, or when `ADMIN_KEY` is missing or under 32 characters.
+- The API refuses to start while a migration is pending, or when `LINK_KEY` is missing or under 32 characters.
+- The admin process refuses to start while a migration is pending, or when a certificate has no ML-DSA key or a file is missing.
 
 ## Try the admin API
 
-The dev container sets `ADMIN_KEY` for you.
+In a second terminal, start the admin process, which first issues dev ML-DSA certificates into `.certs/` if missing:
 
 ```bash
-ORG_ID=$(curl -s -X POST http://localhost:3100/admin/organisations \
-  -H "Authorization: Bearer $ADMIN_KEY" -d '{"name":"acme"}' | jq -r .id)
+make admin
+```
 
-curl -X POST http://localhost:3100/admin/organisations/$ORG_ID/service-accounts \
-  -H "Authorization: Bearer $ADMIN_KEY" -d '{"name":"pipeline"}'
+Admin clients must be Go 1.27 or later for now, since curl and other OpenSSL clients never present an ML-DSA certificate, see [ADR 0004](docs/adr/0004-admin-process-post-quantum-mtls.md).
+
+```go
+package main
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+)
+
+func main() {
+	cert, err := tls.LoadX509KeyPair(".certs/admin-client.pem", ".certs/admin-client.key")
+	if err != nil {
+		panic(err)
+	}
+	ca, err := os.ReadFile(".certs/ca.pem")
+	if err != nil {
+		panic(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(ca)
+	client := &http.Client{Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{Certificates: []tls.Certificate{cert}, RootCAs: roots},
+	}}
+
+	res, err := client.Post("https://localhost:3101/admin/organisations", "application/json", strings.NewReader(`{"name":"acme"}`))
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	var org struct{ ID string }
+	json.NewDecoder(res.Body).Decode(&org)
+
+	res, err = client.Post("https://localhost:3101/admin/organisations/"+org.ID+"/service-accounts", "application/json", strings.NewReader(`{"name":"pipeline"}`))
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	fmt.Println(string(body))
+}
 ```
 
 - The second answer holds the service account's `key`, shown once.
@@ -46,6 +92,7 @@ curl -X POST http://localhost:3100/admin/organisations/$ORG_ID/service-accounts 
 | Service                | URL                                                                              | Exposed outside the container |
 | ---------------------- | -------------------------------------------------------------------------------- | ----------------------------- |
 | API                    | http://localhost:3100                                                            | yes                           |
+| Admin API              | https://localhost:3101, mutual TLS                                               | no                            |
 | Dev database           | `postgres://kourou:kourou@postgres:5432/kourou`                                  | no                            |
 | Test and e2e databases | `postgres://kourou:kourou@postgres-test:5432/kourou_test` and `.../kourou_e2e`   | no                            |
 | S3 storage (SeaweedFS) | http://localhost:3900, bucket `kourou`, key `kourou` / `kourou`                  | no                            |
@@ -57,6 +104,7 @@ curl -X POST http://localhost:3100/admin/organisations/$ORG_ID/service-accounts 
 | Command          | What it does                              |
 | ---------------- | ----------------------------------------- |
 | `make dev`       | Start the API on port 3100.               |
+| `make admin`     | Start the admin process on port 3101 with dev certificates. |
 | `make migrate-up` | Apply pending migrations to `DATABASE_URL`. |
 | `make migrate-down` | Revert the latest migration.            |
 | `make migrate-reset` | Revert every migration on `DATABASE_URL` and reapply them. |
@@ -70,9 +118,11 @@ Run `make` alone to list every command.
 ## Layout
 
 ```
-cmd/api/                         API entrypoint
+api/                             API module: routes, and cmd/api entrypoint
+admin/                           admin module: admin routes, and cmd/admin entrypoint
+worker/                          worker module: cmd/worker entrypoint
 cmd/migrate/                     migration entrypoint
-api/                             the API's entry point and routes
+web/                             HTTP helpers shared by the API and the admin process
 domain/                          domain packages, one per concept (model, organisation, serviceaccount)
 driver/postgres/                 database driver: SQL queries
 driver/postgres/migrations/      SQL migrations

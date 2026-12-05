@@ -2,10 +2,11 @@
 
 ## Authentication
 
-- Every request except `GET /healthz` and a signed upload link sends `Authorization: Bearer <key>`, the `Bearer` scheme in any case.
+- Every client request except `GET /healthz` and a signed upload link sends `Authorization: Bearer <key>`, the `Bearer` scheme in any case.
 - Client routes take a service account key, which is `kou_` followed by 64 hex characters and shown once, when the service account is registered.
-- Admin routes (`/admin/...`) take the `ADMIN_KEY` setting.
-- A missing, wrong or withdrawn key, a service account key on an admin route, or the admin key on a client route answers `401` with an empty body.
+- Admin routes (`/admin/...`) are served only by the admin process, over mutual TLS with a client certificate, and take no key, see Admin routes.
+- The API answers `404` on `/admin/...`.
+- A missing, wrong or withdrawn key answers `401` with an empty body.
 
 ## Errors
 
@@ -133,6 +134,13 @@
 - Deletion is final, and a model registered with the same name gets a new ID with no versions or tags.
 
 ## Admin routes
+
+- The admin process serves them over HTTPS on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
+- The client presents a certificate with an ML-DSA key, whose chain the server verifies against `ADMIN_CLIENT_CA`, over TLS 1.3 with an ML-KEM key exchange.
+- A refused certificate, key exchange or version fails the TLS handshake, with no HTTP status.
+- A connection with no peer certificate that reaches a handler answers `401` with an empty body.
+- Clients must be Go 1.27 or later for now, since OpenSSL clients such as curl never present an ML-DSA certificate.
+- The admin port has no `/healthz`.
 
 | Route | Result |
 | ----- | ------ |
