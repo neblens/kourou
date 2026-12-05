@@ -18,7 +18,7 @@ Accepted.
 - Postgres is the only database driver, with no setting to pick one.
 - Storage is S3-compatible or a filesystem directory, picked by `STORAGE_DRIVER`.
 - `api` takes the domain interfaces and never imports a driver, so it serves any implementation.
-- `api/cmd/api` opens the drivers, refuses pending migrations, and passes the interfaces to `api`.
+- `server/api/cmd/api` opens the drivers, refuses pending migrations, and passes the interfaces to `api`.
 
 ## Consequences
 

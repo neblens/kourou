@@ -10,10 +10,10 @@ help:									## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
 dev:									## Start the API on port 3100
-	@go run ./api/cmd/api
+	@go run ./server/api/cmd/api
 
 admin: admin-certs						## Start the admin API on port 3101 with the dev certificates
-	@go run ./admin/cmd/admin
+	@go run ./server/admin/cmd/admin
 
 admin-certs: .certs/admin-server.pem .certs/admin-client.pem	## Issue dev ML-DSA admin certificates into .certs/ if missing
 
@@ -28,7 +28,7 @@ admin-certs: .certs/admin-server.pem .certs/admin-client.pem	## Issue dev ML-DSA
 	@$(MLDSA_LEAF) -subj /CN=kourou-dev-operator -addext extendedKeyUsage=clientAuth
 
 worker:									## Start the worker checking stored models
-	@go run ./worker/cmd/worker
+	@go run ./server/worker/cmd/worker
 
 build:									## Build the binaries into bin/
 	@go build -o bin/ work
@@ -66,10 +66,10 @@ fmt-apply:								## Format files
 	@gofmt -w .
 
 migrate-up:								## Apply pending migrations to DATABASE_URL
-	@go run ./cmd/migrate up
+	@go run ./server/api/cmd/migrate up
 
 migrate-down:							## Revert the latest migration on DATABASE_URL
-	@go run ./cmd/migrate down
+	@go run ./server/api/cmd/migrate down
 
 migrate-reset:							## Revert every migration on DATABASE_URL and reapply them
-	@go run ./cmd/migrate reset --yes
+	@go run ./server/api/cmd/migrate reset --yes

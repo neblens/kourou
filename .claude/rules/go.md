@@ -1,7 +1,7 @@
 ---
 paths:
   - "**/*.go"
-  - "go.mod"
+  - "**/go.mod"
 ---
 
 # Go
@@ -38,4 +38,4 @@ paths:
 
 - Format with `gofmt` (`make fmt-apply`), lint with `golangci-lint` default linters (`make lint-check`).
 - Run a single package's tests with `go test ./<package>/...`.
-- `go.mod` edits apply per module, and `go mod tidy` ignores `go.work`, so each service module keeps `replace github.com/neblens/kourou => ../`.
+- `go.mod` edits apply per module, and `go mod tidy` ignores `go.work`, so each module keeps a `replace` to `core` and `server/common` for those it requires.

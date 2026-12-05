@@ -24,8 +24,8 @@ flowchart LR
 
 ### API
 
-- Go, `api/cmd/api`, stdlib `net/http`, port 3100 in development.
-- The repository is a Go workspace (`go.work`): the root module holds `domain/`, `driver/`, `web/` (shared HTTP helpers and the error-to-status table) and `cmd/migrate`, and `api/`, `admin/` and `worker/` are one module per service.
+- Go, `server/api/cmd/api`, stdlib `net/http`, port 3100 in development.
+- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` (stdlib only, so future Go client libraries can depend on it), and `server/` holds every server module: `api/` (with `cmd/migrate`), `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
 - No service module imports another.
 - `api` serves the client routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
 - Answers `404` on `/admin/`, which only the admin process serves.
@@ -46,7 +46,7 @@ flowchart LR
 
 ### Admin process
 
-- Go, `admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
+- Go, `server/admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
 - Reads only the database, archive cap and TLS settings, so it holds no storage credentials and no link key.
 - Terminates TLS itself: TLS 1.3 only, key exchange limited to X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024.
 - Requires a client certificate verified against `ADMIN_CLIENT_CA`, a PEM bundle of a CA or of the operators' self-signed client certificates.
@@ -63,7 +63,7 @@ flowchart LR
 
 ### Worker
 
-- Go, `worker/cmd/worker`, runs apart from the API, so a slow or crashing check or export never slows uploads and downloads.
+- Go, `server/worker/cmd/worker`, runs apart from the API, so a slow or crashing check or export never slows uploads and downloads.
 - Takes jobs from the job queue, starts one throwaway runner per job through the runner backend, hands it its inputs and collects its outputs.
 - The runner backend is a pluggable interface, picked by `RUNNER_BACKEND`.
 - Claims `check-model` and `export-model` jobs, each kind in its own loop polling every 5 seconds.
@@ -135,7 +135,7 @@ flowchart LR
 - Holds organisations, service accounts, models, versions, uploads, builds, profiles, sample sets, subscriptions and jobs.
 - Root tables (service accounts, models, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
-- The Go code owns the schema and its migrations, embedded SQL files in `driver/postgres/migrations` applied by `migrate` before the API and the admin process, which refuse to start while one is pending.
+- The Go code owns the schema and its migrations, embedded SQL files in `server/common/driver/postgres/migrations` applied by `migrate` before the API and the admin process, which refuse to start while one is pending.
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
 - Tag storage totals are summed at query time in one query per request, with no stored total and no background check.
 

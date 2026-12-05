@@ -21,7 +21,9 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a root core module (`domain/<concept>/`, `driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`, `cmd/migrate`) plus one module per service (`api/`, `admin/`, `worker/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`), and under `server/` one module per service (`api/` with `cmd/migrate`, `admin/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
+- All server code lives under `server/`.
+- `core` stays stdlib only and never imports `server/`, so future Go client libraries in this repo can depend on it.
 - Each service entrypoint lives under its module's `cmd/<binary>/`.
 - No service module imports another.
 - Add a new module to `go.work` only: the makefile and CI derive the module list from it.

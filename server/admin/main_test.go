@@ -1,0 +1,283 @@
+package admin
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/neblens/kourou/server/common/driver/postgres"
+)
+
+const (
+	testMaxArchiveSize = 32 << 20
+	mib                = 1 << 20
+)
+
+var testConfig Config
+
+func TestMain(m *testing.M) {
+	ctx := context.Background()
+	db, err := postgres.Open(ctx, os.Getenv("TEST_DATABASE_URL"))
+	if err == nil {
+		_, err = db.Up(ctx)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	testConfig = Config{
+		Organisations:   db.Organisations(),
+		ServiceAccounts: db.ServiceAccounts(),
+		MaxArchiveSize:  strconv.Itoa(testMaxArchiveSize),
+	}
+	code := m.Run()
+	db.Close()
+	os.Exit(code)
+}
+
+type issued struct {
+	cert *x509.Certificate
+	key  crypto.Signer
+}
+
+func mldsaKey(t *testing.T) crypto.Signer {
+	t.Helper()
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func ecdsaKey(t *testing.T) crypto.Signer {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func issue(t *testing.T, parent *issued, key crypto.Signer, template *x509.Certificate) issued {
+	t.Helper()
+	template.SerialNumber = big.NewInt(time.Now().UnixNano())
+	template.NotBefore = time.Now().Add(-time.Minute)
+	template.NotAfter = time.Now().Add(time.Hour)
+	parentCert, parentKey := template, key
+	if parent != nil {
+		parentCert, parentKey = parent.cert, parent.key
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, parentCert, key.Public(), parentKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return issued{cert, key}
+}
+
+func newCA(t *testing.T, key crypto.Signer) issued {
+	t.Helper()
+	return issue(t, nil, key, &x509.Certificate{
+		Subject:               pkix.Name{CommonName: "kourou test CA"},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	})
+}
+
+func (i issued) issueServer(t *testing.T, key crypto.Signer) issued {
+	t.Helper()
+	return issue(t, &i, key, &x509.Certificate{
+		Subject:     pkix.Name{CommonName: "kourou admin"},
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	})
+}
+
+func (i issued) issueClient(t *testing.T, key crypto.Signer) issued {
+	t.Helper()
+	return issue(t, &i, key, &x509.Certificate{
+		Subject:     pkix.Name{CommonName: "operator"},
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
+}
+
+func writeFile(t *testing.T, dir, name string, blocks ...*pem.Block) string {
+	t.Helper()
+	var b bytes.Buffer
+	for _, block := range blocks {
+		if err := pem.Encode(&b, block); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func certBlock(i issued) *pem.Block {
+	return &pem.Block{Type: "CERTIFICATE", Bytes: i.cert.Raw}
+}
+
+func keyBlock(t *testing.T, i issued) *pem.Block {
+	t.Helper()
+	der, err := x509.MarshalPKCS8PrivateKey(i.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &pem.Block{Type: "PRIVATE KEY", Bytes: der}
+}
+
+type pki struct {
+	ca     issued
+	client issued
+	cfg    Config
+}
+
+func newPKI(t *testing.T) pki {
+	t.Helper()
+	ca := newCA(t, mldsaKey(t))
+	server := ca.issueServer(t, mldsaKey(t))
+	dir := t.TempDir()
+	cfg := testConfig
+	cfg.CertFile = writeFile(t, dir, "server.pem", certBlock(server))
+	cfg.KeyFile = writeFile(t, dir, "server.key", keyBlock(t, server))
+	cfg.ClientCAFile = writeFile(t, dir, "ca.pem", certBlock(ca))
+	return pki{ca: ca, client: ca.issueClient(t, mldsaKey(t)), cfg: cfg}
+}
+
+func (p pki) clientConfig(client *issued) *tls.Config {
+	roots := x509.NewCertPool()
+	roots.AddCert(p.ca.cert)
+	cfg := &tls.Config{RootCAs: roots}
+	if client != nil {
+		cfg.Certificates = []tls.Certificate{{Certificate: [][]byte{client.cert.Raw}, PrivateKey: client.key, Leaf: client.cert}}
+	}
+	return cfg
+}
+
+func startServer(t *testing.T, cfg Config) *httptest.Server {
+	t.Helper()
+	admin, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(admin.server.Handler)
+	server.TLS = admin.server.TLSConfig
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	return server
+}
+
+type testAdmin struct {
+	url    string
+	client *http.Client
+}
+
+func newAdmin(t *testing.T) testAdmin {
+	t.Helper()
+	p := newPKI(t)
+	server := startServer(t, p.cfg)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: p.clientConfig(&p.client)}}
+	t.Cleanup(client.CloseIdleConnections)
+	return testAdmin{url: server.URL, client: client}
+}
+
+type response struct {
+	status int
+	body   []byte
+}
+
+func (a testAdmin) send(t *testing.T, method, path string, body io.Reader) response {
+	t.Helper()
+	req, err := http.NewRequest(method, a.url+path, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := a.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response{status: res.StatusCode, body: b}
+}
+
+func (a testAdmin) call(t *testing.T, method, path string, body any) response {
+	t.Helper()
+	var reader io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reader = bytes.NewReader(encoded)
+	}
+	return a.send(t, method, path, reader)
+}
+
+func decode[T any](t *testing.T, res response) T {
+	t.Helper()
+	var value T
+	if err := json.Unmarshal(res.body, &value); err != nil {
+		t.Fatalf("decode %s: %v", res.body, err)
+	}
+	return value
+}
+
+func wantStatus(t *testing.T, res response, want int) {
+	t.Helper()
+	if res.status != want {
+		t.Fatalf("status = %d, want %d (body %s)", res.status, want, res.body)
+	}
+}
+
+type tenant struct {
+	id   string
+	name string
+	key  string
+}
+
+func (a testAdmin) newTenant(t *testing.T) tenant {
+	t.Helper()
+	name := "org-" + strings.ToLower(rand.Text())
+	res := a.call(t, http.MethodPost, "/admin/organisations", map[string]string{"name": name})
+	wantStatus(t, res, http.StatusCreated)
+	org := decode[struct{ ID string }](t, res)
+	res = a.call(t, http.MethodPost, "/admin/organisations/"+org.ID+"/service-accounts", map[string]string{"name": "pipeline"})
+	wantStatus(t, res, http.StatusCreated)
+	return tenant{id: org.ID, name: name, key: decode[struct{ Key string }](t, res).Key}
+}

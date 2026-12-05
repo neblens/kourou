@@ -118,16 +118,16 @@ Run `make` alone to list every command.
 ## Layout
 
 ```
-api/                             API module: routes, and cmd/api entrypoint
-admin/                           admin module: admin routes, and cmd/admin entrypoint
-worker/                          worker module: cmd/worker entrypoint
-cmd/migrate/                     migration entrypoint
-web/                             HTTP helpers shared by the API and the admin process
-domain/                          domain packages, one per concept (model, organisation, serviceaccount)
-driver/postgres/                 database driver: SQL queries
-driver/postgres/migrations/      SQL migrations
-driver/s3/                       storage driver
-docs/                            product, domain and architecture
+core/domain/                              domain packages, one per concept (model, organisation, serviceaccount), stdlib only
+server/api/                               API module: routes, and cmd/api and cmd/migrate entrypoints
+server/admin/                             admin module: admin routes, and cmd/admin entrypoint
+server/worker/                            worker module: cmd/worker entrypoint
+server/common/web/                        HTTP helpers shared by the API and the admin process
+server/common/driver/postgres/            database driver: SQL queries
+server/common/driver/postgres/migrations/ SQL migrations
+server/common/driver/storage/             storage drivers (s3, fs)
+server/common/driver/runner/              runner backends (docker, local)
+docs/                                     product, domain and architecture
 ```
 
 ## License
