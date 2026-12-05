@@ -44,11 +44,11 @@
 | `DELETE /models/{model_id}/versions/{version_id}/upload` | Cancels the upload and answers `204`, see Upload. |
 | `GET /models/{model_id}/versions/{version_id}/archive` | Streams the archive in any check state, with `Content-Length` and `Kourou-Sha256`. |
 | `HEAD /models/{model_id}/versions/{version_id}/archive` | The same headers, with no body. |
-| `DELETE /models/{model_id}/versions/{version_id}` | Answers `204`, the version answers `404` afterwards, and its builds are removed at once, and its archive leaves the storage in the background. |
+| `DELETE /models/{model_id}/versions/{version_id}` | Answers `204`, the version answers `404` afterwards, and its builds are removed at once, and its archive and their files leave the storage in the background. |
 | `POST /models/{model_id}/profiles` | Takes `{"name", "runtime", "quantization"?}` and answers `201` with `id`, `name`, `runtime`, `quantization` and `created_at`, see Profiles. |
 | `GET /models/{model_id}/profiles` | The model's profiles by name, then creation, or `[]`, see Profiles. |
 | `DELETE /models/{model_id}/profiles/{profile_id}` | Removes the profile and answers `204`, see Profiles. |
-| `GET /models/{model_id}/versions/{version_id}/builds` | Each build's `id`, `runtime`, `quantization`, `profile_id`, `state` and `created_at`, or `[]`, see Profiles. |
+| `GET /models/{model_id}/versions/{version_id}/builds` | Each build's `id`, `version_id`, `runtime`, `quantization`, `profile_id`, `state`, `size`, `sha256`, `failure_reason` and `created_at`, or `[]`, see Profiles. |
 
 ### Upload
 
@@ -107,26 +107,27 @@
 - `GET /tags/{key}/storage` answers `{"key", "values": [{"value", "used_storage"}], "untagged"}`, with `values` in database collation order and `[]` for an unused key.
 - `untagged` is the used storage of the models without the key, so `values` and `untagged` add up to the organisation's used storage.
 - `GET /tags/{key}/{value}/storage` answers `{"key", "value", "used_storage", "models": [{"id", "name", "used_storage"}]}`, the models in `GET /models` order.
-- A model's used storage is its stored archives plus the bytes received of its unfinished uploads.
+- A model's used storage is its stored archives and builds plus the bytes received of its unfinished uploads.
 - Totals are summed per request, never stored.
 
 ### Profiles
 
-- `runtime` is `onnxruntime`, `litert` or `executorch`, and is required.
-- `quantization` is `fp32` (default), `fp16`, `int8` or `int4`.
+- `runtime` is `onnxruntime` for now, and is required.
+- `quantization` is `fp32` for now, and the default.
 - An unsupported `runtime` or `quantization`, a missing `runtime`, an invalid `name` or an unknown field answers `400`.
 - A model carries at most one profile per runtime and quantization pair, and a second one answers `409`.
 - When a version's check accepts it, one `pending` build per profile of its model is created, and one `export-model` job is queued per build, in the same transaction.
 - A refused version gets no build.
 - A profile applies only to versions accepted after it is set, with no backfill.
-- A build's `state` is only `pending` for now, since nothing claims `export-model` jobs yet.
+- A build's `state` is `pending`, then `ready` or `failed`, final once set.
+- Only a `ready` build has its `size` and `sha256`, and only a `failed` one has a `failure_reason`, each absent otherwise.
 - Removing a profile keeps its builds, with `profile_id` set to `null`.
 - Another model's profile or version, or a malformed ID, answers `404`.
 
 ### Deletion
 
 - `DELETE /models/{model_id}` removes the model from every route and storage total at once, and it answers `404` afterwards.
-- It also removes the model's profiles and builds.
+- It also removes the model's profiles and builds, and the builds' files leave the storage in the background.
 - Its files leave the storage in the background within seconds, retried until they are gone.
 - A chunk, cancel or upload start on the model during or after its deletion answers `404`.
 - Deletion is final, and a model registered with the same name gets a new ID with no versions or tags.
