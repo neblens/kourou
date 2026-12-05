@@ -4,16 +4,16 @@ help:									## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
 dev:									## Start the API on port 3100
-	@go run ./cmd/api
+	@go run ./api/cmd/api
 
 worker:									## Start the worker checking stored models
-	@go run ./cmd/worker
+	@go run ./worker/cmd/worker
 
 build:									## Build the binaries into bin/
-	@go build -o bin/ ./cmd/...
+	@go build -o bin/ ./cmd/... ./api/cmd/... ./worker/cmd/...
 
 test:									## Run the tests
-	@go test ./...
+	@go test work
 
 runner-image:							## Build the check runner image
 	@docker build -q -t kourou-check runners/check
@@ -33,10 +33,10 @@ runner-test:							## Run the check and export runner tests with local Python
 	@python3 -m unittest discover -s runners/export/tests
 
 lint-check:								## Lint without writing fixes
-	@golangci-lint run
+	@golangci-lint run ./... ./api/... ./worker/...
 
 lint-apply:								## Lint and write fixes
-	@golangci-lint run --fix
+	@golangci-lint run --fix ./... ./api/... ./worker/...
 
 fmt-check:								## Check formatting
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
