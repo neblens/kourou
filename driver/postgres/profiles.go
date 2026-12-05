@@ -58,21 +58,6 @@ func (r models) DeleteProfile(ctx context.Context, organisationID, modelID, prof
 	return nil
 }
 
-func (r models) ListBuilds(ctx context.Context, organisationID, modelID, versionID string) ([]model.Build, error) {
-	if _, err := r.Version(ctx, organisationID, modelID, versionID); err != nil {
-		return nil, err
-	}
-	rows, err := r.pool.Query(ctx, "SELECT id, runtime, quantization, profile_id::text, state, created_at FROM builds WHERE version_id = $1 ORDER BY created_at, runtime, quantization", versionID)
-	if err != nil {
-		return nil, fmt.Errorf("list builds: %w", err)
-	}
-	builds, err := pgx.CollectRows(rows, pgx.RowToStructByPos[model.Build])
-	if err != nil {
-		return nil, fmt.Errorf("list builds: %w", err)
-	}
-	return builds, nil
-}
-
 func queueBuilds(ctx context.Context, tx pgx.Tx, organisationID, modelID, versionID string) error {
 	rows, err := tx.Query(ctx, "SELECT id::text, runtime, quantization FROM profiles WHERE model_id = $1 FOR KEY SHARE", modelID)
 	if err != nil {

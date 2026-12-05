@@ -112,8 +112,8 @@ func TestStoppedRunnerIsARunnerFailure(t *testing.T) {
 		archive string
 		reason  string
 	}{
-		{"non-zero exit", "exit", "check stopped with status 3"},
-		{"over its memory limit", "memory", "check stopped: over its memory limit"},
+		{"non-zero exit", "exit", "runner stopped with status 3"},
+		{"over its memory limit", "memory", "runner stopped: over its memory limit"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

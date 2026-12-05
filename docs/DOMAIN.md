@@ -65,15 +65,17 @@ erDiagram
 - A damaged or unsupported upload is refused with a clear reason.
 - A plain `.pt` file is refused, since rebuilding the model needs the team's own code.
 - A pickle file (`.bin`, `.pt`, `.pth`, `.pkl`, `.ckpt`) in an archive is refused, since loading it runs code.
-- A version is deleted only when no exported build uses it, otherwise the refusal lists the builds.
+- Deleting a version removes its builds at once, and their files in the background.
 - An unfinished upload is cancelled when the lifetime chosen as it starts ends, and its parts are removed.
 - An archive over its organisation's size cap is refused, naming the cap.
 - Exporting the same version with the same choices returns the existing build.
 - A build records its version, quantization, profile choices and sample set, so editing a profile leaves existing builds unchanged.
-- A failed export says why, and never falls back to another runtime or quantization.
+- A failed export says why, is final, and never falls back to another runtime or quantization.
 - After each export, the build and the original answer the same sample inputs, random ones when the model has no sample set, and a build beyond the difference the team accepts is marked failed with the measured difference.
 - A profile belongs to one model and names one runtime and one quantization, fp32 when none is given.
-- A profile naming an unsupported runtime or quantization is refused when saved.
+- A profile naming an unsupported runtime or quantization is refused when saved, and today only `onnxruntime` and `fp32` are supported.
+- Only versions accepted by their check are exported.
+- A build's file names its build, its version and the version's SHA-256.
 - A model carries at most one profile per runtime and quantization pair.
 - A version accepted by its check gets one build per profile of its model.
 - A profile applies to versions accepted after it is set, and removing it keeps the builds already made.

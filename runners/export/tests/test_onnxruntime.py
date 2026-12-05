@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import numpy
+import onnx
 import onnxruntime
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
@@ -19,6 +20,8 @@ LOCAL_COMMAND = [sys.executable, "-I", str(SCRIPT)]
 TINY = {"vocab_size": 100, "hidden_size": 32, "num_hidden_layers": 1, "num_attention_heads": 2, "intermediate_size": 37, "max_position_embeddings": 64}
 TINY_BERT = BertConfig(**TINY)
 SEQUENCE = 8
+BAD_BUILD = "build.json is not an object of string build_id, version_id, version_sha256"
+BUILD = {"build_id": "build-1", "version_id": "version-1", "version_sha256": "ab" * 32}
 TINY_RESNET = {"model_type": "resnet", "embedding_size": 8, "hidden_sizes": [8, 8, 8, 8], "depths": [1, 1, 1, 1]}
 
 
@@ -59,7 +62,7 @@ class OnnxRuntimeExport(unittest.TestCase):
             (folder / name).write_bytes(content)
         return folder
 
-    def job(self, top="", files=None, network=None, mode="w:gz", **config):
+    def job(self, top="", files=None, network=None, mode="w:gz", build=json.dumps(BUILD), **config):
         root = self.folder()
         model = root / "model"
         (network or BertModel(TINY_BERT)).save_pretrained(model, safe_serialization=True)
@@ -69,6 +72,8 @@ class OnnxRuntimeExport(unittest.TestCase):
             (model / name).unlink() if content is None else (model / name).write_bytes(content)
         (root / "in").mkdir()
         (root / "out").mkdir()
+        if build is not None:
+            (root / "in" / "build.json").write_text(build)
         with tarfile.open(root / "in" / "archive", mode) as tar:
             tar.add(model, arcname=top or ".")
         return root
@@ -85,7 +90,7 @@ class OnnxRuntimeExport(unittest.TestCase):
         hidden = session.run(None, feed)[0]
         self.assertEqual(hidden.shape, (1, SEQUENCE, TINY_BERT.hidden_size))
 
-    def test_an_accepted_archive_exports_to_one_onnx_file_that_answers(self):
+    def test_an_accepted_archive_exports_to_one_onnx_file_that_answers_and_names_its_build(self):
         layouts = (
             ("files at the root, image command", "", IMAGE_COMMAND, None),
             ("files under one top folder, local command with an empty environment", "model", LOCAL_COMMAND, {}),
@@ -96,6 +101,8 @@ class OnnxRuntimeExport(unittest.TestCase):
                 self.assertEqual(self.export(root, command, env), {"state": "ready"})
                 self.assertEqual({p.name for p in (root / "out").iterdir()}, {"model.onnx", "result.json"})
                 self.assert_answers(str(root / "out" / "model.onnx"))
+                stamps = {e.key: e.value for e in onnx.load(root / "out" / "model.onnx").metadata_props if e.key.startswith("kourou.")}
+                self.assertEqual(stamps, {f"kourou.{key}": value for key, value in BUILD.items()})
 
     def test_a_classifier_with_no_pad_token_id_exports_with_its_tokenizer(self):
         tokenizer = PreTrainedTokenizerFast(tokenizer_object=Tokenizer(WordLevel({"<pad>": 0, "a": 1}, unk_token="<pad>")), pad_token="<pad>")
@@ -114,6 +121,10 @@ class OnnxRuntimeExport(unittest.TestCase):
             ("long value", {"architectures": [long_name]}, f"unknown architecture '{long_name}"[:200]),
             ("bzip2 archive the check never reads", {"mode": "w:bz2"}, None),
             ("no weights", {"files": {"model.safetensors": None}}, "missing model.safetensors"),
+            ("no build.json", {"build": None}, BAD_BUILD),
+            ("build.json not JSON", {"build": "{"}, BAD_BUILD),
+            ("build.json not an object", {"build": json.dumps(list(BUILD.values()))}, BAD_BUILD),
+            ("build.json with a non-string value", {"build": json.dumps(BUILD | {"version_id": 7})}, BAD_BUILD),
         )
         for case, settings, reason in jobs:
             with self.subTest(case):

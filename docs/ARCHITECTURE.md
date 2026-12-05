@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
-Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the pending builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files` and `check-model` jobs, the worker with the check runner (`runners/check`) and the Docker and local runner backends, the ONNX Runtime export runner (`runners/export`) that nothing starts yet, the S3 and filesystem storage drivers, and the `migrate` binary.
+Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
 
 ## Overview
 
@@ -53,14 +53,17 @@ flowchart LR
 - Go, `cmd/worker`, runs apart from the API, so a slow or crashing check or export never slows uploads and downloads.
 - Takes jobs from the job queue, starts one throwaway runner per job through the runner backend, hands it its inputs and collects its outputs.
 - The runner backend is a pluggable interface, picked by `RUNNER_BACKEND`.
-- Claims only `check-model` jobs for now, polling every 5 seconds.
+- Claims `check-model` and `export-model` jobs, each kind in its own loop polling every 5 seconds.
 - A `check-model` job downloads the version's archive from the storage, hands it to the check runner and records the verdict on the version: `pending`, then `accepted` or `refused` with a reason, final once set.
 - The 10 minute limit covers only the runner, and a storage failure retries the job.
 - A check past 10 minutes, out of memory or crashed is refused, and an infrastructure failure is retried with the version still `pending`.
 - An archive download past 30 minutes is retried, and the job's lease covers that download, the check and a margin, so no second worker claims a running check.
 - Treats the runner's output as hostile: an invalid verdict is refused, and the reason is capped at 512 characters.
 - Holds no admin key, only the database and storage settings and its runner backend's.
-- Will store builds beside their version and record a failure with its reason.
+- An `export-model` job exports an accepted version's pending build with the export runner, stores the build beside its version and records it `ready` with its size and SHA-256, or `failed` with a reason, final once set.
+- A `model.onnx` over 2 GiB is refused as an invalid result, like any other invalid runner output.
+- The export runner has 30 minutes and storing its build 30 more, and the job's lease covers the archive download, the export, that upload and a margin.
+- A build stored but not recorded, its build deleted meanwhile or the database failing, is deleted from the storage.
 - The API still cancels expired uploads and drains `purge-files` jobs, which move to the worker later.
 
 ### Job queue
@@ -72,8 +75,8 @@ flowchart LR
 - A failed job is retried after 10 seconds, doubling up to one hour, with no attempt limit, and keeps its last error.
 - A job stopped by its consumer shutting down is released at once, without counting the attempt.
 - Every job is idempotent, so a retry never produces a second build or fails on a file already removed.
-- The API drains `purge-files` jobs every 5 seconds, and the worker claims only `check-model` jobs.
-- Accepting a version queues one `export-model` job per profile's pending build, in the same transaction, with no consumer yet.
+- The API drains `purge-files` jobs every 5 seconds, and the worker claims `check-model` and `export-model` jobs.
+- Accepting a version queues one `export-model` job per profile's pending build, in the same transaction, and the worker consumes it.
 - A job carries its organisation from enqueue to claim, and the worker processes it as that organisation.
 
 ### Runner backend
@@ -81,14 +84,16 @@ flowchart LR
 - Starts one runner for a job, behind one `RunnerBackend` interface: image, inputs, CPU, GPU, memory and time limits in, outputs or a failure reason out.
 - Every production backend guarantees the runner isolation below: no network, no secret, no storage access, gone after the job.
 - The worker creates `<JOBS_DIR>/<job-id>/in` (holding `archive`) and `out` on one shared jobs volume, see [ADR 0003](adr/0003-runner-jobs-volume.md).
-- A runner sees `in` read-only as `/in` and `out` read-write as `/out`, and writes `/out/verdict.json`.
-- The worker reads the verdict back as a regular file of at most 1 MiB, then removes `<job-id>`.
+- A runner sees `in` read-only as `/in` and `out` read-write as `/out`, and the check runner writes `/out/verdict.json`.
+- The export job's `in` holds the model file and `build.json`, with the build's `build_id`, `version_id` and `version_sha256`, and the export runner writes `/out/model.onnx` and `/out/result.json`.
+- The worker reads the verdict or result back as a regular file of at most 1 MiB, then removes `<job-id>`.
 - Cancelling the job context stops the runner, and the time limit travels in that context.
 - `RUNNER_BACKEND` picks the backend: `docker` (default) or `local`.
-- `docker` talks to the Docker Engine API over the unix socket `DOCKER_SOCKET`, with the image `CHECK_IMAGE`.
-- The `docker` container runs as the worker's user, or 65534 when the worker is root so a runner is never root, with no network, a read-only root, every capability dropped, `no-new-privileges`, no environment and only its two job subdirectories of `JOBS_VOLUME` mounted (needs Docker Engine 26 or later), limited to 512 MiB, 1 CPU and 32 processes, and is removed afterwards.
+- `docker` talks to the Docker Engine API over the unix socket `DOCKER_SOCKET`, with the image `CHECK_IMAGE` or `EXPORT_IMAGE`.
+- The `docker` container runs as the worker's user, or 65534 when the worker is root so a runner is never root, with no network, a read-only root, every capability dropped, `no-new-privileges`, no environment and only its two job subdirectories of `JOBS_VOLUME` mounted (needs Docker Engine 26 or later), limited to 512 MiB, 1 CPU and 32 processes for a check and to 4 GiB, 2 CPUs, 256 processes and 30 minutes for an export, and is removed afterwards.
+- The export runner caps its OpenMP, MKL and Rayon thread pools at its cgroup CPU quota, since they size themselves from the host's cores.
 - The Docker socket is root-equivalent on the host, so the worker holds no admin key and the socket is never given to anything else.
-- `local` is for development only: it runs `python3 -I` on `CHECK_SCRIPT` with the in and out directories as its two arguments, an empty environment and no isolation, and logs a warning.
+- `local` is for development only: it runs `python3 -I` on `CHECK_SCRIPT` or `EXPORT_SCRIPT` with the in and out directories as its two arguments, an empty environment and no isolation, and logs a warning.
 - `local` is the one exception to the isolation guarantee, and an install never uses it, since an uploaded model is hostile.
 - The devcontainer has no Docker, so it sets `RUNNER_BACKEND=local`, and CI tests both backends.
 - Next backend: Kubernetes Jobs under Helm, not built yet.
@@ -96,6 +101,8 @@ flowchart LR
 - That volume is an extra requirement for Kubernetes installs.
 - An install puts the jobs volume on its own size-capped filesystem (a sized PVC under Kubernetes), so a runner filling it fails jobs, never the host: the Deployment card ships it.
 - Model bytes sit on the jobs volume during the job.
+- A worker runs one check and one export at once, so its jobs volume holds at least four times the largest archive cap: the check's archive, and the export's archive, extracted weights and ONNX file.
+- A runner that fills the jobs volume fails its job for good, like any runner failure.
 - The worker makes every directory of a job writable before removing it, so nothing a runner leaves survives, the runner sharing the worker's user.
 - Not built yet: a tmpfs `/tmp` scratch for runners and a startup sweep of leftover job directories.
 - Serverless backends, each built when a customer asks, learn a job's end through a webhook the platform calls on the API.
@@ -106,7 +113,8 @@ flowchart LR
 - Check uploaded models, convert them per runtime, quantize them and compare a build's answers with the original's.
 - The check runner: `runners/check`, Python stdlib only, reads `/in/archive` and writes one JSON verdict to `/out/verdict.json`.
 - It has no architecture allow-list and does not read inputs and outputs yet, see [DOMAIN.md](DOMAIN.md) for its rules.
-- `runners/export` holds the ONNX Runtime export, one module and one image per runtime, which writes `/out/model.onnx` and `/out/result.json`, and nothing starts it yet.
+- `runners/export` holds the ONNX Runtime export, one module and one image per runtime, which reads `/in/build.json` and writes `/out/model.onnx` and `/out/result.json`, and the worker starts it.
+- The export runner stamps `kourou.build_id`, `kourou.version_id` and `kourou.version_sha256` into the ONNX file's metadata.
 - Run with no network, no secret and no access to the storage or other models, since opening an uploaded model can run code it carries.
 
 ### Postgres
@@ -157,6 +165,8 @@ An install needs one Postgres database, one S3 bucket or one directory the API a
 | `DOCKER_SOCKET`        | The worker's Docker Engine socket, `/var/run/docker.sock` by default |
 | `CHECK_IMAGE`          | The worker's check runner image, `kourou-check` by default |
 | `CHECK_SCRIPT`         | The worker's check script under the `local` backend, `runners/check/check.py` by default |
+| `EXPORT_IMAGE`         | The worker's export runner image, `kourou-export-onnxruntime` by default |
+| `EXPORT_SCRIPT`        | The worker's export script under the `local` backend, `runners/export/kourou_export/onnx_runtime.py` by default |
 | `JOBS_DIR`             | The worker's jobs directory, `$TMPDIR/kourou-jobs` by default, on the filesystem of `JOBS_VOLUME` |
 | `JOBS_VOLUME`          | The Docker volume the `docker` backend mounts per job, `kourou-jobs` by default |
 

@@ -30,17 +30,21 @@ func New(script, jobs string) *Runner {
 func (r *Runner) Run(ctx context.Context, job string, _ model.Limits) error {
 	script, err := filepath.Abs(r.script)
 	if err != nil {
-		return fmt.Errorf("find check script: %w", err)
+		return fmt.Errorf("find runner script: %w", err)
 	}
 	if _, err := os.Stat(script); err != nil {
-		return fmt.Errorf("find check script: %w", err)
+		return fmt.Errorf("find runner script: %w", err)
 	}
 	dir, err := filepath.Abs(filepath.Join(r.jobs, job))
 	if err != nil {
 		return fmt.Errorf("find job directory: %w", err)
 	}
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		return fmt.Errorf("find python3: %w", err)
+	}
 	stderr := &capped{limit: maxStderr}
-	cmd := exec.CommandContext(ctx, "python3", "-I", script, filepath.Join(dir, "in"), filepath.Join(dir, "out"))
+	cmd := exec.CommandContext(ctx, python, "-I", script, filepath.Join(dir, "in"), filepath.Join(dir, "out"))
 	cmd.Env = []string{}
 	cmd.Dir = "/"
 	cmd.Stderr = stderr
@@ -48,11 +52,11 @@ func (r *Runner) Run(ctx context.Context, job string, _ model.Limits) error {
 	err = cmd.Run()
 	switch exit, stopped := errors.AsType[*exec.ExitError](err); {
 	case ctx.Err() != nil:
-		return fmt.Errorf("run check: %w", ctx.Err())
+		return fmt.Errorf("run runner: %w", ctx.Err())
 	case stopped:
 		return model.RunnerStopped(exit.ExitCode(), stderr.buf.Bytes())
 	case err != nil:
-		return fmt.Errorf("run check: %w", err)
+		return fmt.Errorf("run runner: %w", err)
 	}
 	return nil
 }

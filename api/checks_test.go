@@ -259,12 +259,15 @@ func localBackend(t *testing.T, jobs string) model.RunnerBackend {
 }
 
 func dockerBackend(t *testing.T, jobs string) model.RunnerBackend {
+	return dockerImage(t, cmp.Or(os.Getenv("CHECK_IMAGE"), "kourou-check"), jobs)
+}
+
+func dockerImage(t *testing.T, image, jobs string) model.RunnerBackend {
 	t.Helper()
 	socket := cmp.Or(os.Getenv("DOCKER_SOCKET"), "/var/run/docker.sock")
 	if _, err := os.Stat(socket); err != nil {
 		t.Skipf("no Docker socket at %s", socket)
 	}
-	image := cmp.Or(os.Getenv("CHECK_IMAGE"), "kourou-check")
 	if err := exec.Command("docker", "image", "inspect", image).Run(); err != nil {
 		t.Skipf("no %s image: %v", image, err)
 	}

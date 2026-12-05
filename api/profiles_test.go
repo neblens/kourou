@@ -53,17 +53,15 @@ func acceptedVersion(t *testing.T, server *httptest.Server, key, modelID string)
 	return stored
 }
 
-func TestSavedProfilesAreListedByNameThenCreationInFp32ByDefault(t *testing.T) {
+func TestSavedProfileIsListedInFp32ByDefault(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	phone := createProfile(t, server, org.key, modelID, map[string]string{"name": "phone", "runtime": "litert", "quantization": "int8"})
 	edge := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
-	edgeHalf := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime", "quantization": "fp16"})
 
 	got := listProfiles(t, server, org.key, modelID)
 
-	if want := []model.Profile{edge, edgeHalf, phone}; !reflect.DeepEqual(got, want) {
+	if want := []model.Profile{edge}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("profiles = %+v, want %+v", got, want)
 	}
 	if edge.Quantization != "fp32" {
@@ -75,18 +73,18 @@ func TestInvalidProfilesAreRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	runtimeRule := "invalid profile: runtime must be one of onnxruntime, litert, executorch"
-	quantizationRule := "invalid profile: quantization must be one of fp32, fp16, int8, int4"
+	runtimeRule := "invalid profile: runtime must be one of onnxruntime"
+	quantizationRule := "invalid profile: quantization must be one of fp32"
 	tests := []struct {
 		name   string
 		body   map[string]string
 		reason string
 	}{
-		{"unsupported runtime", map[string]string{"name": "edge", "runtime": "tensorrt"}, runtimeRule},
+		{"unsupported runtime", map[string]string{"name": "edge", "runtime": "litert"}, runtimeRule},
 		{"no runtime", map[string]string{"name": "edge"}, runtimeRule},
-		{"unsupported quantization", map[string]string{"name": "edge", "runtime": "litert", "quantization": "int2"}, quantizationRule},
-		{"empty name", map[string]string{"name": "", "runtime": "litert"}, "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
-		{"unknown field", map[string]string{"name": "edge", "runtime": "litert", "input_size": "224"}, "invalid request: expected a JSON object with only the documented fields"},
+		{"unsupported quantization", map[string]string{"name": "edge", "runtime": "onnxruntime", "quantization": "int8"}, quantizationRule},
+		{"empty name", map[string]string{"name": "", "runtime": "onnxruntime"}, "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
+		{"unknown field", map[string]string{"name": "edge", "runtime": "onnxruntime", "input_size": "224"}, "invalid request: expected a JSON object with only the documented fields"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,10 +105,10 @@ func TestSecondProfileWithTheSameRuntimeAndQuantizationOnAModelIsRefused(t *test
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID, otherModelID := newModel(t, server, org.key, "detector"), newModel(t, server, org.key, "classifier")
-	first := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "litert"})
+	first := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 
-	again := call(t, http.MethodPost, profilesURL(server, modelID), org.key, map[string]string{"name": "phone", "runtime": "litert", "quantization": "fp32"})
-	other := call(t, http.MethodPost, profilesURL(server, otherModelID), org.key, map[string]string{"name": "edge", "runtime": "litert"})
+	again := call(t, http.MethodPost, profilesURL(server, modelID), org.key, map[string]string{"name": "phone", "runtime": "onnxruntime", "quantization": "fp32"})
+	other := call(t, http.MethodPost, profilesURL(server, otherModelID), org.key, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 
 	wantStatus(t, again, http.StatusConflict)
 	wantStatus(t, other, http.StatusCreated)
@@ -123,7 +121,7 @@ func TestAnotherOrganisationsModelVersionOrProfileIsNotFound(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t, server), newTenant(t, server)
 	modelID := newModel(t, server, owner.key, "detector")
-	profile := createProfile(t, server, owner.key, modelID, map[string]string{"name": "edge", "runtime": "litert"})
+	profile := createProfile(t, server, owner.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	stored := acceptedVersion(t, server, owner.key, modelID)
 	otherModelID := newModel(t, server, owner.key, "classifier")
 	missing := uuid.NewV7().String()
@@ -166,8 +164,7 @@ func TestAcceptedVersionGetsOnePendingBuildPerProfileAndARefusedOneNone(t *testi
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	edge := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime", "quantization": "int8"})
-	phone := createProfile(t, server, org.key, modelID, map[string]string{"name": "phone", "runtime": "litert"})
+	edge := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	jobs := t.TempDir()
 	refusedArchive := newArchive()
 	accepted := upload(t, server, org.key, modelID, "v1", newArchive())
@@ -175,10 +172,7 @@ func TestAcceptedVersionGetsOnePendingBuildPerProfileAndARefusedOneNone(t *testi
 
 	drainChecks(t, testConfig.Jobs, jobs, &testRunner{jobs: jobs, runs: map[string]runFunc{checksum(refusedArchive): answer(jobs, `{"state":"refused","reason":"bad"}`, nil)}})
 
-	want := []model.Build{
-		{Runtime: "litert", Quantization: "fp32", ProfileID: &phone.ID, State: model.BuildPending},
-		{Runtime: "onnxruntime", Quantization: "int8", ProfileID: &edge.ID, State: model.BuildPending},
-	}
+	want := []model.Build{{VersionID: accepted.ID, Runtime: "onnxruntime", Quantization: "fp32", ProfileID: &edge.ID, State: model.BuildPending}}
 	if got := listBuilds(t, server, org.key, modelID, accepted.ID); !reflect.DeepEqual(got, want) {
 		t.Fatalf("accepted version's builds = %+v, want %+v", got, want)
 	}
@@ -193,7 +187,7 @@ func TestProfileSetAfterAVersionIsAcceptedDoesNotBuildIt(t *testing.T) {
 	modelID := newModel(t, server, org.key, "detector")
 	stored := acceptedVersion(t, server, org.key, modelID)
 
-	createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "litert"})
+	createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 
 	if got := listBuilds(t, server, org.key, modelID, stored.ID); len(got) != 0 {
 		t.Fatalf("builds = %+v, want none", got)
@@ -204,7 +198,7 @@ func TestRemovedProfileKeepsItsBuilds(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	profile := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "executorch", "quantization": "int4"})
+	profile := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	stored := acceptedVersion(t, server, org.key, modelID)
 	profileURL := profilesURL(server, modelID) + "/" + profile.ID
 
@@ -216,7 +210,7 @@ func TestRemovedProfileKeepsItsBuilds(t *testing.T) {
 	if got := listProfiles(t, server, org.key, modelID); len(got) != 0 {
 		t.Fatalf("profiles = %+v, want none", got)
 	}
-	want := []model.Build{{Runtime: "executorch", Quantization: "int4", State: model.BuildPending}}
+	want := []model.Build{{VersionID: stored.ID, Runtime: "onnxruntime", Quantization: "fp32", State: model.BuildPending}}
 	if got := listBuilds(t, server, org.key, modelID, stored.ID); !reflect.DeepEqual(got, want) {
 		t.Fatalf("builds = %+v, want %+v", got, want)
 	}
@@ -226,7 +220,7 @@ func TestVersionAndModelWithProfilesAndBuildsAreDeleted(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t, server)
 	modelID := newModel(t, server, org.key, "detector")
-	createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "litert"})
+	createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	deleted := acceptedVersion(t, server, org.key, modelID)
 	acceptedVersion(t, server, org.key, modelID)
 

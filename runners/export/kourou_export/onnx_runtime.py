@@ -22,7 +22,8 @@ def task(model_dir):
     return TasksManager.infer_task_from_model(model_class)
 
 
-def convert(model_dir, out):
+def convert(model_dir, out, build):
+    import onnx
     from optimum.exporters.onnx import main_export
     from optimum.onnx.utils import check_model_uses_external_data
 
@@ -39,8 +40,12 @@ def convert(model_dir, out):
     if not (exported / MODEL).is_file():
         raise ValueError("model exports to several ONNX files, not supported yet")
     # shortcut: no external-data builds, so a model over 2 GB fails until a card needs one
-    if check_model_uses_external_data(exported / MODEL):
+    model = onnx.load(exported / MODEL, load_external_data=False)
+    if check_model_uses_external_data(model):
         raise ValueError("model needs ONNX external data (over 2 GB), not supported yet")
+    stamps = {f"kourou.{key}": value for key, value in build.items()}
+    onnx.helper.set_model_props(model, {e.key: e.value for e in model.metadata_props} | stamps)
+    onnx.save(model, exported / MODEL)
     os.replace(exported / MODEL, out / MODEL)
 
 
