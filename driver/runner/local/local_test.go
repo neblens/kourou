@@ -119,3 +119,23 @@ func TestRunPastItsDeadlineIsKilled(t *testing.T) {
 		t.Fatalf("Run = %v after %v, want the deadline exceeded at once", err, time.Since(start))
 	}
 }
+
+func TestRunnerStartsPythonByItsAbsolutePathSoAVenvIsFound(t *testing.T) {
+	requirePython(t)
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(t.TempDir(), "executable.py")
+	if err := os.WriteFile(script, []byte("import pathlib, sys\npathlib.Path(sys.argv[2], 'executable').write_text(sys.executable)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	jobs := newJob(t, []byte("archive bytes"))
+
+	if err := New(script, jobs).Run(context.Background(), job, model.Limits{}); err != nil {
+		t.Fatalf("Run = %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(jobs, job, "out", "executable")); err != nil || string(got) != python {
+		t.Fatalf("sys.executable = %q (%v), want %q", got, err, python)
+	}
+}
