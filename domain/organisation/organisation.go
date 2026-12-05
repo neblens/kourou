@@ -60,10 +60,10 @@ func ParseDefaultCap(value string) (int64, error) {
 	}
 	size, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
-		return 0, errors.New("MAX_ARCHIVE_SIZE must be a number of bytes")
+		return 0, errors.New("must be a number of bytes")
 	}
 	if err := ValidCap(size); err != nil {
-		return 0, fmt.Errorf("MAX_ARCHIVE_SIZE: %w", err)
+		return 0, err
 	}
 	return size, nil
 }

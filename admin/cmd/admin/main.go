@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -26,18 +25,11 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := postgres.Open(ctx, os.Getenv("DATABASE_URL"))
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	pending, err := db.Pending(ctx)
-	if err != nil {
-		return err
-	}
-	if pending {
-		return errors.New("migrations are pending: run migrate first")
-	}
 	server, err := admin.New(admin.Config{
 		Addr:            ":" + cmp.Or(os.Getenv("ADMIN_PORT"), defaultPort),
 		CertFile:        os.Getenv("ADMIN_TLS_CERT"),

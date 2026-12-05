@@ -216,3 +216,20 @@ func lock(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockKey)
 	return err
 }
+
+// OpenMigrated opens the database, refusing it while a migration is pending.
+func OpenMigrated(ctx context.Context, url string) (*DB, error) {
+	db, err := Open(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	pending, err := db.Pending(ctx)
+	if err == nil && pending {
+		err = errors.New("migrations are pending: run migrate first")
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}

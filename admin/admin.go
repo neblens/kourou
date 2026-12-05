@@ -2,18 +2,12 @@ package admin
 
 import (
 	"context"
-	"errors"
-	"log/slog"
+	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/neblens/kourou/domain/organisation"
 	"github.com/neblens/kourou/domain/serviceaccount"
-)
-
-const (
-	shutdownTimeout   = 10 * time.Second
-	readHeaderTimeout = 10 * time.Second
+	"github.com/neblens/kourou/web"
 )
 
 type Config struct {
@@ -33,40 +27,19 @@ type Server struct {
 func New(cfg Config) (*Server, error) {
 	maxArchiveSize, err := organisation.ParseDefaultCap(cfg.MaxArchiveSize)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("MAX_ARCHIVE_SIZE: %w", err)
 	}
 	tlsCfg, err := tlsConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
 	return &Server{&http.Server{
-		Addr:              cfg.Addr,
-		Handler:           newHandler(cfg, maxArchiveSize),
-		TLSConfig:         tlsCfg,
-		ReadHeaderTimeout: readHeaderTimeout,
+		Addr:      cfg.Addr,
+		Handler:   newHandler(cfg, maxArchiveSize),
+		TLSConfig: tlsCfg,
 	}}, nil
 }
 
 func (s *Server) Run(ctx context.Context) error {
-	errs := make(chan error, 1)
-	go func() {
-		slog.Info("admin listening", "addr", s.server.Addr)
-		errs <- s.server.ListenAndServeTLS("", "")
-	}()
-
-	select {
-	case err := <-errs:
-		return err
-	case <-ctx.Done():
-	}
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	if err := s.server.Shutdown(shutdownCtx); err != nil {
-		return err
-	}
-	if err := <-errs; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return web.Serve(ctx, "admin", s.server, func() error { return s.server.ListenAndServeTLS("", "") })
 }

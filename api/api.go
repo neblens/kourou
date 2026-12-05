@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -13,15 +12,14 @@ import (
 	"github.com/neblens/kourou/domain/model"
 	"github.com/neblens/kourou/domain/organisation"
 	"github.com/neblens/kourou/domain/serviceaccount"
+	"github.com/neblens/kourou/web"
 )
 
 const (
-	shutdownTimeout   = 10 * time.Second
-	readHeaderTimeout = 10 * time.Second
-	sweepInterval     = 10 * time.Minute
-	jobInterval       = 5 * time.Second
-	jobLease          = time.Minute
-	minLinkKeyLength  = 32
+	sweepInterval    = 10 * time.Minute
+	jobInterval      = 5 * time.Second
+	jobLease         = time.Minute
+	minLinkKeyLength = 32
 )
 
 type Config struct {
@@ -55,7 +53,11 @@ func preflight(cfg Config) (int64, error) {
 	if len(cfg.LinkKey) < minLinkKeyLength {
 		return 0, fmt.Errorf("LINK_KEY must be at least %d characters", minLinkKeyLength)
 	}
-	return organisation.ParseDefaultCap(cfg.MaxArchiveSize)
+	size, err := organisation.ParseDefaultCap(cfg.MaxArchiveSize)
+	if err != nil {
+		return 0, fmt.Errorf("MAX_ARCHIVE_SIZE: %w", err)
+	}
+	return size, nil
 }
 
 func (s *Server) Run(ctx context.Context) error {
@@ -71,28 +73,8 @@ func (s *Server) Run(ctx context.Context) error {
 	handlers := jobHandlers(s.cfg.Storage)
 	sweeper.Go(func() { job.Run(sweepCtx, s.cfg.Jobs, jobInterval, jobLease, handlers) })
 
-	server := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: readHeaderTimeout}
-	errs := make(chan error, 1)
-	go func() {
-		slog.Info("api listening", "addr", s.cfg.Addr)
-		errs <- server.ListenAndServe()
-	}()
-
-	select {
-	case err := <-errs:
-		return err
-	case <-ctx.Done():
-	}
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		return err
-	}
-	if err := <-errs; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	server := &http.Server{Addr: s.cfg.Addr, Handler: s.handler}
+	return web.Serve(ctx, "api", server, server.ListenAndServe)
 }
 
 func jobHandlers(storage model.Storage) map[string]job.Handler {

@@ -24,7 +24,7 @@
 - A Go workspace (`go.work`): a root core module (`domain/<concept>/`, `driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`, `cmd/migrate`) plus one module per service (`api/`, `admin/`, `worker/`).
 - Each service entrypoint lives under its module's `cmd/<binary>/`.
 - No service module imports another.
-- Add a new module to `go.work`, the makefile lint patterns and CI.
+- Add a new module to `go.work` only: the makefile and CI derive the module list from it.
 - Runner code will live in `runners/`, never imported by Go.
 
 ## Decision records (ADR)
