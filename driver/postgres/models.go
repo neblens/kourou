@@ -26,12 +26,19 @@ const (
 	versionStored     = "v.size IS NOT NULL"
 	versionUnfinished = "v.cancelled_at IS NULL AND v.size IS NULL"
 	versionCancelled  = "(v.cancelled_at IS NOT NULL OR (v.upload_expires_at <= now() AND v.size IS NULL))"
-	versionFiles      = `SELECT m.organisation_id, v.id, 'archive', coalesce(u.object, v.object)::text, coalesce(u.storage_upload_id, '')
-		FROM versions v JOIN models m ON m.id = v.model_id
-		LEFT JOIN uploads u ON u.version_id = v.id
-		WHERE coalesce(u.object, v.object) IS NOT NULL`
-	modelUsedStorage = `coalesce((SELECT sum(CASE WHEN v.object IS NOT NULL THEN v.size ELSE 0 END
-		+ coalesce((SELECT u.received FROM uploads u WHERE u.version_id = v.id), 0)) FROM versions v WHERE v.model_id = m.id), 0)::bigint`
+	versionFiles      = `SELECT organisation_id, version_id, file, object, storage_upload_id FROM (
+			SELECT m.organisation_id, m.id AS model_id, v.id AS version_id, 'archive' AS file, coalesce(u.object, v.object)::text AS object, coalesce(u.storage_upload_id, '') AS storage_upload_id
+			FROM versions v JOIN models m ON m.id = v.model_id
+			LEFT JOIN uploads u ON u.version_id = v.id
+			WHERE coalesce(u.object, v.object) IS NOT NULL
+			UNION ALL
+			SELECT m.organisation_id, m.id, v.id, 'build', b.object::text, ''
+			FROM builds b JOIN versions v ON v.id = b.version_id JOIN models m ON m.id = v.model_id
+			WHERE b.object IS NOT NULL
+		) f WHERE `
+	modelUsedStorage = `(coalesce((SELECT sum(CASE WHEN v.object IS NOT NULL THEN v.size ELSE 0 END
+			+ coalesce((SELECT u.received FROM uploads u WHERE u.version_id = v.id), 0)) FROM versions v WHERE v.model_id = m.id), 0)
+		+ coalesce((SELECT sum(b.size) FROM builds b JOIN versions v ON v.id = b.version_id WHERE v.model_id = m.id AND b.object IS NOT NULL), 0))::bigint`
 )
 
 type storedVersion struct {
@@ -235,7 +242,7 @@ func cancel(ctx context.Context, tx pgx.Tx, update string, args ...any) (bool, e
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads WHERE version_id = ANY($1::uuid[]) FOR UPDATE", ids); err != nil {
 		return false, fmt.Errorf("lock uploads: %w", err)
 	}
-	if err := enqueuePurges(ctx, tx, " AND v.id = ANY($1::uuid[])", ids); err != nil {
+	if err := enqueuePurges(ctx, tx, "version_id = ANY($1::uuid[])", ids); err != nil {
 		return false, err
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM uploads WHERE version_id = ANY($1::uuid[])", ids); err != nil {
@@ -291,7 +298,10 @@ func (r models) DeleteVersion(ctx context.Context, organisationID, versionID str
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM versions WHERE id = $1 FOR UPDATE", versionID); err != nil {
 			return fmt.Errorf("lock version: %w", err)
 		}
-		if err := enqueuePurges(ctx, tx, " AND m.organisation_id = $1 AND v.id = $2", organisationID, versionID); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM builds WHERE version_id = $1 FOR UPDATE", versionID); err != nil {
+			return fmt.Errorf("lock builds: %w", err)
+		}
+		if err := enqueuePurges(ctx, tx, "organisation_id = $1 AND version_id = $2", organisationID, versionID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `DELETE FROM versions v USING models m
@@ -329,7 +339,10 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string)
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM profiles WHERE model_id = $1 FOR UPDATE", modelID); err != nil {
 		return fmt.Errorf("lock profiles: %w", err)
 	}
-	if err := enqueuePurges(ctx, tx, " AND v.model_id = $1", modelID); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM builds b JOIN versions v ON v.id = b.version_id WHERE v.model_id = $1 FOR UPDATE OF b", modelID); err != nil {
+		return fmt.Errorf("lock builds: %w", err)
+	}
+	if err := enqueuePurges(ctx, tx, "model_id = $1", modelID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM versions WHERE model_id = $1", modelID); err != nil {

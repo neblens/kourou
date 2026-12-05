@@ -12,8 +12,8 @@ import (
 const defaultQuantization = "fp32"
 
 var (
-	runtimes      = []string{"onnxruntime", "litert", "executorch"}
-	quantizations = []string{defaultQuantization, "fp16", "int8", "int4"}
+	runtimes      = []string{exportRuntime}
+	quantizations = []string{defaultQuantization}
 
 	ErrInvalidProfile = errors.New("invalid profile")
 	ErrProfileExists  = errors.New("the model already has a profile for this runtime and quantization")

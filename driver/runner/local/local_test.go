@@ -76,7 +76,7 @@ func TestStoppedRunnerIsARunnerFailure(t *testing.T) {
 
 	err := New(probe, newJob(t, []byte("exit"))).Run(context.Background(), job, model.Limits{})
 
-	if want := "check stopped with status 3"; !errors.Is(err, model.ErrRunnerFailed) || err.Error() != want {
+	if want := "runner stopped with status 3"; !errors.Is(err, model.ErrRunnerFailed) || err.Error() != want {
 		t.Fatalf("Run = %v, want runner failure %q", err, want)
 	}
 }

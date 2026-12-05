@@ -79,6 +79,8 @@ type Repository interface {
 	ListProfiles(ctx context.Context, organisationID, modelID string) ([]Profile, error)
 	DeleteProfile(ctx context.Context, organisationID, modelID, profileID string) error
 	ListBuilds(ctx context.Context, organisationID, modelID, versionID string) ([]Build, error)
+	BuildToExport(ctx context.Context, organisationID, buildID string) (Build, Version, error)
+	RecordBuild(ctx context.Context, organisationID, buildID string, b Build) error
 }
 
 type Storage interface {
@@ -86,6 +88,7 @@ type Storage interface {
 	PutPart(ctx context.Context, key, uploadID string, part int, r io.Reader, size int64) (string, error)
 	CompleteUpload(ctx context.Context, key, uploadID string, etags []string) error
 	AbortUpload(ctx context.Context, key, uploadID string) error
+	Put(ctx context.Context, key string, r io.Reader, size int64) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, keys ...string) error
 }

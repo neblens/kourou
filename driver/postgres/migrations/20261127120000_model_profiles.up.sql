@@ -10,7 +10,6 @@ CREATE TABLE profiles (
 
 CREATE TABLE builds (
   id uuid PRIMARY KEY,
-  -- shortcut: builds carry no file yet, so a version delete takes them; switch to RESTRICT and refuse listing them once exports land.
   version_id uuid NOT NULL REFERENCES versions (id) ON DELETE CASCADE,
   profile_id uuid REFERENCES profiles (id) ON DELETE SET NULL,
   runtime text NOT NULL,

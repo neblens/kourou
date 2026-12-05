@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -22,11 +23,13 @@ import (
 )
 
 const (
-	defaultSocket = "/var/run/docker.sock"
-	defaultImage  = "kourou-check"
-	defaultScript = "runners/check/check.py"
-	defaultVolume = "kourou-jobs"
-	jobInterval   = 5 * time.Second
+	defaultSocket       = "/var/run/docker.sock"
+	defaultCheckImage   = "kourou-check"
+	defaultCheckScript  = "runners/check/check.py"
+	defaultExportImage  = "kourou-export-onnxruntime"
+	defaultExportScript = "runners/export/kourou_export/onnx_runtime.py"
+	defaultVolume       = "kourou-jobs"
+	jobInterval         = 5 * time.Second
 )
 
 func main() {
@@ -44,7 +47,7 @@ func run() error {
 	if err := os.MkdirAll(jobs, 0o755); err != nil {
 		return fmt.Errorf("create jobs directory: %w", err)
 	}
-	runner, err := runnerBackend()
+	checker, exporter, err := runners()
 	if err != nil {
 		return err
 	}
@@ -74,23 +77,39 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// shortcut: one check at a time per process, scale by running more workers until a check queue backs up.
-	job.Run(ctx, db.Jobs(), jobInterval, model.CheckLease, map[string]job.Handler{
-		model.KindCheckModel: model.CheckModel(db.Models(), store, runner, jobs),
+	// shortcut: one check and one export at a time per process, scale by running more workers until a queue backs up.
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		job.Run(ctx, db.Jobs(), jobInterval, model.CheckLease, map[string]job.Handler{
+			model.KindCheckModel: model.CheckModel(db.Models(), store, checker, jobs),
+		})
 	})
+	wg.Go(func() {
+		job.Run(ctx, db.Jobs(), jobInterval, model.ExportLease, map[string]job.Handler{
+			model.KindExportModel: model.ExportModel(db.Models(), store, exporter, jobs),
+		})
+	})
+	wg.Wait()
 	return nil
 }
 
-func runnerBackend() (model.RunnerBackend, error) {
+func runners() (check, export model.RunnerBackend, err error) {
+	check, err = runnerBackend(cmp.Or(os.Getenv("CHECK_IMAGE"), defaultCheckImage), cmp.Or(os.Getenv("CHECK_SCRIPT"), defaultCheckScript))
+	if err != nil {
+		return nil, nil, err
+	}
+	export, err = runnerBackend(cmp.Or(os.Getenv("EXPORT_IMAGE"), defaultExportImage), cmp.Or(os.Getenv("EXPORT_SCRIPT"), defaultExportScript))
+	return check, export, err
+}
+
+func runnerBackend(image, script string) (model.RunnerBackend, error) {
 	switch backend := cmp.Or(os.Getenv("RUNNER_BACKEND"), "docker"); backend {
 	case "docker":
-		image := cmp.Or(os.Getenv("CHECK_IMAGE"), defaultImage)
 		volume := cmp.Or(os.Getenv("JOBS_VOLUME"), defaultVolume)
-		slog.Info("worker checking models in Docker", "image", image, "jobs_dir", jobsDir(), "jobs_volume", volume)
+		slog.Info("worker running models in Docker", "image", image, "jobs_dir", jobsDir(), "jobs_volume", volume)
 		return docker.New(cmp.Or(os.Getenv("DOCKER_SOCKET"), defaultSocket), image, volume), nil
 	case "local":
-		script := cmp.Or(os.Getenv("CHECK_SCRIPT"), defaultScript)
-		slog.Warn("worker checking models with the local runner backend: runners are not isolated, use it for development only", "script", script, "jobs_dir", jobsDir())
+		slog.Warn("worker running models with the local runner backend: runners are not isolated, use it for development only", "script", script, "jobs_dir", jobsDir())
 		return local.New(script, jobsDir()), nil
 	default:
 		return nil, fmt.Errorf("RUNNER_BACKEND %q is unknown: use docker or local", backend)
