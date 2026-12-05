@@ -21,12 +21,13 @@ import (
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"github.com/neblens/kourou/domain/model"
+	"github.com/neblens/kourou/domain/serviceaccount"
 	"github.com/neblens/kourou/driver/postgres"
 	"github.com/neblens/kourou/driver/storage/s3"
 )
 
 const (
-	testAdminKey       = "test-admin-key-of-at-least-32-characters"
+	testLinkKey        = "test-link-key-of-at-least-32-characters"
 	testMaxArchiveSize = 32 << 20
 	mib                = 1 << 20
 )
@@ -60,7 +61,7 @@ func setup(ctx context.Context, db *postgres.DB) error {
 		return err
 	}
 	testConfig = Config{
-		AdminKey:        testAdminKey,
+		LinkKey:         testLinkKey,
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		Models:          db.Models(),
@@ -162,25 +163,23 @@ func wantStatus(t *testing.T, res response, want int) {
 }
 
 type tenant struct {
-	id   string
-	name string
-	key  string
+	id               string
+	key              string
+	serviceAccountID string
 }
 
-func newTenant(t *testing.T, server *httptest.Server) tenant {
+func newTenant(t *testing.T) tenant {
 	t.Helper()
-	name := "org-" + strings.ToLower(rand.Text())
-	res := call(t, http.MethodPost, server.URL+"/admin/organisations", testAdminKey, map[string]string{"name": name})
-	wantStatus(t, res, http.StatusCreated)
-	org := decode[struct{ ID string }](t, res)
-	return tenant{id: org.ID, name: name, key: registerServiceAccount(t, server, org.ID)}
-}
-
-func registerServiceAccount(t *testing.T, server *httptest.Server, organisationID string) string {
-	t.Helper()
-	res := call(t, http.MethodPost, server.URL+"/admin/organisations/"+organisationID+"/service-accounts", testAdminKey, map[string]string{"name": "pipeline"})
-	wantStatus(t, res, http.StatusCreated)
-	return decode[struct{ Key string }](t, res).Key
+	ctx := context.Background()
+	org, err := testConfig.Organisations.Create(ctx, "org-"+strings.ToLower(rand.Text()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	serviceAccount, key, err := serviceaccount.Register(ctx, testConfig.ServiceAccounts, org.ID, "pipeline")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tenant{id: org.ID, key: key, serviceAccountID: serviceAccount.ID}
 }
 
 func newArchive() []byte {

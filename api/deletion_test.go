@@ -46,7 +46,7 @@ func TestDeletedModelLeavesTheListAndItsFilesTheBucket(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			server := newServer(t)
-			org := newTenant(t, server)
+			org := newTenant(t)
 			kept := registerModel(t, server, org.key, "kept")
 			deleted := newModel(t, server, org.key, "deleted")
 			var stored []model.Version
@@ -70,7 +70,7 @@ func TestDeletedModelLeavesTheListAndItsFilesTheBucket(t *testing.T) {
 
 func TestDeletedModelsHalfSentUploadIsRefusedAndRemoved(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := bigArchive(t, 6*mib)
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -86,7 +86,7 @@ func TestDeletedModelsHalfSentUploadIsRefusedAndRemoved(t *testing.T) {
 
 func TestDeletingAMissingDeletedOrForeignModelAnswersLikeAMissingOne(t *testing.T) {
 	server := newServer(t)
-	owner, other := newTenant(t, server), newTenant(t, server)
+	owner, other := newTenant(t), newTenant(t)
 	foreign := registerModel(t, server, owner.key, "detector")
 	deleted := newModel(t, server, other.key, "deleted")
 	wantStatus(t, call(t, http.MethodDelete, modelURL(server, deleted), other.key, nil), http.StatusNoContent)
@@ -139,7 +139,7 @@ func (q *retryAtOnce) Retry(ctx context.Context, id string, _ time.Duration, rea
 
 func TestFailedFileRemovalIsRetriedUntilTheBucketIsEmpty(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	stored := upload(t, server, org.key, modelID, "v1", newArchive())
 	storage := &failDeleteOnce{Storage: testConfig.Storage, prefix: "orgs/" + org.id + "/"}
@@ -161,7 +161,7 @@ func TestFileCompletedAsItsModelIsDeletedIsNotFoundAndRemoved(t *testing.T) {
 	cfg := testConfig
 	cfg.Storage = storage
 	server := newServerWith(t, cfg)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := newArchive()
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -178,7 +178,7 @@ func TestFileCompletedAsItsModelIsDeletedIsNotFoundAndRemoved(t *testing.T) {
 
 func TestUploadsStartingDuringADeletionLeaveNothingBehind(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	upload(t, server, org.key, modelID, "v1", newArchive())
 	requests := []*http.Request{request(t, http.MethodDelete, modelURL(server, modelID), org.key, nil)}

@@ -47,7 +47,7 @@ func buildID(t *testing.T, server *httptest.Server, key, modelID, versionID stri
 
 func TestAcceptedVersionIsExportedByTheDockerBackend(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	profile := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	image, jobs := cmp.Or(os.Getenv("EXPORT_IMAGE"), "kourou-export-onnxruntime"), t.TempDir()

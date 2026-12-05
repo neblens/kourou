@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
@@ -17,18 +16,17 @@ import (
 )
 
 const (
-	shutdownTimeout       = 10 * time.Second
-	readHeaderTimeout     = 10 * time.Second
-	sweepInterval         = 10 * time.Minute
-	jobInterval           = 5 * time.Second
-	jobLease              = time.Minute
-	minAdminKeyLength     = 32
-	defaultMaxArchiveSize = 2 << 30
+	shutdownTimeout   = 10 * time.Second
+	readHeaderTimeout = 10 * time.Second
+	sweepInterval     = 10 * time.Minute
+	jobInterval       = 5 * time.Second
+	jobLease          = time.Minute
+	minLinkKeyLength  = 32
 )
 
 type Config struct {
 	Addr            string
-	AdminKey        string
+	LinkKey         string
 	MaxArchiveSize  string
 	Organisations   organisation.Repository
 	ServiceAccounts serviceaccount.Repository
@@ -51,23 +49,13 @@ func New(cfg Config) (*Server, error) {
 }
 
 func preflight(cfg Config) (int64, error) {
-	if cfg.AdminKey == "" {
-		return 0, errors.New("ADMIN_KEY is not set")
+	if cfg.LinkKey == "" {
+		return 0, errors.New("LINK_KEY is not set")
 	}
-	if len(cfg.AdminKey) < minAdminKeyLength {
-		return 0, fmt.Errorf("ADMIN_KEY must be at least %d characters", minAdminKeyLength)
+	if len(cfg.LinkKey) < minLinkKeyLength {
+		return 0, fmt.Errorf("LINK_KEY must be at least %d characters", minLinkKeyLength)
 	}
-	if cfg.MaxArchiveSize == "" {
-		return defaultMaxArchiveSize, nil
-	}
-	size, err := strconv.ParseInt(cfg.MaxArchiveSize, 10, 64)
-	if err != nil {
-		return 0, errors.New("MAX_ARCHIVE_SIZE must be a number of bytes")
-	}
-	if err := organisation.ValidCap(size); err != nil {
-		return 0, fmt.Errorf("MAX_ARCHIVE_SIZE: %w", err)
-	}
-	return size, nil
+	return organisation.ParseDefaultCap(cfg.MaxArchiveSize)
 }
 
 func (s *Server) Run(ctx context.Context) error {

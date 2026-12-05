@@ -8,4 +8,5 @@
 .mcp.json
 
 /bin/
+/.certs/
 __pycache__/

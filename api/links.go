@@ -22,8 +22,8 @@ type uploadLinks struct {
 	key []byte
 }
 
-func newUploadLinks(adminKey string) uploadLinks {
-	mac := hmac.New(sha256.New, []byte(adminKey))
+func newUploadLinks(linkKey string) uploadLinks {
+	mac := hmac.New(sha256.New, []byte(linkKey))
 	mac.Write([]byte("kourou upload links"))
 	return uploadLinks{key: mac.Sum(nil)}
 }

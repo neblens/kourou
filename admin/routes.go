@@ -1,17 +1,46 @@
-package api
+package admin
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
 
 	"github.com/neblens/kourou/domain/organisation"
 	"github.com/neblens/kourou/domain/serviceaccount"
+	"github.com/neblens/kourou/web"
 )
 
+type routes struct {
+	Config
+	maxArchiveSize int64
+}
+
+func newHandler(cfg Config, maxArchiveSize int64) http.Handler {
+	rt := routes{cfg, maxArchiveSize}
+	mux := http.NewServeMux()
+	mux.Handle("POST /admin/organisations", requireCert(rt.createOrganisation))
+	mux.Handle("GET /admin/organisations", requireCert(rt.listOrganisations))
+	mux.Handle("PATCH /admin/organisations/{org_id}", requireCert(rt.setCap))
+	mux.Handle("POST /admin/organisations/{org_id}/service-accounts", requireCert(rt.registerServiceAccount))
+	mux.Handle("GET /admin/organisations/{org_id}/service-accounts", requireCert(rt.listServiceAccounts))
+	mux.Handle("DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}", requireCert(rt.withdrawServiceAccount))
+	return mux
+}
+
+func requireCert(next func(w http.ResponseWriter, r *http.Request) error) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if err := next(w, r); err != nil {
+			web.Fail(w, r, err)
+		}
+	})
+}
+
 func (a routes) createOrganisation(w http.ResponseWriter, r *http.Request) error {
-	name, err := decodeName(w, r)
+	name, err := web.DecodeName(w, r)
 	if err != nil {
 		return err
 	}
@@ -19,7 +48,7 @@ func (a routes) createOrganisation(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, a.withCap(o))
+	web.WriteJSON(w, http.StatusCreated, o.WithDefaultCap(a.maxArchiveSize))
 	return nil
 }
 
@@ -29,14 +58,14 @@ func (a routes) listOrganisations(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	for i, o := range organisations {
-		organisations[i] = a.withCap(o)
+		organisations[i] = o.WithDefaultCap(a.maxArchiveSize)
 	}
-	writeJSON(w, http.StatusOK, organisations)
+	web.WriteJSON(w, http.StatusOK, organisations)
 	return nil
 }
 
 func (a routes) registerServiceAccount(w http.ResponseWriter, r *http.Request) error {
-	name, err := decodeName(w, r)
+	name, err := web.DecodeName(w, r)
 	if err != nil {
 		return err
 	}
@@ -48,7 +77,7 @@ func (a routes) registerServiceAccount(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, struct {
+	web.WriteJSON(w, http.StatusCreated, struct {
 		serviceaccount.ServiceAccount
 		Key string `json:"key"`
 	}{s, key})
@@ -64,7 +93,7 @@ func (a routes) listServiceAccounts(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, serviceAccounts)
+	web.WriteJSON(w, http.StatusOK, serviceAccounts)
 	return nil
 }
 
@@ -86,7 +115,7 @@ type capRequest struct {
 
 func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
 	var req capRequest
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
 	o, err := organisation.Find(r.Context(), a.Organisations, r.PathValue("org_id"))
@@ -100,7 +129,7 @@ func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, a.withCap(o))
+	web.WriteJSON(w, http.StatusOK, o.WithDefaultCap(a.maxArchiveSize))
 	return nil
 }
 
@@ -110,7 +139,7 @@ func patchCap(patch json.RawMessage, current *int64) (*int64, error) {
 	}
 	var size *int64
 	if err := json.Unmarshal(patch, &size); err != nil {
-		return nil, fmt.Errorf("%w: max_archive_size must be a number of bytes or null", errInvalidRequest)
+		return nil, fmt.Errorf("%w: max_archive_size must be a number of bytes or null", web.ErrInvalidRequest)
 	}
 	if size == nil {
 		return nil, nil
@@ -119,9 +148,4 @@ func patchCap(patch json.RawMessage, current *int64) (*int64, error) {
 		return nil, fmt.Errorf("max_archive_size: %w", err)
 	}
 	return size, nil
-}
-
-func (a routes) withCap(o organisation.Organisation) organisation.Organisation {
-	o.MaxArchiveSize = cmp.Or(o.MaxArchiveSize, &a.maxArchiveSize)
-	return o
 }

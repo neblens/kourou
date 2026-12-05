@@ -55,7 +55,7 @@ func acceptedVersion(t *testing.T, server *httptest.Server, key, modelID string)
 
 func TestSavedProfileIsListedInFp32ByDefault(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	edge := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 
@@ -71,7 +71,7 @@ func TestSavedProfileIsListedInFp32ByDefault(t *testing.T) {
 
 func TestInvalidProfilesAreRefused(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	runtimeRule := "invalid profile: runtime must be one of onnxruntime"
 	quantizationRule := "invalid profile: quantization must be one of fp32"
@@ -103,7 +103,7 @@ func TestInvalidProfilesAreRefused(t *testing.T) {
 
 func TestSecondProfileWithTheSameRuntimeAndQuantizationOnAModelIsRefused(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID, otherModelID := newModel(t, server, org.key, "detector"), newModel(t, server, org.key, "classifier")
 	first := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 
@@ -119,7 +119,7 @@ func TestSecondProfileWithTheSameRuntimeAndQuantizationOnAModelIsRefused(t *test
 
 func TestAnotherOrganisationsModelVersionOrProfileIsNotFound(t *testing.T) {
 	server := newServer(t)
-	owner, other := newTenant(t, server), newTenant(t, server)
+	owner, other := newTenant(t), newTenant(t)
 	modelID := newModel(t, server, owner.key, "detector")
 	profile := createProfile(t, server, owner.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	stored := acceptedVersion(t, server, owner.key, modelID)
@@ -162,7 +162,7 @@ func TestAnotherOrganisationsModelVersionOrProfileIsNotFound(t *testing.T) {
 
 func TestAcceptedVersionGetsOnePendingBuildPerProfileAndARefusedOneNone(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	edge := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	jobs := t.TempDir()
@@ -183,7 +183,7 @@ func TestAcceptedVersionGetsOnePendingBuildPerProfileAndARefusedOneNone(t *testi
 
 func TestProfileSetAfterAVersionIsAcceptedDoesNotBuildIt(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	stored := acceptedVersion(t, server, org.key, modelID)
 
@@ -196,7 +196,7 @@ func TestProfileSetAfterAVersionIsAcceptedDoesNotBuildIt(t *testing.T) {
 
 func TestRemovedProfileKeepsItsBuilds(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	profile := createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	stored := acceptedVersion(t, server, org.key, modelID)
@@ -218,7 +218,7 @@ func TestRemovedProfileKeepsItsBuilds(t *testing.T) {
 
 func TestVersionAndModelWithProfilesAndBuildsAreDeleted(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	createProfile(t, server, org.key, modelID, map[string]string{"name": "edge", "runtime": "onnxruntime"})
 	deleted := acceptedVersion(t, server, org.key, modelID)

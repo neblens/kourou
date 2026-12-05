@@ -99,7 +99,7 @@ func checkOf(t *testing.T, server *httptest.Server, key, modelID, versionID stri
 
 func TestRunnerVerdictIsRecordedOnTheVersion(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	jobs := t.TempDir()
 	tests := []struct {
@@ -130,7 +130,7 @@ func TestRunnerVerdictIsRecordedOnTheVersion(t *testing.T) {
 
 func TestInvalidRunnerResultRefusesTheVersion(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	jobs := t.TempDir()
 	tests := []struct {
@@ -162,7 +162,7 @@ func TestInvalidRunnerResultRefusesTheVersion(t *testing.T) {
 
 func TestRunnerInfrastructureErrorRetriesTheCheckAndLeavesTheVersionPending(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := newArchive()
 	stored := upload(t, server, org.key, modelID, "v1", archive)
@@ -182,7 +182,7 @@ func TestRunnerInfrastructureErrorRetriesTheCheckAndLeavesTheVersionPending(t *t
 
 func TestCheckStoppedByAWorkerShutdownIsReleasedForRetry(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := newArchive()
 	upload(t, server, org.key, modelID, "v1", archive)
@@ -203,7 +203,7 @@ func TestCheckStoppedByAWorkerShutdownIsReleasedForRetry(t *testing.T) {
 
 func TestDeletedVersionIsNotChecked(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := newArchive()
 	stored := upload(t, server, org.key, modelID, "v1", archive)
@@ -288,7 +288,7 @@ func dockerImage(t *testing.T, image, jobs string) model.RunnerBackend {
 
 func TestStoredArchiveIsCheckedByEachRunnerBackend(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	config := regular("config.json", []byte(`{}`))
 	backends := []struct {

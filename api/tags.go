@@ -7,6 +7,7 @@ import (
 
 	"github.com/neblens/kourou/domain/model"
 	"github.com/neblens/kourou/domain/serviceaccount"
+	"github.com/neblens/kourou/web"
 )
 
 type tagRequest struct {
@@ -20,14 +21,14 @@ func tagFilter(r *http.Request) (model.Tag, error) {
 	}
 	key, value, found := strings.Cut(query.Get("tag"), "=")
 	if !found || key+value == "" {
-		return model.Tag{}, fmt.Errorf("%w: tag must be key=value", errInvalidRequest)
+		return model.Tag{}, fmt.Errorf("%w: tag must be key=value", web.ErrInvalidRequest)
 	}
 	return model.Tag{Key: key, Value: value}, nil
 }
 
 func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
 	var req tagRequest
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
 	if err := model.SetTag(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), model.Tag{Key: r.PathValue("key"), Value: req.Value}); err != nil {
@@ -50,7 +51,7 @@ func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, storage)
+	web.WriteJSON(w, http.StatusOK, storage)
 	return nil
 }
 
@@ -59,6 +60,6 @@ func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, storage)
+	web.WriteJSON(w, http.StatusOK, storage)
 	return nil
 }

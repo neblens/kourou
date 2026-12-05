@@ -64,7 +64,7 @@ func wantKeyStorage(t *testing.T, got, want model.KeyStorage) {
 
 func TestTagStorageFollowsEachStoredVersion(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	first, second := newArchive(), newArchive()
 	upload(t, server, org.key, modelID, "v1", first)
@@ -80,7 +80,7 @@ func TestTagStorageFollowsEachStoredVersion(t *testing.T) {
 
 func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a, b, c := newModel(t, server, org.key, "a"), newModel(t, server, org.key, "b"), newModel(t, server, org.key, "c")
 	va, vb, vc := newArchive(), newArchive(), newArchive()
 	upload(t, server, org.key, a, "v1", va)
@@ -97,7 +97,7 @@ func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
 
 func TestTagStorageListsEachTaggedModelWithItsShare(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a, b := newModel(t, server, org.key, "a"), newModel(t, server, org.key, "b")
 	va := newArchive()
 	upload(t, server, org.key, a, "v1", va)
@@ -114,7 +114,7 @@ func TestTagStorageListsEachTaggedModelWithItsShare(t *testing.T) {
 
 func TestModelUnderTwoKeysCountsInFullUnderEach(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a := newModel(t, server, org.key, "a")
 	va := newArchive()
 	upload(t, server, org.key, a, "v1", va)
@@ -133,7 +133,7 @@ func TestModelUnderTwoKeysCountsInFullUnderEach(t *testing.T) {
 
 func TestSettingAKeyAgainReplacesItsValue(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a := registerModel(t, server, org.key, "a")
 	setTag(t, server, org.key, a.ID, "project", "acme")
 
@@ -152,7 +152,7 @@ func TestSettingAKeyAgainReplacesItsValue(t *testing.T) {
 
 func TestRemovedTagLeavesTheModelUntagged(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a := newModel(t, server, org.key, "a")
 	va := newArchive()
 	upload(t, server, org.key, a, "v1", va)
@@ -167,7 +167,7 @@ func TestRemovedTagLeavesTheModelUntagged(t *testing.T) {
 
 func TestUploadInProgressCountsItsReceivedBytesUntilCancelled(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a := newModel(t, server, org.key, "a")
 	archive := bigArchive(t, 6*mib)
 	links := startUpload(t, server, org.key, a, "v1", archive)
@@ -185,7 +185,7 @@ func TestUploadInProgressCountsItsReceivedBytesUntilCancelled(t *testing.T) {
 
 func TestModelsAreFilteredByTag(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a, b, c := registerModel(t, server, org.key, "a"), registerModel(t, server, org.key, "b"), registerModel(t, server, org.key, "c")
 	setTag(t, server, org.key, a.ID, "project", "acme")
 	setTag(t, server, org.key, a.ID, "site", "lyon")
@@ -206,7 +206,7 @@ func TestModelsAreFilteredByTag(t *testing.T) {
 
 func TestAnotherOrganisationsModelOrTagIsNotFound(t *testing.T) {
 	server := newServer(t)
-	owner, other := newTenant(t, server), newTenant(t, server)
+	owner, other := newTenant(t), newTenant(t)
 	a := newModel(t, server, owner.key, "a")
 	setTag(t, server, owner.key, a, "project", "acme")
 	missing := uuid.NewV7().String()
@@ -242,7 +242,7 @@ func TestAnotherOrganisationsModelOrTagIsNotFound(t *testing.T) {
 
 func TestInvalidTagRequestsAreRefused(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a := newModel(t, server, org.key, "a")
 	keyRule := "invalid tag: key must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit"
 	valueRule := "invalid tag: value must be 1 to 255 characters other than '.' or '..', with no control or format character or surrounding space"
@@ -290,7 +290,7 @@ func TestInvalidTagRequestsAreRefused(t *testing.T) {
 
 func TestTwentyFirstTagIsRefusedButReplacingAtTwentySucceeds(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a := registerModel(t, server, org.key, "a")
 	a.Tags = map[string]string{}
 	for i := range 20 {
@@ -314,7 +314,7 @@ func TestTwentyFirstTagIsRefusedButReplacingAtTwentySucceeds(t *testing.T) {
 
 func TestConcurrentNewKeysNeverPassTwentyTags(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a := newModel(t, server, org.key, "a")
 	for i := range 19 {
 		setTag(t, server, org.key, a, fmt.Sprintf("k%d", i), "v")
@@ -348,7 +348,7 @@ func TestConcurrentNewKeysNeverPassTwentyTags(t *testing.T) {
 
 func TestTagValueWithReservedCharactersRoundTrips(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	a := registerModel(t, server, org.key, "a")
 	value := "team/a=b&c Lyon 東京"
 

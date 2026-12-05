@@ -1,3 +1,5 @@
+.PHONY: admin worker
+
 default: help
 
 help:									## Show this help
@@ -6,11 +8,26 @@ help:									## Show this help
 dev:									## Start the API on port 3100
 	@go run ./api/cmd/api
 
+admin: admin-certs						## Start the admin API on port 3101 with the dev certificates
+	@go run ./admin/cmd/admin
+
+admin-certs: .certs/admin-server.pem .certs/admin-client.pem	## Issue dev ML-DSA admin certificates into .certs/ if missing
+
+.certs/ca.pem:
+	@mkdir -p .certs
+	@openssl req -x509 -newkey mldsa65 -provparam ml-dsa.output_formats=seed-only -nodes -keyout .certs/ca.key -out $@ -days 3650 -subj /CN=kourou-dev-ca -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign
+
+.certs/admin-server.pem: .certs/ca.pem
+	@openssl req -x509 -newkey mldsa65 -provparam ml-dsa.output_formats=seed-only -nodes -keyout .certs/admin-server.key -out $@ -days 365 -subj /CN=localhost -CA .certs/ca.pem -CAkey .certs/ca.key -addext basicConstraints=critical,CA:FALSE -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth
+
+.certs/admin-client.pem: .certs/ca.pem
+	@openssl req -x509 -newkey mldsa65 -provparam ml-dsa.output_formats=seed-only -nodes -keyout .certs/admin-client.key -out $@ -days 365 -subj /CN=kourou-dev-operator -CA .certs/ca.pem -CAkey .certs/ca.key -addext basicConstraints=critical,CA:FALSE -addext extendedKeyUsage=clientAuth
+
 worker:									## Start the worker checking stored models
 	@go run ./worker/cmd/worker
 
 build:									## Build the binaries into bin/
-	@go build -o bin/ ./cmd/... ./api/cmd/... ./worker/cmd/...
+	@go build -o bin/ ./cmd/... ./api/cmd/... ./admin/cmd/... ./worker/cmd/...
 
 test:									## Run the tests
 	@go test work
@@ -33,10 +50,10 @@ runner-test:							## Run the check and export runner tests with local Python
 	@python3 -m unittest discover -s runners/export/tests
 
 lint-check:								## Lint without writing fixes
-	@golangci-lint run ./... ./api/... ./worker/...
+	@golangci-lint run ./... ./admin/... ./api/... ./worker/...
 
 lint-apply:								## Lint and write fixes
-	@golangci-lint run --fix ./... ./api/... ./worker/...
+	@golangci-lint run --fix ./... ./admin/... ./api/... ./worker/...
 
 fmt-check:								## Check formatting
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)

@@ -1,9 +1,11 @@
 package organisation
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 	"uuid"
 )
@@ -11,6 +13,7 @@ import (
 const (
 	MinFileCap = 1 << 20
 	MaxFileCap = 9_999 * (5 << 30)
+	defaultCap = 2 << 30
 )
 
 var (
@@ -44,4 +47,23 @@ func ValidCap(size int64) error {
 		return fmt.Errorf("%w: must be %d to %d bytes", ErrInvalidCap, MinFileCap, MaxFileCap)
 	}
 	return nil
+}
+
+func (o Organisation) WithDefaultCap(size int64) Organisation {
+	o.MaxArchiveSize = cmp.Or(o.MaxArchiveSize, &size)
+	return o
+}
+
+func ParseDefaultCap(value string) (int64, error) {
+	if value == "" {
+		return defaultCap, nil
+	}
+	size, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return 0, errors.New("MAX_ARCHIVE_SIZE must be a number of bytes")
+	}
+	if err := ValidCap(size); err != nil {
+		return 0, fmt.Errorf("MAX_ARCHIVE_SIZE: %w", err)
+	}
+	return size, nil
 }

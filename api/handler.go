@@ -17,14 +17,7 @@ func newHandler(cfg Config, maxArchiveSize int64) http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	rt := routes{cfg, maxArchiveSize, make(chan struct{}, maxConcurrentUploads), newUploadLinks(cfg.AdminKey)}
-	mux.Handle("POST /admin/organisations", requireAdmin(cfg.AdminKey, rt.createOrganisation))
-	mux.Handle("GET /admin/organisations", requireAdmin(cfg.AdminKey, rt.listOrganisations))
-	mux.Handle("PATCH /admin/organisations/{org_id}", requireAdmin(cfg.AdminKey, rt.setCap))
-	mux.Handle("POST /admin/organisations/{org_id}/service-accounts", requireAdmin(cfg.AdminKey, rt.registerServiceAccount))
-	mux.Handle("GET /admin/organisations/{org_id}/service-accounts", requireAdmin(cfg.AdminKey, rt.listServiceAccounts))
-	mux.Handle("DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}", requireAdmin(cfg.AdminKey, rt.withdrawServiceAccount))
-
+	rt := routes{cfg, maxArchiveSize, make(chan struct{}, maxConcurrentUploads), newUploadLinks(cfg.LinkKey)}
 	mux.Handle("POST /models", requireServiceAccount(cfg.ServiceAccounts, rt.createModel))
 	mux.Handle("GET /models", requireServiceAccount(cfg.ServiceAccounts, rt.listModels))
 	mux.Handle("DELETE /models/{model_id}", requireServiceAccount(cfg.ServiceAccounts, rt.deleteModel))

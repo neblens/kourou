@@ -90,7 +90,7 @@ func cutChunk(t *testing.T, server *httptest.Server, link, contentRange string, 
 
 func TestCutChunkIsResumedFromTheReceivedBytesThroughFreshLinks(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := bigArchive(t, 13*mib)
 	total := len(archive)
@@ -123,7 +123,7 @@ func TestCutChunkIsResumedFromTheReceivedBytesThroughFreshLinks(t *testing.T) {
 
 func TestMalformedChunksAreRefusedAndChangeNothing(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := bigArchive(t, 13*mib)
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -166,7 +166,7 @@ func TestMalformedChunksAreRefusedAndChangeNothing(t *testing.T) {
 
 func TestChunkAtAnotherOffsetThanTheReceivedBytesIsRefusedNamingTheNextByte(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := bigArchive(t, 6*mib)
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -182,7 +182,7 @@ func TestChunkAtAnotherOffsetThanTheReceivedBytesIsRefusedNamingTheNextByte(t *t
 
 func TestFileWithAWrongChecksumRestartsFromByteZero(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := bigArchive(t, 5*mib+1024)
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -205,7 +205,7 @@ func TestFileWithAWrongChecksumRestartsFromByteZero(t *testing.T) {
 
 func TestCancelledUploadRefusesChunksAndLeavesNothingInTheBucket(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := bigArchive(t, 6*mib)
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -225,7 +225,7 @@ func TestCancelledUploadRefusesChunksAndLeavesNothingInTheBucket(t *testing.T) {
 
 func TestUploadStaysResumableForItsLifetime(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	tests := []struct {
 		name     string
@@ -256,7 +256,7 @@ func TestUploadStaysResumableForItsLifetime(t *testing.T) {
 
 func TestSweepCancelsOnlyUploadsPastTheirLifetime(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := bigArchive(t, 6*mib)
 	hourLong := startRequest("expired", archive)
@@ -283,7 +283,7 @@ func TestSweepCancelsOnlyUploadsPastTheirLifetime(t *testing.T) {
 
 func TestDeclaredSizeOverTheOrganisationCapIsRefused(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	body := startRequest("v1", newArchive())
 	body["size"] = testMaxArchiveSize + 1
@@ -314,7 +314,7 @@ func TestFileWhoseStoringFailedIsStoredWithoutResendingIt(t *testing.T) {
 	cfg := testConfig
 	cfg.Models = repo
 	server := newServerWith(t, cfg)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	tests := []struct {
 		name   string
@@ -390,7 +390,7 @@ func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) 
 	cfg.Storage = storage
 	cfg.Models = cancelBeforeProgressIsRead{Repository: testConfig.Models, storage: storage}
 	server := newServerWith(t, cfg)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	whole := func(links pendingUpload, archive []byte) response { return put(t, server, links.URL, archive) }
 	tests := []struct {
@@ -436,7 +436,7 @@ func TestCancelThatRacesTheLastChunkOfAStoredVersionIsRefused(t *testing.T) {
 	cfg := testConfig
 	cfg.Models = staleStatus{testConfig.Models}
 	server := newServerWith(t, cfg)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	stored := upload(t, server, org.key, modelID, "v1", newArchive())
 

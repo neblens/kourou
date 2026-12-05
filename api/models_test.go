@@ -20,7 +20,7 @@ import (
 
 func TestRegisteredModelIsListedWithNoVersion(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 
 	res := call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "Object detector"})
 
@@ -41,7 +41,7 @@ func TestRegisteredModelIsListedWithNoVersion(t *testing.T) {
 
 func TestVersionIsListedOnlyOnceItsArchiveIsStoredWithItsCheckPending(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := bigArchive(t, 6*mib)
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -65,7 +65,7 @@ func TestVersionIsListedOnlyOnceItsArchiveIsStoredWithItsCheckPending(t *testing
 
 func TestNamesAreNotUnique(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	firstModel := decode[model.Model](t, call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "detector"}))
 	secondModel := decode[model.Model](t, call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "detector"}))
 
@@ -82,7 +82,7 @@ func TestNamesAreNotUnique(t *testing.T) {
 
 func TestModelsAreListedByName(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	zebra := decode[model.Model](t, call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "zebra"}))
 	antelope := decode[model.Model](t, call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "antelope"}))
 
@@ -95,7 +95,7 @@ func TestModelsAreListedByName(t *testing.T) {
 
 func TestUploadedVersionIsFetchedByteIdentical(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := newArchive()
 	stored := upload(t, server, org.key, modelID, "v1", archive)
@@ -110,7 +110,7 @@ func TestUploadedVersionIsFetchedByteIdentical(t *testing.T) {
 
 func TestDeletedVersionIsGone(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	kept := upload(t, server, org.key, modelID, "kept", newArchive())
 	deleted := upload(t, server, org.key, modelID, "deleted", newArchive())
@@ -128,7 +128,7 @@ func TestDeletedVersionIsGone(t *testing.T) {
 
 func TestPutWithAnInvalidLinkIsRefused(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID, otherModelID := newModel(t, server, org.key, "detector"), newModel(t, server, org.key, "classifier")
 	archive := newArchive()
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -156,8 +156,8 @@ func TestPutWithAnInvalidLinkIsRefused(t *testing.T) {
 	}{
 		{"tampered signature", withParam("signature", strings.Repeat("0", 64))},
 		{"changed expiry", withParam("expires", strconv.FormatInt(time.Now().Add(24*time.Hour).Unix(), 10))},
-		{"past expiry", newUploadLinks(testAdminKey).url(modelID, links.ID, model.FileArchive, time.Now().Add(-time.Minute))},
-		{"signed for another file", withQueryOf(links.URL, newUploadLinks(testAdminKey).url(modelID, links.ID, "weights", future))},
+		{"past expiry", newUploadLinks(testLinkKey).url(modelID, links.ID, model.FileArchive, time.Now().Add(-time.Minute))},
+		{"signed for another file", withQueryOf(links.URL, newUploadLinks(testLinkKey).url(modelID, links.ID, "weights", future))},
 		{"signed for another version", withQueryOf(sibling.URL, links.URL)},
 		{"signed for another model", withQueryOf(elsewhere.URL, links.URL)},
 	}
@@ -178,7 +178,7 @@ func TestPutWithAnInvalidLinkIsRefused(t *testing.T) {
 
 func TestPutOfAStoredFileIsRefused(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := newArchive()
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -194,7 +194,7 @@ func TestPutOfAStoredFileIsRefused(t *testing.T) {
 
 func TestConcurrentPutsOfOneFileStoreOne(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	archive := newArchive()
 	links := startUpload(t, server, org.key, modelID, "v1", archive)
@@ -229,7 +229,7 @@ func TestConcurrentPutsOfOneFileStoreOne(t *testing.T) {
 
 func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	versions := "/models/" + modelID + "/versions"
 	with := func(field string, value any) map[string]any {
@@ -265,7 +265,7 @@ func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 
 func TestStartingAnUploadOnAnUnknownModelIsNotFound(t *testing.T) {
 	server := newServer(t)
-	owner, other := newTenant(t, server), newTenant(t, server)
+	owner, other := newTenant(t), newTenant(t)
 	tests := []struct {
 		name    string
 		modelID string
@@ -285,7 +285,7 @@ func TestStartingAnUploadOnAnUnknownModelIsNotFound(t *testing.T) {
 
 func TestOtherOrganisationsOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 	server := newServer(t)
-	owner, other := newTenant(t, server), newTenant(t, server)
+	owner, other := newTenant(t), newTenant(t)
 	modelID := newModel(t, server, owner.key, "detector")
 	stored := upload(t, server, owner.key, modelID, "v1", newArchive())
 	pending := startUpload(t, server, owner.key, modelID, "v2", newArchive())
@@ -322,7 +322,7 @@ func TestOtherOrganisationsOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 
 func TestVersionUnderAnotherModelIsNotFound(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t, server)
+	org := newTenant(t)
 	modelID, otherModelID := newModel(t, server, org.key, "detector"), newModel(t, server, org.key, "classifier")
 	stored := upload(t, server, org.key, modelID, "v1", newArchive())
 
@@ -333,7 +333,7 @@ func TestVersionUnderAnotherModelIsNotFound(t *testing.T) {
 }
 
 func TestUploadOverTheConcurrencyCapIsAskedToRetry(t *testing.T) {
-	full := routes{uploads: make(chan struct{}), links: newUploadLinks(testAdminKey)}
+	full := routes{uploads: make(chan struct{}), links: newUploadLinks(testLinkKey)}
 	modelID, versionID := uuid.NewV7().String(), uuid.NewV7().String()
 	req := httptest.NewRequest(http.MethodPut, full.links.url(modelID, versionID, model.FileArchive, time.Now().Add(time.Hour)), nil)
 	req.SetPathValue("model_id", modelID)

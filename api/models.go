@@ -12,6 +12,7 @@ import (
 
 	"github.com/neblens/kourou/domain/model"
 	"github.com/neblens/kourou/domain/serviceaccount"
+	"github.com/neblens/kourou/web"
 )
 
 const (
@@ -50,7 +51,7 @@ type startUploadRequest struct {
 }
 
 func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	name, err := decodeName(w, r)
+	name, err := web.DecodeName(w, r)
 	if err != nil {
 		return err
 	}
@@ -58,7 +59,7 @@ func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceacc
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, created)
+	web.WriteJSON(w, http.StatusCreated, created)
 	return nil
 }
 
@@ -71,7 +72,7 @@ func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, models)
+	web.WriteJSON(w, http.StatusOK, models)
 	return nil
 }
 
@@ -88,30 +89,30 @@ func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceac
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, versions)
+	web.WriteJSON(w, http.StatusOK, versions)
 	return nil
 }
 
 func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
 	req := startUploadRequest{UploadLifetime: model.DefaultUploadLifetime}
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	if err := validName(req.Name); err != nil {
+	if err := web.ValidName(req.Name); err != nil {
 		return err
 	}
 	o, err := m.Organisations.ByID(r.Context(), s.OrganisationID)
 	if err != nil {
 		return err
 	}
-	o = m.withCap(o)
+	o = o.WithDefaultCap(m.maxArchiveSize)
 	modelID := r.PathValue("model_id")
 	v := model.Version{Name: req.Name, SHA256: req.SHA256, Size: req.Size}
 	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, modelID, v, *o.MaxArchiveSize, req.UploadLifetime)
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, struct {
+	web.WriteJSON(w, http.StatusCreated, struct {
 		ID string `json:"id"`
 		signedLink
 		UploadExpiresAt time.Time `json:"upload_expires_at"`
@@ -125,7 +126,7 @@ func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceac
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, struct {
+	web.WriteJSON(w, http.StatusOK, struct {
 		model.UploadStatus
 		signedLink
 	}{status, m.links.fresh(modelID, status.VersionID)})
@@ -162,12 +163,12 @@ func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	writeJSON(w, http.StatusCreated, receipt.Version)
+	web.WriteJSON(w, http.StatusCreated, receipt.Version)
 	return nil
 }
 
 func parseContentRange(r *http.Request) (model.Range, error) {
-	invalid := fmt.Errorf("%w: Content-Range must be bytes start-end/total", errInvalidRequest)
+	invalid := fmt.Errorf("%w: Content-Range must be bytes start-end/total", web.ErrInvalidRequest)
 	m := contentRange.FindStringSubmatch(r.Header.Get("Content-Range"))
 	if m == nil {
 		return model.Range{}, invalid
@@ -184,7 +185,7 @@ func parseContentRange(r *http.Request) (model.Range, error) {
 		return model.Range{}, invalid
 	}
 	if r.ContentLength != chunk.Len() {
-		return model.Range{}, fmt.Errorf("%w: Content-Length must equal the range length", errInvalidRequest)
+		return model.Range{}, fmt.Errorf("%w: Content-Length must equal the range length", web.ErrInvalidRequest)
 	}
 	return chunk, nil
 }

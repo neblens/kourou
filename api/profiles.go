@@ -5,6 +5,7 @@ import (
 
 	"github.com/neblens/kourou/domain/model"
 	"github.com/neblens/kourou/domain/serviceaccount"
+	"github.com/neblens/kourou/web"
 )
 
 type profileRequest struct {
@@ -15,17 +16,17 @@ type profileRequest struct {
 
 func (m routes) createProfile(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
 	var req profileRequest
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	if err := validName(req.Name); err != nil {
+	if err := web.ValidName(req.Name); err != nil {
 		return err
 	}
 	created, err := model.CreateProfile(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), model.Profile{Name: req.Name, Runtime: req.Runtime, Quantization: req.Quantization})
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, created)
+	web.WriteJSON(w, http.StatusCreated, created)
 	return nil
 }
 
@@ -34,7 +35,7 @@ func (m routes) listProfiles(w http.ResponseWriter, r *http.Request, s serviceac
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, profiles)
+	web.WriteJSON(w, http.StatusOK, profiles)
 	return nil
 }
 
@@ -51,6 +52,6 @@ func (m routes) listBuilds(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, builds)
+	web.WriteJSON(w, http.StatusOK, builds)
 	return nil
 }
