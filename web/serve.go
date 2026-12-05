@@ -13,7 +13,6 @@ const (
 	readHeaderTimeout = 10 * time.Second
 )
 
-// Serve runs listen until ctx is cancelled, then shuts server down gracefully.
 func Serve(ctx context.Context, name string, server *http.Server, listen func() error) error {
 	server.ReadHeaderTimeout = readHeaderTimeout
 	errs := make(chan error, 1)

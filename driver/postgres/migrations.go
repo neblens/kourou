@@ -217,7 +217,6 @@ func lock(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-// OpenMigrated opens the database, refusing it while a migration is pending.
 func OpenMigrated(ctx context.Context, url string) (*DB, error) {
 	db, err := Open(ctx, url)
 	if err != nil {
