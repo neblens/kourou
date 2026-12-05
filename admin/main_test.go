@@ -62,10 +62,6 @@ type issued struct {
 	key  crypto.Signer
 }
 
-func (i issued) tlsCertificate() tls.Certificate {
-	return tls.Certificate{Certificate: [][]byte{i.cert.Raw}, PrivateKey: i.key, Leaf: i.cert}
-}
-
 func mldsaKey(t *testing.T) crypto.Signer {
 	t.Helper()
 	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
@@ -184,7 +180,7 @@ func (p pki) clientConfig(client *issued) *tls.Config {
 	roots.AddCert(p.ca.cert)
 	cfg := &tls.Config{RootCAs: roots}
 	if client != nil {
-		cfg.Certificates = []tls.Certificate{client.tlsCertificate()}
+		cfg.Certificates = []tls.Certificate{{Certificate: [][]byte{client.cert.Raw}, PrivateKey: client.key, Leaf: client.cert}}
 	}
 	return cfg
 }
@@ -201,16 +197,6 @@ func startServer(t *testing.T, cfg Config) *httptest.Server {
 	server.StartTLS()
 	t.Cleanup(server.Close)
 	return server
-}
-
-func get(server *httptest.Server, cfg *tls.Config) error {
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}
-	defer client.CloseIdleConnections()
-	res, err := client.Get(server.URL + "/admin/organisations")
-	if err != nil {
-		return err
-	}
-	return res.Body.Close()
 }
 
 type testAdmin struct {

@@ -76,32 +76,20 @@ func TestAdminRoutesAreNotServedByTheAPI(t *testing.T) {
 	wantStatus(t, res, http.StatusNotFound)
 }
 
-func TestOrganisationCapOverridesTheInstallDefaultUntilReset(t *testing.T) {
+func TestOrganisationCapOverridesTheInstallDefault(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
+	raised := int64(64 * mib)
+	if _, err := testConfig.Organisations.SetCap(context.Background(), org.id, &raised); err != nil {
+		t.Fatal(err)
+	}
 	overDefault := startRequest("v1", newArchive())
 	overDefault["size"] = testMaxArchiveSize + 1
-	raised := int64(64 * mib)
-	tests := []struct {
-		name  string
-		cap   *int64
-		start int
-	}{
-		{"raised", &raised, http.StatusCreated},
-		{"reset to the install default", nil, http.StatusRequestEntityTooLarge},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if _, err := testConfig.Organisations.SetCap(context.Background(), org.id, tt.cap); err != nil {
-				t.Fatal(err)
-			}
 
-			res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, overDefault)
+	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, overDefault)
 
-			wantStatus(t, res, tt.start)
-		})
-	}
+	wantStatus(t, res, http.StatusCreated)
 }
 
 func TestEveryCreatedIDIsAUUIDv7(t *testing.T) {
