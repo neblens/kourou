@@ -1,7 +1,7 @@
 ---
 paths:
   - "**/*.go"
-  - "go.mod"
+  - "**/go.mod"
 ---
 
 # Go
@@ -14,8 +14,8 @@ paths:
 
 ## Packages
 
-- `cmd/<binary>/main.go` only reads env vars into a config, picks the driver they name (`storage.Open` for the storage driver), then calls `api`, a driver or `job.Run`.
-- One package per domain aggregate (`domain/model` holding models and their versions, `domain/organisation`), plus `api`, the API's only entry point, and one package per driver (`driver/postgres`, `driver/storage/s3`, `driver/storage/fs`, `driver/runner/docker`, `driver/runner/local`).
+- `cmd/<binary>/main.go` only reads env vars into a config, picks the driver they name (`storage.Open` for the storage driver), then calls `api`, `admin`, a driver or `job.Run`.
+- One package per domain aggregate (`domain/model` holding models and their versions, `domain/organisation`), plus `api` and `admin`, the service modules' entry points, `web` for the HTTP helpers they share, and one package per driver (`driver/postgres`, `driver/storage/s3`, `driver/storage/fs`, `driver/runner/docker`, `driver/runner/local`).
 - `api` exports only its config, constructor and server, keeping routes and request decoding unexported.
 - Only `driver/postgres` queries the database and owns the schema and migrations, and a domain package reaches it through the `Repository` it declares.
 - A driver (database, storage, runner backend) always sits behind an interface the domain package declares, even with one implementation.
@@ -27,7 +27,7 @@ paths:
 
 - Accept `context.Context` as the first parameter of every function doing I/O, and honour its cancellation.
 - Wrap an error where it first appears (`fmt.Errorf("insert version: %w", err)`), add only context no wrap carries yet (such as which file), otherwise pass it up unchanged, and compare with `errors.Is` / `errors.As`.
-- Declare domain errors as package-level sentinels (`var ErrNotFound = errors.New("not found")`), mapped to HTTP status in `api` only.
+- Declare domain errors as package-level sentinels (`var ErrNotFound = errors.New("not found")`), mapped to HTTP status in `web` only, and a sentinel private to one service (`api`'s `errInvalidLink`) in that service.
 - Accept interfaces, return structs, and declare any interface other than a driver's in the package that consumes it, only once it has two implementations or a test needs one.
 - Stream large bodies with `io.Reader` / `io.Copy`, never `io.ReadAll` on a model file.
 - Bound every goroutine's lifetime by a context or a `sync.WaitGroup`, never fire and forget.
@@ -38,3 +38,4 @@ paths:
 
 - Format with `gofmt` (`make fmt-apply`), lint with `golangci-lint` default linters (`make lint-check`).
 - Run a single package's tests with `go test ./<package>/...`.
+- `go.mod` edits apply per module, and `go mod tidy` ignores `go.work`, so each module keeps a `replace` to `core` and `server/common` for those it requires.

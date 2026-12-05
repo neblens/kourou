@@ -1,0 +1,9 @@
+go 1.27
+
+use (
+	./core
+	./server/admin
+	./server/api
+	./server/common
+	./server/worker
+)

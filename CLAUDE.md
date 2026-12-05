@@ -8,8 +8,8 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - Features are pitches with Component `Kourou` in the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532), see the `shape-up-cards` skill.
 - The API is Go; the worker (Go) checks uploaded models in throwaway runners (Python containers it starts); the check runner and the ONNX Runtime export runner are wired.
 - Clients are software calling with a service account, never people: there is no UI.
-- An install needs only a Postgres database, one bucket or directory, an admin key and a size-capped jobs volume, and serves one or many organisations, starting with a default one.
-- Operators manage organisations and service accounts through the admin API; storage limits and the CLI wrapping it are not built yet.
+- An install needs only a Postgres database, one bucket or directory, a link key, the admin TLS certificates and a size-capped jobs volume, and serves one or many organisations, starting with a default one.
+- Operators manage organisations and service accounts through the admin API, served by the admin process over post-quantum mutual TLS; storage limits and the CLI wrapping it are not built yet.
 - Every byte passes through the API, and the storage is never reachable from outside.
 - An uploaded model is hostile: only a runner with no network, secret or storage access opens it.
 - One public edition under the Elastic License 2.0: a hosted offering is a separate app calling the admin API, see [common-architecture.md](.claude/rules/common-architecture.md).
@@ -22,6 +22,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 ## Commands
 
 - `make dev`: start the API on port 3100.
+- `make admin`: start the admin process on port 3101 with dev certificates.
 - `make build`: build the binaries into `bin/`.
 - `make test`: run the Go tests (`go test ./<package>/...` for one package).
 - `make lint-apply` / `lint-check`: golangci-lint with/without writing fixes.

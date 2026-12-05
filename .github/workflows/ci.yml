@@ -16,11 +16,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version-file: go.work
+          cache-dependency-path: |
+            **/go.sum
+            go.work.sum
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
-      - run: make fmt-check
+          install-only: true
+      - run: make lint-check fmt-check
 
   runner-test:
     runs-on: ubuntu-latest
@@ -68,12 +72,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version-file: go.work
+          cache-dependency-path: |
+            **/go.sum
+            go.work.sum
       - name: Wait for SeaweedFS
         run: timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:3900; do sleep 1; done'
       - run: make runner-image export-image
       - name: Run the Go tests, failing on a skipped one
         shell: bash
         run: |
-          go test -v ./... | tee "$RUNNER_TEMP/test.log"
+          go test -v work | tee "$RUNNER_TEMP/test.log"
           if grep -E '^\s*--- SKIP' "$RUNNER_TEMP/test.log"; then exit 1; fi

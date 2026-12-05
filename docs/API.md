@@ -2,10 +2,11 @@
 
 ## Authentication
 
-- Every request except `GET /healthz` and a signed upload link sends `Authorization: Bearer <key>`, the `Bearer` scheme in any case.
+- Every client request except `GET /healthz` and a signed upload link sends `Authorization: Bearer <key>`, the `Bearer` scheme in any case.
 - Client routes take a service account key, which is `kou_` followed by 64 hex characters and shown once, when the service account is registered.
-- Admin routes (`/admin/...`) take the `ADMIN_KEY` setting.
-- A missing, wrong or withdrawn key, a service account key on an admin route, or the admin key on a client route answers `401` with an empty body.
+- Admin routes (`/admin/...`) are served only by the admin process, over mutual TLS with a client certificate, and take no key, see Admin routes.
+- The API answers `404` on `/admin/...`.
+- A missing, wrong or withdrawn key answers `401` with an empty body.
 
 ## Errors
 
@@ -134,6 +135,13 @@
 
 ## Admin routes
 
+- The admin process serves them over HTTPS on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
+- The client presents a certificate with an ML-DSA key, whose chain the server verifies against `ADMIN_CLIENT_CA`, over TLS 1.3 with an ML-KEM key exchange.
+- A refused certificate, key exchange or version fails the TLS handshake, with no HTTP status.
+- A connection with no peer certificate that reaches a handler answers `401` with an empty body.
+- Clients must be Go 1.27 or later for now, since OpenSSL clients such as curl never present an ML-DSA certificate.
+- The admin port has no `/healthz`.
+
 | Route | Result |
 | ----- | ------ |
 | `POST /admin/organisations` | Takes `{"name": "..."}` and answers `201` with the organisation. |
@@ -144,7 +152,7 @@
 | `DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}` | Withdraws the service account and answers `204`, its versions staying with the organisation. |
 
 - `{org_id}` is the organisation's ID.
-- An organisation carries `max_archive_size`, the cap in effect in bytes.
-- `max_archive_size` is a number from 1 MiB to 9,999 times 5 GiB, else `400`, or `null` to fall back to the install default.
+- An organisation carries `max_archive_size`, its own cap in bytes, or `null` when the API's `MAX_ARCHIVE_SIZE` applies.
+- `max_archive_size` is a number from 1 MiB to 9,999 times 5 GiB, else `400`, or `null` to fall back to `MAX_ARCHIVE_SIZE`.
 - A `PATCH` field left out keeps its value.
 - A body with an unknown field or data after the JSON object answers `400`.

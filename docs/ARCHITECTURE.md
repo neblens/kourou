@@ -2,13 +2,14 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
-Built so far: the API with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
+Built so far: the API and the admin process, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
 
 ## Overview
 
 ```mermaid
 flowchart LR
-  operator[Operator, admin CLI] -- HTTPS, admin key --> api[API]
+  operator[Operator, admin CLI] -- mutual TLS, ML-DSA certificate --> admin[Admin process]
+  admin --> pg
   client[Clients] -- HTTPS, service account key --> api
   device[Devices, site relays] -- HTTPS, signed link --> api
   api --> pg[(Postgres)]
@@ -23,8 +24,11 @@ flowchart LR
 
 ### API
 
-- Go, `cmd/api`, stdlib `net/http`, port 3100 in development.
-- `api` serves the routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
+- Go, `server/api/cmd/api`, stdlib `net/http`, port 3100 in development.
+- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` (stdlib only, so future Go client libraries can depend on it), and `server/` holds every server module: `api/` (with `cmd/migrate`), `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
+- No service module imports another.
+- `api` serves the client routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
+- Answers `404` on `/admin/`, which only the admin process serves.
 - Domain packages declare the `Repository` and `Storage` interfaces they need, and the drivers implement them, see [ADR 0001](adr/0001-database-and-storage-drivers.md).
 - Authenticates each request by the calling service account's key, which belongs to one organisation and can be withdrawn at any time.
 - Answers `401` with no detail to a refused key, so it learns nothing about what exists.
@@ -34,23 +38,32 @@ flowchart LR
 - Checks the archive's SHA-256 on arrival and queues a `check-model` job in the same transaction that stores it, the runner doing the rest of the check.
 - Sweeps unfinished uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the versions another one is cancelling.
 - Queues export jobs for the worker, returning the existing build for an export already made.
+- Signs links with `LINK_KEY`, derived into the signing key, so rotating it voids open links.
 - Issues signed upload links valid for one archive and one hour, and receives the raw archive itself, so the storage stays private.
 - Issues signed download links valid for one build and a short time, and serves them with HTTP range requests so downloads resume.
 - Notifies subscribed service accounts by webhook when an upload completes and when an export completes or fails, retrying for a while before dropping.
 - Every notification carries the model's used storage: each version and each build with its size, and the model's total.
 
-### Admin API
+### Admin process
 
-- Routes under `/admin/`, served by the same API process.
-- Authenticates with the `ADMIN_KEY` setting, compared in constant time, and refuses service account keys, as client routes refuse the admin key.
+- Go, `server/admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
+- Reads only the database, archive cap and TLS settings, so it holds no storage credentials and no link key.
+- Terminates TLS itself: TLS 1.3 only, key exchange limited to X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024.
+- Requires a client certificate verified against `ADMIN_CLIENT_CA`, a PEM bundle of a CA or of the operators' self-signed client certificates.
+- Every certificate of the client's chain, and the server's, must carry an ML-DSA key, and it refuses to start otherwise, or with an empty bundle, a missing file or a pending migration.
+- A refused certificate, key exchange or version fails the handshake with no HTTP status, and a connection with no peer certificate reaching a handler gets an empty `401`.
+- Has no `/healthz`, so probes use TCP.
+- Has no CRL: revoke a certificate by removing it from the bundle, or rotating the CA, and restarting, since certificates are read at startup only.
+- ML-DSA keys must be PKCS#8 seed-only, generated with `-provparam ml-dsa.output_formats=seed-only`.
+- Clients must be Go 1.27 or later for now, since Go 1.27 servers leave ML-DSA out of `signature_algorithms_cert` (go.dev/issue/82536) and OpenSSL clients never present their certificate.
 - Creates and lists organisations.
 - Sets an organisation's storage limit in bytes, `-1` meaning unlimited, and returns its used and available storage.
 - Registers, lists and withdraws an organisation's service accounts, returning a new service account key once, never again.
-- A command-line tool (`cmd/kourou-admin`) calls the admin API for operators, so it holds no logic of its own.
+- A command-line tool (`cmd/kourou-admin`, not built yet) will call the admin API for operators, so it holds no logic of its own.
 
 ### Worker
 
-- Go, `cmd/worker`, runs apart from the API, so a slow or crashing check or export never slows uploads and downloads.
+- Go, `server/worker/cmd/worker`, runs apart from the API, so a slow or crashing check or export never slows uploads and downloads.
 - Takes jobs from the job queue, starts one throwaway runner per job through the runner backend, hands it its inputs and collects its outputs.
 - The runner backend is a pluggable interface, picked by `RUNNER_BACKEND`.
 - Claims `check-model` and `export-model` jobs, each kind in its own loop polling every 5 seconds.
@@ -59,7 +72,7 @@ flowchart LR
 - A check past 10 minutes, out of memory or crashed is refused, and an infrastructure failure is retried with the version still `pending`.
 - An archive download past 30 minutes is retried, and the job's lease covers that download, the check and a margin, so no second worker claims a running check.
 - Treats the runner's output as hostile: an invalid verdict is refused, and the reason is capped at 512 characters.
-- Holds no admin key, only the database and storage settings and its runner backend's.
+- Holds no link key or admin certificate, only the database and storage settings and its runner backend's.
 - An `export-model` job exports an accepted version's pending build with the export runner, stores the build beside its version and records it `ready` with its size and SHA-256, or `failed` with a reason, final once set.
 - A `model.onnx` over 2 GiB is refused as an invalid result, like any other invalid runner output.
 - The export runner has 30 minutes and storing its build 30 more, and the job's lease covers the archive download, the export, that upload and a margin.
@@ -92,7 +105,7 @@ flowchart LR
 - `docker` talks to the Docker Engine API over the unix socket `DOCKER_SOCKET`, with the image `CHECK_IMAGE` or `EXPORT_IMAGE`.
 - The `docker` container runs as the worker's user, or 65534 when the worker is root so a runner is never root, with no network, a read-only root, every capability dropped, `no-new-privileges`, no environment and only its two job subdirectories of `JOBS_VOLUME` mounted (needs Docker Engine 26 or later), limited to 512 MiB, 1 CPU and 32 processes for a check and to 4 GiB, 2 CPUs, 256 processes and 30 minutes for an export, and is removed afterwards.
 - The export runner caps its OpenMP, MKL and Rayon thread pools at its cgroup CPU quota, since they size themselves from the host's cores.
-- The Docker socket is root-equivalent on the host, so the worker holds no admin key and the socket is never given to anything else.
+- The Docker socket is root-equivalent on the host, so the socket is never given to anything else.
 - `local` is for development only: it runs `python3 -I` on `CHECK_SCRIPT` or `EXPORT_SCRIPT` with the in and out directories as its two arguments, an empty environment and no isolation, and logs a warning.
 - `local` is the one exception to the isolation guarantee, and an install never uses it, since an uploaded model is hostile.
 - The devcontainer has no Docker, so it sets `RUNNER_BACKEND=local`, and CI tests both backends.
@@ -122,7 +135,7 @@ flowchart LR
 - Holds organisations, service accounts, models, versions, uploads, builds, profiles, sample sets, subscriptions and jobs.
 - Root tables (service accounts, models, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
-- The Go code owns the schema and its migrations, embedded SQL files in `driver/postgres/migrations` applied by `migrate` before the API, which refuses to start while one is pending.
+- The Go code owns the schema and its migrations, embedded SQL files in `server/common/driver/postgres/migrations` applied by `migrate` before the API and the admin process, which refuse to start while one is pending.
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
 - Tag storage totals are summed at query time in one query per request, with no stored total and no background check.
 
@@ -146,11 +159,11 @@ flowchart LR
 
 ## Configuration
 
-An install needs one Postgres database, one S3 bucket or one directory the API and worker share, an admin key and a size-capped jobs volume, nothing else.
+An install needs one Postgres database, one S3 bucket or one directory the API and worker share, a link key, the admin TLS certificates and a size-capped jobs volume, nothing else.
 
 | Variable               | What it sets                                 |
 | ---------------------- | -------------------------------------------- |
-| `DATABASE_URL`         | The Postgres database                        |
+| `DATABASE_URL`         | The Postgres database, read by every process |
 | `STORAGE_DRIVER`       | The storage driver, `s3` by default or `fs`  |
 | `STORAGE_DIR`          | The directory holding every file, required with `fs`, shared by the API and the worker |
 | `S3_ENDPOINT`          | The S3-compatible endpoint, empty for AWS S3, only with `s3` |
@@ -158,9 +171,13 @@ An install needs one Postgres database, one S3 bucket or one directory the API a
 | `S3_BUCKET`            | The bucket holding every file, only with `s3` |
 | `S3_ACCESS_KEY_ID`     | The storage access key, only with `s3`       |
 | `S3_SECRET_ACCESS_KEY` | The storage secret key, only with `s3`       |
-| `ADMIN_KEY`            | The key the admin API accepts, from which the signed link key is derived, so rotating it voids open links |
+| `LINK_KEY`             | The API's key for signing links, at least 32 characters, so rotating it voids open links |
 | `PORT`                 | The API port, `3100` by default              |
-| `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive, `2147483648` by default |
+| `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive, `2147483648` by default, read by the API only |
+| `ADMIN_PORT`           | The admin process's port, `3101` by default  |
+| `ADMIN_TLS_CERT`       | The admin process's server certificate, with an ML-DSA key |
+| `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 seed-only |
+| `ADMIN_CLIENT_CA`      | The admin process's PEM bundle of trusted client CAs or certificates, each with an ML-DSA key |
 | `RUNNER_BACKEND`       | The worker's runner backend, `docker` by default or `local` for development only |
 | `DOCKER_SOCKET`        | The worker's Docker Engine socket, `/var/run/docker.sock` by default |
 | `CHECK_IMAGE`          | The worker's check runner image, `kourou-check` by default |
@@ -174,6 +191,7 @@ An install needs one Postgres database, one S3 bucket or one directory the API a
 
 - Production: Kubernetes through a Helm chart, and Docker Compose for small installs.
 - Only the API is public; Postgres, the storage and the worker stay on a private network.
+- The admin port's exposure is the operator's choice, and it should stay on a private network.
 - Development: the devcontainer runs the Go toolchain, with Postgres and SeaweedFS as extra containers.
 - Development: `postgres` hosts `kourou` (`DATABASE_URL`), `postgres-test` hosts `kourou_test` (`TEST_DATABASE_URL`) and `kourou_e2e` (`E2E_DATABASE_URL`).
 - Development: SeaweedFS shares the devcontainer network, with S3 on port 3900, never forwarded to the host.
@@ -191,3 +209,4 @@ An install needs one Postgres database, one S3 bucket or one directory the API a
 - A version is one archive, and a check verdict is final.
 - A runner reads `/in` and writes `/out` on a shared jobs volume, on Docker and, once built, on Kubernetes with a ReadWriteMany volume, see [ADR 0003](adr/0003-runner-jobs-volume.md).
 - `RUNNER_BACKEND` picks the runner backend, `docker` by default.
+- The admin API is its own process over strict post-quantum mutual TLS, with no classical fallback, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
