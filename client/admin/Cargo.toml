@@ -16,7 +16,6 @@ time = { workspace = true, features = ["serde", "formatting", "parsing"] }
 
 [dev-dependencies]
 rcgen.workspace = true
-time = { workspace = true, features = ["macros"] }
 tokio.workspace = true
 
 [lints]

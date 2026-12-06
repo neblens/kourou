@@ -1,6 +1,6 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf, is_separator};
+use std::path::{Component, Path, PathBuf};
 
 use kourou_admin::{Client, Config};
 
@@ -17,12 +17,12 @@ pub fn home(home: Option<&Path>) -> Result<&Path, String> {
 }
 
 pub fn dir(home: &Path, name: &str) -> Result<PathBuf, String> {
-    if name.is_empty()
-        || name == "."
-        || name == ".."
-        || name == DEFAULT_PROFILE
-        || name.chars().any(is_separator)
-    {
+    let mut parts = Path::new(name).components();
+    let single = matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(part)), None) if part == name
+    );
+    if !single || name == DEFAULT_PROFILE {
         return Err(format!("invalid profile name {name:?}"));
     }
     Ok(home.join(name))

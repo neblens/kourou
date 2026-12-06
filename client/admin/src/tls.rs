@@ -21,17 +21,17 @@ pub(crate) fn client_config(cfg: &Config) -> Result<ClientConfig, Error> {
     for ca in certificates(&cfg.ca_file)? {
         roots
             .add(ca)
-            .map_err(|e| Error::Failed(format!("{}: {e}", cfg.ca_file.display())))?;
+            .map_err(|e| Error(format!("{}: {e}", cfg.ca_file.display())))?;
     }
     let chain = certificates(&cfg.cert_file)?;
     let key = ml_dsa_key(&cfg.key_file)?;
     ClientConfig::builder_with_provider(Arc::new(post_quantum_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
-        .map_err(|e| Error::Failed(e.to_string()))?
+        .map_err(|e| Error(e.to_string()))?
         .with_root_certificates(roots)
         .with_client_auth_cert(chain, key)
         .map_err(|e| {
-            Error::Failed(format!(
+            Error(format!(
                 "load client certificate {} and key {}: {e}",
                 cfg.cert_file.display(),
                 cfg.key_file.display()
@@ -46,15 +46,15 @@ fn post_quantum_provider() -> CryptoProvider {
         kx_group::SECP256R1MLKEM768,
         kx_group::MLKEM1024,
     ];
-    provider.signature_verification_algorithms =
-        ml_dsa_only(provider.signature_verification_algorithms);
+    provider.signature_verification_algorithms = ml_dsa_only();
     provider
 }
 
-fn ml_dsa_only(algorithms: WebPkiSupportedAlgorithms) -> WebPkiSupportedAlgorithms {
+fn ml_dsa_only() -> WebPkiSupportedAlgorithms {
     static ML_DSA_ONLY: OnceLock<WebPkiSupportedAlgorithms> = OnceLock::new();
     *ML_DSA_ONLY.get_or_init(|| {
-        let mapping: Vec<_> = algorithms
+        let mapping: Vec<_> = default_provider()
+            .signature_verification_algorithms
             .mapping
             .iter()
             .filter(|(scheme, _)| ML_DSA.contains(scheme))
@@ -74,27 +74,21 @@ fn ml_dsa_only(algorithms: WebPkiSupportedAlgorithms) -> WebPkiSupportedAlgorith
 fn certificates(path: &Path) -> Result<Vec<CertificateDer<'static>>, Error> {
     let certs = CertificateDer::pem_file_iter(path)
         .and_then(|iter| iter.collect::<Result<Vec<_>, _>>())
-        .map_err(|e| Error::Failed(format!("read {}: {e}", path.display())))?;
+        .map_err(|e| Error(format!("read {}: {e}", path.display())))?;
     if certs.is_empty() {
-        return Err(Error::Failed(format!(
-            "{} holds no certificate",
-            path.display()
-        )));
+        return Err(Error(format!("{} holds no certificate", path.display())));
     }
     Ok(certs)
 }
 
 fn ml_dsa_key(path: &Path) -> Result<PrivateKeyDer<'static>, Error> {
     let key = PrivateKeyDer::from_pem_file(path)
-        .map_err(|e| Error::Failed(format!("read {}: {e}", path.display())))?;
+        .map_err(|e| Error(format!("read {}: {e}", path.display())))?;
     let is_ml_dsa = [&ML_DSA_44_SIGNING, &ML_DSA_65_SIGNING, &ML_DSA_87_SIGNING]
         .iter()
         .any(|alg| PqdsaKeyPair::from_pkcs8(alg, key.secret_der()).is_ok());
     if !is_ml_dsa {
-        return Err(Error::Failed(format!(
-            "{} holds no ML-DSA key",
-            path.display()
-        )));
+        return Err(Error(format!("{} holds no ML-DSA key", path.display())));
     }
     Ok(key)
 }

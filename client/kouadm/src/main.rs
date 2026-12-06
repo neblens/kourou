@@ -43,9 +43,8 @@ fn user_config_dir() -> Option<PathBuf> {
     } else if cfg!(target_os = "macos") {
         env_path("HOME").map(|home| home.join("Library/Application Support"))
     } else {
-        match env_path("XDG_CONFIG_HOME") {
-            Some(dir) => dir.is_absolute().then_some(dir),
-            None => env_path("HOME").map(|home| home.join(".config")),
-        }
+        env_path("XDG_CONFIG_HOME")
+            .filter(|dir| dir.is_absolute())
+            .or_else(|| env_path("HOME").map(|home| home.join(".config")))
     }
 }

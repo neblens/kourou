@@ -1,3 +1,4 @@
+use std::error::Error;
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -12,20 +13,19 @@ pub async fn run(
     home: Option<&Path>,
     out: &mut impl Write,
     notes: &mut impl Write,
-) -> Result<(), String> {
-    let json = cli.json;
+) -> Result<(), Box<dyn Error>> {
     match cli.command {
-        Command::Certs(command) => certs::run(command, home),
+        Command::Certs(command) => Ok(certs::run(command, home)?),
         Command::Profiles(Profiles::Use { name }) => {
-            profile::use_profile(profile::home(home)?, &name)
+            Ok(profile::use_profile(profile::home(home)?, &name)?)
         }
         Command::Organisations(command) => {
             let client = profile::open(profile::home(home)?, cli.profile.as_deref())?;
-            organisations(&client, command, json, out).await
+            organisations(&client, command, cli.json, out).await
         }
         Command::ServiceAccounts(command) => {
             let client = profile::open(profile::home(home)?, cli.profile.as_deref())?;
-            service_accounts(&client, command, json, out, notes).await
+            service_accounts(&client, command, cli.json, out, notes).await
         }
     }
 }
@@ -35,34 +35,21 @@ async fn organisations(
     command: Organisations,
     json: bool,
     out: &mut impl Write,
-) -> Result<(), String> {
-    match command {
+) -> Result<(), Box<dyn Error>> {
+    let organisation = match command {
         Organisations::List => {
-            let list = client.organisations().await.map_err(|e| e.to_string())?;
-            show(json, out, &list, |out| output::organisations(out, &list))
+            let list = client.organisations().await?;
+            return show(json, out, &list, |out| output::organisations(out, &list));
         }
-        Organisations::Create { name } => {
-            let created = client
-                .create_organisation(&name)
-                .await
-                .map_err(|e| e.to_string())?;
-            show(json, out, &created, |out| {
-                output::organisations(out, std::slice::from_ref(&created))
-            })
-        }
+        Organisations::Create { name } => client.create_organisation(&name).await?,
         Organisations::SetCap {
             org_id,
             cap: Cap(size),
-        } => {
-            let capped = client
-                .set_archive_cap(&org_id, size)
-                .await
-                .map_err(|e| e.to_string())?;
-            show(json, out, &capped, |out| {
-                output::organisations(out, std::slice::from_ref(&capped))
-            })
-        }
-    }
+        } => client.set_archive_cap(&org_id, size).await?,
+    };
+    show(json, out, &organisation, |out| {
+        output::organisations(out, std::slice::from_ref(&organisation))
+    })
 }
 
 async fn service_accounts(
@@ -71,20 +58,14 @@ async fn service_accounts(
     json: bool,
     out: &mut impl Write,
     notes: &mut impl Write,
-) -> Result<(), String> {
+) -> Result<(), Box<dyn Error>> {
     match command {
         ServiceAccounts::List { org_id } => {
-            let list = client
-                .service_accounts(&org_id)
-                .await
-                .map_err(|e| e.to_string())?;
+            let list = client.service_accounts(&org_id).await?;
             show(json, out, &list, |out| output::service_accounts(out, &list))
         }
         ServiceAccounts::Create { org_id, name } => {
-            let created = client
-                .create_service_account(&org_id, &name)
-                .await
-                .map_err(|e| e.to_string())?;
+            let created = client.create_service_account(&org_id, &name).await?;
             show(json, out, &created, |out| {
                 output::registered(out, notes, &created)
             })
@@ -92,10 +73,9 @@ async fn service_accounts(
         ServiceAccounts::Withdraw {
             org_id,
             service_account_id,
-        } => client
+        } => Ok(client
             .withdraw_service_account(&org_id, &service_account_id)
-            .await
-            .map_err(|e| e.to_string()),
+            .await?),
     }
 }
 
@@ -104,11 +84,11 @@ fn show<W: Write>(
     out: &mut W,
     value: &impl Serialize,
     table: impl FnOnce(&mut W) -> io::Result<()>,
-) -> Result<(), String> {
+) -> Result<(), Box<dyn Error>> {
     let shown = if json {
         output::json(out, value)
     } else {
         table(out)
     };
-    shown.map_err(|e| format!("write the answer: {e}"))
+    Ok(shown.map_err(|e| format!("write the answer: {e}"))?)
 }

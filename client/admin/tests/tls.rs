@@ -6,14 +6,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use kourou_admin::{Client, Config, Error, ServiceAccount};
+use kourou_admin::{Client, Config};
 use rcgen::{
     CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     PKCS_ECDSA_P256_SHA256, PKCS_ML_DSA_65, SignatureAlgorithm,
 };
 use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-use time::macros::datetime;
 
 struct Authority {
     issuer: Issuer<'static, KeyPair>,
@@ -152,44 +151,14 @@ async fn client_refuses_a_server_breaking_the_post_quantum_policy_at_the_handsha
 
         let result = client.organisations().await;
 
-        match result {
-            Err(Error::Failed(message)) => assert!(
+        match result.map_err(|e| e.to_string()) {
+            Err(message) => assert!(
                 message.contains(&url),
                 "{name}: error {message:?} should name {url}"
             ),
             other => panic!("{name}: got {other:?}, want a refused handshake"),
         }
     }
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn listed_service_accounts_carry_the_requested_organisation() {
-    let ca = authority();
-    let leaf = ca.issue(&PKCS_ML_DSA_65, ExtendedKeyUsagePurpose::ServerAuth);
-    let url = serve(
-        &leaf,
-        vec![kx_group::X25519MLKEM768],
-        r#"[{"id":"a","name":"pipeline","created_at":"2026-01-02T03:04:05Z","withdrawn_at":null},{"id":"b","name":"ci","created_at":"2026-01-02T03:04:05Z","withdrawn_at":"2026-02-03T04:05:06Z"}]"#,
-    );
-    let client = Client::new(client_config(&url, &ca)).unwrap();
-
-    let listed = client.service_accounts("org-1").await.unwrap();
-
-    let account = |id: &str, name: &str, withdrawn_at| ServiceAccount {
-        id: id.to_string(),
-        organisation_id: "org-1".to_string(),
-        name: name.to_string(),
-        created_at: datetime!(2026-01-02 03:04:05 UTC),
-        withdrawn_at,
-    };
-    assert_eq!(
-        listed,
-        vec![
-            account("a", "pipeline", None),
-            account("b", "ci", Some(datetime!(2026-02-03 04:05:06 UTC)))
-        ],
-        "each listed account carries the organisation it was listed under"
-    );
 }
 
 #[test]
@@ -254,13 +223,36 @@ fn client_new_rejects_a_config_breaking_the_policy() {
         ),
     ];
     for (name, config, named) in cases {
-        match Client::new(config) {
-            Err(Error::Failed(message)) => assert!(
+        match Client::new(config).map_err(|e| e.to_string()) {
+            Err(message) => assert!(
                 message.contains(&named),
                 "{name}: error {message:?} should name {named}"
             ),
-            Err(other) => panic!("{name}: got {other:?}, want a rejected config"),
             Ok(_) => panic!("{name}: config accepted, want it rejected"),
+        }
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_empty_or_dot_segment_id_is_refused_before_any_request() {
+    let client = Client::new(client_config("https://127.0.0.1:1", &authority())).unwrap();
+
+    let results = [
+        (
+            "dot-dot",
+            client.set_archive_cap("..", None).await.map(drop),
+        ),
+        ("dot", client.service_accounts(".").await.map(drop)),
+        ("empty", client.withdraw_service_account("org-1", "").await),
+    ];
+
+    for (name, result) in results {
+        match result.map_err(|e| e.to_string()) {
+            Err(message) => assert!(
+                message.contains("invalid id"),
+                "{name}: error {message:?} should say the id is invalid"
+            ),
+            other => panic!("{name}: got {other:?}, want the id refused"),
         }
     }
 }

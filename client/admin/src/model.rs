@@ -13,8 +13,6 @@ pub struct Organisation {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServiceAccount {
     pub id: String,
-    #[serde(skip)]
-    pub organisation_id: String,
     pub name: String,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,

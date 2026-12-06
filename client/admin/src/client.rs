@@ -17,23 +17,18 @@ pub struct Config {
 }
 
 #[derive(Debug)]
-pub enum Error {
-    Refused { status: u16, message: String },
-    Failed(String),
-}
+pub struct Error(pub(crate) String);
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Refused { message, .. } | Error::Failed(message) => f.write_str(message),
-        }
+        f.write_str(&self.0)
     }
 }
 
 impl std::error::Error for Error {}
 
 pub struct Client {
-    url: String,
+    url: Url,
     http: reqwest::Client,
 }
 
@@ -45,18 +40,19 @@ impl Client {
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|e| Error::Failed(chain(&e)))?;
+            .map_err(|e| Error(chain(&e)))?;
         Ok(Client { url, http })
     }
 
     pub async fn organisations(&self) -> Result<Vec<Organisation>, Error> {
-        self.decode(Method::GET, "/admin/organisations", None).await
+        self.decode(Method::GET, &["admin", "organisations"], None)
+            .await
     }
 
     pub async fn create_organisation(&self, name: &str) -> Result<Organisation, Error> {
         self.decode(
             Method::POST,
-            "/admin/organisations",
+            &["admin", "organisations"],
             Some(json!({ "name": name })),
         )
         .await
@@ -67,26 +63,21 @@ impl Client {
         org_id: &str,
         size: Option<i64>,
     ) -> Result<Organisation, Error> {
-        let path = format!("/admin/organisations/{}", escape(org_id));
         self.decode(
             Method::PATCH,
-            &path,
+            &["admin", "organisations", org_id],
             Some(json!({ "max_archive_size": size })),
         )
         .await
     }
 
     pub async fn service_accounts(&self, org_id: &str) -> Result<Vec<ServiceAccount>, Error> {
-        let list: Vec<ServiceAccount> = self
-            .decode(Method::GET, &service_accounts_path(org_id), None)
-            .await?;
-        Ok(list
-            .into_iter()
-            .map(|account| ServiceAccount {
-                organisation_id: org_id.to_string(),
-                ..account
-            })
-            .collect())
+        self.decode(
+            Method::GET,
+            &["admin", "organisations", org_id, "service-accounts"],
+            None,
+        )
+        .await
     }
 
     pub async fn create_service_account(
@@ -94,55 +85,70 @@ impl Client {
         org_id: &str,
         name: &str,
     ) -> Result<Registered, Error> {
-        let mut created: Registered = self
-            .decode(
-                Method::POST,
-                &service_accounts_path(org_id),
-                Some(json!({ "name": name })),
-            )
-            .await?;
-        created.service_account.organisation_id = org_id.to_string();
-        Ok(created)
+        self.decode(
+            Method::POST,
+            &["admin", "organisations", org_id, "service-accounts"],
+            Some(json!({ "name": name })),
+        )
+        .await
     }
 
     pub async fn withdraw_service_account(&self, org_id: &str, id: &str) -> Result<(), Error> {
-        let path = format!("{}/{}", service_accounts_path(org_id), escape(id));
-        self.send(Method::DELETE, &path, None).await.map(drop)
+        self.send(
+            Method::DELETE,
+            &["admin", "organisations", org_id, "service-accounts", id],
+            None,
+        )
+        .await
+        .map(drop)
     }
 
     async fn decode<T: DeserializeOwned>(
         &self,
         method: Method,
-        path: &str,
+        segments: &[&str],
         body: Option<Value>,
     ) -> Result<T, Error> {
-        let answer = self.send(method.clone(), path, body).await?;
+        let answer = self.send(method.clone(), segments, body).await?;
+        let path = answer.url().path().to_string();
         answer
             .json()
             .await
-            .map_err(|e| Error::Failed(format!("decode {method} {path} answer: {}", chain(&e))))
+            .map_err(|e| Error(format!("decode {method} {path} answer: {}", chain(&e))))
     }
 
     async fn send(
         &self,
         method: Method,
-        path: &str,
+        segments: &[&str],
         body: Option<Value>,
     ) -> Result<Response, Error> {
-        let mut request = self.http.request(method, format!("{}{path}", self.url));
+        let mut request = self.http.request(method, self.endpoint(segments)?);
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let answer = request.send().await.map_err(|e| Error::Failed(chain(&e)))?;
+        let answer = request.send().await.map_err(|e| Error(chain(&e)))?;
         if answer.status().is_success() {
             return Ok(answer);
         }
         Err(refusal(answer).await)
     }
+
+    fn endpoint(&self, segments: &[&str]) -> Result<Url, Error> {
+        if let Some(id) = segments.iter().find(|s| matches!(**s, "" | "." | "..")) {
+            return Err(Error(format!("invalid id {id:?}")));
+        }
+        let mut url = self.url.clone();
+        url.path_segments_mut()
+            .map_err(|()| Error(format!("URL {} cannot take a path", self.url)))?
+            .pop_if_empty()
+            .extend(segments);
+        Ok(url)
+    }
 }
 
-fn base_url(raw: &str) -> Result<String, Error> {
-    let invalid = || Error::Failed(format!("URL {raw:?} is not https://<host>[/<path>]"));
+fn base_url(raw: &str) -> Result<Url, Error> {
+    let invalid = || Error(format!("URL {raw:?} is not https://<host>[/<path>]"));
     let url = Url::parse(raw).map_err(|_| invalid())?;
     if url.scheme() != "https"
         || url.host().is_none()
@@ -153,24 +159,7 @@ fn base_url(raw: &str) -> Result<String, Error> {
     {
         return Err(invalid());
     }
-    let url = url.as_str();
-    Ok(url.strip_suffix('/').unwrap_or(url).to_string())
-}
-
-fn service_accounts_path(org_id: &str) -> String {
-    format!("/admin/organisations/{}/service-accounts", escape(org_id))
-}
-
-fn escape(segment: &str) -> String {
-    segment
-        .bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                char::from(b).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
+    Ok(url)
 }
 
 async fn refusal(answer: Response) -> Error {
@@ -183,10 +172,7 @@ async fn refusal(answer: Response) -> Error {
         .filter(|message| !message.is_empty())
         .or_else(|| status.canonical_reason().map(str::to_string))
         .unwrap_or_else(|| format!("status {}", status.as_u16()));
-    Error::Refused {
-        status: status.as_u16(),
-        message,
-    }
+    Error(message)
 }
 
 fn chain(error: &dyn std::error::Error) -> String {

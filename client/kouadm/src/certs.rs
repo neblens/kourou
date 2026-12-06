@@ -38,14 +38,16 @@ fn ca(dir: &Path) -> Result<(), String> {
         .self_signed(&key)
         .map_err(|e| format!("issue the CA certificate: {e}"))?;
     fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    write_new(&key_file, &key.serialize_pem(), true)?;
-    write_new(&cert_file, &cert.pem(), false)
+    write_all_new(&[
+        (key_file, &key.serialize_pem(), true),
+        (cert_file, &cert.pem(), false),
+    ])
 }
 
 fn server(ca_dir: &Path, dns_names: Vec<String>) -> Result<(), String> {
     let (cert_file, key_file) = (ca_dir.join(SERVER_CERT), ca_dir.join(SERVER_KEY));
     refuse_existing(&[&cert_file, &key_file])?;
-    let issuer = load_issuer(ca_dir)?;
+    let (issuer, _) = load_issuer(ca_dir)?;
     let common_name = dns_names.first().cloned().unwrap_or_default();
     let (cert, key) = leaf(
         &issuer,
@@ -53,29 +55,31 @@ fn server(ca_dir: &Path, dns_names: Vec<String>) -> Result<(), String> {
         dns_names,
         ExtendedKeyUsagePurpose::ServerAuth,
     )?;
-    write_new(&key_file, &key, true)?;
-    write_new(&cert_file, &cert, false)
+    write_all_new(&[(key_file, &key, true), (cert_file, &cert, false)])
 }
 
 fn profile(ca_dir: &Path, home: &Path, name: &str, url: &str) -> Result<(), String> {
     let dir = profile::dir(home, name)?;
     refuse_existing(&[&dir])?;
-    let issuer = load_issuer(ca_dir)?;
+    let (issuer, ca) = load_issuer(ca_dir)?;
     let (cert, key) = leaf(
         &issuer,
         name,
         Vec::new(),
         ExtendedKeyUsagePurpose::ClientAuth,
     )?;
-    let ca_file = ca_dir.join(CA_CERT);
-    let ca =
-        fs::read_to_string(&ca_file).map_err(|e| format!("read {}: {e}", ca_file.display()))?;
     fs::create_dir_all(home).map_err(|e| format!("create {}: {e}", home.display()))?;
     fs::create_dir(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    write_new(&dir.join(profile::URL), &format!("{url}\n"), false)?;
-    write_new(&dir.join(profile::CLIENT_KEY), &key, true)?;
-    write_new(&dir.join(profile::CLIENT_CERT), &cert, false)?;
-    write_new(&dir.join(profile::CA), &ca, false)
+    write_all_new(&[
+        (dir.join(profile::URL), &format!("{url}\n"), false),
+        (dir.join(profile::CLIENT_KEY), &key, true),
+        (dir.join(profile::CLIENT_CERT), &cert, false),
+        (dir.join(profile::CA), &ca, false),
+    ])
+    .map_err(|e| match fs::remove_dir(&dir) {
+        Ok(()) => e,
+        Err(cleanup) => format!("{e}, and remove {}: {cleanup}", dir.display()),
+    })
 }
 
 fn ca_params() -> CertificateParams {
@@ -113,13 +117,18 @@ fn leaf(
 }
 
 // shortcut: the CA key must sit on the machine issuing a profile, and there is no renewal or revocation yet, see the Admin certificates card.
-fn load_issuer(ca_dir: &Path) -> Result<Issuer<'static, MlDsaKey>, String> {
+fn load_issuer(ca_dir: &Path) -> Result<(Issuer<'static, MlDsaKey>, String), String> {
     let key_file = ca_dir.join(CA_KEY);
     let der = PrivateKeyDer::from_pem_file(&key_file)
         .map_err(|e| format!("read {}: {e}", key_file.display()))?;
     let key = PqdsaKeyPair::from_pkcs8(&ML_DSA_65_SIGNING, der.secret_der())
         .map_err(|_| format!("{} holds no ML-DSA-65 key", key_file.display()))?;
-    Ok(Issuer::new(ca_params(), MlDsaKey(key)))
+    let cert_file = ca_dir.join(CA_CERT);
+    let pem =
+        fs::read_to_string(&cert_file).map_err(|e| format!("read {}: {e}", cert_file.display()))?;
+    let issuer = Issuer::from_ca_cert_pem(&pem, MlDsaKey(key))
+        .map_err(|e| format!("{} holds no CA certificate: {e}", cert_file.display()))?;
+    Ok((issuer, pem))
 }
 
 fn refuse_existing(paths: &[&PathBuf]) -> Result<(), String> {
@@ -132,14 +141,35 @@ fn refuse_existing(paths: &[&PathBuf]) -> Result<(), String> {
     }
 }
 
+fn write_all_new(files: &[(PathBuf, &str, bool)]) -> Result<(), String> {
+    for (i, (path, contents, private)) in files.iter().enumerate() {
+        if let Err(e) = write_new(path, contents, *private) {
+            let cleanup = files[..i]
+                .iter()
+                .try_for_each(|(written, ..)| fs::remove_file(written));
+            return Err(match cleanup {
+                Ok(()) => e,
+                Err(cleanup) => format!("{e}, and remove the files written before: {cleanup}"),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn write_new(path: &Path, contents: &str, private: bool) -> Result<(), String> {
-    let file = if private {
+    let mut file = if private {
         profile::private_file(path, true)
     } else {
         OpenOptions::new().write(true).create_new(true).open(path)
-    };
-    file.and_then(|mut file| file.write_all(contents.as_bytes()))
-        .map_err(|e| format!("write {}: {e}", path.display()))
+    }
+    .map_err(|e| format!("write {}: {e}", path.display()))?;
+    file.write_all(contents.as_bytes()).map_err(|e| {
+        let message = format!("write {}: {e}", path.display());
+        match fs::remove_file(path) {
+            Ok(()) => message,
+            Err(cleanup) => format!("{message}, and remove it: {cleanup}"),
+        }
+    })
 }
 
 struct MlDsaKey(PqdsaKeyPair);

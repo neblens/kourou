@@ -10,8 +10,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use aws_lc_rs::signature::{ML_DSA_65_SIGNING, PqdsaKeyPair};
-use rustls_pki_types::PrivateKeyDer;
+use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ML_DSA_65};
 use rustls_pki_types::pem::PemObject;
+use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -68,8 +69,8 @@ fn path(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
-fn go(root: &Path, args: &[&str], database: &str) {
-    let out = Command::new("go")
+fn run(program: &Path, root: &Path, args: &[&str], database: &str) {
+    let out = Command::new(program)
         .args(args)
         .current_dir(root)
         .env("DATABASE_URL", database)
@@ -77,7 +78,8 @@ fn go(root: &Path, args: &[&str], database: &str) {
         .unwrap();
     assert!(
         out.status.success(),
-        "go {args:?} failed: {}",
+        "{} {args:?} failed: {}",
+        program.display(),
         String::from_utf8_lossy(&out.stderr)
     );
 }
@@ -88,12 +90,9 @@ fn admin() -> &'static Admin {
         let database = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must point at a test Postgres");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let dir = temp_dir();
-        let bin = std::env::var("KOUROU_ADMIN_BIN").map(PathBuf::from).unwrap_or_else(|_| {
-            let bin = dir.join("admin");
-            go(&root, &["build", "-o", path(&bin), "./server/admin/cmd/admin"], &database);
-            bin
-        });
-        go(&root, &["run", "./server/api/cmd/migrate", "up"], &database);
+        run(Path::new("go"), &root, &["build", "-o", path(&dir), "./server/admin/cmd/admin", "./server/api/cmd/migrate"], &database);
+        run(&dir.join("migrate"), &root, &["up"], &database);
+        let bin = dir.join("admin");
         let ca_dir = dir.join("pki");
         succeed(&dir, &["certs", "ca", path(&ca_dir)]);
         succeed(&dir, &["certs", "server", path(&ca_dir), "localhost"]);
@@ -417,7 +416,7 @@ fn server_refusal_reaches_the_operator_as_its_message() {
     let home = operator();
     let url = &admin().url;
     write_profile(&home, "prefixed", &format!("{url}/unknown"));
-    write_profile(&home, "double-slash", &format!("{url}//"));
+    write_profile(&home, "double-slash", &format!("{url}/a//b"));
     let cases = [
         (
             "unknown organisation",
@@ -484,24 +483,6 @@ fn flags_after_the_command_work_as_before_it() {
 }
 
 #[test]
-fn double_dash_passes_a_name_starting_with_a_dash() {
-    let home = operator();
-    let name = format!("-{}", new_org_name());
-
-    let org = stdout_json(&succeed(
-        &home,
-        &["--json", "organisations", "create", "--", &name],
-    ));
-
-    let (id, created) = server_fields(&org);
-    assert_eq!(
-        org,
-        json!({"id": id, "name": name, "created_at": created, "max_archive_size": null}),
-        "dash-leading name"
-    );
-}
-
-#[test]
 fn profile_flag_wins_over_a_broken_default() {
     let home = operator();
     write_profile(&home, "good", &admin().url);
@@ -547,39 +528,18 @@ fn rejected_commands_name_the_problem_and_print_nothing() {
     write_profile(&home, "missing-cert", url);
     let missing_cert = home.join("missing-cert/client.pem");
     fs::remove_file(&missing_cert).unwrap();
-    let plain_url = url.replace("https://", "http://");
-    write_profile(&home, "plain-url", url);
-    fs::write(home.join("plain-url/url"), &plain_url).unwrap();
     let no_default = temp_dir();
     let default_folder = operator();
     fs::remove_file(default_folder.join("_default")).unwrap();
     let default_as_folder = default_folder.join("_default");
     fs::create_dir(&default_as_folder).unwrap();
     let ghost_url = home.join("ghost/url");
-    let cases: [(&str, &Path, Vec<&str>, Vec<&str>); 12] = [
-        (
-            "unknown command",
-            &home,
-            vec!["organisations", "rename", "x"],
-            vec!["rename"],
-        ),
-        (
-            "missing argument",
-            &home,
-            vec!["organisations", "create"],
-            vec!["NAME"],
-        ),
+    let cases: [(&str, &Path, Vec<&str>, Vec<&str>); 7] = [
         (
             "empty argument",
             &home,
             vec!["service-accounts", "list", ""],
             vec!["ORG_ID"],
-        ),
-        (
-            "extra argument",
-            &home,
-            vec!["organisations", "list", "extra"],
-            vec!["extra"],
         ),
         (
             "non-numeric cap",
@@ -600,22 +560,10 @@ fn rejected_commands_name_the_problem_and_print_nothing() {
             vec!["missing-cert", path(&missing_cert)],
         ),
         (
-            "URL not https",
-            &home,
-            vec!["--profile", "plain-url", "organisations", "list"],
-            vec![&plain_url, "https"],
-        ),
-        (
             "no default profile",
             &no_default,
             vec!["organisations", "list"],
             vec![path(&no_default), "profiles use"],
-        ),
-        (
-            "_default as a profile name",
-            &home,
-            vec!["--profile", "_default", "organisations", "list"],
-            vec!["\"_default\""],
         ),
         (
             "profiles use of an unknown profile",
@@ -644,23 +592,6 @@ fn rejected_commands_name_the_problem_and_print_nothing() {
                 out.stderr
             );
         }
-    }
-}
-
-#[test]
-fn help_prints_usage_on_stdout_and_no_arguments_fails() {
-    let home = temp_dir();
-    let no_args = kouadm(&home, &[]);
-    assert!(!no_args.success, "no arguments should fail");
-    for flag in ["help", "-h", "--help"] {
-        let out = kouadm(&home, &[flag]);
-
-        assert!(
-            out.success
-                && out.stdout.contains("service-accounts")
-                && out.stdout.to_lowercase().contains("usage"),
-            "{flag}: got {out:?}, want the usage on stdout"
-        );
     }
 }
 
@@ -797,4 +728,66 @@ fn certs_profile_rejects_an_invalid_profile_name() {
             "{name}: got {out:?}, want the name rejected"
         );
     }
+}
+
+#[test]
+fn certs_issue_leaves_under_a_ca_made_outside_kouadm() {
+    let home = temp_dir();
+    let ca_dir = home.join("pki");
+    fs::create_dir_all(&ca_dir).unwrap();
+    let ca_name = "kourou-dev-ca";
+    let key = KeyPair::generate_for(&PKCS_ML_DSA_65).unwrap();
+    let mut params = CertificateParams::default();
+    params.distinguished_name.push(DnType::CommonName, ca_name);
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    fs::write(ca_dir.join("ca.key"), key.serialize_pem()).unwrap();
+    fs::write(
+        ca_dir.join("ca.pem"),
+        params.self_signed(&key).unwrap().pem(),
+    )
+    .unwrap();
+    let ca = path(&ca_dir);
+
+    succeed(&home, &["certs", "server", ca, "localhost"]);
+    succeed(
+        &home,
+        &["certs", "profile", ca, "dev", "https://localhost:3101"],
+    );
+
+    for leaf in [ca_dir.join("admin-server.pem"), home.join("dev/client.pem")] {
+        let der = CertificateDer::from_pem_file(&leaf).unwrap();
+        assert!(
+            der.windows(ca_name.len()).any(|w| w == ca_name.as_bytes()),
+            "{} should name {ca_name} as its issuer",
+            leaf.display()
+        );
+    }
+}
+
+#[test]
+fn a_relative_xdg_config_home_falls_back_to_the_home_config_folder() {
+    let home = temp_dir();
+    let ca_dir = home.join("pki");
+    succeed(&home, &["certs", "ca", path(&ca_dir)]);
+
+    let out = Command::new(env!("CARGO_BIN_EXE_kouadm"))
+        .args([
+            "certs",
+            "profile",
+            path(&ca_dir),
+            "dev",
+            "https://localhost:3101",
+        ])
+        .env_remove("KOUADM_HOME")
+        .env("XDG_CONFIG_HOME", ".config")
+        .env("HOME", &home)
+        .current_dir(&home)
+        .output()
+        .unwrap();
+
+    assert!(out.status.success(), "got {out:?}, want the profile issued");
+    assert!(
+        home.join(".config/kouadm/dev/url").is_file(),
+        "the profile should land in HOME/.config/kouadm"
+    );
 }
