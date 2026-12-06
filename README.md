@@ -35,57 +35,23 @@ In a second terminal, start the admin process, which first issues dev ML-DSA cer
 make admin
 ```
 
-Admin clients must be Go 1.27 or later for now, since curl and other OpenSSL clients never present an ML-DSA certificate, see [ADR 0004](docs/adr/0004-admin-process-post-quantum-mtls.md).
+curl and other OpenSSL clients never present an ML-DSA certificate, so they cannot call the admin API, see [ADR 0004](docs/adr/0004-admin-process-post-quantum-mtls.md).
 
-```go
-package main
+Use the `kouadm` CLI instead, whose `dev` profile `make admin` writes to `.certs/kouadm/` and makes the default, where the dev container's `KOUADM_HOME` points:
 
-import (
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"os"
-	"strings"
-)
-
-func main() {
-	cert, err := tls.LoadX509KeyPair(".certs/admin-client.pem", ".certs/admin-client.key")
-	if err != nil {
-		panic(err)
-	}
-	ca, err := os.ReadFile(".certs/ca.pem")
-	if err != nil {
-		panic(err)
-	}
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(ca)
-	client := &http.Client{Transport: &http.Transport{
-		TLSClientConfig: &tls.Config{Certificates: []tls.Certificate{cert}, RootCAs: roots},
-	}}
-
-	res, err := client.Post("https://localhost:3101/admin/organisations", "application/json", strings.NewReader(`{"name":"acme"}`))
-	if err != nil {
-		panic(err)
-	}
-	defer res.Body.Close()
-	var org struct{ ID string }
-	json.NewDecoder(res.Body).Decode(&org)
-
-	res, err = client.Post("https://localhost:3101/admin/organisations/"+org.ID+"/service-accounts", "application/json", strings.NewReader(`{"name":"pipeline"}`))
-	if err != nil {
-		panic(err)
-	}
-	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
-	fmt.Println(string(body))
-}
+```bash
+go run ./client/cmd/kouadm organisations create acme
+go run ./client/cmd/kouadm service-accounts create <org_id> pipeline
 ```
 
-- The second answer holds the service account's `key`, shown once.
+- `make build` also builds it as `bin/kouadm`.
+- `organisations create` prints the organisation's ID, which `service-accounts create` takes.
+- `service-accounts create` prints the service account's `key` as the last line of stdout, shown once.
 - Use that key on the client routes described in [docs/API.md](docs/API.md).
+- Run `kouadm help` for every command, and add `--json` to print JSON instead of a table.
+- Outside the dev container, each profile is a folder of `KOUADM_HOME` (`kouadm` in the user config directory by default) holding `url`, `client.pem`, `client.key` and `ca.pem`.
+- `kouadm profiles use <name>` makes a profile the default by writing its name to the `_default` file, and `--profile <name>` overrides it for one command.
+- Go programs can call the admin API with the `client/admin` package.
 
 ## Services
 
@@ -108,7 +74,7 @@ func main() {
 | `make migrate-up` | Apply pending migrations to `DATABASE_URL`. |
 | `make migrate-down` | Revert the latest migration.            |
 | `make migrate-reset` | Revert every migration on `DATABASE_URL` and reapply them. |
-| `make build`     | Build the binaries into `bin/`.           |
+| `make build`     | Build the binaries, `kouadm` included, into `bin/`. |
 | `make test`      | Run the tests.                            |
 | `make lint-check` | Lint with golangci-lint.                 |
 | `make fmt-apply` | Format with gofmt.                        |
@@ -119,6 +85,8 @@ Run `make` alone to list every command.
 
 ```
 core/domain/                              domain packages, one per concept (model, organisation, serviceaccount), stdlib only
+client/admin/                             admin API Go library, stdlib and core only, and cli/ the kouadm commands
+client/cmd/kouadm/                        kouadm CLI entrypoint
 server/api/                               API module: routes, and cmd/api and cmd/migrate entrypoints
 server/admin/                             admin module: admin routes, and cmd/admin entrypoint
 server/worker/                            worker module: cmd/worker entrypoint

@@ -141,6 +141,7 @@
 - A connection with no peer certificate that reaches a handler answers `401` with an empty body.
 - Clients must be Go 1.27 or later for now, since OpenSSL clients such as curl never present an ML-DSA certificate.
 - The admin port has no `/healthz`.
+- The `kouadm` CLI and the Go library `client/admin` call these routes, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Route | Result |
 | ----- | ------ |

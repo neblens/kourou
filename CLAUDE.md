@@ -9,7 +9,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - The API is Go; the worker (Go) checks uploaded models in throwaway runners (Python containers it starts); the check runner and the ONNX Runtime export runner are wired.
 - Clients are software calling with a service account, never people: there is no UI.
 - An install needs only a Postgres database, one bucket or directory, a link key, the admin TLS certificates and a size-capped jobs volume, and serves one or many organisations, starting with a default one.
-- Operators manage organisations and service accounts through the admin API, served by the admin process over post-quantum mutual TLS; storage limits and the CLI wrapping it are not built yet.
+- Operators manage organisations and service accounts through the admin API, served by the admin process over post-quantum mutual TLS; the `kouadm` CLI wraps it, and storage limits are not built yet.
 - Every byte passes through the API, and the storage is never reachable from outside.
 - An uploaded model is hostile: only a runner with no network, secret or storage access opens it.
 - One public edition under the Elastic License 2.0: a hosted offering is a separate app calling the admin API, see [common-architecture.md](.claude/rules/common-architecture.md).
