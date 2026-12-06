@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -53,7 +54,7 @@ func TestMain(m *testing.M) {
 }
 
 func setup(ctx context.Context, db *postgres.DB) error {
-	if _, err := db.Up(ctx); err != nil {
+	if err := migrateUp(ctx); err != nil {
 		return err
 	}
 	bucket := s3.New(storageConfig())
@@ -72,6 +73,18 @@ func setup(ctx context.Context, db *postgres.DB) error {
 	var err error
 	testAPI, err = New(testConfig)
 	return err
+}
+
+func migrateUp(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "cargo", "run", "-q", "-p", "kourou-admin-server", "--", "migrate", "up")
+	cmd.Dir = "../.."
+	cmd.Env = append(os.Environ(), "DATABASE_URL="+os.Getenv("TEST_DATABASE_URL"))
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("migrate up: %w: %s", err, stderr.String())
+	}
+	return nil
 }
 
 func storageConfig() s3.Config {
