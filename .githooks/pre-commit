@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+set -e
+
+git diff --cached --name-only --diff-filter=ACMR | grep -qE '(\.rs|Cargo\.toml|Cargo\.lock)$' || exit 0
+
+make rust-fmt-check rust-lint-check

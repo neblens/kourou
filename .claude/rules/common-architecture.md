@@ -2,7 +2,8 @@
 
 ## Components
 
-- Components as in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): the API and the worker in Go, the runners in Python.
+- Components as in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): the API, the admin process and the worker in Go, the `kouadm` CLI and its admin client in Rust, the runners in Python.
+- The project moves to Rust one component at a time.
 - The API serves every client request and streams every byte between clients and the storage, and an admin process serves the admin API.
 - The worker claims export and check jobs from a Postgres table and starts one throwaway runner per job through a runner backend.
 - Domain code depends on the `Repository`, `Storage` and `RunnerBackend` interfaces only, never on one implementation.
@@ -21,11 +22,12 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the admin library in `admin/`, the CLI commands in `admin/cli/`), and under `server/` one module per service (`api/` with `cmd/migrate`, `admin/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy) and under `server/` one module per service (`api/` with `cmd/migrate`, `admin/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
 - All server code lives under `server/`.
-- `core` stays stdlib only and never imports `server/`, so Go client libraries in this repo can depend on it.
-- `client` imports only the stdlib and `core`, never `server/`.
-- Each entrypoint, the `kouadm` CLI included, lives under its module's `cmd/<binary>/`.
+- A Cargo workspace (root `Cargo.toml`): `client/admin/` (the `kourou-admin` library, the admin API client) and `client/kouadm/` (the `kouadm` CLI).
+- `core` stays stdlib only and never imports `server/`.
+- The client crates import no server code, and `kouadm` reaches the admin API only through `kourou-admin`.
+- Each Go entrypoint lives under its module's `cmd/<binary>/`.
 - No service module imports another.
 - Add a new module to `go.work` only: the makefile and CI derive the module list from it.
 - Runner code will live in `runners/`, never imported by Go.

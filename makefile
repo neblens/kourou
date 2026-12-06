@@ -1,8 +1,7 @@
 .PHONY: admin worker
 
 MODULES = $(shell go list -f '{{.Dir}}/...' -m)
-MLDSA_REQ = openssl req -x509 -newkey mldsa65 -provparam ml-dsa.output_formats=seed-only -nodes -keyout $(@:.pem=.key) -out $@
-MLDSA_LEAF = $(MLDSA_REQ) -days 3650 -CA .certs/ca.pem -CAkey .certs/ca.key -addext basicConstraints=critical,CA:FALSE
+KOUADM = cargo run -q -p kouadm --
 
 default: help
 
@@ -18,27 +17,26 @@ admin: admin-certs						## Start the admin API on port 3101 with the dev certifi
 admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev ML-DSA admin certificates and the default kouadm profile into .certs/ if missing
 
 .certs/ca.pem:
-	@mkdir -p .certs
-	@$(MLDSA_REQ) -days 3650 -subj /CN=kourou-dev-ca -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign
+	@$(KOUADM) certs ca .certs
 
 .certs/admin-server.pem: .certs/ca.pem
-	@$(MLDSA_LEAF) -subj /CN=localhost -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth
+	@$(KOUADM) certs server .certs localhost
 
 .certs/kouadm/dev/client.pem: .certs/ca.pem
-	@mkdir -p $(@D)
-	@$(MLDSA_LEAF) -subj /CN=kourou-dev-operator -addext extendedKeyUsage=clientAuth
-	@cp .certs/ca.pem $(@D)/ca.pem
-	@echo https://localhost:3101 > $(@D)/url
-	@echo dev > .certs/kouadm/_default
+	@KOUADM_HOME=.certs/kouadm $(KOUADM) certs profile .certs dev https://localhost:3101
+	@KOUADM_HOME=.certs/kouadm $(KOUADM) profiles use dev
 
 worker:									## Start the worker checking stored models
 	@go run ./server/worker/cmd/worker
 
 build:									## Build the binaries into bin/
 	@go build -o bin/ work
+	@cargo build -q --release -p kouadm
+	@cp target/release/kouadm bin/kouadm
 
 test:									## Run the tests
 	@go test work
+	@cargo test -q --workspace
 
 runner-image:							## Build the check runner image
 	@docker build -q -t kourou-check runners/check
@@ -57,17 +55,29 @@ runner-test:							## Run the check and export runner tests with local Python
 	@cd runners/check && python3 -m unittest
 	@python3 -m unittest discover -s runners/export/tests
 
-lint-check:								## Lint without writing fixes
+lint-check: go-lint-check rust-lint-check	## Lint without writing fixes
+
+go-lint-check:
 	@golangci-lint run $(MODULES)
+
+rust-lint-check:
+	@cargo clippy -q --workspace --all-targets -- -D warnings
 
 lint-apply:								## Lint and write fixes
 	@golangci-lint run --fix $(MODULES)
+	@cargo clippy -q --workspace --all-targets --fix --allow-dirty -- -D warnings
 
-fmt-check:								## Check formatting
+fmt-check: go-fmt-check rust-fmt-check	## Check formatting
+
+go-fmt-check:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+rust-fmt-check:
+	@cargo fmt --check
 
 fmt-apply:								## Format files
 	@gofmt -w .
+	@cargo fmt
 
 migrate-up:								## Apply pending migrations to DATABASE_URL
 	@go run ./server/api/cmd/migrate up
