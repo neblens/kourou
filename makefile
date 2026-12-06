@@ -55,16 +55,24 @@ runner-test:							## Run the check and export runner tests with local Python
 	@cd runners/check && python3 -m unittest
 	@python3 -m unittest discover -s runners/export/tests
 
-lint-check:								## Lint without writing fixes
+lint-check: go-lint-check rust-lint-check	## Lint without writing fixes
+
+go-lint-check:
 	@golangci-lint run $(MODULES)
+
+rust-lint-check:
 	@cargo clippy -q --workspace --all-targets -- -D warnings
 
 lint-apply:								## Lint and write fixes
 	@golangci-lint run --fix $(MODULES)
 	@cargo clippy -q --workspace --all-targets --fix --allow-dirty -- -D warnings
 
-fmt-check:								## Check formatting
+fmt-check: go-fmt-check rust-fmt-check	## Check formatting
+
+go-fmt-check:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+rust-fmt-check:
 	@cargo fmt --check
 
 fmt-apply:								## Format files

@@ -24,7 +24,13 @@ jobs:
         with:
           version: v2.15.0
           install-only: true
-      - run: make lint-check fmt-check
+      - run: make go-lint-check go-fmt-check
+
+  rust-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make rust-fmt-check rust-lint-check
 
   runner-test:
     runs-on: ubuntu-latest
