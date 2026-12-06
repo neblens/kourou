@@ -37,12 +37,17 @@
       "version": "3.14",
       "installTools": false
     },
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "1.100.1",
+      "profile": "minimal",
+      "components": "rust-analyzer,rust-src,rustfmt,clippy"
+    },
     "./claude-code": {},
     "./gh": {}
   },
   "customizations": {
     "vscode": {
-      "extensions": ["golang.go"],
+      "extensions": ["golang.go", "rust-lang.rust-analyzer"],
       "settings": {
         "dev.containers.dockerCredentialHelper": false,
         "dev.containers.copyGitConfig": false,
