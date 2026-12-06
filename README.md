@@ -93,6 +93,9 @@ On a machine you trust, keeping the CA key there:
 
 Run `make` alone to list every command.
 
+- A pre-commit hook in `.githooks/` runs `cargo fmt --check` and clippy when a commit stages Rust files.
+- The dev container enables it, and elsewhere `git config core.hooksPath .githooks` does.
+
 ## Layout
 
 ```
