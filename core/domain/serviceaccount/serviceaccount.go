@@ -28,14 +28,8 @@ type ServiceAccount struct {
 	WithdrawnAt    *time.Time `json:"withdrawn_at"`
 }
 
-type Registered struct {
-	ServiceAccount
-	Key string `json:"key"`
-}
-
 type Repository interface {
 	Register(ctx context.Context, organisationID, name string, keyHash []byte) (ServiceAccount, error)
-	List(ctx context.Context, organisationID string) ([]ServiceAccount, error)
 	Withdraw(ctx context.Context, organisationID, id string) error
 	ActiveByKeyHash(ctx context.Context, keyHash []byte) (ServiceAccount, error)
 }

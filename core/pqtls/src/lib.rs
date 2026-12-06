@@ -67,3 +67,29 @@ pub fn ml_dsa_key(path: &Path) -> Result<PrivateKeyDer<'static>, String> {
     }
     Ok(key)
 }
+
+pub fn ml_dsa_certificates(path: &Path) -> Result<Vec<CertificateDer<'static>>, String> {
+    let certs = certificates(path)?;
+    for (i, cert) in certs.iter().enumerate() {
+        let anchor = webpki::anchor_from_trusted_cert(cert)
+            .map_err(|e| format!("parse {}: {e}", path.display()))?;
+        if !carries_ml_dsa_key(anchor.subject_public_key_info.as_ref()) {
+            return Err(format!(
+                "{} holds certificate {}, which carries no ML-DSA key",
+                path.display(),
+                i + 1
+            ));
+        }
+    }
+    Ok(certs)
+}
+
+fn carries_ml_dsa_key(spki: &[u8]) -> bool {
+    ml_dsa_only().all.iter().any(|verifier| {
+        let alg = verifier.public_key_alg_id();
+        let alg = alg.as_ref();
+        spki.first() == Some(&0x30)
+            && spki.get(1).map(|&len| usize::from(len)) == Some(alg.len())
+            && spki.get(2..2 + alg.len()) == Some(alg)
+    })
+}
