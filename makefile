@@ -15,7 +15,7 @@ dev:									## Start the API on port 3100
 admin: admin-certs						## Start the admin API on port 3101 with the dev certificates
 	@go run ./server/admin/cmd/admin
 
-admin-certs: .certs/admin-server.pem .certs/admin-client.pem	## Issue dev ML-DSA admin certificates into .certs/ if missing
+admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev ML-DSA admin certificates and the default kouadm profile into .certs/ if missing
 
 .certs/ca.pem:
 	@mkdir -p .certs
@@ -24,8 +24,12 @@ admin-certs: .certs/admin-server.pem .certs/admin-client.pem	## Issue dev ML-DSA
 .certs/admin-server.pem: .certs/ca.pem
 	@$(MLDSA_LEAF) -subj /CN=localhost -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth
 
-.certs/admin-client.pem: .certs/ca.pem
+.certs/kouadm/dev/client.pem: .certs/ca.pem
+	@mkdir -p $(@D)
 	@$(MLDSA_LEAF) -subj /CN=kourou-dev-operator -addext extendedKeyUsage=clientAuth
+	@cp .certs/ca.pem $(@D)/ca.pem
+	@echo https://localhost:3101 > $(@D)/url
+	@echo dev > .certs/kouadm/_default
 
 worker:									## Start the worker checking stored models
 	@go run ./server/worker/cmd/worker
