@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["client/admin", "client/kouadm"]
+
+[workspace.package]
+edition = "2024"
+license = "Elastic-2.0"
+publish = false
+
+[workspace.dependencies]
+kourou-admin = { path = "client/admin" }
+aws-lc-rs = "1"
+clap = { version = "4", features = ["derive"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "prefer-post-quantum"] }
+rustls-pki-types = { version = "1", features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = "0.3"
+tokio = { version = "1", features = ["rt", "macros"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
