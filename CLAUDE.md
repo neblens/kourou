@@ -28,4 +28,4 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - `make test`: run the Go and Rust tests (`go test ./<package>/...` for one Go package, `cargo test -p <crate>` for one crate).
 - `make lint-apply` / `lint-check`: golangci-lint and clippy with/without writing fixes.
 - `make fmt-apply` / `fmt-check`: gofmt and cargo fmt with/without writing fixes.
-- `make migrate-up` / `migrate-down` / `migrate-reset`: apply pending migrations, revert the latest, or revert all and reapply, on `DATABASE_URL`.
+- `make migrate-up` / `migrate-down` / `migrate-reset`: apply pending sqlx migrations, revert the latest, or revert all and reapply, on `DATABASE_URL`, through the admin binary.

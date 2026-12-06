@@ -8,7 +8,7 @@ paths:
 
 ## Std first
 
-- The approved crates are reqwest, tokio, clap, rustls with aws-lc-rs, rustls-pki-types, rcgen, serde with serde_json, time, axum (`http1`, `http2`), sqlx (`runtime-tokio`, `tls-rustls-aws-lc-rs`, `postgres`, `time`, `uuid`, `macros`), hyper, hyper-util, tokio-rustls, rustls-webpki, socket2 and uuid (`v7`, `serde`).
+- The approved crates are reqwest, tokio, clap, rustls with aws-lc-rs, rustls-pki-types, rcgen, serde with serde_json, time, axum (`http1`, `http2`), sqlx (`runtime-tokio`, `tls-rustls-aws-lc-rs`, `postgres`, `time`, `uuid`, `macros`, `migrate`), hyper, hyper-util, tokio-rustls, rustls-webpki, socket2 and uuid (`v7`, `serde`).
 - reqwest's `http2` feature is allowed in server dev-dependencies only.
 - Any other crate follows `common-dependencies.md`, `anyhow` and `thiserror` included.
 

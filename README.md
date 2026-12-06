@@ -83,7 +83,7 @@ On a machine you trust, keeping the CA key there:
 | ---------------- | ----------------------------------------- |
 | `make dev`       | Start the API on port 3100.               |
 | `make admin`     | Start the admin process on port 3101 with dev certificates, through `cargo run`. |
-| `make migrate-up` | Apply pending migrations to `DATABASE_URL`. |
+| `make migrate-up` | Apply pending migrations to `DATABASE_URL`, through the admin binary. |
 | `make migrate-down` | Revert the latest migration.            |
 | `make migrate-reset` | Revert every migration on `DATABASE_URL` and reapply them. |
 | `make build`     | Build the Go and Rust binaries, `admin` and `kouadm` included, into `bin/`. |
@@ -103,12 +103,12 @@ core/domain/                              domain packages, one per concept (mode
 core/pqtls/                               kourou-pqtls Rust crate: the post-quantum TLS policy, shared by the admin client and server
 client/admin/                             kourou-admin Rust library, the admin API client
 client/kouadm/                            kouadm Rust CLI
-server/api/                               API module: routes, and cmd/api and cmd/migrate entrypoints
+server/api/                               API module: routes, and cmd/api entrypoint
 server/admin/                             kourou-admin-server Rust crate: admin routes, and the admin binary
 server/worker/                            worker module: cmd/worker entrypoint
 server/common/web/                        HTTP helpers shared by the API and the admin process
 server/common/driver/postgres/            database driver: SQL queries
-server/common/driver/postgres/migrations/ SQL migrations
+server/common/driver/postgres/migrations/ sqlx SQL migrations, applied by the admin binary
 server/common/driver/storage/             storage drivers (s3, fs)
 server/common/driver/runner/              runner backends (docker, local)
 docs/                                     product, domain and architecture
