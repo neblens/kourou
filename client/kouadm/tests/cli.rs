@@ -67,35 +67,18 @@ fn path(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
-fn run(program: &Path, root: &Path, args: &[&str], database: &str) {
-    let out = Command::new(program)
-        .args(args)
-        .current_dir(root)
-        .env("DATABASE_URL", database)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{} {args:?} failed: {}",
-        program.display(),
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
 fn admin() -> &'static Admin {
     static ADMIN: OnceLock<Admin> = OnceLock::new();
     ADMIN.get_or_init(|| {
         let database = std::env::var("TEST_DATABASE_URL")
             .expect("TEST_DATABASE_URL must point at a test Postgres");
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let dir = temp_dir();
-        run(
-            Path::new("go"),
-            &root,
-            &["build", "-o", path(&dir), "./server/api/cmd/migrate"],
-            &database,
-        );
-        run(&dir.join("migrate"), &root, &["up"], &database);
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(kourou_admin_server::migrate(&database, "up"))
+            .unwrap();
         let ca_dir = dir.join("pki");
         succeed(&dir, &["certs", "ca", path(&ca_dir)]);
         succeed(&dir, &["certs", "server", path(&ca_dir), "localhost"]);

@@ -1,7 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Once};
 
@@ -100,17 +99,17 @@ fn database_url() -> String {
     let url = std::env::var("TEST_DATABASE_URL")
         .expect("TEST_DATABASE_URL must point at a test Postgres");
     MIGRATE.call_once(|| {
-        let out = Command::new("go")
-            .args(["run", "./server/api/cmd/migrate", "up"])
-            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-            .env("DATABASE_URL", &url)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "migrate up failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        let url = url.clone();
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(kourou_admin_server::migrate(&url, "up"))
+        })
+        .join()
+        .unwrap()
+        .unwrap();
     });
     url
 }
@@ -122,11 +121,15 @@ pub struct Pki {
 }
 
 pub fn pki() -> Pki {
+    pki_on(database_url())
+}
+
+pub fn pki_on(database_url: String) -> Pki {
     let ca = authority(ML_DSA);
     let server = ca.issue(ML_DSA, ExtendedKeyUsagePurpose::ServerAuth);
     let dir = temp_dir();
     let config = Config {
-        database_url: database_url(),
+        database_url,
         cert_file: write(&dir, "server.pem", &server.pem),
         key_file: write(&dir, "server.key", &server.key.serialize_pem()),
         client_ca_file: write(&dir, "ca.pem", &ca.pem),

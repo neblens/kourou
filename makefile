@@ -80,10 +80,10 @@ fmt-apply:								## Format files
 	@cargo fmt
 
 migrate-up:								## Apply pending migrations to DATABASE_URL
-	@go run ./server/api/cmd/migrate up
+	@cargo run -q -p kourou-admin-server -- migrate up
 
 migrate-down:							## Revert the latest migration on DATABASE_URL
-	@go run ./server/api/cmd/migrate down
+	@cargo run -q -p kourou-admin-server -- migrate down
 
 migrate-reset:							## Revert every migration on DATABASE_URL and reapply them
-	@go run ./server/api/cmd/migrate reset --yes
+	@cargo run -q -p kourou-admin-server -- migrate reset --yes

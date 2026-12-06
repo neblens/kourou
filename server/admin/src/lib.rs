@@ -37,11 +37,7 @@ pub struct Admin {
 impl Admin {
     pub async fn new(cfg: &Config) -> Result<Admin, String> {
         let tls = tls::server_config(&cfg.cert_file, &cfg.key_file, &cfg.client_ca_file)?;
-        let pool = PgPoolOptions::new()
-            .acquire_timeout(DATABASE_TIMEOUT)
-            .connect(&cfg.database_url)
-            .await
-            .map_err(|e| format!("open database: {e}"))?;
+        let pool = connect(&cfg.database_url).await?;
         migrations::require_current(&pool).await?;
         Ok(Admin {
             tls: Arc::new(tls),
@@ -58,6 +54,18 @@ impl Admin {
     }
 }
 
+pub async fn migrate(database_url: &str, command: &str) -> Result<(), String> {
+    if !["up", "down", "reset --yes"].contains(&command) {
+        return Err("usage: admin migrate up|down|reset --yes".to_string());
+    }
+    let pool = connect(database_url).await?;
+    match command {
+        "up" => migrations::up(&pool).await,
+        "down" => migrations::down(&pool).await,
+        _ => migrations::reset(&pool).await,
+    }
+}
+
 pub async fn run(cfg: Config, port: u16) -> Result<(), String> {
     let admin = Admin::new(&cfg).await?;
     let shutdown = server::shutdown_signal()?;
@@ -68,6 +76,14 @@ pub async fn run(cfg: Config, port: u16) -> Result<(), String> {
     .map_err(|e| format!("listen on port {port}: {e}"))?;
     eprintln!("admin listening on port {port}");
     admin.serve(listener, shutdown).await
+}
+
+async fn connect(database_url: &str) -> Result<PgPool, String> {
+    PgPoolOptions::new()
+        .acquire_timeout(DATABASE_TIMEOUT)
+        .connect(database_url)
+        .await
+        .map_err(|e| format!("open database: {e}"))
 }
 
 fn dual_stack(port: u16) -> io::Result<std::net::TcpListener> {
