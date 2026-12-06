@@ -34,7 +34,7 @@ Do:
 - Write an ADR (`docs/adr/00NN-kebab-title.md`) only for a strong architectural choice per `common-architecture.md`, never for a feature.
 - One run proves red and one proves green for every case of a rule, never one per case.
 - Never re-run a suite whose files you have not touched, and never poll a backgrounded run with `until grep`.
-- End on one `go test` of your packages plus `make lint-check fmt-check`, the lead running the full gate.
+- End on one `go test` of your packages, or `cargo test -p <crate>` for Rust, plus `make lint-check fmt-check`, the lead running the full gate.
 - Report a flaky suite honestly and don't hammer it.
 - One line per bullet, no prose outside the template.
 

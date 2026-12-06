@@ -1,6 +1,7 @@
 ---
 paths:
   - "**/*.go"
+  - "**/*.rs"
 ---
 
 # Testing
@@ -33,12 +34,13 @@ BOUNDARY finds candidates (boundary and out-of-range values, unexpected input, n
 - Red, green, refactor.
 - Arrange-Act-Assert, one behavior per test.
 - Test HTTP endpoints through `httptest` against the real handler, real Postgres and real S3 from the devcontainer, never mocks of them.
+- In Rust, integration tests in a crate's `tests/` drive its binary or public API against real servers and real Postgres, and a `#[cfg(test)] mod tests` covers only pure logic.
 - Each test owns the data it creates and never relies on another test's rows or objects.
 - Keep tests fast and repeatable whatever the date, network, or order.
 - No shared mutable state between tests.
-- A failure names its own reason: `t.Fatalf("status = %d, want %d", got, want)`.
-- Name the test after the behavior: `TestUploadWithAWrongChecksumIsRefusedAsDamaged`, never `TestUpload2`.
-- Compare whole values (`reflect.DeepEqual`, or `cmp.Diff` if approved), since asserting one field lets the rest regress.
-- Put accepted and rejected cases in separate tables, each row with a `name` for `t.Run`.
+- A failure names its own reason: `t.Fatalf("status = %d, want %d", got, want)` in Go, `assert_eq!(got, want, "status")` in Rust.
+- Name the test after the behavior: `TestUploadWithAWrongChecksumIsRefusedAsDamaged` in Go, `upload_with_a_wrong_checksum_is_refused_as_damaged` in Rust, never `TestUpload2`.
+- Compare whole values (`reflect.DeepEqual` or `cmp.Diff` if approved in Go, `assert_eq!` on the whole value in Rust), since asserting one field lets the rest regress.
+- Put accepted and rejected cases in separate tables, each row with a `name` for `t.Run` in Go, or named in the assertion message in Rust.
 - Only update a test to make it pass if the domain rule changed; otherwise it caught a regression, so fix the code.
 - Pruning tests that duplicate existing coverage is a separate pass, see the `cleanup-tests` skill.

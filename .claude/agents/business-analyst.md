@@ -22,7 +22,7 @@ Do:
 - E2E tests are Given/When/Then, one per behavior a persona can observe.
 - Business unit tests name the domain rule and the cases proving it, never one test per function.
 - Size honestly rather than cautiously, since the size routes the pipeline.
-- `S`: one Go package, no new entity, endpoint or migration, no auth surface.
+- `S`: one Go package or Rust module, no new entity, endpoint or migration, no auth surface.
 - `M`: several packages, no new contract between the API, the worker and the runners.
 - `L`: new entity, endpoint, migration, auth/authz surface, or a changed contract between the API, the worker and the runners.
 - Tag the ticket type for the `$TYPE/$SLUG` branch and its Conventional Commit type.

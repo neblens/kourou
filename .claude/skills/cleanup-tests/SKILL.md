@@ -9,15 +9,15 @@ Every test must be able to fail. Name the edit that breaks it, or delete it.
 
 ## Scope
 
-- Every `_test.go` file the branch touches, pre-existing tests included.
+- Every `_test.go` file, Rust `tests/*.rs` file, and `.rs` file holding a `#[cfg(test)]` module that the branch touches, pre-existing tests included.
 - Not the whole repo.
 - Tests only: never edit source.
 - Never delete a red test: a failing test is a bug report.
 
 ## Workflow
 
-1. List the files: `git diff --name-only --diff-filter=d origin/main...HEAD -- '*_test.go'` (`git fetch origin main` first if stale).
-2. Baseline: `go test ./... -v 2>&1 | grep -c '^=== RUN'`, and record the failures: the run must stay green.
+1. List the files: `git diff --name-only --diff-filter=d origin/main...HEAD -- '*_test.go' '*.rs'`, keeping the `.rs` files with tests (`git fetch origin main` first if stale).
+2. Baseline: `go test ./... -v 2>&1 | grep -c '^=== RUN'` and `cargo test --workspace 2>&1 | grep -c '^test '`, and record the failures: the run must stay green.
 3. Read each test file whole, and the source it tests: a test's value is decided by the implementation, not by how it reads.
 4. Verdict each test or table row: delete, collapse, or merge.
 5. Run the gate and report.

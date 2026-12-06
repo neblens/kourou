@@ -1,6 +1,7 @@
 ---
 paths:
   - "**/*.go"
+  - "**/*.rs"
 ---
 
 # Coding style
@@ -62,4 +63,14 @@ for _, b := range builds {
 // Correct
 // a stored version never changes, so a build of it never goes stale
 if existing != nil {
+```
+
+```rust
+// Wrong
+// write the default profile name
+fs::write(home.join(DEFAULT_PROFILE), name)?;
+
+// Correct
+// shortcut: no file lock, two operators switching at once keep the last write
+fs::write(home.join(DEFAULT_PROFILE), name)?;
 ```
