@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
-Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
+Built so far: the API and the admin process with its `kouadm` CLI and its Rust admin client, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
 
 ## Overview
 
@@ -25,7 +25,8 @@ flowchart LR
 ### API
 
 - Go, `server/api/cmd/api`, stdlib `net/http`, port 3100 in development.
-- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only, so Go client libraries can depend on it), `client/` holds the admin API library and the `kouadm` CLI (stdlib and `core` only, never `server/`), and `server/` holds every server module: `api/` (with `cmd/migrate`), `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
+- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only), and `server/` holds every server module: `api/` (with `cmd/migrate`), `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
+- A Cargo workspace at the root holds `client/admin` (the `kourou-admin` library) and `client/kouadm` (the `kouadm` CLI), which import no server code.
 - No service module imports another.
 - `api` serves the client routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
 - Answers `404` on `/admin/`, which only the admin process serves.
@@ -55,12 +56,12 @@ flowchart LR
 - Has no `/healthz`, so probes use TCP.
 - Has no CRL: revoke a certificate by removing it from the bundle, or rotating the CA, and restarting, since certificates are read at startup only.
 - ML-DSA keys must be PKCS#8 seed-only, generated with `-provparam ml-dsa.output_formats=seed-only`.
-- Clients must be Go 1.27 or later for now, since Go 1.27 servers leave ML-DSA out of `signature_algorithms_cert` (go.dev/issue/82536) and OpenSSL clients never present their certificate.
+- Clients must be Go 1.27 or later or rustls-based for now, since Go 1.27 servers leave ML-DSA out of `signature_algorithms_cert` (go.dev/issue/82536) and OpenSSL clients never present their certificate.
 - Creates and lists organisations.
 - Sets an organisation's storage limit in bytes, `-1` meaning unlimited, and returns its used and available storage.
 - Registers, lists and withdraws an organisation's service accounts, returning a new service account key once, never again.
-- The `kouadm` CLI (`client/cmd/kouadm`) calls the admin API for operators through the Go library `client/admin`, so it holds no logic of its own.
-- The library enforces the server's TLS policy, shared through `core/pqtls`: TLS 1.3, an ML-KEM key exchange and an ML-DSA client certificate.
+- The `kouadm` CLI (`client/kouadm`, Rust) calls the admin API for operators through the `kourou-admin` library (`client/admin`), so it holds no logic of its own.
+- The library enforces the TLS policy itself: TLS 1.3, an ML-KEM key exchange and ML-DSA keys across the whole chain, with an ML-DSA client certificate.
 - It verifies the server against the profile's CA file and refuses a server chain holding a non ML-DSA key.
 - The library refuses a URL that is not `https` or carries credentials, a query or a fragment, never follows a redirect and never retries.
 - Each profile is a folder holding `url`, `client.pem`, `client.key` and `ca.pem`, and `--profile` picks one, else the profile named in the `_default` file.
@@ -68,6 +69,9 @@ flowchart LR
 - The profile folders live in `KOUADM_HOME`, else `kouadm` in the user config directory, and the CLI alone reads them, on the operator's machine.
 - It lists and creates organisations, sets an organisation's archive cap, and lists, creates and withdraws service accounts, printing tables or, with `--json`, the same fields as JSON.
 - A withdrawn service account stays listed with its withdrawal date.
+- `kouadm certs ca <dir>` issues the CA, `certs server <dir> <dns_name>...` the admin server certificate, and `certs profile <dir> <name> <url>` a profile with its client certificate, each valid 3650 days.
+- Every key is a seed-only ML-DSA-65 key in a file of mode 0600, and `certs` never overwrites an existing file or profile.
+- The CA key must sit on the machine issuing profiles, and certificate renewal and revocation are not built yet.
 - Storage limit commands are not built yet.
 
 ### Worker

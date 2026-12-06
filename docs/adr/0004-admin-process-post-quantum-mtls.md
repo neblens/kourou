@@ -31,3 +31,5 @@ Accepted.
 - Certificates are read at startup only.
 - There is no `/healthz` on the admin port, so probes use TCP.
 - ML-DSA keys must be PKCS#8 seed-only, since Go refuses OpenSSL's default format.
+- `kouadm certs` issues the certificates.
+- A Rust client built on rustls (`kouadm`) presents its ML-DSA certificate to the Go admin process, proven against it, so the "Go 1.27 clients only" limit applies to OpenSSL-based clients.
