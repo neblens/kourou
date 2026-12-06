@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
-Built so far: the API and the admin process, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
+Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
 
 ## Overview
 
@@ -25,7 +25,7 @@ flowchart LR
 ### API
 
 - Go, `server/api/cmd/api`, stdlib `net/http`, port 3100 in development.
-- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` (stdlib only, so future Go client libraries can depend on it), and `server/` holds every server module: `api/` (with `cmd/migrate`), `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
+- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only, so Go client libraries can depend on it), `client/` holds the admin API library and the `kouadm` CLI (stdlib and `core` only, never `server/`), and `server/` holds every server module: `api/` (with `cmd/migrate`), `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
 - No service module imports another.
 - `api` serves the client routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
 - Answers `404` on `/admin/`, which only the admin process serves.
@@ -59,7 +59,16 @@ flowchart LR
 - Creates and lists organisations.
 - Sets an organisation's storage limit in bytes, `-1` meaning unlimited, and returns its used and available storage.
 - Registers, lists and withdraws an organisation's service accounts, returning a new service account key once, never again.
-- A command-line tool (`cmd/kourou-admin`, not built yet) will call the admin API for operators, so it holds no logic of its own.
+- The `kouadm` CLI (`client/cmd/kouadm`) calls the admin API for operators through the Go library `client/admin`, so it holds no logic of its own.
+- The library enforces the server's TLS policy, shared through `core/pqtls`: TLS 1.3, an ML-KEM key exchange and an ML-DSA client certificate.
+- It verifies the server against the profile's CA file and refuses a server chain holding a non ML-DSA key.
+- The library refuses a URL that is not `https` or carries credentials, a query or a fragment, never follows a redirect and never retries.
+- Each profile is a folder holding `url`, `client.pem`, `client.key` and `ca.pem`, and `--profile` picks one, else the profile named in the `_default` file.
+- `profiles use <name>` writes that name to `_default`, so `_default` is never a profile name.
+- The profile folders live in `KOUADM_HOME`, else `kouadm` in the user config directory, and the CLI alone reads them, on the operator's machine.
+- It lists and creates organisations, sets an organisation's archive cap, and lists, creates and withdraws service accounts, printing tables or, with `--json`, the same fields as JSON.
+- A withdrawn service account stays listed with its withdrawal date.
+- Storage limit commands are not built yet.
 
 ### Worker
 
@@ -178,6 +187,7 @@ An install needs one Postgres database, one S3 bucket or one directory the API a
 | `ADMIN_TLS_CERT`       | The admin process's server certificate, with an ML-DSA key |
 | `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 seed-only |
 | `ADMIN_CLIENT_CA`      | The admin process's PEM bundle of trusted client CAs or certificates, each with an ML-DSA key |
+| `KOUADM_HOME`          | The `kouadm` CLI's folder of profile folders, `kouadm` in the user config directory by default, read by the CLI only |
 | `RUNNER_BACKEND`       | The worker's runner backend, `docker` by default or `local` for development only |
 | `DOCKER_SOCKET`        | The worker's Docker Engine socket, `/var/run/docker.sock` by default |
 | `CHECK_IMAGE`          | The worker's check runner image, `kourou-check` by default |

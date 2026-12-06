@@ -105,6 +105,16 @@ func newCA(t *testing.T, key crypto.Signer) issued {
 	})
 }
 
+func (i issued) issueIntermediate(t *testing.T, key crypto.Signer) issued {
+	t.Helper()
+	return issue(t, &i, key, &x509.Certificate{
+		Subject:               pkix.Name{CommonName: "classical intermediate"},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	})
+}
+
 func (i issued) issueServer(t *testing.T, key crypto.Signer) issued {
 	t.Helper()
 	return issue(t, &i, key, &x509.Certificate{
@@ -186,12 +196,21 @@ func startServer(t *testing.T, cfg Config) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewUnstartedServer(admin.server.Handler)
-	server.TLS = admin.server.TLSConfig
+	return startTLS(t, admin.server.Handler, admin.server.TLSConfig)
+}
+
+func startTLS(t *testing.T, handler http.Handler, cfg *tls.Config) *httptest.Server {
+	t.Helper()
+	server := httptest.NewUnstartedServer(handler)
+	server.TLS = cfg
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)
 	server.StartTLS()
 	t.Cleanup(server.Close)
 	return server
+}
+
+func newOrgName() string {
+	return "org-" + strings.ToLower(rand.Text())
 }
 
 type testAdmin struct {
@@ -268,7 +287,7 @@ type tenant struct {
 
 func (a testAdmin) newTenant(t *testing.T) tenant {
 	t.Helper()
-	name := "org-" + strings.ToLower(rand.Text())
+	name := newOrgName()
 	res := a.call(t, http.MethodPost, "/admin/organisations", map[string]string{"name": name})
 	wantStatus(t, res, http.StatusCreated)
 	org := decode[struct{ ID string }](t, res)

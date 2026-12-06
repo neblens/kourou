@@ -73,10 +73,7 @@ func (a routes) registerServiceAccount(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusCreated, struct {
-		serviceaccount.ServiceAccount
-		Key string `json:"key"`
-	}{s, key})
+	web.WriteJSON(w, http.StatusCreated, serviceaccount.Registered{ServiceAccount: s, Key: key})
 	return nil
 }
 

@@ -2,8 +2,6 @@ package admin
 
 import (
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -46,12 +44,7 @@ func TestAdminRefusesToStart(t *testing.T) {
 	dir := t.TempDir()
 	classicalServer := p.ca.issueServer(t, ecdsaKey(t))
 	classicalCA := newCA(t, ecdsaKey(t))
-	classicalIntermediate := issue(t, &p.ca, ecdsaKey(t), &x509.Certificate{
-		Subject:               pkix.Name{CommonName: "classical intermediate"},
-		IsCA:                  true,
-		BasicConstraintsValid: true,
-		KeyUsage:              x509.KeyUsageCertSign,
-	})
+	classicalIntermediate := p.ca.issueIntermediate(t, ecdsaKey(t))
 	behindClassical := classicalIntermediate.issueServer(t, mldsaKey(t))
 	missing := filepath.Join(dir, "missing.pem")
 	tests := []struct {

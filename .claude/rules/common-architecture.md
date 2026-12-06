@@ -21,10 +21,11 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`), and under `server/` one module per service (`api/` with `cmd/migrate`, `admin/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the admin library in `admin/`, the CLI commands in `admin/cli/`), and under `server/` one module per service (`api/` with `cmd/migrate`, `admin/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
 - All server code lives under `server/`.
-- `core` stays stdlib only and never imports `server/`, so future Go client libraries in this repo can depend on it.
-- Each service entrypoint lives under its module's `cmd/<binary>/`.
+- `core` stays stdlib only and never imports `server/`, so Go client libraries in this repo can depend on it.
+- `client` imports only the stdlib and `core`, never `server/`.
+- Each entrypoint, the `kouadm` CLI included, lives under its module's `cmd/<binary>/`.
 - No service module imports another.
 - Add a new module to `go.work` only: the makefile and CI derive the module list from it.
 - Runner code will live in `runners/`, never imported by Go.

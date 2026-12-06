@@ -3,6 +3,7 @@ module github.com/neblens/kourou/server/admin
 go 1.27
 
 require (
+	github.com/neblens/kourou/client v0.0.0
 	github.com/neblens/kourou/core v0.0.0
 	github.com/neblens/kourou/server/common v0.0.0
 )
@@ -19,3 +20,5 @@ require (
 replace github.com/neblens/kourou/core => ../../core
 
 replace github.com/neblens/kourou/server/common => ../common
+
+replace github.com/neblens/kourou/client => ../../client
