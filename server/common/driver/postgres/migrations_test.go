@@ -2,71 +2,22 @@ package postgres
 
 import (
 	"context"
-	"crypto/rand"
-	"io/fs"
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-func emptySchema(t *testing.T) *DB {
-	t.Helper()
-	ctx := context.Background()
-	url := os.Getenv("TEST_DATABASE_URL")
-	schema := "test_" + strings.ToLower(rand.Text())
-
-	conn, err := pgx.Connect(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = conn.Close(ctx) }()
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		conn, err := pgx.Connect(context.Background(), url)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = conn.Close(context.Background()) }()
-		if _, err := conn.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Fatal(err)
-		}
-	})
-
-	cfg, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	return &DB{pool: pool}
-}
 
 func migrated(t *testing.T) *DB {
 	t.Helper()
-	ctx := context.Background()
-	db := emptySchema(t)
-	ups, err := fs.Glob(migrations, "migrations/*.up.sql")
+	db, drop, err := OpenTestSchema(context.Background(), os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, up := range ups {
-		sql, err := fs.ReadFile(migrations, up)
-		if err != nil {
-			t.Fatal(err)
+	t.Cleanup(func() {
+		if err := drop(); err != nil {
+			t.Error(err)
 		}
-		if _, err := db.pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", up, err)
-		}
-	}
+	})
 	return db
 }
 

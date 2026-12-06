@@ -7,12 +7,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -40,23 +40,25 @@ var (
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
-	db, err := postgres.Open(ctx, os.Getenv("TEST_DATABASE_URL"))
+	db, drop, err := postgres.OpenTestSchema(ctx, os.Getenv("TEST_DATABASE_URL"))
 	if err == nil {
 		err = setup(ctx, db)
+		if err != nil {
+			err = errors.Join(err, drop())
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	code := m.Run()
-	db.Close()
+	if err := drop(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
 	os.Exit(code)
 }
 
 func setup(ctx context.Context, db *postgres.DB) error {
-	if err := migrateUp(ctx); err != nil {
-		return err
-	}
 	bucket := s3.New(storageConfig())
 	if err := bucket.EnsureBucket(ctx); err != nil {
 		return err
@@ -73,18 +75,6 @@ func setup(ctx context.Context, db *postgres.DB) error {
 	var err error
 	testAPI, err = New(testConfig)
 	return err
-}
-
-func migrateUp(ctx context.Context) error {
-	cmd := exec.CommandContext(ctx, "cargo", "run", "-q", "-p", "kourou-admin-server", "--", "migrate", "up")
-	cmd.Dir = "../.."
-	cmd.Env = append(os.Environ(), "DATABASE_URL="+os.Getenv("TEST_DATABASE_URL"))
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("migrate up: %w: %s", err, stderr.String())
-	}
-	return nil
 }
 
 func storageConfig() s3.Config {
