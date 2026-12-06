@@ -6,7 +6,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - Read [docs/DOMAIN.md](docs/DOMAIN.md) for the concepts and their rules.
 - Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the components and open technical choices.
 - Features are pitches with Component `Kourou` in the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532), see the `shape-up-cards` skill.
-- Go API, admin process and worker; Rust `kouadm` CLI and admin client; Python runners.
+- Go API and worker; Rust admin process, `kouadm` CLI and admin client; Python runners.
 - The worker checks uploaded models in throwaway runners (Python containers it starts); the check runner and the ONNX Runtime export runner are wired.
 - Clients are software calling with a service account, never people: there is no UI.
 - An install needs only a Postgres database, one bucket or directory, a link key, the admin TLS certificates and a size-capped jobs volume, and serves one or many organisations, starting with a default one.
