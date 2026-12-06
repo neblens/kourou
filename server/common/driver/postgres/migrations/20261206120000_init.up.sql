@@ -99,3 +99,5 @@ CREATE TABLE builds (
 );
 
 CREATE INDEX builds_profile_id ON builds (profile_id);
+
+INSERT INTO organisations (id, name) VALUES (uuidv7(), 'default');

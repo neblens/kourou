@@ -1,6 +1,5 @@
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
-use uuid::Uuid;
 
 static MIGRATOR: Migrator = sqlx::migrate!("../common/driver/postgres/migrations");
 
@@ -8,15 +7,7 @@ pub(crate) async fn up(pool: &PgPool) -> Result<(), String> {
     MIGRATOR
         .run(pool)
         .await
-        .map_err(|e| format!("apply migrations: {e}"))?;
-    sqlx::query(
-        "INSERT INTO organisations (id, name) SELECT $1, 'default' WHERE NOT EXISTS (SELECT 1 FROM organisations)",
-    )
-    .bind(Uuid::now_v7())
-    .execute(pool)
-    .await
-    .map_err(|e| format!("seed default organisation: {e}"))?;
-    Ok(())
+        .map_err(|e| format!("apply migrations: {e}"))
 }
 
 pub(crate) async fn down(pool: &PgPool) -> Result<(), String> {

@@ -5,10 +5,8 @@ import (
 	"crypto/rand"
 	"io/fs"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
-	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -69,33 +67,15 @@ func migrated(t *testing.T) *DB {
 			t.Fatalf("apply %s: %v", up, err)
 		}
 	}
-	if _, err := db.pool.Exec(ctx, "INSERT INTO organisations (id, name) VALUES ($1, 'default')", uuid.NewV7().String()); err != nil {
-		t.Fatal(err)
-	}
 	return db
-}
-
-func knownVersions(t *testing.T) []int64 {
-	t.Helper()
-	ups, err := fs.Glob(migrations, "migrations/*.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var versions []int64
-	for _, up := range ups {
-		prefix, _, _ := strings.Cut(strings.TrimPrefix(up, "migrations/"), "_")
-		version, err := strconv.ParseInt(prefix, 10, 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		versions = append(versions, version)
-	}
-	return versions
 }
 
 func TestPendingComparesTheMigrationsSqlxAppliedWithTheEmbeddedOnes(t *testing.T) {
 	const unknown = 29991231235959
-	known := knownVersions(t)
+	known, err := migrationVersions()
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name        string
 		applied     []int64
