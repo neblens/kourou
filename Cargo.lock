@@ -726,7 +726,7 @@ dependencies = [
 name = "kourou-admin"
 version = "0.1.0"
 dependencies = [
- "aws-lc-rs",
+ "kourou-pqtls",
  "rcgen",
  "reqwest",
  "rustls",
@@ -735,6 +735,14 @@ dependencies = [
  "serde_json",
  "time",
  "tokio",
+]
+
+[[package]]
+name = "kourou-pqtls"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "rustls",
 ]
 
 [[package]]

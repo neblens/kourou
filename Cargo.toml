@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["client/admin", "client/kouadm"]
+members = ["client/admin", "client/kouadm", "core/pqtls"]
 
 [workspace.package]
 edition = "2024"
@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 kourou-admin = { path = "client/admin" }
+kourou-pqtls = { path = "core/pqtls" }
 aws-lc-rs = "1"
 clap = { version = "4", features = ["derive"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }

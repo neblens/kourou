@@ -1,0 +1,13 @@
+[package]
+name = "kourou-pqtls"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+rustls.workspace = true
+
+[lints]
+workspace = true
