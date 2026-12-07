@@ -12,7 +12,7 @@ dev:									## Start the API on port 3100
 	@go run ./server/api/cmd/api
 
 admin: admin-certs						## Start the admin API on port 3101 with the dev certificates
-	@go run ./server/admin/cmd/admin
+	@cargo run -q -p kourou-admin-server
 
 admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev ML-DSA admin certificates and the default kouadm profile into .certs/ if missing
 
@@ -31,8 +31,8 @@ worker:									## Start the worker checking stored models
 
 build:									## Build the binaries into bin/
 	@go build -o bin/ work
-	@cargo build -q --release -p kouadm
-	@cp target/release/kouadm bin/kouadm
+	@cargo build -q --release -p kouadm -p kourou-admin-server
+	@cp target/release/kouadm target/release/admin bin/
 
 test:									## Run the tests
 	@go test work
@@ -80,10 +80,10 @@ fmt-apply:								## Format files
 	@cargo fmt
 
 migrate-up:								## Apply pending migrations to DATABASE_URL
-	@go run ./server/api/cmd/migrate up
+	@cargo run -q -p kourou-admin-server -- migrate up
 
 migrate-down:							## Revert the latest migration on DATABASE_URL
-	@go run ./server/api/cmd/migrate down
+	@cargo run -q -p kourou-admin-server -- migrate down
 
 migrate-reset:							## Revert every migration on DATABASE_URL and reapply them
-	@go run ./server/api/cmd/migrate reset --yes
+	@cargo run -q -p kourou-admin-server -- migrate reset --yes

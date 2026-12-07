@@ -2,7 +2,7 @@
 
 ## Components
 
-- Components as in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): the API, the admin process and the worker in Go, the `kouadm` CLI and its admin client in Rust, the runners in Python.
+- Components as in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): the API and the worker in Go, the admin process, the `kouadm` CLI and its admin client in Rust, the runners in Python.
 - The project moves to Rust one component at a time.
 - The API serves every client request and streams every byte between clients and the storage, and an admin process serves the admin API.
 - The worker claims export and check jobs from a Postgres table and starts one throwaway runner per job through a runner backend.
@@ -11,7 +11,7 @@
 - The `local` runner backend, development only and with no isolation, is the one exception to the runner isolation below, and an install never sets it.
 - A new storage driver or runner backend is built only when a customer asks for it.
 - A runner gets its inputs from the worker and returns its outputs to it, with no network, no secret and no storage access.
-- The Go code owns the Postgres schema and its migrations.
+- The admin process owns the Postgres schema as sqlx migrations in `server/common/driver/postgres/migrations`, and the Go `driver/postgres` owns the queries.
 - Runners never touch Postgres or the storage.
 
 ## Edition
@@ -22,11 +22,11 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy) and under `server/` one module per service (`api/` with `cmd/migrate`, `admin/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`) and under `server/` one module per service (`api/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
 - All server code lives under `server/`.
-- A Cargo workspace (root `Cargo.toml`): `client/admin/` (the `kourou-admin` library, the admin API client) and `client/kouadm/` (the `kouadm` CLI).
+- A Cargo workspace (root `Cargo.toml`): `client/admin/` (the `kourou-admin` library, the admin API client), `client/kouadm/` (the `kouadm` CLI), `server/admin/` (the `kourou-admin-server` admin process) and `core/pqtls/` (the `kourou-pqtls` TLS policy crate).
 - `core` stays stdlib only and never imports `server/`.
-- The client crates import no server code, and `kouadm` reaches the admin API only through `kourou-admin`.
+- A client crate never imports a server crate, except as a dev-dependency of its tests, and `kouadm` reaches the admin API only through `kourou-admin`.
 - Each Go entrypoint lives under its module's `cmd/<binary>/`.
 - No service module imports another.
 - Add a new module to `go.work` only: the makefile and CI derive the module list from it.

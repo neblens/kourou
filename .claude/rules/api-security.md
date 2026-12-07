@@ -25,9 +25,9 @@ The API is the trust boundary: every client uses a service account, and only the
 
 ## Input validation
 
-- Decode JSON with `DisallowUnknownFields`.
+- Decode JSON with `DisallowUnknownFields` (`deny_unknown_fields` in Rust).
 - Validate request shape and names in `api`, and domain values (checksums, IDs) in their domain package, before any database or storage call.
-- Cap every request body with `http.MaxBytesReader`, and every uploaded file at its own size cap.
+- Cap every request body with `http.MaxBytesReader` (axum's `DefaultBodyLimit` in Rust), and every uploaded file at its own size cap.
 - Verify an upload's checksum before marking it stored, and refuse it on mismatch.
 - Treat every uploaded model as hostile: only a runner opens it, never the API or the worker.
 

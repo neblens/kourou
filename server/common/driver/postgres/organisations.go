@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/neblens/kourou/core/domain/organisation"
@@ -24,18 +23,6 @@ func (r organisations) Create(ctx context.Context, name string) (organisation.Or
 		return organisation.Organisation{}, fmt.Errorf("create organisation: %w", err)
 	}
 	return o, nil
-}
-
-func (r organisations) List(ctx context.Context) ([]organisation.Organisation, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+organisationColumns+" FROM organisations ORDER BY name, created_at")
-	if err != nil {
-		return nil, fmt.Errorf("list organisations: %w", err)
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[organisation.Organisation])
-	if err != nil {
-		return nil, fmt.Errorf("list organisations: %w", err)
-	}
-	return list, nil
 }
 
 func (r organisations) ByID(ctx context.Context, id string) (organisation.Organisation, error) {
