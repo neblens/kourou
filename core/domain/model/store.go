@@ -16,7 +16,7 @@ const (
 	maxUploadLifetime     = int64(30 * 24 * time.Hour / time.Second)
 )
 
-func StartUpload(ctx context.Context, repo Repository, storage Storage, organisationID, modelID string, v Version, maxSize func() (int64, error), lifetimeSeconds int64) (UploadStatus, error) {
+func StartUpload(ctx context.Context, repo Repository, storage Storage, organisationID, modelID string, v Version, maxSize, lifetimeSeconds int64) (UploadStatus, error) {
 	if !validID(modelID) {
 		return UploadStatus{}, ErrNotFound
 	}
@@ -31,19 +31,15 @@ func StartUpload(ctx context.Context, repo Repository, storage Storage, organisa
 	})
 }
 
-func start(ctx context.Context, storage Storage, organisationID string, f FileRef, size int64, maxSize func() (int64, error), lifetimeSeconds int64, create func(expiresAt time.Time, u Upload) error) (UploadStatus, error) {
+func start(ctx context.Context, storage Storage, organisationID string, f FileRef, size, maxSize, lifetimeSeconds int64, create func(expiresAt time.Time, u Upload) error) (UploadStatus, error) {
 	if size < 1 {
 		return UploadStatus{}, fmt.Errorf("%w: size must be at least 1 byte", ErrInvalidUpload)
 	}
 	if lifetimeSeconds < minUploadLifetime || lifetimeSeconds > maxUploadLifetime {
 		return UploadStatus{}, fmt.Errorf("%w: upload lifetime must be %d to %d seconds", ErrInvalidUpload, minUploadLifetime, maxUploadLifetime)
 	}
-	limit, err := maxSize()
-	if err != nil {
-		return UploadStatus{}, err
-	}
-	if size > limit {
-		return UploadStatus{}, fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, limit)
+	if size > maxSize {
+		return UploadStatus{}, fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, maxSize)
 	}
 	object := uuid.NewV7().String()
 	key := f.objectKey(organisationID, object)

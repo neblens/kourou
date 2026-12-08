@@ -53,17 +53,14 @@ func (r serviceAccounts) Withdraw(ctx context.Context, organisationID, id string
 	return nil
 }
 
-func (r serviceAccounts) ActiveByKeyHash(ctx context.Context, keyHash []byte) (serviceaccount.ServiceAccount, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+serviceAccountColumns+" FROM service_accounts WHERE key_hash = $1 AND withdrawn_at IS NULL", keyHash)
-	if err != nil {
-		return serviceaccount.ServiceAccount{}, fmt.Errorf("find service account by key: %w", err)
-	}
-	s, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[serviceaccount.ServiceAccount])
+func (r serviceAccounts) ActiveByKeyHash(ctx context.Context, keyHash []byte) (serviceaccount.Authenticated, error) {
+	var s serviceaccount.Authenticated
+	err := r.pool.QueryRow(ctx, "SELECT id, organisation_id, name, created_at, max_archive_size FROM admin.authenticate($1)", keyHash).Scan(&s.ID, &s.OrganisationID, &s.Name, &s.CreatedAt, &s.MaxArchiveSize)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return serviceaccount.ServiceAccount{}, serviceaccount.ErrNotFound
+		return serviceaccount.Authenticated{}, serviceaccount.ErrNotFound
 	}
 	if err != nil {
-		return serviceaccount.ServiceAccount{}, fmt.Errorf("find service account by key: %w", err)
+		return serviceaccount.Authenticated{}, fmt.Errorf("authenticate service account: %w", err)
 	}
 	return s, nil
 }

@@ -5,28 +5,29 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	neturl "net/url"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func OpenTestSchema(ctx context.Context, url string) (db *DB, drop func() error, err error) {
-	schema := "test_" + strings.ToLower(rand.Text())
-	if err := execOn(ctx, url, "CREATE SCHEMA "+schema); err != nil {
-		return nil, nil, fmt.Errorf("create test schema: %w", err)
-	}
-	dropSchema := func() error { return execOn(context.Background(), url, "DROP SCHEMA "+schema+" CASCADE") }
-	cfg, err := pgxpool.ParseConfig(url)
+func OpenTestDatabase(ctx context.Context, url string) (testURL string, drop func() error, err error) {
+	u, err := neturl.Parse(url)
 	if err != nil {
-		return nil, nil, errors.Join(err, dropSchema())
+		return "", nil, fmt.Errorf("parse test database url: %w", err)
 	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		return nil, nil, errors.Join(err, dropSchema())
+	if u.Scheme != "postgres" && u.Scheme != "postgresql" {
+		return "", nil, errors.New("test database url must be a postgres:// url")
 	}
-	return &DB{pool: pool}, func() error { pool.Close(); return dropSchema() }, nil
+	name := "test_" + strings.ToLower(rand.Text())
+	if err := execOn(ctx, url, "CREATE DATABASE "+name); err != nil {
+		return "", nil, fmt.Errorf("create test database: %w", err)
+	}
+	u.Path = "/" + name
+	q := u.Query()
+	q.Del("dbname")
+	u.RawQuery = q.Encode()
+	return u.String(), func() error { return execOn(context.Background(), url, "DROP DATABASE "+name+" WITH (FORCE)") }, nil
 }
 
 func execOn(ctx context.Context, url, sql string) error {

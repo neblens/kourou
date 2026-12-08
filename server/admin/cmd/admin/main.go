@@ -12,6 +12,7 @@ import (
 
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/common/driver/postgres"
+	"github.com/neblens/kourou/server/common/migrate"
 )
 
 const defaultPort = "3101"
@@ -35,12 +36,12 @@ func newRootCommand() *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context()) },
 	}
-	root.AddCommand(newMigrateCommand())
+	root.AddCommand(migrate.Command(postgres.Admin))
 	return root
 }
 
 func serve(ctx context.Context) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"))
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"), postgres.Admin)
 	if err != nil {
 		return err
 	}

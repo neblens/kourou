@@ -36,9 +36,9 @@ var testConfig Config
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
-	db, drop, err := postgres.OpenTestSchema(ctx, os.Getenv("TEST_DATABASE_URL"))
+	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
 	if err == nil {
-		if _, err = db.Up(ctx); err != nil {
+		if err = setup(ctx, url); err != nil {
 			err = errors.Join(err, drop())
 		}
 	}
@@ -46,15 +46,31 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	testConfig = Config{
-		Organisations:   db.Organisations(),
-		ServiceAccounts: db.ServiceAccounts(),
-	}
 	code := m.Run()
 	if err := drop(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(code)
+}
+
+func setup(ctx context.Context, url string) error {
+	owner, err := postgres.Open(ctx, url, "")
+	if err != nil {
+		return err
+	}
+	defer owner.Close()
+	if _, err := owner.Up(ctx, postgres.Admin); err != nil {
+		return err
+	}
+	db, err := postgres.Open(ctx, url, postgres.Admin.Role)
+	if err != nil {
+		return err
+	}
+	testConfig = Config{
+		Organisations:   db.Organisations(),
+		ServiceAccounts: db.ServiceAccounts(),
+	}
+	return nil
 }
 
 type issued struct {

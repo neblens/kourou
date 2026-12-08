@@ -36,7 +36,7 @@ func (b Build) validate() error {
 	return nil
 }
 
-func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize func() (int64, error), lifetimeSeconds int64) (UploadStatus, error) {
+func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, lifetimeSeconds int64) (UploadStatus, error) {
 	if !f.valid() {
 		return UploadStatus{}, ErrNotFound
 	}

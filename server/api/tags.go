@@ -26,7 +26,7 @@ func tagFilter(r *http.Request) (model.Tag, error) {
 	return model.Tag{Key: key, Value: value}, nil
 }
 
-func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	var req tagRequest
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
@@ -38,7 +38,7 @@ func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.
 	return nil
 }
 
-func (m routes) removeTag(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) removeTag(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	if err := model.RemoveTag(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("key")); err != nil {
 		return err
 	}
@@ -46,7 +46,7 @@ func (m routes) removeTag(w http.ResponseWriter, r *http.Request, s serviceaccou
 	return nil
 }
 
-func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	storage, err := model.StorageByKey(r.Context(), m.Models, s.OrganisationID, r.PathValue("key"))
 	if err != nil {
 		return err
@@ -55,7 +55,7 @@ func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 	return nil
 }
 
-func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	storage, err := model.StorageByTag(r.Context(), m.Models, s.OrganisationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")})
 	if err != nil {
 		return err

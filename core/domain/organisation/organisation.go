@@ -1,7 +1,6 @@
 package organisation
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,11 +46,6 @@ func ValidCap(size int64) error {
 		return fmt.Errorf("%w: must be %d to %d bytes", ErrInvalidCap, MinFileCap, MaxFileCap)
 	}
 	return nil
-}
-
-func (o Organisation) WithDefaultCap(size int64) Organisation {
-	o.MaxArchiveSize = cmp.Or(o.MaxArchiveSize, &size)
-	return o
 }
 
 func ParseDefaultCap(value string) (int64, error) {

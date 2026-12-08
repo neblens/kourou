@@ -8,7 +8,7 @@ import (
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
-type serviceAccountHandler func(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error
+type serviceAccountHandler func(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error
 
 func bearer(r *http.Request) string {
 	scheme, key, found := strings.Cut(r.Header.Get("Authorization"), " ")
@@ -18,7 +18,7 @@ func bearer(r *http.Request) string {
 	return key
 }
 
-func requireServiceAccount(serviceAccounts serviceaccount.Repository, next serviceAccountHandler) http.Handler {
+func requireServiceAccount(serviceAccounts serviceaccount.Authenticator, next serviceAccountHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := bearer(r)
 		if key == "" {

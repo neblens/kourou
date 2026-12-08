@@ -27,10 +27,7 @@ func defaultOrganisation(t *testing.T, db *DB) string {
 
 func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
-	db := emptySchema(t)
-	if _, err := db.Up(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	db, _ := migratedDatabase(t)
 	repo, orgID := db.Models(), defaultOrganisation(t, db)
 	m, err := repo.CreateModel(context.Background(), orgID, "detector")
 	if err != nil {
