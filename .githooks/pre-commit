@@ -1,5 +1,7 @@
 #!/usr/bin/env sh
-set -e
+set -ef
+IFS='
+'
 
 files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.go')
 [ -n "$files" ] || exit 0
@@ -11,6 +13,16 @@ if [ -n "$unstaged" ]; then
 	exit 1
 fi
 
-gofmt -w $files
-make lint-apply
+index=$(mktemp -d)
+patch=$(mktemp)
+trap 'rm -rf "$index" "$patch"' EXIT
+git checkout-index --all --prefix="$index/"
+git diff --cached -- $files >"$patch"
+
+(
+	cd "$index"
+	gofmt -w $files
+	golangci-lint run --fix --new-from-patch="$patch" --whole-files $(for f in $files; do echo "./$(dirname "$f")"; done | sort -u)
+)
+for f in $files; do cp "$index/$f" "$f"; done
 git add -- $files
