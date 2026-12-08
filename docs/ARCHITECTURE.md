@@ -121,7 +121,7 @@ flowchart LR
 
 ## Edition
 
-- One public edition under the Elastic License 2.0, which forbids offering it to third parties as a hosted service.
+- One public edition under the MIT license.
 - An install serves one or many organisations, which the operator creates: the first start creates a default one, so a single company never has to think about organisations.
 - A hosted offering is a separate application calling the admin API.
 
