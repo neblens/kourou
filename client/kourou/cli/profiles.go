@@ -17,21 +17,17 @@ import (
 const profileKey = "key"
 
 func openProfile(home, name string) (*kourou.Client, error) {
-	name, err := cmdline.ResolveProfile(home, name)
+	dir, url, err := cmdline.OpenProfile(home, app, name)
 	if err != nil {
 		return nil, err
 	}
-	var values [2]string
-	for i, file := range []string{cmdline.ProfileURL, profileKey} {
-		value, err := os.ReadFile(filepath.Join(home, name, file))
-		if err != nil {
-			return nil, fmt.Errorf("profile %q: %w", name, err)
-		}
-		values[i] = strings.TrimSpace(string(value))
-	}
-	client, err := kourou.New(kourou.Config{URL: values[0], Key: values[1]})
+	key, err := cmdline.ReadProfileFile(dir, profileKey)
 	if err != nil {
-		return nil, fmt.Errorf("profile %q: %w", name, err)
+		return nil, err
+	}
+	client, err := kourou.New(kourou.Config{URL: url, Key: key})
+	if err != nil {
+		return nil, fmt.Errorf("profile %q: %w", filepath.Base(dir), err)
 	}
 	return client, nil
 }
@@ -53,25 +49,10 @@ func addProfile(ctx context.Context, s session, args []string) error {
 	if _, err := kourou.New(kourou.Config{URL: url, Key: key}); err != nil {
 		return err
 	}
-	home, err := cmdline.ProfilesHome(s.home, app)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		return err
-	}
-	dir := filepath.Join(home, name)
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		return err
-	}
-	err = cmdline.WriteAllNew(
-		cmdline.NewFile{Path: filepath.Join(dir, cmdline.ProfileURL), Data: []byte(url + "\n"), Private: true},
-		cmdline.NewFile{Path: filepath.Join(dir, profileKey), Data: []byte(key + "\n"), Private: true},
+	return cmdline.AddProfile(s.home, app, name,
+		cmdline.NewFile{Path: cmdline.ProfileURL, Data: []byte(url + "\n"), Private: true},
+		cmdline.NewFile{Path: profileKey, Data: []byte(key + "\n"), Private: true},
 	)
-	if err != nil {
-		return errors.Join(err, os.Remove(dir))
-	}
-	return nil
 }
 
 func readLine(ctx context.Context, r io.Reader) (string, error) {

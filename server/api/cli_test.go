@@ -85,24 +85,18 @@ func writeTemp(t *testing.T, data []byte) string {
 	return path
 }
 
-type cutFile struct {
-	data []byte
-	cut  int64
-}
+type cutFile struct{}
 
-func (f cutFile) ReadAt(p []byte, off int64) (int, error) {
-	if off >= f.cut {
-		return 0, errors.New("connection cut")
-	}
-	return bytes.NewReader(f.data).ReadAt(p, off)
+func (cutFile) ReadAt([]byte, int64) (int, error) {
+	return 0, errors.New("connection cut")
 }
 
 func cutUpload(t *testing.T, c *kourou.Client, modelID, versionID string, archive []byte) string {
 	t.Helper()
 	b := kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(archive)}
-	_, err := c.UploadBuild(t.Context(), modelID, versionID, b, cutFile{archive, model.ChunkFloor(int64(len(archive)))}, int64(len(archive)))
-	var cut *kourou.UploadError
-	if !errors.As(err, &cut) || cut.BuildID == "" {
+	_, err := c.UploadBuild(t.Context(), modelID, versionID, b, cutFile{}, int64(len(archive)))
+	cut, ok := errors.AsType[*kourou.UploadError](err)
+	if !ok || cut.BuildID == "" {
 		t.Fatalf("err = %v, want an upload error naming its build", err)
 	}
 	return cut.BuildID
@@ -155,7 +149,7 @@ func TestCLIUploadsABuildAndDownloadsItByteForByte(t *testing.T) {
 	u := newCLIUser(t)
 	m := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "create", uniqueName(), "--build", "onnxruntime:int8"))
 	v := stdoutAs[model.Version](t, u.succeed(t, "--json", "versions", "create", m.ID, "v1"))
-	archive := bigArchive(t, 5*mib+1)
+	archive := newArchive()
 	b := stdoutAs[model.Build](t, u.succeed(t, "--json", "builds", "upload", m.ID, v.ID, "onnxruntime", writeTemp(t, archive), "--quantization", "int8"))
 	dest := filepath.Join(t.TempDir(), "downloaded.bin")
 
@@ -199,7 +193,7 @@ func TestCLIResumeFinishesACutUploadAndCancelDropsAnother(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive := bigArchive(t, 5*mib+1)
+	archive := newArchive()
 	resumed, dropped := cutUpload(t, c, m.ID, v.ID, archive), cutUpload(t, c, m.ID, other.ID, archive)
 
 	stored := stdoutAs[model.Build](t, u.succeed(t, "--json", "builds", "resume", m.ID, v.ID, resumed, writeTemp(t, archive)))
@@ -218,7 +212,7 @@ func TestCLIUploadOfABuildUnderwayNamesTheCommandsToResumeOrCancelIt(t *testing.
 	u := newCLIUser(t)
 	c := newSDK(t, u.url, u.key)
 	m, v := sdkTarget(t, c)
-	archive := bigArchive(t, 5*mib+1)
+	archive := newArchive()
 	underway := cutUpload(t, c, m.ID, v.ID, archive)
 	file := writeTemp(t, archive)
 

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -38,7 +37,7 @@ func Run(ctx context.Context, args []string, home string, stdout, stderr io.Writ
 }
 
 func newRoot(s *session) *cobra.Command {
-	root := cmdline.Group(app, "Manage a Kourou install's organisations and service accounts through its admin API",
+	return cmdline.Root(app, "Manage a Kourou install's organisations and service accounts through its admin API", profilesHelp, &s.profile, &s.json,
 		online(s, cmdline.Group("organisations", "List, create and cap organisations",
 			leaf(s, "list", "List every organisation", listOrganisations, cmdline.ExactArgs()),
 			leaf(s, "create <name>", "Create an organisation", createOrganisation, cmdline.ExactArgs("name")),
@@ -58,31 +57,13 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "profile <ca_dir> <name> <url>", "Issue an operator's client certificate into a new profile of $KOUADM_HOME", issueProfile, cmdline.ExactArgs("ca_dir", "name", "url")),
 		),
 	)
-	root.Long = root.Short + "\n\n" + profilesHelp
-	root.SilenceUsage = true
-	root.SilenceErrors = true
-	root.CompletionOptions.DisableDefaultCmd = true
-	root.PersistentFlags().StringVar(&s.profile, "profile", "", "Use this profile instead of the default one")
-	root.PersistentFlags().BoolVar(&s.json, "json", false, "Print JSON instead of a table")
-	return root
 }
 
-func online(s *session, cmd *cobra.Command) *cobra.Command {
-	open := func(cmd *cobra.Command, _ []string) error {
-		if cmd.Flags().Changed("profile") && s.profile == "" {
-			return errors.New("--profile: empty")
-		}
-		home, err := cmdline.ProfilesHome(s.home, app)
-		if err != nil {
-			return err
-		}
-		s.client, err = openProfile(home, s.profile)
+func online(s *session, group *cobra.Command) *cobra.Command {
+	return cmdline.Online(&s.profile, func() (err error) {
+		s.client, err = openProfile(s.home, s.profile)
 		return err
-	}
-	for _, leaf := range cmd.Commands() {
-		leaf.PreRunE = open
-	}
-	return cmd
+	}, group)
 }
 
 func leaf(s *session, use, short string, run action, args cobra.PositionalArgs) *cobra.Command {

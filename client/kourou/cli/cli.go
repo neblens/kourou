@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"io"
 	"time"
 
@@ -53,7 +52,7 @@ func newRoot(s *session) *cobra.Command {
 	upload.Flags().StringVar(&s.quantization, "quantization", model.DefaultQuantization, "The build's quantization")
 	upload.Flags().Func("upload-lifetime", "How long the upload stays resumable, as a duration of at least 1s, the server default if unset", parseLifetime(s))
 
-	root := cmdline.Group(app, "Store models and their builds in a Kourou install through its API",
+	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.json,
 		online(s, cmdline.Group("models", "List, create, show and delete models",
 			listModels,
 			createModel,
@@ -84,31 +83,13 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "use <name>", "Make a profile the default", useProfile, cmdline.ExactArgs("name")),
 		),
 	)
-	root.Long = root.Short + "\n\n" + profilesHelp
-	root.SilenceUsage = true
-	root.SilenceErrors = true
-	root.CompletionOptions.DisableDefaultCmd = true
-	root.PersistentFlags().StringVar(&s.profile, "profile", "", "Use this profile instead of the default one")
-	root.PersistentFlags().BoolVar(&s.json, "json", false, "Print JSON instead of a table")
-	return root
 }
 
-func online(s *session, cmd *cobra.Command) *cobra.Command {
-	open := func(cmd *cobra.Command, _ []string) error {
-		if cmd.Flags().Changed("profile") && s.profile == "" {
-			return errors.New("--profile: empty")
-		}
-		home, err := cmdline.ProfilesHome(s.home, app)
-		if err != nil {
-			return err
-		}
-		s.client, err = openProfile(home, s.profile)
+func online(s *session, group *cobra.Command) *cobra.Command {
+	return cmdline.Online(&s.profile, func() (err error) {
+		s.client, err = openProfile(s.home, s.profile)
 		return err
-	}
-	for _, leaf := range cmd.Commands() {
-		leaf.PreRunE = open
-	}
-	return cmd
+	}, group)
 }
 
 func leaf(s *session, use, short string, run action, args cobra.PositionalArgs) *cobra.Command {

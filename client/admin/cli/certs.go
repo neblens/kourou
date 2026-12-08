@@ -97,22 +97,12 @@ func issueProfile(_ context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		return err
-	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		return err
-	}
-	err = cmdline.WriteAllNew(
-		cmdline.NewFile{Path: filepath.Join(dir, cmdline.ProfileURL), Data: []byte(url + "\n")},
-		cmdline.NewFile{Path: filepath.Join(dir, clientKey), Data: key, Private: true},
-		cmdline.NewFile{Path: filepath.Join(dir, clientCert), Data: cert},
-		cmdline.NewFile{Path: filepath.Join(dir, caCert), Data: ca.pem},
+	return cmdline.AddProfile(home, app, name,
+		cmdline.NewFile{Path: cmdline.ProfileURL, Data: []byte(url + "\n")},
+		cmdline.NewFile{Path: clientKey, Data: key, Private: true},
+		cmdline.NewFile{Path: clientCert, Data: cert},
+		cmdline.NewFile{Path: caCert, Data: ca.pem},
 	)
-	if err != nil {
-		return errors.Join(err, os.Remove(dir))
-	}
-	return nil
 }
 
 // shortcut: the CA key must sit on the machine issuing a profile, and there is no renewal or revocation yet, see the Admin certificates card.
