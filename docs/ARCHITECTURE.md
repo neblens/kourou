@@ -1,8 +1,6 @@
 # Architecture (v1)
 
-This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets, and [DEPLOYMENT.md](DEPLOYMENT.md) how to run it.
-
-Built so far: the API with its Go SDK and `kourou` CLI, the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model versions that gather the builds the client uploads, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations each binary applies to its own schema.
+This holds the components, how they connect and their technical choices, and [DEPLOYMENT.md](DEPLOYMENT.md) how to run them.
 
 Nothing opens an uploaded file in cycle one: export and the model check, with the worker and the runners they needed, wait for a later cycle.
 
@@ -16,78 +14,48 @@ flowchart LR
   device[Devices, site relays] -- HTTPS, signed link --> api
   api --> pg[(Postgres)]
   api --> s3[(Storage)]
-  api -- webhooks --> client
+  api -. webhooks, not built yet .-> client
 ```
+
+## Layout
+
+- The Go workspace's modules and import rules are in [common-architecture.md](../.claude/rules/common-architecture.md#layout).
 
 ## Components
 
 ### API
 
 - Go, `server/api/cmd/api`, stdlib `net/http`, port 3100 in development.
-- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only, so Go client libraries can depend on it), `client/` holds the API SDK, the admin API library and the `kourou` and `kouadm` CLIs (the stdlib, `core` and cobra only, never `server/`), and `server/` holds every server module: `api/` and `admin/`, one per service, and `common/` with `driver/`, `migrate/` (the `migrate` command both binaries carry) and `web/` (shared HTTP helpers and the error-to-status table).
-- No service module imports another.
-- `api` serves the client routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
+- `api` serves the client routes in [API.md](API.md) over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
 - Answers `404` on `/admin/`, which only the admin process serves.
 - Domain packages declare the `Repository` and `Storage` interfaces they need, and the drivers implement them, see [ADR 0001](adr/0001-database-and-storage-drivers.md).
-- Authenticates each request by the calling service account's key, which belongs to one organisation and can be withdrawn at any time.
 - Authenticates through `admin.authenticate`, which returns the account and its organisation's cap, and holds no privilege on the `admin` tables.
-- Answers `401` with no detail to a refused key, so it learns nothing about what exists.
-- Scopes every query by the service account's organisation, answering the same `404` for a missing resource and another organisation's.
 - Streams every byte between clients and the storage, never loading a whole file in memory.
-- Takes each build's file as one opaque file in byte-range chunks resumed from the last byte received, within its organisation's size cap, and never opens it.
-- Checks the file's SHA-256 on arrival.
 - Sweeps unfinished build uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the uploads another one is cancelling.
 - Drains the `purge-files` jobs.
-- Signs links with `LINK_KEY`, derived into the signing key, so rotating it voids open links.
-- Issues signed upload links valid for one file and one hour, signing the file's canonical path and expiry, and receives the raw file itself, so the storage stays private.
-- The Go SDK `client/kourou` calls every client route with a service account key, sharing its HTTP code with `client/admin` through `client/internal/rest`.
-- It refuses a URL that is not `https`, except `http` to `localhost`, `127.0.0.1` or `::1`, a key that is not `kou_` and 64 hex characters, and never follows a redirect, so the key never reaches another host.
-- It sends the key on every route except the signed upload link.
-- It uploads a build in chunks of the smallest size the API accepts, resuming from the `Range` the API answers, or from `GET .../upload` after a dropped connection, a `5xx`, a `409` or an expired link.
-- It waits 1 s, then 2 s, or `Retry-After` if longer, between attempts, and gives up after 3 attempts with no progress.
-- Any other error, such as an untrusted certificate or a chunk answered without its `Range`, fails at once.
-- It refuses a file holding fewer bytes than its declared size before starting the build.
-- A failed upload returns its build id, so a later run resumes or cancels it, and so does a start refused because the same build is still uploading.
-- A download fails at its end when the bytes do not match `Kourou-Sha256`, or `Content-Length` when the answer carries one.
-- Notifies subscribed service accounts by webhook when an upload completes, retrying for a while before dropping.
-- Every notification carries the model's used storage: each build with its size, and the model's total.
-- The `kourou` CLI (`client/cmd/kourou`) calls the client routes through the SDK `client/kourou`, so it holds no logic of its own, and shares its argument, output and profile helpers with `kouadm` in `client/internal/cmdline`.
-- Each profile is a folder holding `url` and `key`, and `--profile` picks one, else the profile named in the `_default` file.
-- The profile folders live in `KOUROU_HOME`, else `kourou` in the user config directory, and the CLI alone reads them.
-- `profiles add <name> <url>` reads the service account key from the first line of a piped stdin, refusing a terminal, never from an argument, and never overwrites an existing profile.
-- A cut upload prints the shell-quoted `builds resume` and `builds cancel` commands for its build on stderr, unless the API answers that the build is gone.
-- `builds download <path>` refuses an existing file, and creates the file only once its size and SHA-256 match.
-- It prints tables or, with `--json`, JSON, and fails with the API's reason and exit code 1 when the API refuses.
+- Signs each upload link's canonical file path and expiry with a key derived from `LINK_KEY`, so rotating it voids open links.
+- Receives the raw file itself, so the storage stays private.
+- Will notify subscribed service accounts by webhook when an upload completes, retrying for a while before dropping, not built yet.
 
 ### Admin process
 
-- Go, `server/admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
+- Go, `server/admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default.
+- Terminates strict post-quantum mutual TLS itself, with no classical fallback, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
 - Reads only the database, build file size cap and TLS settings, so it holds no storage credentials and no link key.
 - Reads only the `admin` schema.
-- Terminates TLS itself: TLS 1.3 only, key exchange limited to X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024.
-- Requires a client certificate verified against `ADMIN_CLIENT_CA`, a PEM bundle of a CA or of the operators' self-signed client certificates.
-- Every certificate of the client's chain, and the server's, must carry an ML-DSA key, and it refuses to start otherwise, or with an empty bundle, a missing file or a pending migration.
-- A refused certificate, key exchange or version fails the handshake with no HTTP status, and a connection with no peer certificate reaching a handler gets an empty `401`.
+- Refuses to start without an ML-DSA key on every certificate, or with an empty client bundle, a missing file or a pending migration.
 - Has no `/healthz` and no CRL, and reads certificates at startup only, see [DEPLOYMENT.md](DEPLOYMENT.md).
-- ML-DSA keys must be PKCS#8 seed-only.
-- Clients must be Go 1.27 or later for now, since Go 1.27 servers leave ML-DSA out of `signature_algorithms_cert` (go.dev/issue/82536) and OpenSSL clients never present their certificate.
-- Creates and lists organisations.
-- Sets an organisation's storage limit in bytes, `-1` meaning unlimited, and returns its used and available storage.
-- Registers, lists and withdraws an organisation's service accounts, returning a new service account key once, never again.
-- The `kouadm` CLI (`client/cmd/kouadm`) calls the admin API for operators through the Go library `client/admin`, so it holds no logic of its own.
-- The library enforces the server's TLS policy, shared through `core/pqtls`: TLS 1.3, an ML-KEM key exchange and an ML-DSA client certificate.
-- It verifies the server against the profile's CA file and refuses a server chain holding a non ML-DSA key.
-- The library refuses a URL that is not `https` or carries credentials, a query or a fragment, never follows a redirect and never retries.
-- Each profile is a folder holding `url`, `client.pem`, `client.key` and `ca.pem`, and `--profile` picks one, else the profile named in the `_default` file.
-- `profiles use <name>` writes that name to `_default`, so `_default` is never a profile name.
-- The profile folders live in `KOUADM_HOME`, else `kouadm` in the user config directory, and the CLI alone reads them, on the operator's machine.
-- It lists and creates organisations, sets an organisation's build file size cap, and lists, creates and withdraws service accounts, printing tables or, with `--json`, the same fields as JSON.
-- A withdrawn service account stays listed with its withdrawal date.
-- `kouadm certs ca <dir>` issues the CA, `certs server <dir> <host>...` the admin server certificate for DNS names or IP addresses, and `certs profile <dir> <name> <url>` a profile with its client certificate, each valid 3650 days.
-- Every key is a seed-only ML-DSA-65 key in a file of mode 0600, issued with the Go stdlib, and `certs` never overwrites an existing file or profile.
-- Certificate renewal and revocation are not built yet.
-- The library refuses an empty, `.` or `..` id before sending a request, so an id never reaches another route.
-- Storage limit commands are not built yet.
+
+### Clients
+
+- The Go SDK `client/kourou` and the admin library `client/admin` share their HTTP code in `client/internal/rest`, and the `kourou` and `kouadm` CLIs wrap them with no logic of their own, sharing `client/internal/cmdline`.
+- Both libraries refuse a URL that could leak a credential and never follow a redirect: the SDK takes `https`, or `http` to a loopback address only, and sends the key on every route but the signed upload link.
+- Both refuse an empty, `.` or `..` id before sending, so an id never reaches another route.
+- The SDK uploads in chunks of the smallest size the API accepts, resuming from the `Range` the API answers, or from `GET .../upload` after a dropped connection, a `5xx`, a `409` or an expired link.
+- It waits 1 s, then 2 s, or `Retry-After` if longer, gives up after 3 attempts with no progress, and fails at once on any other error, such as an untrusted certificate or a chunk answered without its `Range`.
+- The admin library enforces the admin TLS policy from `core/pqtls`, verifying the server against the profile's CA, and never retries.
+- Each CLI reads its profile folders alone, and `_default` names the default profile, so it is never a profile name.
+- End users' guides are [user/api-cli.md](user/api-cli.md), [user/api-go.md](user/api-go.md), [user/admin-cli.md](user/admin-cli.md) and [user/admin-go.md](user/admin-go.md).
 
 ### Job queue
 
@@ -103,10 +71,10 @@ flowchart LR
 
 ### Postgres
 
-- Holds organisations, service accounts, models, versions, builds, uploads, tags, subscriptions and jobs.
+- Holds organisations, service accounts, models, versions, builds, uploads, tags and jobs.
 - `uploads` holds one row per build file in progress, keyed by the build's id.
 - A model's name is unique per organisation through a stored slug, and a version's name per model through a unique index on its lowercased name.
-- Root tables (service accounts, models, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
+- Root tables (service accounts, models, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
 - Two schemas, so a compromised API cannot touch credentials or caps and a compromised admin process cannot touch models: `admin` holds `organisations` and `service_accounts`, and `api` holds `models`, `model_tags`, `versions`, `uploads`, `builds` and `jobs`.
 - Each schema has its own migrations, embedded SQL files in `server/common/driver/postgres/migrations/<schema>`, so the API and the admin process upgrade without each other.
@@ -135,20 +103,7 @@ flowchart LR
 - Reachable only from the API, never from outside.
 - One bucket or directory for every organisation, each under its own key prefix, derived from the authenticated organisation, never from the request.
 
-## Edition
-
-- One public edition under the MIT license.
-- An install serves one or many organisations, which the operator creates: the first start creates a default one, so a single company never has to think about organisations.
-- A hosted offering is a separate application calling the admin API.
-
 ## Open questions
 
 - How a later cycle checks and exports hostile models safely (runner isolation, see [ADR 0003](adr/0003-runner-jobs-volume.md)).
 - Fixed limits: download link lifetime.
-
-## Settled
-
-- An unfinished upload's lifetime is chosen per upload, 24 hours by default and from 1 hour to 30 days.
-- Received parts of unfinished uploads count toward used storage.
-- A build is one opaque file, which Kourou never opens.
-- The admin API is its own process over strict post-quantum mutual TLS, with no classical fallback, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).

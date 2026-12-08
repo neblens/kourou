@@ -76,6 +76,7 @@ On a machine you trust, keeping the CA key there:
 3. Issue an operator's profile: `kouadm certs profile <dir> <name> <url>`, which writes it into `KOUADM_HOME`.
 
 - The CA key must sit on the machine issuing profiles.
+- Every certificate is valid 3650 days, with a seed-only ML-DSA-65 key in a file of mode 0600.
 - `certs` never overwrites an existing file or profile.
 - An ML-DSA key from elsewhere must be PKCS#8 seed-only, generated with `-provparam ml-dsa.output_formats=seed-only`.
 - Revoke a certificate by removing it from the bundle, or rotating the CA, then restart the admin process, which reads certificates at startup only.

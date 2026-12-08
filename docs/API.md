@@ -34,7 +34,7 @@
 
 ## Client routes
 
-- Go programs call these routes through the SDK `client/kourou`, and shells and scripts through the `kourou` CLI over it, see [ARCHITECTURE.md](ARCHITECTURE.md).
+- Go programs call these routes through the SDK `client/kourou`, and shells and scripts through the `kourou` CLI over it, see [user/api-go.md](user/api-go.md) and [user/api-cli.md](user/api-cli.md).
 
 | Route | Result |
 | ----- | ------ |
@@ -168,7 +168,7 @@
 - A connection with no peer certificate that reaches a handler answers `401` with an empty body.
 - Clients must be Go 1.27 or later for now, since OpenSSL clients such as curl never present an ML-DSA certificate.
 - The admin port has no `/healthz`.
-- The `kouadm` CLI and the Go library `client/admin` call these routes, see [ARCHITECTURE.md](ARCHITECTURE.md).
+- The `kouadm` CLI and the Go library `client/admin` call these routes, see [user/admin-cli.md](user/admin-cli.md) and [user/admin-go.md](user/admin-go.md).
 
 | Route | Result |
 | ----- | ------ |
