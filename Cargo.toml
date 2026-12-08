@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["client/admin", "client/kouadm", "core/pqtls", "server/admin"]
+members = ["client/admin", "client/kouadm"]
 
 [workspace.package]
 edition = "2024"
@@ -9,25 +9,16 @@ publish = false
 
 [workspace.dependencies]
 kourou-admin = { path = "client/admin" }
-kourou-pqtls = { path = "core/pqtls" }
-kourou-admin-server = { path = "server/admin" }
 aws-lc-rs = "1"
-axum = { version = "0.8", default-features = false, features = ["http1", "http2"] }
 clap = { version = "4", features = ["derive"] }
-hyper-util = { version = "0.1", features = ["server", "server-auto", "server-graceful", "http1", "http2", "service", "tokio"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "prefer-post-quantum"] }
 rustls-pki-types = { version = "1", features = ["std"] }
-rustls-webpki = { version = "0.103", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-socket2 = "0.6"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "time", "uuid", "macros", "migrate"] }
 time = "0.3"
 tokio = { version = "1", features = ["rt", "macros"] }
-tokio-rustls = { version = "0.26", default-features = false }
-uuid = { version = "1", default-features = false, features = ["std", "v7", "serde"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -17,9 +17,7 @@ time = { workspace = true, features = ["formatting"] }
 tokio.workspace = true
 
 [dev-dependencies]
-kourou-admin-server.workspace = true
 time = { workspace = true, features = ["formatting", "parsing"] }
-tokio = { workspace = true, features = ["net"] }
 
 [lints]
 workspace = true

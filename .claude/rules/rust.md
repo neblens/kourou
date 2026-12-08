@@ -8,8 +8,7 @@ paths:
 
 ## Std first
 
-- The approved crates are reqwest, tokio, clap, rustls with aws-lc-rs, rustls-pki-types, rcgen, serde with serde_json, time, axum (`http1`, `http2`), sqlx (`runtime-tokio`, `tls-rustls-aws-lc-rs`, `postgres`, `time`, `uuid`, `macros`, `migrate`), hyper, hyper-util, tokio-rustls, rustls-webpki, socket2 and uuid (`v7`, `serde`).
-- reqwest's `http2` feature is allowed in server dev-dependencies only.
+- The approved crates are reqwest, tokio, clap, rustls with aws-lc-rs, rustls-pki-types, rcgen, serde with serde_json, and time.
 - Any other crate follows `common-dependencies.md`, `anyhow` and `thiserror` included.
 
 ## Workspace
@@ -23,12 +22,12 @@ paths:
 
 ## Crates and modules
 
-- A crate lives where its Go module lived (`client/admin`, `client/kouadm`, `server/admin`, `core/pqtls`, later `server/<service>`).
+- A crate lives where its Go module lived (`client/admin`, `client/kouadm`, later `server/<service>`).
 - `main.rs` only reads args and env vars into plain values, then calls the crate's modules.
 - One module per domain concept or driver, never a `util`, `common` or `helpers` module.
 - Read env vars in `main` only, and pass them down as plain values.
 - A library crate exports only what its callers use.
-- A client crate never imports a server crate, except as a dev-dependency of its tests.
+- A client crate (`client/*`) never imports a server crate.
 
 ## Code
 

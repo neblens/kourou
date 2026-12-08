@@ -35,9 +35,9 @@ In a second terminal, start the admin process, which first issues dev ML-DSA cer
 make admin
 ```
 
-Only rustls-based clients are proven against it, see [ADR 0004](docs/adr/0004-admin-process-post-quantum-mtls.md).
+curl and other OpenSSL clients never present an ML-DSA certificate, so they cannot call the admin API, see [ADR 0004](docs/adr/0004-admin-process-post-quantum-mtls.md).
 
-Use the `kouadm` CLI, whose `dev` profile `make admin` writes to `.certs/kouadm/` and makes the default, where the dev container's `KOUADM_HOME` points:
+Use the `kouadm` CLI instead, whose `dev` profile `make admin` writes to `.certs/kouadm/` and makes the default, where the dev container's `KOUADM_HOME` points:
 
 ```bash
 cargo run -p kouadm -- organisations create acme
@@ -82,11 +82,11 @@ On a machine you trust, keeping the CA key there:
 | Command          | What it does                              |
 | ---------------- | ----------------------------------------- |
 | `make dev`       | Start the API on port 3100.               |
-| `make admin`     | Start the admin process on port 3101 with dev certificates, through `cargo run`. |
-| `make migrate-up` | Apply pending migrations to `DATABASE_URL`, through the admin binary. |
+| `make admin`     | Start the admin process on port 3101 with dev certificates. |
+| `make migrate-up` | Apply pending migrations to `DATABASE_URL`. |
 | `make migrate-down` | Revert the latest migration.            |
 | `make migrate-reset` | Revert every migration on `DATABASE_URL` and reapply them. |
-| `make build`     | Build the Go and Rust binaries, `admin` and `kouadm` included, into `bin/`. |
+| `make build`     | Build the Go and Rust binaries, `kouadm` included, into `bin/`. |
 | `make test`      | Run the Go and Rust tests.                |
 | `make lint-check` | Lint with golangci-lint and clippy.      |
 | `make fmt-apply` | Format with gofmt and cargo fmt.          |
@@ -100,15 +100,14 @@ Run `make` alone to list every command.
 
 ```
 core/domain/                              domain packages, one per concept (model, organisation, serviceaccount), stdlib only
-core/pqtls/                               kourou-pqtls Rust crate: the post-quantum TLS policy, shared by the admin client and server
 client/admin/                             kourou-admin Rust library, the admin API client
 client/kouadm/                            kouadm Rust CLI
-server/api/                               API module: routes, and cmd/api entrypoint
-server/admin/                             kourou-admin-server Rust crate: admin routes, and the admin binary
+server/api/                               API module: routes, and cmd/api and cmd/migrate entrypoints
+server/admin/                             admin module: admin routes, and cmd/admin entrypoint
 server/worker/                            worker module: cmd/worker entrypoint
 server/common/web/                        HTTP helpers shared by the API and the admin process
 server/common/driver/postgres/            database driver: SQL queries
-server/common/driver/postgres/migrations/ sqlx SQL migrations, applied by the admin binary
+server/common/driver/postgres/migrations/ SQL migrations
 server/common/driver/storage/             storage drivers (s3, fs)
 server/common/driver/runner/              runner backends (docker, local)
 docs/                                     product, domain and architecture

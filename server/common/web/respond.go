@@ -19,6 +19,7 @@ var statuses = []struct {
 	status int
 }{
 	{organisation.ErrNotFound, http.StatusNotFound},
+	{organisation.ErrInvalidCap, http.StatusBadRequest},
 	{serviceaccount.ErrNotFound, http.StatusNotFound},
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrAlreadyStored, http.StatusConflict},

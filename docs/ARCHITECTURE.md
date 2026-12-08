@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
-Built so far: the API and the admin process with its `kouadm` CLI and its Rust admin client, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the sqlx migrations the admin binary applies.
+Built so far: the API and the admin process with its `kouadm` CLI and its Rust admin client, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
 
 ## Overview
 
@@ -25,9 +25,8 @@ flowchart LR
 ### API
 
 - Go, `server/api/cmd/api`, stdlib `net/http`, port 3100 in development.
-- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` (stdlib only), and `server/` holds every Go server module: `api/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
-- A Cargo workspace at the root holds `client/admin` (the `kourou-admin` library), `client/kouadm` (the `kouadm` CLI), `server/admin` (the admin process) and `core/pqtls` (the `kourou-pqtls` TLS policy crate).
-- The client crates import no server code, except that `kouadm`'s tests start the admin process in-process as a dev-dependency.
+- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only), and `server/` holds every server module: `api/` (with `cmd/migrate`), `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
+- A Cargo workspace at the root holds `client/admin` (the `kourou-admin` library) and `client/kouadm` (the `kouadm` CLI), which import no server code.
 - No service module imports another.
 - `api` serves the client routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
 - Answers `404` on `/admin/`, which only the admin process serves.
@@ -48,21 +47,16 @@ flowchart LR
 
 ### Admin process
 
-- Rust, crate `kourou-admin-server` at `server/admin`, binary `admin`, on axum and sqlx, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default, on IPv4 and IPv6, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
+- Go, `server/admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
 - Reads only the database, archive cap and TLS settings, so it holds no storage credentials and no link key.
-- Terminates TLS itself: TLS 1.3 only, key exchange limited to X25519MLKEM768, SECP256R1MLKEM768 and MLKEM1024, since the rustls aws-lc-rs provider lacks SecP384r1MLKEM1024.
-- The TLS policy lives in the `kourou-pqtls` crate (`core/pqtls`), shared with the admin client.
-- Serves HTTP/1.1 and HTTP/2, picked by ALPN.
+- Terminates TLS itself: TLS 1.3 only, key exchange limited to X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024.
 - Requires a client certificate verified against `ADMIN_CLIENT_CA`, a PEM bundle of a CA or of the operators' self-signed client certificates.
-- Every certificate of the client's chain, and the server's, must carry an ML-DSA key, and it refuses to start otherwise, or with an empty bundle, a missing file, a pending migration or an applied migration it does not know.
-- The startup error names a bad certificate by position, such as "ADMIN_TLS_CERT holds certificate 2, which carries no ML-DSA key".
-- A refused certificate, key exchange or version, or a connection with no client certificate, fails the handshake with no HTTP status.
-- It reaches Postgres over TLS as the `sslmode` of `DATABASE_URL` asks, trusting the Mozilla roots or the CA file in `sslrootcert`.
-- It fails to start within 5 seconds when Postgres is unreachable.
+- Every certificate of the client's chain, and the server's, must carry an ML-DSA key, and it refuses to start otherwise, or with an empty bundle, a missing file or a pending migration.
+- A refused certificate, key exchange or version fails the handshake with no HTTP status, and a connection with no peer certificate reaching a handler gets an empty `401`.
 - Has no `/healthz`, so probes use TCP.
 - Has no CRL: revoke a certificate by removing it from the bundle, or rotating the CA, and restarting, since certificates are read at startup only.
-- Its server key is a PKCS#8 ML-DSA key, in OpenSSL's default format or seed-only.
-- Rustls-based clients are proven against it.
+- ML-DSA keys must be PKCS#8 seed-only, generated with `-provparam ml-dsa.output_formats=seed-only`.
+- Clients must be Go 1.27 or later or rustls-based for now, since Go 1.27 servers leave ML-DSA out of `signature_algorithms_cert` (go.dev/issue/82536) and OpenSSL clients never present their certificate.
 - Creates and lists organisations.
 - Sets an organisation's storage limit in bytes, `-1` meaning unlimited, and returns its used and available storage.
 - Registers, lists and withdraws an organisation's service accounts, returning a new service account key once, never again.
@@ -153,11 +147,9 @@ flowchart LR
 
 - Holds organisations, service accounts, models, versions, uploads, builds, profiles, sample sets, subscriptions and jobs.
 - Root tables (service accounts, models, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
-- Reached by the Go services through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds their SQL queries and has no alternative, and by the admin process through sqlx.
-- The admin process owns the schema and its migrations, SQL files in `server/common/driver/postgres/migrations` embedded with `sqlx::migrate!` and applied by `admin migrate up|down|reset --yes`, recorded in `_sqlx_migrations`.
-- The API, the worker and the admin serve command refuse to start while a migration is pending or one is unknown, the Go services checking it read-only.
-- A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction under sqlx's lock.
-- The `init` migration also seeds the `default` organisation with `uuidv7()`.
+- Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
+- The Go code owns the schema and its migrations, embedded SQL files in `server/common/driver/postgres/migrations` applied by `migrate` before the API and the admin process, which refuse to start while one is pending.
+- A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
 - Tag storage totals are summed at query time in one query per request, with no stored total and no background check.
 
 ### Storage
@@ -180,7 +172,7 @@ flowchart LR
 
 ## Configuration
 
-An install needs one Postgres database (version 18 or later, for `uuidv7()`), one S3 bucket or one directory the API and worker share, a link key, the admin TLS certificates and a size-capped jobs volume, nothing else.
+An install needs one Postgres database, one S3 bucket or one directory the API and worker share, a link key, the admin TLS certificates and a size-capped jobs volume, nothing else.
 
 | Variable               | What it sets                                 |
 | ---------------------- | -------------------------------------------- |
@@ -197,7 +189,7 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 | `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive, `2147483648` by default, read by the API only |
 | `ADMIN_PORT`           | The admin process's port, `3101` by default  |
 | `ADMIN_TLS_CERT`       | The admin process's server certificate, with an ML-DSA key |
-| `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 ML-DSA |
+| `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 seed-only |
 | `ADMIN_CLIENT_CA`      | The admin process's PEM bundle of trusted client CAs or certificates, each with an ML-DSA key |
 | `KOUADM_HOME`          | The `kouadm` CLI's folder of profile folders, `kouadm` in the user config directory by default, read by the CLI only |
 | `RUNNER_BACKEND`       | The worker's runner backend, `docker` by default or `local` for development only |
@@ -231,4 +223,4 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 - A version is one archive, and a check verdict is final.
 - A runner reads `/in` and writes `/out` on a shared jobs volume, on Docker and, once built, on Kubernetes with a ReadWriteMany volume, see [ADR 0003](adr/0003-runner-jobs-volume.md).
 - `RUNNER_BACKEND` picks the runner backend, `docker` by default.
-- The admin API is its own Rust process over strict post-quantum mutual TLS, with no classical fallback, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
+- The admin API is its own process over strict post-quantum mutual TLS, with no classical fallback, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).

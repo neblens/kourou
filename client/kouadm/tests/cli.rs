@@ -1,14 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 use aws_lc_rs::signature::{ML_DSA_65_SIGNING, PqdsaKeyPair};
-use kourou_admin_server::Config;
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ML_DSA_65};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
@@ -24,6 +25,7 @@ const SERVICE_ACCOUNTS_HEADER: [&str; 4] = ["ID", "NAME", "CREATED", "WITHDRAWN"
 struct Admin {
     url: String,
     ca_dir: PathBuf,
+    _process: Child,
 }
 
 #[derive(Debug, PartialEq)]
@@ -67,45 +69,55 @@ fn path(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
+fn run(program: &Path, root: &Path, args: &[&str], database: &str) {
+    let out = Command::new(program)
+        .args(args)
+        .current_dir(root)
+        .env("DATABASE_URL", database)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{} {args:?} failed: {}",
+        program.display(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 fn admin() -> &'static Admin {
     static ADMIN: OnceLock<Admin> = OnceLock::new();
     ADMIN.get_or_init(|| {
-        let database = std::env::var("TEST_DATABASE_URL")
-            .expect("TEST_DATABASE_URL must point at a test Postgres");
+        let database = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must point at a test Postgres");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let dir = temp_dir();
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(kourou_admin_server::migrate(&database, "up"))
-            .unwrap();
+        run(Path::new("go"), &root, &["build", "-o", path(&dir), "./server/admin/cmd/admin", "./server/api/cmd/migrate"], &database);
+        run(&dir.join("migrate"), &root, &["up"], &database);
+        let bin = dir.join("admin");
         let ca_dir = dir.join("pki");
         succeed(&dir, &["certs", "ca", path(&ca_dir)]);
         succeed(&dir, &["certs", "server", path(&ca_dir), "localhost"]);
-        let config = Config {
-            database_url: database,
-            cert_file: ca_dir.join("admin-server.pem"),
-            key_file: ca_dir.join("admin-server.key"),
-            client_ca_file: ca_dir.join("ca.pem"),
-        };
-        let (port_tx, port_rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            runtime.block_on(async {
-                let admin = kourou_admin_server::Admin::new(&config).await.unwrap();
-                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-                port_tx.send(listener.local_addr().unwrap().port()).unwrap();
-                admin.serve(listener, std::future::pending()).await.unwrap();
-            });
-        });
-        let port = port_rx.recv().expect("admin process failed to start");
-        Admin {
-            url: format!("https://localhost:{port}"),
-            ca_dir,
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let log = fs::File::create(dir.join("admin.log")).unwrap();
+        let mut child = Command::new("sh")
+            .args(["-c", r#"exec 3<&0; "$0" & pid=$!; (cat <&3 >/dev/null; kill $pid 2>/dev/null) & wait $pid"#, path(&bin)])
+            .env("DATABASE_URL", &database)
+            .env("ADMIN_PORT", port.to_string())
+            .env("ADMIN_TLS_CERT", ca_dir.join("admin-server.pem"))
+            .env("ADMIN_TLS_KEY", ca_dir.join("admin-server.key"))
+            .env("ADMIN_CLIENT_CA", ca_dir.join("ca.pem"))
+            .stdin(Stdio::piped())
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let log = dir.join("admin.log");
+        while TcpStream::connect(("127.0.0.1", port)).is_err() {
+            assert!(child.try_wait().unwrap().is_none(), "admin process exited: {}", fs::read_to_string(&log).unwrap_or_default());
+            assert!(Instant::now() < deadline, "admin process never listened, see {}", log.display());
+            std::thread::sleep(Duration::from_millis(100));
         }
+        Admin { url: format!("https://localhost:{port}"), ca_dir, _process: child }
     })
 }
 
