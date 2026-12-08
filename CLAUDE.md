@@ -14,7 +14,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - Operators manage organisations and service accounts through the admin API, served by the admin process over post-quantum mutual TLS; the `kouadm` CLI wraps it and issues the admin certificates with `kouadm certs`, and storage limits are not built yet.
 - Every byte passes through the API, and the storage is never reachable from outside.
 - An uploaded file is hostile: nothing in Kourou opens it.
-- One public edition under the Elastic License 2.0: a hosted offering is a separate app calling the admin API, see [common-architecture.md](.claude/rules/common-architecture.md).
+- One public edition under the MIT license: a hosted offering is a separate app calling the admin API, see [common-architecture.md](.claude/rules/common-architecture.md).
 
 ## Practices
 

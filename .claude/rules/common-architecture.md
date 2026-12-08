@@ -17,7 +17,7 @@
 
 ## Edition
 
-- One public edition under the Elastic License 2.0 (`LICENSE`).
+- One public edition under the MIT license (`LICENSE.md`).
 - A hosted offering is a separate application calling the admin API, never code in this repo.
 - A hosted offering's need lands here as a generic admin API feature an operator could use too.
 

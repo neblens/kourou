@@ -110,4 +110,4 @@ docs/                                     product, domain, architecture and depl
 
 ## License
 
-[Elastic License 2.0](LICENSE).
+[MIT](LICENSE.md).
