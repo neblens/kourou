@@ -13,7 +13,7 @@
 - `## Tests added`: a table with columns `Area` and `Rule guarded`, one row per business rule the branch's new tests guard, as a client or an operator would state it, never a test name or file.
 - `## Tests removed`: a table with columns `Area`, `Rule no longer guarded` and `Why` (behavior removed, or covered by another test), or `None`.
 - A test that was only rewritten stays out of both tables.
-- `## Verification`: the commands run (`make lint-check fmt-check test`) and the card's How to test cases walked by hand, each with its result.
+- `## Verification`: the card's How to test cases walked by hand, each with its result, and `make test` if it ran, since the pre-commit hook already formats and lints.
 - `## Follow-ups`: what was left out on purpose and the card that covers it.
 - Name a deviation from the card and who decided it, rather than leaving a reviewer to find it.
 
