@@ -34,7 +34,7 @@
 
 ## Client routes
 
-- Go programs call these routes through the SDK `client/kourou`, see [ARCHITECTURE.md](ARCHITECTURE.md).
+- Go programs call these routes through the SDK `client/kourou`, and shells and scripts through the `kourou` CLI over it, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Route | Result |
 | ----- | ------ |

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/client/admin"
+	"github.com/neblens/kourou/client/internal/cmdline"
 )
 
 const (
@@ -27,12 +28,6 @@ const (
 	serverCert = "admin-server.pem"
 	serverKey  = "admin-server.key"
 )
-
-type newFile struct {
-	path    string
-	data    []byte
-	private bool
-}
 
 type issuer struct {
 	cert *x509.Certificate
@@ -58,7 +53,7 @@ func issueCA(_ context.Context, _ session, args []string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return writeAllNew(newFile{keyFile, key, true}, newFile{certFile, cert, false})
+	return cmdline.WriteAllNew(cmdline.NewFile{Path: keyFile, Data: key, Private: true}, cmdline.NewFile{Path: certFile, Data: cert})
 }
 
 func issueServer(_ context.Context, _ session, args []string) error {
@@ -75,18 +70,18 @@ func issueServer(_ context.Context, _ session, args []string) error {
 	if err != nil {
 		return err
 	}
-	return writeAllNew(newFile{keyFile, key, true}, newFile{certFile, cert, false})
+	return cmdline.WriteAllNew(cmdline.NewFile{Path: keyFile, Data: key, Private: true}, cmdline.NewFile{Path: certFile, Data: cert})
 }
 
 func issueProfile(_ context.Context, s session, args []string) error {
 	caDir, name, url := args[0], args[1], args[2]
-	if err := profileName(name); err != nil {
+	if err := cmdline.ProfileName(name); err != nil {
 		return err
 	}
 	if _, err := admin.BaseURL(url); err != nil {
 		return err
 	}
-	home, err := profilesHome(s.home)
+	home, err := cmdline.ProfilesHome(s.home, app)
 	if err != nil {
 		return err
 	}
@@ -102,22 +97,12 @@ func issueProfile(_ context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		return err
-	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		return err
-	}
-	err = writeAllNew(
-		newFile{filepath.Join(dir, profileURL), []byte(url + "\n"), false},
-		newFile{filepath.Join(dir, clientKey), key, true},
-		newFile{filepath.Join(dir, clientCert), cert, false},
-		newFile{filepath.Join(dir, caCert), ca.pem, false},
+	return cmdline.AddProfile(home, app, name,
+		cmdline.NewFile{Path: cmdline.ProfileURL, Data: []byte(url + "\n")},
+		cmdline.NewFile{Path: clientKey, Data: key, Private: true},
+		cmdline.NewFile{Path: clientCert, Data: cert},
+		cmdline.NewFile{Path: caCert, Data: ca.pem},
 	)
-	if err != nil {
-		return errors.Join(err, os.Remove(dir))
-	}
-	return nil
 }
 
 // shortcut: the CA key must sit on the machine issuing a profile, and there is no renewal or revocation yet, see the Admin certificates card.
@@ -195,34 +180,6 @@ func refuseExisting(paths ...string) error {
 		if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-	}
-	return nil
-}
-
-func writeAllNew(files ...newFile) error {
-	for i, f := range files {
-		if err := writeNew(f); err != nil {
-			for _, written := range files[:i] {
-				err = errors.Join(err, os.Remove(written.path))
-			}
-			return err
-		}
-	}
-	return nil
-}
-
-func writeNew(f newFile) error {
-	mode := fs.FileMode(0o644)
-	if f.private {
-		mode = 0o600
-	}
-	file, err := os.OpenFile(f.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(f.data)
-	if err = errors.Join(err, file.Close()); err != nil {
-		return errors.Join(err, os.Remove(f.path))
 	}
 	return nil
 }

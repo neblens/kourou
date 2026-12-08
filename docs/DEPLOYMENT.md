@@ -35,6 +35,7 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 | `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 seed-only |
 | `ADMIN_CLIENT_CA`      | The admin process's PEM bundle of trusted client CAs or certificates, each with an ML-DSA key |
 | `KOUADM_HOME`          | The `kouadm` CLI's folder of profile folders, `kouadm` in the user config directory by default, read by the CLI only |
+| `KOUROU_HOME`          | The `kourou` CLI's folder of profile folders, `kourou` in the user config directory by default, read by the CLI only |
 
 ## Database users
 

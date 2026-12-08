@@ -1,0 +1,76 @@
+package cli
+
+import (
+	"io"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/neblens/kourou/client/internal/cmdline"
+	"github.com/neblens/kourou/core/domain/model"
+)
+
+func writeModels(w io.Writer, list ...model.Model) error {
+	rows := []string{"ID\tNAME\tCREATED\tBUILDS\tTAGS"}
+	for _, m := range list {
+		builds := make([]string, 0, len(m.Builds))
+		for _, b := range m.Builds {
+			builds = append(builds, b.Runtime+":"+strings.Join(b.Quantizations, ","))
+		}
+		tags := make([]string, 0, len(m.Tags))
+		for _, key := range slices.Sorted(maps.Keys(m.Tags)) {
+			tags = append(tags, key+"="+m.Tags[key])
+		}
+		rows = append(rows, strings.Join([]string{m.ID, m.Name, cmdline.Timestamp(m.CreatedAt), orDash(strings.Join(builds, ";")), orDash(strings.Join(tags, ","))}, "\t"))
+	}
+	return cmdline.WriteTable(w, rows)
+}
+
+func writeVersions(w io.Writer, list ...model.Version) error {
+	rows := []string{"ID\tNAME\tCREATED"}
+	for _, v := range list {
+		rows = append(rows, strings.Join([]string{v.ID, v.Name, cmdline.Timestamp(v.CreatedAt)}, "\t"))
+	}
+	return cmdline.WriteTable(w, rows)
+}
+
+func writeBuilds(w io.Writer, list ...model.Build) error {
+	rows := []string{"ID\tRUNTIME\tQUANTIZATION\tSIZE\tSHA256\tCREATED"}
+	for _, b := range list {
+		rows = append(rows, strings.Join([]string{b.ID, b.Runtime, b.Quantization, strconv.FormatInt(b.Size, 10), b.SHA256, cmdline.Timestamp(b.CreatedAt)}, "\t"))
+	}
+	return cmdline.WriteTable(w, rows)
+}
+
+func writeUploadStatus(w io.Writer, s model.UploadStatus) error {
+	return cmdline.WriteTable(w, []string{
+		"ID\tSTATE\tRECEIVED\tSIZE\tEXPIRES",
+		strings.Join([]string{s.ID, s.State, strconv.FormatInt(s.Received, 10), strconv.FormatInt(s.Size, 10), cmdline.Timestamp(s.UploadExpiresAt)}, "\t"),
+	})
+}
+
+func writeKeyStorage(w io.Writer, s model.KeyStorage) error {
+	rows := []string{"VALUE\tUSED STORAGE"}
+	for _, v := range s.Values {
+		rows = append(rows, v.Value+"\t"+strconv.FormatInt(v.UsedStorage, 10))
+	}
+	rows = append(rows, "(untagged)\t"+strconv.FormatInt(s.Untagged, 10))
+	return cmdline.WriteTable(w, rows)
+}
+
+func writeTagStorage(w io.Writer, s model.TagStorage) error {
+	rows := []string{"ID\tNAME\tUSED STORAGE"}
+	for _, m := range s.Models {
+		rows = append(rows, strings.Join([]string{m.ID, m.Name, strconv.FormatInt(m.UsedStorage, 10)}, "\t"))
+	}
+	rows = append(rows, "(total)\t\t"+strconv.FormatInt(s.UsedStorage, 10))
+	return cmdline.WriteTable(w, rows)
+}
+
+func orDash(value string) string {
+	if value == "" {
+		return "-"
+	}
+	return value
+}

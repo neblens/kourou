@@ -1,24 +1,17 @@
 package cli
 
 import (
-	"encoding/json"
 	"io"
 	"strconv"
 	"strings"
-	"text/tabwriter"
-	"time"
 
+	"github.com/neblens/kourou/client/internal/cmdline"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
 func (s session) show(value any, table func() error) error {
-	if !s.json {
-		return table()
-	}
-	encoder := json.NewEncoder(s.stdout)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(value)
+	return cmdline.Show(s.stdout, s.json, value, table)
 }
 
 func writeOrganisations(w io.Writer, list ...organisation.Organisation) error {
@@ -28,9 +21,9 @@ func writeOrganisations(w io.Writer, list ...organisation.Organisation) error {
 		if o.MaxFileSize != nil {
 			size = strconv.FormatInt(*o.MaxFileSize, 10)
 		}
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, timestamp(o.CreatedAt), size}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), size}, "\t"))
 	}
-	return writeTable(w, rows)
+	return cmdline.WriteTable(w, rows)
 }
 
 func writeServiceAccounts(w io.Writer, list ...serviceaccount.ServiceAccount) error {
@@ -38,21 +31,9 @@ func writeServiceAccounts(w io.Writer, list ...serviceaccount.ServiceAccount) er
 	for _, s := range list {
 		withdrawn := "-"
 		if s.WithdrawnAt != nil {
-			withdrawn = timestamp(*s.WithdrawnAt)
+			withdrawn = cmdline.Timestamp(*s.WithdrawnAt)
 		}
-		rows = append(rows, strings.Join([]string{s.ID, s.Name, timestamp(s.CreatedAt), withdrawn}, "\t"))
+		rows = append(rows, strings.Join([]string{s.ID, s.Name, cmdline.Timestamp(s.CreatedAt), withdrawn}, "\t"))
 	}
-	return writeTable(w, rows)
-}
-
-func writeTable(w io.Writer, rows []string) error {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	if _, err := io.WriteString(tw, strings.Join(rows, "\n")+"\n"); err != nil {
-		return err
-	}
-	return tw.Flush()
-}
-
-func timestamp(t time.Time) string {
-	return t.UTC().Format(time.RFC3339)
+	return cmdline.WriteTable(w, rows)
 }
