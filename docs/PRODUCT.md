@@ -32,6 +32,9 @@ Features are shaped as pitches in the Notion [Product backlog](https://app.notio
 
 Later cycles: the Export epic (Export builds for ONNX Runtime, LiteRT builds, ExecuTorch builds, Quantized builds, Calibrated quantization, Export profiles, Export validation) and Model checks.
 
+- One public edition under the MIT license.
+- A hosted offering is a separate application calling the admin API.
+
 ## Non-goals (for now)
 
 - People signing in to Kourou directly.

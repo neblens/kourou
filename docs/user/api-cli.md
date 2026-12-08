@@ -1,0 +1,72 @@
+# The kourou CLI
+
+Store models and their builds in a Kourou install from a shell or a script, or from Go with the [Go library](api-go.md).
+
+You need the install's URL and a service account key (`kou_` followed by 64 hex characters), both from your Kourou operator.
+
+## Install
+
+- Kourou is not published as a release yet, so build from a clone with Go 1.27 or later: `git clone https://github.com/neblens/kourou && cd kourou && go build -o kourou ./client/cmd/kourou`.
+
+## Set up a profile
+
+Save the URL and key as a profile, piping the key so it never appears in your shell history or process list:
+
+```bash
+kourou profiles add prod https://kourou.example.com < key.txt
+kourou profiles use prod
+```
+
+- `profiles add` reads the key from the first line of stdin and refuses to read it from a terminal.
+- It never overwrites an existing profile.
+- `--profile <name>` picks another profile for one command.
+- Profiles live in `$KOUROU_HOME`, else `kourou` in your user config directory (`~/.config/kourou` on Linux), one folder per profile.
+- The URL must be `https`, except `http` to `localhost`, `127.0.0.1` or `::1`.
+
+## Store a model
+
+```bash
+kourou models create "Defect detector" --build onnxruntime:fp32,int8 --build litert:int8
+kourou versions create <model_id> 1.4.0
+kourou builds upload <model_id> <version_id> onnxruntime model.onnx --quantization int8
+```
+
+- A model declares the builds it accepts when created, as `runtime:quantization[,quantization]`, and they never change.
+- Runtimes are `onnxruntime`, `litert` and `executorch`, and quantizations `fp32` (the default), `fp16`, `int8` and `int4`.
+- A version holds at most one build per runtime and quantization.
+- Kourou never opens your file: it stores it as is and checks its SHA-256 on arrival.
+
+## Uploads that get cut
+
+- The CLI retries a dropped connection or a busy server on its own, picking up from the last byte received.
+- After 3 attempts with no progress it stops and prints the `builds resume` and `builds cancel` commands for that build.
+- `builds resume` takes the same file and sends only what is missing.
+- `builds status` shows how far an upload got and when it expires.
+- An upload stays resumable for 24 hours by default, which `--upload-lifetime` changes, from 1 hour to 30 days.
+
+## Download a build
+
+```bash
+kourou builds download <model_id> <version_id> <build_id> model.onnx
+kourou builds download <model_id> <version_id> <build_id> - | other-tool
+```
+
+- The CLI refuses to overwrite an existing file, and writes the file only once its size and SHA-256 match.
+- To stdout, a mismatch fails at the end, so check the exit code.
+
+## Tags
+
+```bash
+kourou tags set <model_id> team vision
+kourou models list --tag team=vision
+kourou tags storage team
+```
+
+- A model carries one value per tag key, at most 20 tags.
+- `tags storage <key>` shows the storage used per value, and `tags storage <key> <value>` per model carrying that tag.
+
+## Output and errors
+
+- Commands print tables, or JSON with `--json`.
+- A refused request prints the API's reason and exits with code 1.
+- `kourou help` lists every command.
