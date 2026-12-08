@@ -178,40 +178,90 @@ func TestFileCompletedAsItsModelIsDeletedIsNotFoundAndRemoved(t *testing.T) {
 
 func TestUploadsStartingDuringADeletionLeaveNothingBehind(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
-	upload(t, server, org.key, modelID, "v1", newArchive())
-	requests := []*http.Request{request(t, http.MethodDelete, modelURL(server, modelID), org.key, nil)}
-	for range 5 {
-		requests = append(requests, request(t, http.MethodPost, modelURL(server, modelID)+"/versions", org.key, startRequest("v2", newArchive())))
-	}
-	statuses := make([]int, len(requests))
-	errs := make([]error, len(requests))
-
-	var wg sync.WaitGroup
-	for i, req := range requests {
-		wg.Go(func() {
-			res, err := http.DefaultClient.Do(req)
-			if err == nil {
-				statuses[i] = res.StatusCode
-				err = res.Body.Close()
+	for _, kind := range fileKinds {
+		t.Run(kind.name, func(t *testing.T) {
+			org := newTenant(t)
+			tg := kind.target(t, server, org)
+			tg.upload(t, server, org.key, newArchive())
+			requests := []*http.Request{request(t, http.MethodDelete, modelURL(server, tg.modelID), org.key, nil)}
+			for range 5 {
+				requests = append(requests, request(t, http.MethodPost, tg.collection, org.key, tg.request(newArchive())))
 			}
-			errs[i] = err
+			statuses := make([]int, len(requests))
+			errs := make([]error, len(requests))
+
+			var wg sync.WaitGroup
+			for i, req := range requests {
+				wg.Go(func() {
+					res, err := http.DefaultClient.Do(req)
+					if err == nil {
+						statuses[i] = res.StatusCode
+						err = res.Body.Close()
+					}
+					errs[i] = err
+				})
+			}
+			wg.Wait()
+			drain(t)
+
+			if err := errors.Join(errs...); err != nil {
+				t.Fatal(err)
+			}
+			if statuses[0] != http.StatusNoContent {
+				t.Fatalf("delete status = %d, want %d", statuses[0], http.StatusNoContent)
+			}
+			for _, status := range statuses[1:] {
+				if status != http.StatusCreated && status != http.StatusNotFound {
+					t.Fatalf("upload start statuses = %v, want only 201 or 404", statuses[1:])
+				}
+			}
+			wantEmptyBucket(t, "orgs/"+org.id+"/")
 		})
 	}
-	wg.Wait()
-	drain(t)
+}
 
-	if err := errors.Join(errs...); err != nil {
-		t.Fatal(err)
+func TestDeletingABuildItsVersionOrItsModelRemovesItsFiles(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	type outcome struct{ next, unfinished, archive int }
+	tests := []struct {
+		name    string
+		deleted func(tg target, versionID, buildID string) string
+		want    outcome
+	}{
+		{"build", func(tg target, _, buildID string) string { return tg.resource(buildID) }, outcome{http.StatusNoContent, 1, http.StatusOK}},
+		{"version", func(tg target, versionID, _ string) string {
+			return modelURL(server, tg.modelID) + "/versions/" + versionID
+		}, outcome{http.StatusNotFound, 0, http.StatusNotFound}},
+		{"model", func(tg target, _, _ string) string { return modelURL(server, tg.modelID) }, outcome{http.StatusNotFound, 0, http.StatusNotFound}},
 	}
-	if statuses[0] != http.StatusNoContent {
-		t.Fatalf("delete status = %d, want %d", statuses[0], http.StatusNoContent)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			modelID := newModel(t, server, org.key, "detector")
+			v := upload(t, server, org.key, modelID, "v1", newArchive())
+			tg := buildTarget(server, org, modelID, v.ID)
+			stored := decode[model.Build](t, tg.upload(t, server, org.key, newArchive()))
+			half := bigArchive(t, 11*mib)
+			links := tg.start(t, org.key, half)
+			wantStatus(t, chunk(t, server, links.URL, 0, len(half), half[:5*mib]), http.StatusNoContent)
+			deleted := tt.deleted(tg, v.ID, stored.ID)
+
+			wantStatus(t, call(t, http.MethodDelete, deleted, org.key, nil), http.StatusNoContent)
+			fetched := call(t, http.MethodGet, tg.fileURL(stored.ID), org.key, nil)
+			again := call(t, http.MethodDelete, deleted, org.key, nil)
+			next := chunk(t, server, links.URL, 5*mib, len(half), half[5*mib:10*mib])
+			drain(t)
+
+			wantStatus(t, fetched, http.StatusNotFound)
+			wantStatus(t, again, http.StatusNotFound)
+			prefix := tg.prefix(stored.ID)
+			if objects := objectsUnder(t, prefix); len(objects) != 0 {
+				t.Fatalf("build objects left = %v, want none", objects)
+			}
+			got := outcome{next.status, len(unfinishedUploadsUnder(t, prefix)), call(t, http.MethodGet, archiveURL(server, modelID, v.ID), org.key, nil).status}
+			if got != tt.want {
+				t.Fatalf("next chunk, unfinished build uploads, archive = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
-	for _, status := range statuses[1:] {
-		if status != http.StatusCreated && status != http.StatusNotFound {
-			t.Fatalf("upload start statuses = %v, want only 201 or 404", statuses[1:])
-		}
-	}
-	wantEmptyBucket(t, "orgs/"+org.id+"/")
 }

@@ -18,7 +18,7 @@ Constraints:
 Read first:
 
 - `.claude/rules/{api-security,common-infra}.md`
-- `.claude/rules/{common-architecture,go}.md`, since the API holds the trust boundary and runners hold untrusted models
+- `.claude/rules/{common-architecture,go}.md`, since the API holds the trust boundary
 - the `/security-review` skill
 
 Do:
@@ -27,7 +27,7 @@ Do:
 - Check every endpoint validates and caps its input.
 - Check every route but the health check and signed links requires a valid, non-withdrawn service account key.
 - Check every query and object key is scoped by the authenticated service account's organisation, answering `404` for another organisation's resource.
-- Check an uploaded model is opened only inside a runner, with no network, secret or storage access.
+- Check nothing in Kourou opens an uploaded file.
 - Check PII, secrets, injection and SSRF last.
 - Ignore ponytail here, boundary validation, authz, data-loss-preventing error handling and secret handling being on its "never simplify away" list.
 - Never let "it was the lazy solution" clear a `(blocking)`.

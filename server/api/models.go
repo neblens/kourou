@@ -101,40 +101,48 @@ func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceacc
 	if err := web.ValidName(req.Name); err != nil {
 		return err
 	}
-	o, err := m.Organisations.ByID(r.Context(), s.OrganisationID)
-	if err != nil {
-		return err
-	}
-	o = o.WithDefaultCap(m.maxArchiveSize)
-	modelID := r.PathValue("model_id")
 	v := model.Version{Name: req.Name, SHA256: req.SHA256, Size: req.Size}
-	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, modelID, v, *o.MaxArchiveSize, req.UploadLifetime)
+	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), v, m.archiveCap(r, s), req.UploadLifetime)
 	if err != nil {
 		return err
 	}
+	m.writeStarted(w, started)
+	return nil
+}
+
+func (m routes) archiveCap(r *http.Request, s serviceaccount.ServiceAccount) func() (int64, error) {
+	return func() (int64, error) {
+		o, err := m.Organisations.ByID(r.Context(), s.OrganisationID)
+		if err != nil {
+			return 0, err
+		}
+		return *o.WithDefaultCap(m.maxArchiveSize).MaxArchiveSize, nil
+	}
+}
+
+func (m routes) writeStarted(w http.ResponseWriter, started model.UploadStatus) {
 	web.WriteJSON(w, http.StatusCreated, struct {
 		ID string `json:"id"`
 		signedLink
 		UploadExpiresAt time.Time `json:"upload_expires_at"`
-	}{started.VersionID, m.links.fresh(modelID, started.VersionID), started.UploadExpiresAt})
-	return nil
+	}{started.ID, m.links.fresh(started.File), started.UploadExpiresAt})
 }
 
 func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	modelID := r.PathValue("model_id")
-	status, err := model.UploadState(r.Context(), m.Models, s.OrganisationID, modelID, r.PathValue("version_id"))
+	f := fileRef(r)
+	status, err := model.UploadState(r.Context(), m.Models, s.OrganisationID, f)
 	if err != nil {
 		return err
 	}
 	web.WriteJSON(w, http.StatusOK, struct {
 		model.UploadStatus
 		signedLink
-	}{status, m.links.fresh(modelID, status.VersionID)})
+	}{status, m.links.fresh(f)})
 	return nil
 }
 
 func (m routes) cancelUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	if err := model.Cancel(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
+	if err := model.Cancel(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -154,16 +162,16 @@ func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	body := http.MaxBytesReader(w, idleTimeoutBody{r.Body, http.NewResponseController(w)}, chunk.Len())
-	receipt, err := model.ReceiveRange(r.Context(), m.Models, m.Storage, r.PathValue("model_id"), r.PathValue("version_id"), chunk, body)
+	receipt, err := model.ReceiveRange(r.Context(), m.Models, m.Storage, fileRef(r), chunk, body)
 	if err != nil {
 		return err
 	}
 	w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", receipt.Received-1))
-	if receipt.Version.ID == "" {
+	if receipt.Stored == nil {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	web.WriteJSON(w, http.StatusCreated, receipt.Version)
+	web.WriteJSON(w, http.StatusCreated, receipt.Stored)
 	return nil
 }
 
@@ -190,8 +198,8 @@ func parseContentRange(r *http.Request) (model.Range, error) {
 	return chunk, nil
 }
 
-func (m routes) fetchArchive(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	f, err := model.Open(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id"))
+func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	f, err := model.Open(r.Context(), m.Models, m.Storage, s.OrganisationID, fileRef(r))
 	if err != nil {
 		return err
 	}
@@ -212,8 +220,8 @@ func (m routes) fetchArchive(w http.ResponseWriter, r *http.Request, s serviceac
 	return nil
 }
 
-func (m routes) deleteVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
-	if err := model.Delete(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
+func (m routes) deleteFile(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+	if err := model.Delete(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

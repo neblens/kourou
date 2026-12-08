@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted, suspended: cycle one has no runner, and the decision returns with export and checks.
 
 ## Context
 

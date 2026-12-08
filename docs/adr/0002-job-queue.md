@@ -6,7 +6,7 @@ Accepted.
 
 ## Context
 
-- Check and export jobs, and the removal of files from the storage, run apart from the request that asks for them.
+- The removal of files from the storage, the only job kind today, runs apart from the request that asks for it, and check and export jobs are meant to return in a later cycle.
 - A file removal that fails or is interrupted must be retried, or the file stays in the bucket for good.
 - An install needs only a Postgres database, one bucket and an admin key, so a queue service is one more thing to host.
 - The architecture first planned the table with no queue interface in front of it.
