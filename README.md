@@ -29,7 +29,7 @@ The dev container brings Go, golangci-lint, two Postgres servers (dev and test) 
 
 ## Try the admin API
 
-In a second terminal, start the admin process, which first issues dev ML-DSA certificates into `.certs/` if missing:
+In a second terminal, start the admin process, which first issues dev ML-DSA certificates into `.certs/` with `kouadm certs` if missing:
 
 ```bash
 make admin
@@ -53,6 +53,18 @@ go run ./client/cmd/kouadm service-accounts create <org_id> pipeline
 - `kouadm profiles use <name>` makes a profile the default by writing its name to the `_default` file, and `--profile <name>` overrides it for one command.
 - Go programs can call the admin API with the `client/admin` package.
 
+## Issue a real install's certificates
+
+On a machine you trust, keeping the CA key there:
+
+1. Issue the CA: `kouadm certs ca <dir>`.
+2. Issue the admin server certificate: `kouadm certs server <dir> <host>...` (DNS names or IP addresses), then point `ADMIN_TLS_CERT`, `ADMIN_TLS_KEY` and `ADMIN_CLIENT_CA` at `<dir>/admin-server.pem`, `<dir>/admin-server.key` and `<dir>/ca.pem`.
+3. Issue an operator's profile: `kouadm certs profile <dir> <name> <url>`, which writes it into `KOUADM_HOME`.
+
+- The CA key must sit on the machine issuing profiles.
+- Renewal and revocation are not built yet.
+- `certs` never overwrites an existing file or profile.
+
 ## Services
 
 | Service                | URL                                                                              | Exposed outside the container |
@@ -71,7 +83,7 @@ go run ./client/cmd/kouadm service-accounts create <org_id> pipeline
 | ---------------- | ----------------------------------------- |
 | `make dev`       | Start the API on port 3100.               |
 | `make admin`     | Start the admin process on port 3101 with dev certificates. |
-| `make migrate-up` | Apply pending migrations to `DATABASE_URL`. |
+| `make migrate-up` | Apply pending migrations to `DATABASE_URL`, through the admin binary. |
 | `make migrate-down` | Revert the latest migration.            |
 | `make migrate-reset` | Revert every migration on `DATABASE_URL` and reapply them. |
 | `make build`     | Build the binaries, `kouadm` included, into `bin/`. |
@@ -85,10 +97,10 @@ Run `make` alone to list every command.
 
 ```
 core/domain/                              domain packages, one per concept (model, organisation, serviceaccount), stdlib only
-client/admin/                             admin API Go library, stdlib and core only, and cli/ the kouadm commands
+client/admin/                             admin API Go library, and cli/ the kouadm commands
 client/cmd/kouadm/                        kouadm CLI entrypoint
-server/api/                               API module: routes, and cmd/api and cmd/migrate entrypoints
-server/admin/                             admin module: admin routes, and cmd/admin entrypoint
+server/api/                               API module: routes, and cmd/api entrypoint
+server/admin/                             admin module: admin routes, and cmd/admin entrypoint, which also applies the migrations
 server/worker/                            worker module: cmd/worker entrypoint
 server/common/web/                        HTTP helpers shared by the API and the admin process
 server/common/driver/postgres/            database driver: SQL queries

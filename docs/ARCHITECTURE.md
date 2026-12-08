@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
-Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the `migrate` binary.
+Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model version storage, model tags with their storage totals, model deletion, and model export profiles with the builds they queue (routes in [API.md](API.md)), the job queue with its `purge-files`, `check-model` and `export-model` jobs, the worker with the check runner (`runners/check`), the ONNX Runtime export runner (`runners/export`) and the Docker and local runner backends, the S3 and filesystem storage drivers, and the migrations the admin binary applies.
 
 ## Overview
 
@@ -25,7 +25,7 @@ flowchart LR
 ### API
 
 - Go, `server/api/cmd/api`, stdlib `net/http`, port 3100 in development.
-- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only, so Go client libraries can depend on it), `client/` holds the admin API library and the `kouadm` CLI (stdlib and `core` only, never `server/`), and `server/` holds every server module: `api/` (with `cmd/migrate`), `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
+- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only, so Go client libraries can depend on it), `client/` holds the admin API library and the `kouadm` CLI (the stdlib, `core` and cobra only, never `server/`), and `server/` holds every server module: `api/`, `admin/` and `worker/`, one per service, and `common/` with `driver/` and `web/` (shared HTTP helpers and the error-to-status table).
 - No service module imports another.
 - `api` serves the client routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
 - Answers `404` on `/admin/`, which only the admin process serves.
@@ -68,6 +68,10 @@ flowchart LR
 - The profile folders live in `KOUADM_HOME`, else `kouadm` in the user config directory, and the CLI alone reads them, on the operator's machine.
 - It lists and creates organisations, sets an organisation's archive cap, and lists, creates and withdraws service accounts, printing tables or, with `--json`, the same fields as JSON.
 - A withdrawn service account stays listed with its withdrawal date.
+- `kouadm certs ca <dir>` issues the CA, `certs server <dir> <host>...` the admin server certificate for DNS names or IP addresses, and `certs profile <dir> <name> <url>` a profile with its client certificate, each valid 3650 days.
+- Every key is a seed-only ML-DSA-65 key in a file of mode 0600, issued with the Go stdlib, and `certs` never overwrites an existing file or profile.
+- The CA key must sit on the machine issuing profiles, and certificate renewal and revocation are not built yet.
+- The library refuses an empty, `.` or `..` id before sending a request, so an id never reaches another route.
 - Storage limit commands are not built yet.
 
 ### Worker
@@ -144,8 +148,9 @@ flowchart LR
 - Holds organisations, service accounts, models, versions, uploads, builds, profiles, sample sets, subscriptions and jobs.
 - Root tables (service accounts, models, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
-- The Go code owns the schema and its migrations, embedded SQL files in `server/common/driver/postgres/migrations` applied by `migrate` before the API and the admin process, which refuse to start while one is pending.
+- The Go code owns the schema and its migrations, embedded SQL files in `server/common/driver/postgres/migrations` applied by `admin migrate up|down|reset --yes`, which tracks them in the `schema_migrations` table, and the API, the worker and the admin serve command (`admin` with no arguments) refuse to start while one is pending.
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
+- The one `init` migration creates the schema and seeds the `default` organisation in SQL with `uuidv7()`.
 - Tag storage totals are summed at query time in one query per request, with no stored total and no background check.
 
 ### Storage
@@ -168,7 +173,7 @@ flowchart LR
 
 ## Configuration
 
-An install needs one Postgres database, one S3 bucket or one directory the API and worker share, a link key, the admin TLS certificates and a size-capped jobs volume, nothing else.
+An install needs one Postgres database (version 18 or later, for `uuidv7()`), one S3 bucket or one directory the API and worker share, a link key, the admin TLS certificates and a size-capped jobs volume, nothing else.
 
 | Variable               | What it sets                                 |
 | ---------------------- | -------------------------------------------- |

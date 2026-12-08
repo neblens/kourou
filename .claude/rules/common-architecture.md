@@ -10,7 +10,7 @@
 - The `local` runner backend, development only and with no isolation, is the one exception to the runner isolation below, and an install never sets it.
 - A new storage driver or runner backend is built only when a customer asks for it.
 - A runner gets its inputs from the worker and returns its outputs to it, with no network, no secret and no storage access.
-- The Go code owns the Postgres schema and its migrations.
+- The Go code owns the Postgres schema and its migrations, and the admin binary applies those in `server/common/driver/postgres/migrations` (`admin migrate`).
 - Runners never touch Postgres or the storage.
 
 ## Edition
@@ -21,10 +21,10 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the admin library in `admin/`, the CLI commands in `admin/cli/`), and under `server/` one module per service (`api/` with `cmd/migrate`, `admin/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the admin library in `admin/`, the CLI commands in `admin/cli/`), and under `server/` one module per service (`api/`, `admin/`, `worker/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `driver/runner/<backend>/`, `web/`).
 - All server code lives under `server/`.
 - `core` stays stdlib only and never imports `server/`, so Go client libraries in this repo can depend on it.
-- `client` imports only the stdlib and `core`, never `server/`.
+- `client` imports only the stdlib, `core` and cobra, never `server/`.
 - Each entrypoint, the `kouadm` CLI included, lives under its module's `cmd/<binary>/`.
 - No service module imports another.
 - Add a new module to `go.work` only: the makefile and CI derive the module list from it.
