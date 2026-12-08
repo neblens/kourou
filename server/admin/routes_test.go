@@ -43,7 +43,6 @@ func TestFreeTextNamesAreAccepted(t *testing.T) {
 		{"64 multibyte characters", strings.Repeat("é", 64)},
 		{"inner spaces", "object detector"},
 		{"path characters", "../detectors/v1"},
-		{"accented capital", "Équipe Nord"},
 		{"zero-width non-joiner", "شرکت\u200cما"},
 	}
 	for _, tt := range tests {

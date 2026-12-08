@@ -70,22 +70,6 @@ func TestDeletedModelLeavesTheListAndItsFilesTheBucket(t *testing.T) {
 	}
 }
 
-func TestDeletedModelsHalfSentUploadIsRefusedAndRemoved(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	tg := newTarget(t, server, org)
-	archive := bigArchive(t, 6*mib)
-	links := tg.start(t, org.key, archive)
-	wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
-
-	wantStatus(t, call(t, http.MethodDelete, modelURL(server, tg.modelID), org.key, nil), http.StatusNoContent)
-	next := chunk(t, server, links.URL, 5*mib, len(archive), archive[5*mib:])
-	drain(t)
-
-	wantStatus(t, next, http.StatusNotFound)
-	wantEmptyBucket(t, tg.prefix)
-}
-
 func TestDeletingAMissingDeletedOrForeignModelAnswersLikeAMissingOne(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)

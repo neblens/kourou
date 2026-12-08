@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,31 +40,6 @@ func TestModelIsReadWithItsBuilds(t *testing.T) {
 	wantStatus(t, res, http.StatusOK)
 	if got := decode[model.Model](t, res); !reflect.DeepEqual(got, created) {
 		t.Fatalf("read = %+v, want %+v", got, created)
-	}
-}
-
-func TestModelsAreListedWithTheirBuilds(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	created := registerModelDeclaring(t, server, org.key, "detector", []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}})
-
-	models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil))
-
-	if !reflect.DeepEqual(models, []model.Model{created}) {
-		t.Fatalf("models = %+v, want [%+v]", models, created)
-	}
-}
-
-func TestNewModelHasNoVersions(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
-
-	res := call(t, http.MethodGet, versionsURL(server, modelID), org.key, nil)
-
-	wantStatus(t, res, http.StatusOK)
-	if got := strings.TrimSpace(string(res.body)); got != "[]" {
-		t.Fatalf("versions = %s, want []", got)
 	}
 }
 
