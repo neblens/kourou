@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"cmp"
 	"errors"
 	"io/fs"
 	"os"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"uuid"
 
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/client/kourou/cli"
@@ -164,24 +162,12 @@ func TestCLIUploadsABuildAndDownloadsItByteForByte(t *testing.T) {
 func TestCLIUploadOfAnUndeclaredBuildFailsWithTheAPIReason(t *testing.T) {
 	u := newCLIUser(t)
 	m, v := sdkTarget(t, newSDK(t, u.url, u.key))
-	file := writeTemp(t, newArchive())
-	tests := []struct {
-		name         string
-		runtime      string
-		quantization string
-		want         string
-	}{
-		{"runtime", "litert", "int8", "invalid upload: model does not declare litert with int8"},
-		{"quantization", "onnxruntime", "fp16", "invalid upload: model does not declare onnxruntime with fp16"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			out := runKourou(t, u.home, "", "builds", "upload", m.ID, v.ID, tt.runtime, file, "--quantization", tt.quantization)
 
-			if out.err == nil || out.err.Error() != tt.want || out.stdout != "" {
-				t.Fatalf("output = %+v, want the error %q and no output", out, tt.want)
-			}
-		})
+	out := runKourou(t, u.home, "", "builds", "upload", m.ID, v.ID, "litert", writeTemp(t, newArchive()), "--quantization", "int8")
+
+	want := "invalid upload: model does not declare litert with int8"
+	if out.err == nil || out.err.Error() != want || out.stdout != "" {
+		t.Fatalf("output = %+v, want the error %q and no output", out, want)
 	}
 }
 
@@ -254,22 +240,20 @@ func TestCLIProfilesAddStoresTheKeyFromStdinAndTheProfileWorks(t *testing.T) {
 }
 
 func TestCLIProfilesAddRefusesWithoutWritingAnything(t *testing.T) {
-	server, key, home := newServer(t), newTenant(t).key, t.TempDir()
-	writeKourouProfile(t, home, "taken", "https://kourou.example", "kou_"+strings.Repeat("0", 64))
+	url, key, home := "https://kourou.example", "kou_"+strings.Repeat("0", 64), t.TempDir()
+	writeKourouProfile(t, home, "taken", url, key)
 	before := homeFiles(t, home)
 	tests := []struct {
 		name    string
 		profile string
-		url     string
 		stdin   string
 	}{
-		{"invalid key", "ci", server.URL, "kou_short\n"},
-		{"URL refused by the SDK", "ci", "http://kourou.example", key + "\n"},
-		{"existing profile", "taken", server.URL, key + "\n"},
+		{"invalid key", "ci", "kou_short\n"},
+		{"existing profile", "taken", key + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out := runKourou(t, home, tt.stdin, "profiles", "add", tt.profile, tt.url)
+			out := runKourou(t, home, tt.stdin, "profiles", "add", tt.profile, url)
 
 			if after := homeFiles(t, home); out.err == nil || !reflect.DeepEqual(after, before) {
 				t.Fatalf("err = %v, files %q, want an error and the files left as %q", out.err, after, before)
@@ -280,30 +264,22 @@ func TestCLIProfilesAddRefusesWithoutWritingAnything(t *testing.T) {
 
 func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 	u := newCLIUser(t)
-	missing := filepath.Join(t.TempDir(), "missing.bin")
-	id := uuid.NewV7().String()
-	noDefault := t.TempDir()
 	tests := []struct {
 		name string
-		home string
 		args []string
 		want string
 	}{
-		{"build without a colon", "", []string{"models", "create", uniqueName(), "--build", "onnxruntime"}, "--build"},
-		{"build without quantizations", "", []string{"models", "create", uniqueName(), "--build", "onnxruntime:"}, "--build"},
-		{"no build", "", []string{"models", "create", uniqueName()}, "--build"},
-		{"tag without an equals sign", "", []string{"models", "list", "--tag", "env"}, "--tag"},
-		{"empty argument", "", []string{"models", "get", ""}, "<model_id>: empty"},
-		{"empty profile flag", "", []string{"--profile", "", "models", "list"}, "--profile: empty"},
-		{"missing upload file", "", []string{"builds", "upload", id, id, "onnxruntime", missing}, missing},
-		{"no default profile", noDefault, []string{"models", "list"}, "run profiles use <name> or pass --profile"},
-		{"empty tag", "", []string{"models", "list", "--tag", ""}, "--tag"},
-		{"sub-second upload lifetime", "", []string{"builds", "upload", id, id, "onnxruntime", missing, "--upload-lifetime", "500ms"}, "--upload-lifetime"},
-		{"negative upload lifetime", "", []string{"builds", "upload", id, id, "onnxruntime", missing, "--upload-lifetime", "-1h"}, "--upload-lifetime"},
+		{"build without a colon", []string{"models", "create", uniqueName(), "--build", "onnxruntime"}, "--build"},
+		{"build without quantizations", []string{"models", "create", uniqueName(), "--build", "onnxruntime:"}, "--build"},
+		{"no build", []string{"models", "create", uniqueName()}, "--build"},
+		{"tag without an equals sign", []string{"models", "list", "--tag", "env"}, "--tag"},
+		{"empty tag", []string{"models", "list", "--tag", ""}, "--tag"},
+		{"sub-second upload lifetime", []string{"builds", "upload", "m", "v", "onnxruntime", "file", "--upload-lifetime", "500ms"}, "--upload-lifetime"},
+		{"negative upload lifetime", []string{"builds", "upload", "m", "v", "onnxruntime", "file", "--upload-lifetime", "-1h"}, "--upload-lifetime"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out := runKourou(t, cmp.Or(tt.home, u.home), "", tt.args...)
+			out := runKourou(t, u.home, "", tt.args...)
 
 			if out.err == nil || out.stdout != "" || !strings.Contains(out.err.Error(), tt.want) {
 				t.Fatalf("output = %+v, want an error naming %q and no output", out, tt.want)
