@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets, and [DEPLOYMENT.md](DEPLOYMENT.md) how to run it.
 
-Built so far: the API with its Go SDK, the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model versions that gather the builds the client uploads, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations each binary applies to its own schema.
+Built so far: the API with its Go SDK and `kourou` CLI, the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model versions that gather the builds the client uploads, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations each binary applies to its own schema.
 
 Nothing opens an uploaded file in cycle one: export and the model check, with the worker and the runners they needed, wait for a later cycle.
 
@@ -24,7 +24,7 @@ flowchart LR
 ### API
 
 - Go, `server/api/cmd/api`, stdlib `net/http`, port 3100 in development.
-- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only, so Go client libraries can depend on it), `client/` holds the admin API library and the `kouadm` CLI (the stdlib, `core` and cobra only, never `server/`), and `server/` holds every server module: `api/` and `admin/`, one per service, and `common/` with `driver/`, `migrate/` (the `migrate` command both binaries carry) and `web/` (shared HTTP helpers and the error-to-status table).
+- The repository is a Go workspace (`go.work`): the `core/` module holds `domain/` and `pqtls/`, the admin TLS policy (stdlib only, so Go client libraries can depend on it), `client/` holds the API SDK, the admin API library and the `kourou` and `kouadm` CLIs (the stdlib, `core` and cobra only, never `server/`), and `server/` holds every server module: `api/` and `admin/`, one per service, and `common/` with `driver/`, `migrate/` (the `migrate` command both binaries carry) and `web/` (shared HTTP helpers and the error-to-status table).
 - No service module imports another.
 - `api` serves the client routes over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
 - Answers `404` on `/admin/`, which only the admin process serves.
@@ -51,6 +51,13 @@ flowchart LR
 - A download fails at its end when the bytes do not match `Kourou-Sha256`, or `Content-Length` when the answer carries one.
 - Notifies subscribed service accounts by webhook when an upload completes, retrying for a while before dropping.
 - Every notification carries the model's used storage: each build with its size, and the model's total.
+- The `kourou` CLI (`client/cmd/kourou`) calls the client routes through the SDK `client/kourou`, so it holds no logic of its own, and shares its argument, output and profile helpers with `kouadm` in `client/internal/cmdline`.
+- Each profile is a folder holding `url` and `key`, and `--profile` picks one, else the profile named in the `_default` file.
+- The profile folders live in `KOUROU_HOME`, else `kourou` in the user config directory, and the CLI alone reads them.
+- `profiles add <name> <url>` reads the service account key from the first line of a piped stdin, refusing a terminal, never from an argument, and never overwrites an existing profile.
+- A cut upload prints the shell-quoted `builds resume` and `builds cancel` commands for its build on stderr, unless the API answers that the build is gone.
+- `builds download <path>` refuses an existing file, and creates the file only once its size and SHA-256 match.
+- It prints tables or, with `--json`, JSON, and fails with the API's reason and exit code 1 when the API refuses.
 
 ### Admin process
 

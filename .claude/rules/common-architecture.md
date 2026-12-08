@@ -23,7 +23,7 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the API SDK in `kourou/`, the admin library in `admin/`, the CLI commands in `admin/cli/`, their shared HTTP code in `internal/rest/`), and under `server/` one module per service (`api/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `migrate/`, `web/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the API SDK in `kourou/`, the admin library in `admin/`, the CLI commands in `kourou/cli/` and `admin/cli/`, their shared HTTP code in `internal/rest/` and shared CLI code in `internal/cmdline/`), and under `server/` one module per service (`api/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `migrate/`, `web/`).
 - All server code lives under `server/`.
 - `core` stays stdlib only and never imports `server/`, so Go client libraries in this repo can depend on it.
 - `client` imports only the stdlib, `core` and cobra, never `server/`.
