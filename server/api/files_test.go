@@ -49,7 +49,6 @@ var fileKinds = []struct {
 
 func buildTarget(server *httptest.Server, org tenant, modelID, versionID string) target {
 	builds := server.URL + "/models/" + modelID + "/versions/" + versionID + "/builds"
-	runtimes, quantizations := []string{"onnxruntime", "litert", "executorch"}, []string{"fp32", "fp16", "int8", "int4"}
 	started := 0
 	return target{
 		modelID:    modelID,

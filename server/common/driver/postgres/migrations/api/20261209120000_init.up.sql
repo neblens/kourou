@@ -12,6 +12,7 @@ CREATE TABLE api.models (
   id uuid PRIMARY KEY,
   organisation_id uuid NOT NULL,
   name text NOT NULL,
+  builds jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 

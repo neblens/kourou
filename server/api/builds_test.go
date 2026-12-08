@@ -143,3 +143,16 @@ func TestASecondBuildWithTheSameRuntimeAndQuantizationIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestABuildTheModelDoesNotDeclareIsRefused(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	modelID := registerModelDeclaring(t, server, org.key, "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}).ID
+	tg := buildTarget(server, org, modelID, upload(t, server, org.key, modelID, "v1", newArchive()).ID)
+
+	res, _ := startPair(t, tg, org.key, "onnxruntime", "fp16")
+
+	if want := `{"error":"invalid upload: model does not declare onnxruntime with fp16"}` + "\n"; res.status != http.StatusBadRequest || string(res.body) != want {
+		t.Fatalf("answer = %d %s, want 400 %s", res.status, res.body, want)
+	}
+}

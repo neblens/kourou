@@ -3,8 +3,6 @@ package model
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 	"uuid"
 )
@@ -27,13 +25,10 @@ type Build struct {
 }
 
 func (b Build) validate() error {
-	if !slices.Contains(runtimes, b.Runtime) {
-		return fmt.Errorf("%w: runtime must be one of %s", ErrInvalidUpload, strings.Join(runtimes, ", "))
+	if err := oneOf(ErrInvalidUpload, "runtime", b.Runtime, runtimes); err != nil {
+		return err
 	}
-	if !slices.Contains(quantizations, b.Quantization) {
-		return fmt.Errorf("%w: quantization must be one of %s", ErrInvalidUpload, strings.Join(quantizations, ", "))
-	}
-	return nil
+	return oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
 }
 
 func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, lifetimeSeconds int64) (UploadStatus, error) {
@@ -46,6 +41,13 @@ func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, org
 	sha256, err := parseSHA256(b.SHA256)
 	if err != nil {
 		return UploadStatus{}, err
+	}
+	builds, err := repo.DeclaredBuilds(ctx, organisationID, f.ModelID)
+	if err != nil {
+		return UploadStatus{}, err
+	}
+	if !declares(builds, b.Runtime, b.Quantization) {
+		return UploadStatus{}, fmt.Errorf("%w: model does not declare %s with %s", ErrInvalidUpload, b.Runtime, b.Quantization)
 	}
 	b.ID, b.SHA256 = uuid.NewV7().String(), sha256
 	f.BuildID = b.ID

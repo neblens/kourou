@@ -25,11 +25,13 @@ func defaultOrganisation(t *testing.T, db *DB) string {
 	return id
 }
 
+var onnxBuild = []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}}
+
 func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
 	db, _ := migratedDatabase(t)
 	repo, orgID := db.Models(), defaultOrganisation(t, db)
-	m, err := repo.CreateModel(context.Background(), orgID, "detector")
+	m, err := repo.CreateModel(context.Background(), orgID, "detector", onnxBuild)
 	if err != nil {
 		t.Fatal(err)
 	}

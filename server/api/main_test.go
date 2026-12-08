@@ -212,11 +212,29 @@ type pendingUpload struct {
 	UploadExpiresAt time.Time `json:"upload_expires_at"`
 }
 
-func registerModel(t *testing.T, server *httptest.Server, key, name string) model.Model {
+var (
+	runtimes      = []string{"onnxruntime", "litert", "executorch"}
+	quantizations = []string{"fp32", "fp16", "int8", "int4"}
+)
+
+func everyBuild() []model.DeclaredBuild {
+	var builds []model.DeclaredBuild
+	for _, runtime := range runtimes {
+		builds = append(builds, model.DeclaredBuild{Runtime: runtime, Quantizations: quantizations})
+	}
+	return builds
+}
+
+func registerModelDeclaring(t *testing.T, server *httptest.Server, key, name string, builds []model.DeclaredBuild) model.Model {
 	t.Helper()
-	res := call(t, http.MethodPost, server.URL+"/models", key, map[string]string{"name": name})
+	res := call(t, http.MethodPost, server.URL+"/models", key, map[string]any{"name": name, "builds": builds})
 	wantStatus(t, res, http.StatusCreated)
 	return decode[model.Model](t, res)
+}
+
+func registerModel(t *testing.T, server *httptest.Server, key, name string) model.Model {
+	t.Helper()
+	return registerModelDeclaring(t, server, key, name, everyBuild())
 }
 
 func newModel(t *testing.T, server *httptest.Server, key, name string) string {

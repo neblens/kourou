@@ -20,6 +20,7 @@ func newHandler(cfg Config, maxArchiveSize int64) http.Handler {
 	rt := routes{cfg, maxArchiveSize, make(chan struct{}, maxConcurrentUploads), newUploadLinks(cfg.LinkKey)}
 	mux.Handle("POST /models", requireServiceAccount(cfg.ServiceAccounts, rt.createModel))
 	mux.Handle("GET /models", requireServiceAccount(cfg.ServiceAccounts, rt.listModels))
+	mux.Handle("GET /models/{model_id}", requireServiceAccount(cfg.ServiceAccounts, rt.getModel))
 	mux.Handle("DELETE /models/{model_id}", requireServiceAccount(cfg.ServiceAccounts, rt.deleteModel))
 	mux.Handle("POST /models/{model_id}/versions", requireServiceAccount(cfg.ServiceAccounts, rt.startUpload))
 	mux.Handle("GET /models/{model_id}/versions", requireServiceAccount(cfg.ServiceAccounts, rt.listVersions))
