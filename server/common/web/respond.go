@@ -24,6 +24,7 @@ var statuses = []struct {
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrAlreadyStored, http.StatusConflict},
 	{model.ErrWrongOffset, http.StatusConflict},
+	{model.ErrBuildExists, http.StatusConflict},
 	{model.ErrCancelled, http.StatusGone},
 	{model.ErrInvalidUpload, http.StatusBadRequest},
 	{model.ErrInvalidTag, http.StatusBadRequest},

@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets.
 
-Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model version storage, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations the admin binary applies.
+Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model version storage, builds the client uploads for a version, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations the admin binary applies.
 
 Nothing opens an uploaded file in cycle one: export and the model check, with the worker and the runners they needed, wait for a later cycle.
 
@@ -33,12 +33,12 @@ flowchart LR
 - Answers `401` with no detail to a refused key, so it learns nothing about what exists.
 - Scopes every query by the service account's organisation, answering the same `404` for a missing resource and another organisation's.
 - Streams every byte between clients and the storage, never loading a whole file in memory.
-- Takes each version as one opaque file in byte-range chunks resumed from the last byte received, within its organisation's size cap, and never opens it.
+- Takes each version's archive and each build's file as one opaque file in byte-range chunks resumed from the last byte received, within its organisation's size cap, and never opens it.
 - Checks the file's SHA-256 on arrival.
-- Sweeps unfinished uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the versions another one is cancelling.
+- Sweeps unfinished version and build uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the uploads another one is cancelling.
 - Drains the `purge-files` jobs.
 - Signs links with `LINK_KEY`, derived into the signing key, so rotating it voids open links.
-- Issues signed upload links valid for one file and one hour, and receives the raw file itself, so the storage stays private.
+- Issues signed upload links valid for one file and one hour, signing the file's canonical path and expiry, and receives the raw file itself, so the storage stays private.
 - Notifies subscribed service accounts by webhook when an upload completes, retrying for a while before dropping.
 - Every notification carries the model's used storage: each version with its size, and the model's total.
 
@@ -86,18 +86,20 @@ flowchart LR
 
 ### Postgres
 
-- Holds organisations, service accounts, models, versions, uploads, tags, subscriptions and jobs.
+- Holds organisations, service accounts, models, versions, builds, uploads, tags, subscriptions and jobs.
+- `uploads` holds one row per file in progress, keyed by the version's or the build's id, with a `build_id` for a build.
 - Root tables (service accounts, models, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
 - The Go code owns the schema and its migrations, embedded SQL files in `server/common/driver/postgres/migrations` applied by `admin migrate up|down|reset --yes`, which tracks them in the `schema_migrations` table, and the API and the admin serve command (`admin` with no arguments) refuse to start while one is pending.
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
 - The `init` migration creates the schema and seeds the `default` organisation in SQL with `uuidv7()`.
 - The `drop_export_and_check` migration drops the profiles and builds tables, the versions' check columns and any queued `check-model` or `export-model` job.
+- The `uploaded_builds` migration then creates the `builds` table for uploaded builds and keys `uploads` per file.
 - Tag storage totals are summed at query time in one query per request, with no stored total and no background check.
 
 ### Storage
 
-- Holds version files.
+- Holds version and build files, a build's under `orgs/{org}/versions/{version}/build/{object}`.
 - Either an S3-compatible backend (AWS S3, MinIO, Ceph, SeaweedFS), so customers self-host it, or a filesystem directory.
 - `STORAGE_DRIVER` picks `s3` (default) or `fs`, through `storage.Open`.
 - Reached through the `model.Storage` interface, implemented by the `driver/storage/s3` and `driver/storage/fs` drivers, another driver such as Azure Blob being built only when a customer asks.
@@ -129,7 +131,7 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 | `S3_SECRET_ACCESS_KEY` | The storage secret key, only with `s3`       |
 | `LINK_KEY`             | The API's key for signing links, at least 32 characters, so rotating it voids open links |
 | `PORT`                 | The API port, `3100` by default              |
-| `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive, `2147483648` by default, read by the API only |
+| `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive and on each build file, `2147483648` by default, read by the API only |
 | `ADMIN_PORT`           | The admin process's port, `3101` by default  |
 | `ADMIN_TLS_CERT`       | The admin process's server certificate, with an ML-DSA key |
 | `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 seed-only |

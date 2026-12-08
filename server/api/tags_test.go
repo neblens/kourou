@@ -168,18 +168,29 @@ func TestRemovedTagLeavesTheModelUntagged(t *testing.T) {
 func TestUploadInProgressCountsItsReceivedBytesUntilCancelled(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	a := newModel(t, server, org.key, "a")
-	archive := bigArchive(t, 6*mib)
-	links := startUpload(t, server, org.key, a, "v1", archive)
-	setTag(t, server, org.key, a, "project", "acme")
-	wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
+	for _, kind := range fileKinds {
+		t.Run(kind.name, func(t *testing.T) {
+			tg := kind.target(t, server, org)
+			setTag(t, server, org.key, tg.modelID, "project", kind.name)
+			stored := newArchive()
+			tg.upload(t, server, org.key, stored)
+			archive := bigArchive(t, 6*mib)
+			uploads := []pendingUpload{tg.start(t, org.key, archive), tg.start(t, org.key, archive)}
+			for _, links := range uploads {
+				wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
+			}
 
-	uploading := tagStorage(t, server, org.key, "project", "acme").UsedStorage
-	wantStatus(t, call(t, http.MethodDelete, uploadURL(server, a, links.ID), org.key, nil), http.StatusNoContent)
-	cancelled := tagStorage(t, server, org.key, "project", "acme").UsedStorage
+			uploading := tagStorage(t, server, org.key, "project", kind.name).UsedStorage
+			for _, links := range uploads {
+				wantStatus(t, call(t, http.MethodDelete, tg.uploadURL(links.ID), org.key, nil), http.StatusNoContent)
+			}
+			cancelled := tagStorage(t, server, org.key, "project", kind.name).UsedStorage
 
-	if want := int64(5 * mib); uploading != want || cancelled != 0 {
-		t.Fatalf("used storage = %d uploading then %d cancelled, want %d then 0", uploading, cancelled, want)
+			kept := tg.stored + sizeOf(stored)
+			if want := kept + 10*mib; uploading != want || cancelled != kept {
+				t.Fatalf("used storage = %d uploading then %d cancelled, want %d then %d", uploading, cancelled, want, kept)
+			}
+		})
 	}
 }
 

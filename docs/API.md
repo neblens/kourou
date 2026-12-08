@@ -11,14 +11,14 @@
 ## Errors
 
 - An error body is `{"error": "<reason>"}`.
-- `400`: an invalid name, body, size, lifetime, checksum, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
+- `400`: an invalid name, body, size, lifetime, checksum, runtime, quantization, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
 - `401`: a refused key, with an empty body.
-- `403`: an upload link that is wrong or expired, `{"error": "invalid or expired link"}`.
-- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, or a tag value carried by no model on its storage route.
-- `409`: an archive already stored, a chunk at the wrong offset naming the next expected byte, or cancelling an upload already stored.
+- `403`: an upload link that is wrong, expired or for another file, `{"error": "invalid or expired link"}`.
+- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, a version not stored yet, or a tag value carried by no model on its storage route.
+- `409`: a file already stored, a chunk at the wrong offset naming the next expected byte, cancelling an upload already stored, or a second build with a runtime and quantization its version already has.
 - `410`: an upload cancelled, `{"error": "upload cancelled"}`.
-- `413`: a declared archive size over the organisation's cap, or a JSON body over 4 KiB, naming the cap.
-- `422`: an archive whose SHA-256 does not match the one given for it, refused as damaged.
+- `413`: a declared archive or build size over the organisation's cap, or a JSON body over 4 KiB, naming the cap.
+- `422`: an archive or build whose SHA-256 does not match the one given for it, refused as damaged.
 - `500`: `{"error": "internal error"}`, with no detail.
 - `503`: too many uploads in progress, with `Retry-After` in seconds.
 
@@ -33,7 +33,7 @@
 | ----- | ------ |
 | `POST /models` | Takes `{"name": "..."}`, registers a model and answers `201` with `id`, `name`, `created_at` and `tags` as `{}`. |
 | `GET /models` | Every registered model's `id`, `name`, `created_at` and `tags`, by name, or only those carrying one tag with `?tag=<key>=<value>`, see Tags. |
-| `DELETE /models/{model_id}` | Deletes the model with its versions, unfinished uploads and tags and answers `204`, see Deletion. |
+| `DELETE /models/{model_id}` | Deletes the model with its versions, builds, unfinished uploads and tags and answers `204`, see Deletion. |
 | `PUT /models/{model_id}/tags/{key}` | Takes `{"value": "..."}`, sets or replaces the tag and answers `204`, see Tags. |
 | `DELETE /models/{model_id}/tags/{key}` | Removes the tag and answers `204`, also when the model lacks it. |
 | `GET /tags/{key}/storage` | The used storage of each value of the key, see Tags. |
@@ -45,7 +45,15 @@
 | `DELETE /models/{model_id}/versions/{version_id}/upload` | Cancels the upload and answers `204`, see Upload. |
 | `GET /models/{model_id}/versions/{version_id}/archive` | Streams the archive, with `Content-Length` and `Kourou-Sha256`. |
 | `HEAD /models/{model_id}/versions/{version_id}/archive` | The same headers, with no body. |
-| `DELETE /models/{model_id}/versions/{version_id}` | Answers `204`, the version answers `404` afterwards, and its archive leaves the storage in the background. |
+| `DELETE /models/{model_id}/versions/{version_id}` | Answers `204`, the version answers `404` afterwards, and its archive and builds leave the storage in the background. |
+| `POST /models/{model_id}/versions/{version_id}/builds` | Creates a build and answers `201` with its upload link, see Builds. |
+| `PUT /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | Sends one chunk of the build through a signed upload link, with no key, see Builds. |
+| `GET /models/{model_id}/versions/{version_id}/builds/{build_id}/upload` | The build upload's state and progress, with a fresh link, see Builds. |
+| `DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}/upload` | Cancels the build upload and answers `204`, see Builds. |
+| `GET /models/{model_id}/versions/{version_id}/builds` | Each stored build's `id`, `runtime`, `quantization`, `size`, `sha256` and `created_at` in creation order, or `[]`, see Builds. |
+| `GET /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | Streams the build, with `Content-Length` and `Kourou-Sha256`. |
+| `HEAD /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | The same headers, with no body. |
+| `DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}` | Answers `204`, the build answers `404` afterwards, and its file leaves the storage in the background. |
 
 ### Upload
 
@@ -79,6 +87,24 @@
 - An upload not finished at `upload_expires_at` answers `410` from then on, and a sweep every 10 minutes cancels it, its chunks then leaving the storage in the background.
 - A version is listed and fetchable once its archive is stored.
 - Upload errors name the problem with no `config:` or `weights:` prefix.
+- A signed link signs the file's path and its expiry, so it opens only the file it names, and another build's or the version's archive answers `403`.
+
+### Builds
+
+- A build is one opaque file the client converted from a stored version, which Kourou never opens.
+- `POST .../builds` takes `{"runtime", "quantization", "sha256", "size"}` and the optional `upload_lifetime`, and an unknown field answers `400`.
+- `runtime` is required and one of `onnxruntime`, `litert` or `executorch`.
+- `quantization` is one of `fp32`, `fp16`, `int8` or `int4`, `fp32` when the field is absent, and an explicit empty string answers `400`.
+- A version holds at most one build per runtime and quantization, and a second one answers `409` with `{"error": "a build with this runtime and quantization already exists"}`.
+- A build still uploading holds its pair until its upload is cancelled or past its lifetime, or its version or model is deleted.
+- It answers `201` with `id`, `url`, `expires_at` and `upload_expires_at`.
+- It answers `404` when the version is not stored yet, or is cancelled, deleted, another model's or another organisation's.
+- The upload follows the rules of Upload: chunks with `Content-Range`, the `204`, `201`, `409`, `410`, `413`, `422` and `503` answers, the SHA-256 check, the size cap, the lifetime, cancel and the 10-minute sweep.
+- The chunks go with `PUT` to `.../builds/{build_id}/file`, and the last one answers `201` with the build.
+- `GET .../builds/{build_id}/upload` answers `id`, `state`, `upload_expires_at`, `size`, `received`, `url` and `expires_at`.
+- `DELETE .../builds/{build_id}/upload` answers `204`, `409` once the build is stored and `410` once cancelled.
+- Only stored builds are listed or fetchable, so an unfinished one is not.
+- A build under another version or model, or a malformed id, answers `404` on every build route.
 
 ### Tags
 
@@ -93,12 +119,13 @@
 - `GET /tags/{key}/storage` answers `{"key", "values": [{"value", "used_storage"}], "untagged"}`, with `values` in database collation order and `[]` for an unused key.
 - `untagged` is the used storage of the models without the key, so `values` and `untagged` add up to the organisation's used storage.
 - `GET /tags/{key}/{value}/storage` answers `{"key", "value", "used_storage", "models": [{"id", "name", "used_storage"}]}`, the models in `GET /models` order.
-- A model's used storage is its stored archives plus the bytes received of its unfinished uploads.
+- A model's used storage is its stored archives and stored builds plus the bytes received of its unfinished version and build uploads.
 - Totals are summed per request, never stored.
 
 ### Deletion
 
 - `DELETE /models/{model_id}` removes the model from every route and storage total at once, and it answers `404` afterwards.
+- Deleting a version or a model removes its builds and unfinished build uploads at once too.
 - Its files leave the storage in the background within seconds, retried until they are gone.
 - A chunk, cancel or upload start on the model during or after its deletion answers `404`.
 - Deletion is final, and a model registered with the same name gets a new ID with no versions or tags.

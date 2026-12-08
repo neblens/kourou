@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-const FileArchive = "archive"
-
 var (
 	ErrNotFound         = errors.New("not found")
 	ErrAlreadyStored    = errors.New("file already stored")
@@ -18,6 +16,7 @@ var (
 	ErrCancelled        = errors.New("upload cancelled")
 	ErrWrongOffset      = errors.New("wrong offset")
 	ErrUploadGone       = errors.New("storage upload gone")
+	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
 )
 
 type Model struct {
@@ -36,12 +35,6 @@ type Version struct {
 	Object    string    `json:"-"`
 }
 
-type PendingVersion struct {
-	OrganisationID string
-	Version
-	Cancelled bool
-}
-
 type File struct {
 	Body   io.ReadCloser
 	Size   int64
@@ -58,14 +51,19 @@ type Repository interface {
 	ListVersions(ctx context.Context, organisationID, modelID string) ([]Version, error)
 	Version(ctx context.Context, organisationID, modelID, versionID string) (Version, error)
 	CreateVersion(ctx context.Context, organisationID, modelID string, v Version, uploadExpiresAt time.Time, u Upload) error
-	PendingVersion(ctx context.Context, modelID, versionID string) (PendingVersion, error)
-	Upload(ctx context.Context, versionID string) (Upload, error)
-	SaveProgress(ctx context.Context, versionID string, from int64, u Upload) error
-	StoreFile(ctx context.Context, versionID string, size int64, object string) (Version, error)
-	UploadStatus(ctx context.Context, organisationID, modelID, versionID string) (UploadStatus, error)
-	CancelVersion(ctx context.Context, versionID string) error
+	CreateBuild(ctx context.Context, organisationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload) error
+	ListBuilds(ctx context.Context, organisationID, modelID, versionID string) ([]Build, error)
+	Build(ctx context.Context, organisationID string, f FileRef) (Build, error)
+	PendingFile(ctx context.Context, f FileRef) (PendingFile, error)
+	Upload(ctx context.Context, f FileRef) (Upload, error)
+	SaveProgress(ctx context.Context, f FileRef, from int64, u Upload) error
+	StoreFile(ctx context.Context, f FileRef, size int64, object string) (Version, error)
+	StoreBuild(ctx context.Context, f FileRef, size int64, object string) (Build, error)
+	UploadStatus(ctx context.Context, organisationID string, f FileRef) (UploadStatus, error)
+	CancelUpload(ctx context.Context, f FileRef) error
 	CancelExpired(ctx context.Context, now time.Time) error
-	DeleteVersion(ctx context.Context, organisationID, versionID string) error
+	DeleteVersion(ctx context.Context, organisationID string, f FileRef) error
+	DeleteBuild(ctx context.Context, organisationID string, f FileRef) error
 	DeleteModel(ctx context.Context, organisationID, modelID string) error
 }
 
@@ -78,10 +76,6 @@ type Storage interface {
 	Delete(ctx context.Context, keys ...string) error
 }
 
-func (v Version) stored() bool {
-	return v.Object != ""
-}
-
 func ListVersions(ctx context.Context, repo Repository, organisationID, modelID string) ([]Version, error) {
 	if !validID(modelID) {
 		return nil, ErrNotFound
@@ -89,32 +83,23 @@ func ListVersions(ctx context.Context, repo Repository, organisationID, modelID 
 	return repo.ListVersions(ctx, organisationID, modelID)
 }
 
-func Open(ctx context.Context, repo Repository, storage Storage, organisationID, modelID, versionID string) (File, error) {
-	if !validID(modelID) || !validID(versionID) {
-		return File{}, ErrNotFound
-	}
-	v, err := repo.Version(ctx, organisationID, modelID, versionID)
+func Open(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef) (File, error) {
+	file, object, err := storedFile(ctx, repo, organisationID, f)
 	if err != nil {
 		return File{}, err
 	}
-	body, err := storage.Get(ctx, objectKey(organisationID, v.ID, FileArchive, v.Object))
-	if err != nil {
+	if file.Body, err = storage.Get(ctx, f.objectKey(organisationID, object)); err != nil {
 		return File{}, err
 	}
-	return File{Body: body, Size: v.Size, SHA256: v.SHA256}, nil
+	return file, nil
 }
 
-func Delete(ctx context.Context, repo Repository, organisationID, modelID, versionID string) error {
-	if !validID(modelID) || !validID(versionID) {
+func Delete(ctx context.Context, repo Repository, organisationID string, f FileRef) error {
+	if !f.valid() {
 		return ErrNotFound
 	}
-	v, err := repo.Version(ctx, organisationID, modelID, versionID)
-	if err != nil {
-		return err
+	if f.Kind() == FileBuild {
+		return repo.DeleteBuild(ctx, organisationID, f)
 	}
-	return repo.DeleteVersion(ctx, organisationID, v.ID)
-}
-
-func objectKey(organisationID, versionID, file, object string) string {
-	return "orgs/" + organisationID + "/versions/" + versionID + "/" + file + "/" + object
+	return repo.DeleteVersion(ctx, organisationID, f)
 }
