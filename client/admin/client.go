@@ -26,10 +26,18 @@ type Client struct {
 	http *http.Client
 }
 
-func New(cfg Config) (*Client, error) {
-	u, err := url.Parse(cfg.URL)
+func BaseURL(raw string) (string, error) {
+	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return nil, fmt.Errorf("URL %q is not https://<host>[/<path>]", cfg.URL)
+		return "", fmt.Errorf("URL %q is not https://<host>[/<path>]", raw)
+	}
+	return strings.TrimSuffix("https://"+u.Host+u.EscapedPath(), "/"), nil
+}
+
+func New(cfg Config) (*Client, error) {
+	base, err := BaseURL(cfg.URL)
+	if err != nil {
+		return nil, err
 	}
 	tlsCfg, err := tlsConfig(cfg)
 	if err != nil {
@@ -39,7 +47,7 @@ func New(cfg Config) (*Client, error) {
 	transport.Proxy = nil
 	transport.TLSClientConfig = tlsCfg
 	return &Client{
-		url: strings.TrimSuffix("https://"+u.Host+u.EscapedPath(), "/"),
+		url: base,
 		http: &http.Client{
 			Transport:     transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

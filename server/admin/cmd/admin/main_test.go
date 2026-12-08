@@ -15,7 +15,7 @@ func TestCommandsRejectedBeforeTouchingTheDatabase(t *testing.T) {
 		want string
 	}{
 		{"reset without confirmation", []string{"migrate", "reset"}, "--yes"},
-		{"migrate without subcommand", []string{"migrate"}, "usage: admin migrate up|down|reset --yes"},
+		{"migrate without subcommand", []string{"migrate"}, "admin migrate [command]"},
 		{"unknown migrate subcommand", []string{"migrate", "bogus"}, `unknown command "bogus"`},
 		{"argument to serve", []string{"extra"}, `unknown command "extra"`},
 	}

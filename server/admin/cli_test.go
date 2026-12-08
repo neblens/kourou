@@ -404,21 +404,15 @@ func TestHelpPrintsTheUsageOnStdoutAndNoCommandFails(t *testing.T) {
 }
 
 func TestProfileIssuedByKouadmCertsReachesAServerUsingItsCertificates(t *testing.T) {
-	caDir, home := t.TempDir(), t.TempDir()
-	runCLIOK := func(args ...string) {
-		t.Helper()
-		if out := runCLI(t, home, args...); out.err != nil {
-			t.Fatalf("kouadm %s: %v", strings.Join(args, " "), out.err)
-		}
-	}
-	runCLIOK("certs", "ca", caDir)
-	runCLIOK("certs", "server", caDir, "localhost")
+	caDir, op := t.TempDir(), operator{home: t.TempDir()}
+	op.succeed(t, "certs", "ca", caDir)
+	op.succeed(t, "certs", "server", caDir, "localhost")
 	cfg := testConfig
 	cfg.CertFile = filepath.Join(caDir, "admin-server.pem")
 	cfg.KeyFile = filepath.Join(caDir, "admin-server.key")
 	cfg.ClientCAFile = filepath.Join(caDir, "ca.pem")
 	server := startServer(t, cfg)
-	runCLIOK("certs", "profile", caDir, "issued", strings.Replace(server.URL, "127.0.0.1", "localhost", 1))
+	op.succeed(t, "certs", "profile", caDir, "issued", strings.Replace(server.URL, "127.0.0.1", "localhost", 1))
 
-	runCLIOK("--profile", "issued", "organisations", "list")
+	op.succeed(t, "--profile", "issued", "organisations", "list")
 }

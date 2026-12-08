@@ -10,7 +10,12 @@ import (
 	"github.com/neblens/kourou/client/admin"
 )
 
-const defaultProfile = "_default"
+const (
+	defaultProfile = "_default"
+	profileURL     = "url"
+	clientCert     = "client.pem"
+	clientKey      = "client.key"
+)
 
 func profilesHome(home string) (string, error) {
 	if home != "" {
@@ -18,13 +23,17 @@ func profilesHome(home string) (string, error) {
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return "", fmt.Errorf("locate the profiles: %w", err)
+		userHome, homeErr := os.UserHomeDir()
+		if homeErr != nil {
+			return "", fmt.Errorf("locate the profiles: %w", err)
+		}
+		dir = filepath.Join(userHome, ".config")
 	}
 	return filepath.Join(dir, "kouadm"), nil
 }
 
 func profileName(name string) error {
-	if name == defaultProfile || !filepath.IsLocal(name) || filepath.Base(name) != name {
+	if name == defaultProfile || name == "." || !filepath.IsLocal(name) || filepath.Base(name) != name {
 		return fmt.Errorf("invalid profile name %q", name)
 	}
 	return nil
@@ -42,15 +51,15 @@ func openProfile(home, name string) (*admin.Client, error) {
 		return nil, err
 	}
 	dir := filepath.Join(home, name)
-	url, err := os.ReadFile(filepath.Join(dir, "url"))
+	url, err := os.ReadFile(filepath.Join(dir, profileURL))
 	if err != nil {
 		return nil, fmt.Errorf("profile %q: %w", name, err)
 	}
 	client, err := admin.New(admin.Config{
 		URL:      strings.TrimSpace(string(url)),
-		CertFile: filepath.Join(dir, "client.pem"),
-		KeyFile:  filepath.Join(dir, "client.key"),
-		CAFile:   filepath.Join(dir, "ca.pem"),
+		CertFile: filepath.Join(dir, clientCert),
+		KeyFile:  filepath.Join(dir, clientKey),
+		CAFile:   filepath.Join(dir, caCert),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("profile %q: %w", name, err)
@@ -67,7 +76,7 @@ func useProfile(_ context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(home, name, "url")); err != nil {
+	if _, err := os.Stat(filepath.Join(home, name, profileURL)); err != nil {
 		return fmt.Errorf("profile %q: %w", name, err)
 	}
 	return os.WriteFile(filepath.Join(home, defaultProfile), []byte(name+"\n"), 0o600)

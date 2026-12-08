@@ -39,7 +39,7 @@ func (i install) certs(t *testing.T, args ...string) error {
 
 func (i install) issueAll(t *testing.T) {
 	t.Helper()
-	for _, args := range [][]string{{"ca", i.caDir}, {"server", i.caDir, "localhost", "admin.internal"}, {"profile", i.caDir, "primary", "https://localhost:3101"}} {
+	for _, args := range [][]string{{"ca", i.caDir}, {"server", i.caDir, "localhost", "127.0.0.1"}, {"profile", i.caDir, "primary", "https://localhost:3101"}} {
 		if err := i.certs(t, args...); err != nil {
 			t.Fatalf("kouadm certs %s: %v", strings.Join(args, " "), err)
 		}
@@ -95,7 +95,8 @@ func TestIssuedCertificatesChainToTheCAForTheirRole(t *testing.T) {
 		cert string
 		opts x509.VerifyOptions
 	}{
-		{"server", filepath.Join(in.caDir, "admin-server.pem"), x509.VerifyOptions{Roots: roots, DNSName: "localhost", KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}},
+		{"server by DNS name", filepath.Join(in.caDir, "admin-server.pem"), x509.VerifyOptions{Roots: roots, DNSName: "localhost", KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}},
+		{"server by IP address", filepath.Join(in.caDir, "admin-server.pem"), x509.VerifyOptions{Roots: roots, DNSName: "127.0.0.1", KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}},
 		{"client", filepath.Join(profile, "client.pem"), x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}},
 	}
 	for _, leaf := range leaves {
@@ -109,58 +110,55 @@ func TestIssuedCertificatesChainToTheCAForTheirRole(t *testing.T) {
 			t.Fatalf("%s: stat = %v, %v, want mode 0600", key, info, err)
 		}
 	}
-	files := snapshot(t, profile)
-	if files[filepath.Join(profile, "url")] != "https://localhost:3101\n" || files[filepath.Join(profile, "ca.pem")] != snapshot(t, in.caDir)[filepath.Join(in.caDir, "ca.pem")] {
-		t.Fatalf("profile = %v, want the url and a copy of ca.pem", files)
+	url, err := os.ReadFile(filepath.Join(profile, "url"))
+	if err != nil || string(url) != "https://localhost:3101\n" {
+		t.Fatalf("profile url = %q, %v, want https://localhost:3101", url, err)
+	}
+	ca, _ := os.ReadFile(filepath.Join(in.caDir, "ca.pem"))
+	if copied, err := os.ReadFile(filepath.Join(profile, "ca.pem")); err != nil || !bytes.Equal(copied, ca) {
+		t.Fatalf("profile ca.pem = %v, want a copy of ca.pem", err)
 	}
 }
 
-func TestRerunningACertsCommandRefusesAndLeavesTheFilesUnchanged(t *testing.T) {
-	in := newInstall(t)
-	in.issueAll(t)
-	before := snapshot(t, in.caDir, in.home)
-	tests := []struct {
-		name     string
-		args     []string
-		existing string
-	}{
-		{"ca", []string{"ca", in.caDir}, filepath.Join(in.caDir, "ca.pem")},
-		{"server", []string{"server", in.caDir, "localhost"}, filepath.Join(in.caDir, "admin-server.pem")},
-		{"profile", []string{"profile", in.caDir, "primary", "https://localhost:3101"}, filepath.Join(in.home, "primary")},
+func TestProfileLandsInHomeConfigWhenXDGConfigHomeIsRelative(t *testing.T) {
+	in, userHome := newInstall(t), t.TempDir()
+	in.home = ""
+	t.Setenv("HOME", userHome)
+	t.Setenv("XDG_CONFIG_HOME", ".config")
+	if err := in.certs(t, "ca", in.caDir); err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := in.certs(t, tt.args...)
 
-			if err == nil || !strings.Contains(err.Error(), tt.existing+" already exists, refusing to overwrite it") {
-				t.Fatalf("error = %v, want a refusal naming %s", err, tt.existing)
-			}
-			if after := snapshot(t, in.caDir, in.home); !reflect.DeepEqual(after, before) {
-				t.Fatalf("files changed: %v, want %v", slices.Sorted(maps.Keys(after)), slices.Sorted(maps.Keys(before)))
-			}
-		})
+	err := in.certs(t, "profile", in.caDir, "primary", "https://localhost:3101")
+
+	if _, statErr := os.Stat(filepath.Join(userHome, ".config", "kouadm", "primary", "url")); err != nil || statErr != nil {
+		t.Fatalf("profile = %v, stat = %v, want it under $HOME/.config/kouadm", err, statErr)
 	}
 }
 
 func TestRejectedCertsCommandsNameTheProblemAndWriteNothing(t *testing.T) {
 	in := newInstall(t)
-	if err := in.certs(t, "ca", in.caDir); err != nil {
-		t.Fatal(err)
-	}
+	in.issueAll(t)
 	empty := t.TempDir()
 	before := snapshot(t, in.caDir, in.home, empty)
+	refused := func(path string) string { return path + " already exists, refusing to overwrite it" }
 	tests := []struct {
 		name string
 		args []string
 		want string
 	}{
-		{"server with no DNS name", []string{"server", in.caDir}, "arg(s)"},
-		{"server with an empty DNS name", []string{"server", in.caDir, "localhost", ""}, "<dns>: empty"},
-		{"server from a dir without a CA key", []string{"server", empty, "localhost"}, filepath.Join(empty, "ca.key")},
-		{"profile from a dir without a CA key", []string{"profile", empty, "primary", "https://localhost"}, filepath.Join(empty, "ca.key")},
+		{"ca rerun", []string{"ca", in.caDir}, refused(filepath.Join(in.caDir, "ca.pem"))},
+		{"server rerun", []string{"server", in.caDir, "localhost"}, refused(filepath.Join(in.caDir, "admin-server.pem"))},
+		{"profile rerun", []string{"profile", in.caDir, "primary", "https://localhost:3101"}, refused(filepath.Join(in.home, "primary"))},
+		{"server with no host", []string{"server", in.caDir}, "arg(s)"},
+		{"server with an empty host", []string{"server", in.caDir, "localhost", ""}, "<host>: empty"},
+		{"server from a dir without a CA", []string{"server", empty, "localhost"}, filepath.Join(empty, "ca.pem")},
+		{"profile from a dir without a CA", []string{"profile", empty, "secondary", "https://localhost"}, filepath.Join(empty, "ca.pem")},
+		{"profile with a plain http URL", []string{"profile", in.caDir, "secondary", "http://localhost"}, `URL "http://localhost" is not https://`},
 		{"profile named _default", []string{"profile", in.caDir, "_default", "https://localhost"}, `invalid profile name "_default"`},
 		{"profile named ../x", []string{"profile", in.caDir, "../x", "https://localhost"}, `invalid profile name "../x"`},
 		{"profile named a/b", []string{"profile", in.caDir, "a/b", "https://localhost"}, `invalid profile name "a/b"`},
+		{"profile named .", []string{"profile", in.caDir, ".", "https://localhost"}, `invalid profile name "."`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

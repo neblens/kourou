@@ -51,7 +51,7 @@ func newRoot(s *session) *cobra.Command {
 		),
 		group("certs", "Issue the admin certificates and operator profiles, offline",
 			leaf(s, "ca <dir>", "Issue a new CA into <dir> as ca.pem and ca.key", issueCA, exactArgs("dir")),
-			leaf(s, "server <ca_dir> <dns>...", "Issue the admin server certificate into <ca_dir> as admin-server.pem and admin-server.key", issueServer, cobra.MatchAll(cobra.MinimumNArgs(2), nonEmpty("ca_dir", "dns"))),
+			leaf(s, "server <ca_dir> <host>...", "Issue the admin server certificate for DNS names or IP addresses into <ca_dir> as admin-server.pem and admin-server.key", issueServer, cobra.MatchAll(cobra.MinimumNArgs(2), nonEmpty("ca_dir", "host"))),
 			leaf(s, "profile <ca_dir> <name> <url>", "Issue an operator's client certificate into a new profile of $KOUADM_HOME", issueProfile, exactArgs("ca_dir", "name", "url")),
 		),
 	)
@@ -78,13 +78,19 @@ func group(use, short string, commands ...*cobra.Command) *cobra.Command {
 }
 
 func online(s *session, cmd *cobra.Command) *cobra.Command {
-	cmd.PersistentPreRunE = func(*cobra.Command, []string) error {
+	open := func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("profile") && s.profile == "" {
+			return errors.New("--profile: empty")
+		}
 		home, err := profilesHome(s.home)
 		if err != nil {
 			return err
 		}
 		s.client, err = openProfile(home, s.profile)
 		return err
+	}
+	for _, leaf := range cmd.Commands() {
+		leaf.PreRunE = open
 	}
 	return cmd
 }
