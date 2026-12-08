@@ -167,23 +167,6 @@ func TestReadingOrDeletingADeletedOrForeignVersionIsNotFound(t *testing.T) {
 	wantStatus(t, call(t, http.MethodGet, versionURL(server, foreignModel, foreign.ID), owner.key, nil), http.StatusOK)
 }
 
-func TestNamesAreNotUnique(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	firstModel := registerModel(t, server, org.key, "detector")
-	secondModel := registerModel(t, server, org.key, "detector")
-
-	first := createVersion(t, server, org.key, firstModel.ID, "v1")
-	second := createVersion(t, server, org.key, firstModel.ID, "v1")
-
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{firstModel, secondModel}) {
-		t.Fatalf("models = %+v, want [%+v %+v]", models, firstModel, secondModel)
-	}
-	if versions := listVersions(t, server, org.key, firstModel.ID); !reflect.DeepEqual(versions, []model.Version{second, first}) {
-		t.Fatalf("versions = %+v, want [%+v %+v]", versions, second, first)
-	}
-}
-
 func TestModelsAreListedByName(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
@@ -306,9 +289,6 @@ func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 		body   map[string]any
 		reason string
 	}{
-		{"model name", "/models", map[string]any{"name": " detector"}, "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
-		{"version name missing", versions, map[string]any{}, "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
-		{"version name", versions, map[string]any{"name": "v1 "}, "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
 		{"version file field", versions, map[string]any{"name": "v1", "sha256": checksum(newArchive())}, "invalid request: expected a JSON object with only the documented fields"},
 		{"checksum", builds, with(buildRequest(newArchive()), "sha256", "abc"), "invalid upload: checksum must be 64 hex characters of SHA-256"},
 		{"size under 1 byte", builds, with(buildRequest(newArchive()), "size", 0), "invalid upload: size must be at least 1 byte"},

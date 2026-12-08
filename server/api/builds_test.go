@@ -68,7 +68,7 @@ func TestASecondBuildWithTheSameRuntimeAndQuantizationIsRefused(t *testing.T) {
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	version := func(t *testing.T) target {
-		return buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v1").ID)
+		return buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, uniqueName()).ID)
 	}
 	startFirst := func(t *testing.T, tg target) pendingUpload {
 		res, _ := startPair(t, tg, org.key, "onnxruntime", "fp32")

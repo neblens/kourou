@@ -31,7 +31,7 @@ func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
 	db, _ := migratedDatabase(t)
 	repo, orgID := db.Models(), defaultOrganisation(t, db)
-	m, err := repo.CreateModel(context.Background(), orgID, "detector", onnxBuild)
+	m, err := repo.CreateModel(context.Background(), orgID, "detector", "detector", onnxBuild)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 
 func newVersion(t *testing.T, repo model.Repository, orgID, modelID string) model.Version {
 	t.Helper()
-	v, err := repo.CreateVersion(context.Background(), orgID, modelID, model.Version{ID: uuid.NewV7().String(), Name: "v1"})
+	v, err := repo.CreateVersion(context.Background(), orgID, modelID, model.Version{ID: uuid.NewV7().String(), Name: uuid.NewV7().String()})
 	if err != nil {
 		t.Fatal(err)
 	}

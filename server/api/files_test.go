@@ -26,13 +26,13 @@ func buildRequest(content []byte) map[string]any {
 
 func newTarget(t *testing.T, server *httptest.Server, org tenant) target {
 	t.Helper()
-	modelID := newModel(t, server, org.key, "detector")
+	modelID := newModel(t, server, org.key, uniqueName())
 	return buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v1").ID)
 }
 
 func storeBuild(t *testing.T, server *httptest.Server, org tenant, modelID string, content []byte) model.Build {
 	t.Helper()
-	tg := buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v1").ID)
+	tg := buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, uniqueName()).ID)
 	return decode[model.Build](t, tg.upload(t, server, org.key, content))
 }
 

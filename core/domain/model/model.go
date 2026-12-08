@@ -18,6 +18,8 @@ var (
 	ErrWrongOffset      = errors.New("wrong offset")
 	ErrUploadGone       = errors.New("storage upload gone")
 	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
+	ErrModelNameTaken   = errors.New("a model with this name, ignoring case, spaces, '_' and '-', already exists")
+	ErrVersionNameTaken = errors.New("a version with this name already exists in this model")
 )
 
 type Model struct {
@@ -46,7 +48,7 @@ type File struct {
 }
 
 type Repository interface {
-	CreateModel(ctx context.Context, organisationID, name string, builds []DeclaredBuild) (Model, error)
+	CreateModel(ctx context.Context, organisationID, name, slug string, builds []DeclaredBuild) (Model, error)
 	Model(ctx context.Context, organisationID, modelID string) (Model, error)
 	DeclaredBuilds(ctx context.Context, organisationID, modelID string) ([]DeclaredBuild, error)
 	ListModels(ctx context.Context, organisationID string, tag Tag) ([]Model, error)
@@ -81,10 +83,14 @@ type Storage interface {
 }
 
 func CreateModel(ctx context.Context, repo Repository, organisationID, name string, builds []DeclaredBuild) (Model, error) {
+	slug, err := modelSlug(name)
+	if err != nil {
+		return Model{}, err
+	}
 	if err := validateBuilds(builds); err != nil {
 		return Model{}, err
 	}
-	return repo.CreateModel(ctx, organisationID, name, builds)
+	return repo.CreateModel(ctx, organisationID, name, slug, builds)
 }
 
 func GetModel(ctx context.Context, repo Repository, organisationID, modelID string) (Model, error) {
@@ -104,6 +110,9 @@ func ListVersions(ctx context.Context, repo Repository, organisationID, modelID 
 func CreateVersion(ctx context.Context, repo Repository, organisationID, modelID, name string) (Version, error) {
 	if !validID(modelID) {
 		return Version{}, ErrNotFound
+	}
+	if err := validVersionName(name); err != nil {
+		return Version{}, err
 	}
 	return repo.CreateVersion(ctx, organisationID, modelID, Version{ID: uuid.NewV7().String(), Name: name})
 }

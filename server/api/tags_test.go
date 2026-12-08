@@ -252,7 +252,7 @@ func TestInvalidTagRequestsAreRefused(t *testing.T) {
 	org := newTenant(t)
 	a := newModel(t, server, org.key, "a")
 	keyRule := "invalid tag: key must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit"
-	valueRule := "invalid tag: value must be 1 to 255 characters other than '.' or '..', with no control or format character or surrounding space"
+	valueRule := "invalid tag: value must be 1 to 255 characters other than '.' or '..', with no control character, bidi control, zero-width space or surrounding space"
 	type refusal struct {
 		name   string
 		method string

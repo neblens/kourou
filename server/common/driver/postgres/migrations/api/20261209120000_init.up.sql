@@ -12,11 +12,13 @@ CREATE TABLE api.models (
   id uuid PRIMARY KEY,
   organisation_id uuid NOT NULL,
   name text NOT NULL,
+  slug text NOT NULL,
   builds jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX models_organisation_id_name ON api.models (organisation_id, name, created_at);
+CREATE UNIQUE INDEX models_organisation_id_slug ON api.models (organisation_id, slug);
 
 CREATE TABLE api.model_tags (
   model_id uuid NOT NULL REFERENCES api.models (id) ON DELETE CASCADE,
@@ -33,6 +35,7 @@ CREATE TABLE api.versions (
 );
 
 CREATE INDEX versions_model_id ON api.versions (model_id, created_at);
+CREATE UNIQUE INDEX versions_model_id_name ON api.versions (model_id, name);
 
 CREATE TABLE api.builds (
   id uuid PRIMARY KEY,

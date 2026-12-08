@@ -43,6 +43,8 @@ func TestFreeTextNamesAreAccepted(t *testing.T) {
 		{"64 multibyte characters", strings.Repeat("é", 64)},
 		{"inner spaces", "object detector"},
 		{"path characters", "../detectors/v1"},
+		{"accented capital", "Équipe Nord"},
+		{"zero-width non-joiner", "شرکت\u200cما"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -69,6 +71,8 @@ func TestInvalidOrganisationNamesAreRefused(t *testing.T) {
 		{"delete character", "ac\x7fme"},
 		{"blank", "   "},
 		{"surrounding space", " acme"},
+		{"bidi override", "acme\u202e"},
+		{"zero-width space", "ac\u200bme"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

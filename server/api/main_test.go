@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
@@ -180,6 +181,10 @@ type tenant struct {
 	id               string
 	key              string
 	serviceAccountID string
+}
+
+func uniqueName() string {
+	return uuid.NewV7().String()
 }
 
 func newTenant(t *testing.T) tenant {

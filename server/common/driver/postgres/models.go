@@ -36,9 +36,12 @@ type models struct {
 	pool *pgxpool.Pool
 }
 
-func (r models) CreateModel(ctx context.Context, organisationID, name string, builds []model.DeclaredBuild) (model.Model, error) {
+func (r models) CreateModel(ctx context.Context, organisationID, name, slug string, builds []model.DeclaredBuild) (model.Model, error) {
 	m := model.Model{Name: name, Tags: map[string]string{}, Builds: builds}
-	err := r.pool.QueryRow(ctx, "INSERT INTO models (id, organisation_id, name, builds) VALUES ($1, $2, $3, $4) RETURNING id, created_at", uuid.NewV7().String(), organisationID, name, builds).Scan(&m.ID, &m.CreatedAt)
+	err := r.pool.QueryRow(ctx, "INSERT INTO models (id, organisation_id, name, slug, builds) VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at", uuid.NewV7().String(), organisationID, name, slug, builds).Scan(&m.ID, &m.CreatedAt)
+	if isUniqueViolation(err) {
+		return model.Model{}, model.ErrModelNameTaken
+	}
 	if err != nil {
 		return model.Model{}, fmt.Errorf("create model: %w", err)
 	}
@@ -132,6 +135,9 @@ func (r models) CreateVersion(ctx context.Context, organisationID, modelID strin
 		RETURNING created_at`, organisationID, modelID, v.ID, v.Name).Scan(&v.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Version{}, model.ErrNotFound
+	}
+	if isUniqueViolation(err) {
+		return model.Version{}, model.ErrVersionNameTaken
 	}
 	if err != nil {
 		return model.Version{}, fmt.Errorf("insert version: %w", err)
@@ -275,6 +281,11 @@ func (r models) TaggedModels(ctx context.Context, organisationID string, t model
 		return nil, fmt.Errorf("list tagged models: %w", err)
 	}
 	return list, nil
+}
+
+func isUniqueViolation(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == uniqueViolation
 }
 
 func one[T any](rows pgx.Rows, missing error) (T, error) {

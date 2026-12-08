@@ -58,9 +58,6 @@ func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceacc
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	if err := web.ValidName(req.Name); err != nil {
-		return err
-	}
 	created, err := model.CreateModel(r.Context(), m.Models, s.OrganisationID, req.Name, req.Builds)
 	if err != nil {
 		return err
@@ -111,9 +108,6 @@ func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceac
 func (m routes) createVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	var req createVersionRequest
 	if err := web.DecodeJSON(w, r, &req); err != nil {
-		return err
-	}
-	if err := web.ValidName(req.Name); err != nil {
 		return err
 	}
 	created, err := model.CreateVersion(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), req.Name)

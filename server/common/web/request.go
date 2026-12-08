@@ -7,8 +7,9 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"unicode"
 	"unicode/utf8"
+
+	"github.com/neblens/kourou/core/domain/model"
 )
 
 const (
@@ -36,8 +37,8 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 }
 
 func ValidName(n string) error {
-	if n == "" || utf8.RuneCountInString(n) > maxNameLength || strings.TrimSpace(n) != n || strings.ContainsFunc(n, unicode.IsControl) {
-		return fmt.Errorf("%w: name must be 1 to %d characters, with no control character or surrounding space", ErrInvalidRequest, maxNameLength)
+	if n == "" || utf8.RuneCountInString(n) > maxNameLength || strings.TrimSpace(n) != n || strings.ContainsFunc(n, model.Invisible) {
+		return fmt.Errorf("%w: name must be 1 to %d characters, with no control character, bidi control, zero-width space or surrounding space", ErrInvalidRequest, maxNameLength)
 	}
 	return nil
 }

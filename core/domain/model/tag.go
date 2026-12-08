@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -20,7 +19,7 @@ var (
 	ErrTooManyTags = fmt.Errorf("%w: a model carries at most %d tags", ErrInvalidTag, maxTags)
 
 	errInvalidTagKey   = fmt.Errorf("%w: key must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit", ErrInvalidTag)
-	errInvalidTagValue = fmt.Errorf("%w: value must be 1 to %d characters other than '.' or '..', with no control or format character or surrounding space", ErrInvalidTag, maxTagValueLength)
+	errInvalidTagValue = fmt.Errorf("%w: value must be 1 to %d characters other than '.' or '..', with no control character, bidi control, zero-width space or surrounding space", ErrInvalidTag, maxTagValueLength)
 	tagKey             = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 )
 
@@ -65,8 +64,7 @@ func (t Tag) validate() error {
 		return err
 	}
 	v := t.Value
-	invisible := func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf) }
-	if v == "" || v == "." || v == ".." || !utf8.ValidString(v) || utf8.RuneCountInString(v) > maxTagValueLength || strings.TrimSpace(v) != v || strings.ContainsFunc(v, invisible) {
+	if v == "" || v == "." || v == ".." || !utf8.ValidString(v) || utf8.RuneCountInString(v) > maxTagValueLength || strings.TrimSpace(v) != v || strings.ContainsFunc(v, Invisible) {
 		return errInvalidTagValue
 	}
 	return nil

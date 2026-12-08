@@ -2,12 +2,10 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/neblens/kourou/core/domain/model"
 )
@@ -27,7 +25,7 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 			SELECT $4, v.id, $5, $6, $7, $8 FROM versions v JOIN models m ON m.id = v.model_id
 			WHERE m.organisation_id = $1 AND m.id = $2 AND v.id = $3 FOR KEY SHARE OF v`,
 			organisationID, f.ModelID, f.VersionID, f.BuildID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt)
-		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == uniqueViolation {
+		if isUniqueViolation(err) {
 			return model.ErrBuildExists
 		}
 		if err != nil {

@@ -51,7 +51,7 @@ func TestDeletedModelLeavesTheListAndItsFilesTheBucket(t *testing.T) {
 			deleted := newModel(t, server, org.key, "deleted")
 			var stored []target
 			for range tt.versions {
-				tg := buildTarget(server, org, deleted, createVersion(t, server, org.key, deleted, "v").ID)
+				tg := buildTarget(server, org, deleted, createVersion(t, server, org.key, deleted, uniqueName()).ID)
 				tg.upload(t, server, org.key, newArchive())
 				stored = append(stored, tg)
 			}
@@ -187,7 +187,7 @@ func TestVersionsAndUploadsStartingDuringADeletionLeaveNothingBehind(t *testing.
 	for range 5 {
 		requests = append(requests,
 			request(t, http.MethodPost, tg.collection, org.key, tg.request(newArchive())),
-			request(t, http.MethodPost, versionsURL(server, tg.modelID), org.key, map[string]string{"name": "v2"}))
+			request(t, http.MethodPost, versionsURL(server, tg.modelID), org.key, map[string]string{"name": uniqueName()}))
 	}
 	statuses := make([]int, len(requests))
 	errs := make([]error, len(requests))
