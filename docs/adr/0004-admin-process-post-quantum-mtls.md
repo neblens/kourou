@@ -26,8 +26,9 @@ Accepted.
 - A compromised admin process reaches only Postgres, and the admin port stays on a private network.
 - Clients must be Go 1.27 or later for now: Go 1.27 servers leave ML-DSA out of `signature_algorithms_cert` (go.dev/issue/82536), so curl and other OpenSSL clients never present an ML-DSA certificate.
 - Revisit when Go advertises ML-DSA again.
-- A hosted offering and the future `kouadm` CLI need an ML-DSA client certificate.
+- A hosted offering and the `kouadm` CLI need an ML-DSA client certificate.
 - There is no CRL: revoke a certificate by removing it from the bundle, or rotating the CA, and restarting.
 - Certificates are read at startup only.
 - There is no `/healthz` on the admin port, so probes use TCP.
 - ML-DSA keys must be PKCS#8 seed-only, since Go refuses OpenSSL's default format.
+- `kouadm certs` issues the CA, server and client certificates with seed-only keys.
