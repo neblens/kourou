@@ -3,11 +3,15 @@ package postgres
 import (
 	"context"
 	"os"
-	"strings"
+	"slices"
+	"sync"
 	"testing"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
 )
 
-func migrated(t *testing.T) *DB {
+func emptySchema(t *testing.T) *DB {
 	t.Helper()
 	db, drop, err := OpenTestSchema(context.Background(), os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
@@ -21,48 +25,148 @@ func migrated(t *testing.T) *DB {
 	return db
 }
 
-func TestPendingComparesTheMigrationsSqlxAppliedWithTheEmbeddedOnes(t *testing.T) {
-	const unknown = 29991231235959
-	known, err := migrationVersions()
+func assertOneDefaultOrganisation(t *testing.T, db *DB) {
+	t.Helper()
+	var count int
+	var id string
+	if err := db.pool.QueryRow(context.Background(), "SELECT count(*), coalesce(min(id::text), '') FROM organisations WHERE name = 'default'").Scan(&count, &id); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := uuid.Parse(id); count != 1 || err != nil || u[6]>>4 != 7 {
+		t.Fatalf("default organisations = %d with id %q, want 1 with a UUID v7", count, id)
+	}
+}
+
+func TestUpAppliesTheInitMigrationOnceAndLeavesExactlyOneDefaultOrganisation(t *testing.T) {
+	ctx := context.Background()
+	db := emptySchema(t)
+
+	var wg sync.WaitGroup
+	results := make(chan []string, 2)
+	errs := make(chan error, 2)
+	for range 2 {
+		wg.Go(func() {
+			applied, err := db.Up(ctx)
+			results <- applied
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent Up: %v", err)
+		}
+	}
+	var applied []string
+	for r := range results {
+		applied = append(applied, r...)
+	}
+	again, err := db.Up(ctx)
+	if err != nil {
+		t.Fatalf("second Up: %v", err)
+	}
+
+	if !slices.Equal(applied, []string{"20261206120000_init"}) || len(again) != 0 {
+		t.Fatalf("applied = %v then %v, want [20261206120000_init] then none", applied, again)
+	}
+	assertOneDefaultOrganisation(t, db)
+}
+
+func TestPendingUntilUp(t *testing.T) {
+	ctx := context.Background()
+	db := emptySchema(t)
+
+	before, err := db.Pending(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct {
-		name        string
-		applied     []int64
-		success     bool
-		wantPending bool
-		wantErr     string
-	}{
-		{name: "no migration table", wantPending: true},
-		{name: "every migration applied", applied: known, success: true},
-		{name: "every migration failed", applied: known, success: false, wantPending: true},
-		{name: "a version newer than the binary", applied: append(known, unknown), success: true, wantErr: "newer than this binary"},
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			ctx := context.Background()
-			db := migrated(t)
-			if c.applied != nil {
-				if _, err := db.pool.Exec(ctx, "CREATE TABLE _sqlx_migrations (version bigint PRIMARY KEY, success bool NOT NULL)"); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := db.pool.Exec(ctx, "INSERT INTO _sqlx_migrations SELECT unnest($1::bigint[]), $2", c.applied, c.success); err != nil {
-					t.Fatal(err)
-				}
-			}
+	after, err := db.Pending(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			pending, err := db.Pending(ctx)
+	if !before || after {
+		t.Fatalf("pending before Up = %v, after Up = %v, want true, false", before, after)
+	}
+}
 
-			if c.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
-					t.Fatalf("Pending error = %v, want one containing %q", err, c.wantErr)
-				}
-				return
-			}
-			if err != nil || pending != c.wantPending {
-				t.Fatalf("Pending = %v, %v, want %v, nil", pending, err, c.wantPending)
-			}
-		})
+func TestDownRevertsEveryMigrationAndUpReappliesThem(t *testing.T) {
+	ctx := context.Background()
+	db := emptySchema(t)
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	for {
+		reverted, err := db.Down(ctx)
+		if err != nil {
+			t.Fatalf("Down: %v", err)
+		}
+		if reverted == "" {
+			break
+		}
+	}
+
+	rows, err := db.pool.Query(ctx, "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name <> 'schema_migrations'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tables) != 0 {
+		t.Fatalf("tables left after Down = %v, want none", tables)
+	}
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatalf("Up after Down: %v", err)
+	}
+	assertOneDefaultOrganisation(t, db)
+}
+
+func TestPendingRefusesADatabaseNewerThanTheBinary(t *testing.T) {
+	ctx := context.Background()
+	db := emptySchema(t)
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.pool.Exec(ctx, "INSERT INTO schema_migrations (version, name) VALUES ('29991231235959', 'future')"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Pending(ctx); err == nil {
+		t.Fatal("Pending = nil error, want an error")
+	}
+}
+
+func TestResetRevertsKourouTablesOnlyAndReappliesEveryMigration(t *testing.T) {
+	ctx := context.Background()
+	db := emptySchema(t)
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.pool.Exec(ctx, "CREATE TABLE stray (id int)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.pool.Exec(ctx, "INSERT INTO organisations (id, name) VALUES ($1, 'acme')", uuid.NewV7().String()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Reset(ctx); err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+
+	var stray bool
+	var organisations []string
+	if err := db.pool.QueryRow(ctx, "SELECT to_regclass('stray') IS NOT NULL, (SELECT array_agg(name) FROM organisations)").Scan(&stray, &organisations); err != nil {
+		t.Fatal(err)
+	}
+	if !stray || !slices.Equal(organisations, []string{"default"}) {
+		t.Fatalf("stray table kept = %v, organisations = %v, want true, [default]", stray, organisations)
 	}
 }

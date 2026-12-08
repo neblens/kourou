@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io/fs"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -27,21 +26,7 @@ func OpenTestSchema(ctx context.Context, url string) (db *DB, drop func() error,
 	if err != nil {
 		return nil, nil, errors.Join(err, dropSchema())
 	}
-	drop = func() error { pool.Close(); return dropSchema() }
-	ups, err := fs.Glob(migrations, "migrations/*.up.sql")
-	if err != nil {
-		return nil, nil, errors.Join(err, drop())
-	}
-	for _, up := range ups {
-		sql, err := fs.ReadFile(migrations, up)
-		if err == nil {
-			_, err = pool.Exec(ctx, string(sql))
-		}
-		if err != nil {
-			return nil, nil, errors.Join(fmt.Errorf("apply %s: %w", up, err), drop())
-		}
-	}
-	return &DB{pool: pool}, drop, nil
+	return &DB{pool: pool}, func() error { pool.Close(); return dropSchema() }, nil
 }
 
 func execOn(ctx context.Context, url, sql string) error {

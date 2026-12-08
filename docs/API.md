@@ -138,10 +138,10 @@
 - The admin process serves them over HTTPS on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
 - The client presents a certificate with an ML-DSA key, whose chain the server verifies against `ADMIN_CLIENT_CA`, over TLS 1.3 with an ML-KEM key exchange.
 - A refused certificate, key exchange or version fails the TLS handshake, with no HTTP status.
-- The server speaks HTTP/1.1 and HTTP/2, picked by ALPN.
-- A non-canonical path like `/a//b` answers `307` to the cleaned path, and any other unknown path an empty `404`.
+- A connection with no peer certificate that reaches a handler answers `401` with an empty body.
+- Clients must be Go 1.27 or later for now, since OpenSSL clients such as curl never present an ML-DSA certificate.
 - The admin port has no `/healthz`.
-- The `kouadm` CLI and the Rust library `kourou-admin` (`client/admin`) call these routes, see [ARCHITECTURE.md](ARCHITECTURE.md).
+- The `kouadm` CLI and the Go library `client/admin` call these routes, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Route | Result |
 | ----- | ------ |

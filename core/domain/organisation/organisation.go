@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+	"uuid"
 )
 
 const (
@@ -29,8 +30,16 @@ type Organisation struct {
 
 type Repository interface {
 	Create(ctx context.Context, name string) (Organisation, error)
+	List(ctx context.Context) ([]Organisation, error)
 	ByID(ctx context.Context, id string) (Organisation, error)
 	SetCap(ctx context.Context, id string, maxArchiveSize *int64) (Organisation, error)
+}
+
+func Find(ctx context.Context, repo Repository, id string) (Organisation, error) {
+	if u, err := uuid.Parse(id); err != nil || u.String() != id {
+		return Organisation{}, ErrNotFound
+	}
+	return repo.ByID(ctx, id)
 }
 
 func ValidCap(size int64) error {

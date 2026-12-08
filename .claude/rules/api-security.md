@@ -1,7 +1,6 @@
 ---
 paths:
   - "**/*.go"
-  - "**/*.rs"
 ---
 
 # API security
@@ -20,14 +19,13 @@ The API is the trust boundary: every client uses a service account, and only the
 ## Admin API
 
 - Serve `/admin/` routes only from the admin process, to clients holding a trusted ML-DSA certificate over TLS 1.3 with an ML-KEM key exchange.
-- The admin client (`client/admin`) holds itself to the same policy, refusing a server whose chain carries a non-ML-DSA key or that offers no ML-KEM key exchange.
 - Return a new service account key once, at registration.
 
 ## Input validation
 
-- Decode JSON with `DisallowUnknownFields` (`deny_unknown_fields` in Rust).
+- Decode JSON with `DisallowUnknownFields`.
 - Validate request shape and names in `api`, and domain values (checksums, IDs) in their domain package, before any database or storage call.
-- Cap every request body with `http.MaxBytesReader` (axum's `DefaultBodyLimit` in Rust), and every uploaded file at its own size cap.
+- Cap every request body with `http.MaxBytesReader`, and every uploaded file at its own size cap.
 - Verify an upload's checksum before marking it stored, and refuse it on mismatch.
 - Treat every uploaded model as hostile: only a runner opens it, never the API or the worker.
 

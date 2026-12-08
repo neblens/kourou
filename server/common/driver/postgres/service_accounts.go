@@ -30,6 +30,18 @@ func (r serviceAccounts) Register(ctx context.Context, organisationID, name stri
 	return s, nil
 }
 
+func (r serviceAccounts) List(ctx context.Context, organisationID string) ([]serviceaccount.ServiceAccount, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+serviceAccountColumns+" FROM service_accounts WHERE organisation_id = $1 ORDER BY created_at", organisationID)
+	if err != nil {
+		return nil, fmt.Errorf("list service accounts: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[serviceaccount.ServiceAccount])
+	if err != nil {
+		return nil, fmt.Errorf("list service accounts: %w", err)
+	}
+	return list, nil
+}
+
 func (r serviceAccounts) Withdraw(ctx context.Context, organisationID, id string) error {
 	tag, err := r.pool.Exec(ctx, "UPDATE service_accounts SET withdrawn_at = coalesce(withdrawn_at, now()) WHERE id = $1 AND organisation_id = $2", id, organisationID)
 	if err != nil {

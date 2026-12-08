@@ -15,7 +15,10 @@ import (
 
 func newQueue(t *testing.T) (*DB, job.Queue) {
 	t.Helper()
-	db := migrated(t)
+	db := emptySchema(t)
+	if _, err := db.Up(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	return db, db.Jobs()
 }
 

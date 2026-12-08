@@ -1,7 +1,7 @@
 .PHONY: admin worker
 
 MODULES = $(shell go list -f '{{.Dir}}/...' -m)
-KOUADM = cargo run -q -p kouadm --
+KOUADM = go run ./client/cmd/kouadm
 
 default: help
 
@@ -12,7 +12,7 @@ dev:									## Start the API on port 3100
 	@go run ./server/api/cmd/api
 
 admin: admin-certs						## Start the admin API on port 3101 with the dev certificates
-	@cargo run -q -p kourou-admin-server
+	@go run ./server/admin/cmd/admin
 
 admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev ML-DSA admin certificates and the default kouadm profile into .certs/ if missing
 
@@ -31,12 +31,9 @@ worker:									## Start the worker checking stored models
 
 build:									## Build the binaries into bin/
 	@go build -o bin/ work
-	@cargo build -q --release -p kouadm -p kourou-admin-server
-	@cp target/release/kouadm target/release/admin bin/
 
 test:									## Run the tests
 	@go test work
-	@cargo test -q --workspace
 
 runner-image:							## Build the check runner image
 	@docker build -q -t kourou-check runners/check
@@ -55,35 +52,23 @@ runner-test:							## Run the check and export runner tests with local Python
 	@cd runners/check && python3 -m unittest
 	@python3 -m unittest discover -s runners/export/tests
 
-lint-check: go-lint-check rust-lint-check	## Lint without writing fixes
-
-go-lint-check:
+lint-check:								## Lint without writing fixes
 	@golangci-lint run $(MODULES)
-
-rust-lint-check:
-	@cargo clippy -q --workspace --all-targets -- -D warnings
 
 lint-apply:								## Lint and write fixes
 	@golangci-lint run --fix $(MODULES)
-	@cargo clippy -q --workspace --all-targets --fix --allow-dirty -- -D warnings
 
-fmt-check: go-fmt-check rust-fmt-check	## Check formatting
-
-go-fmt-check:
+fmt-check:								## Check formatting
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
-
-rust-fmt-check:
-	@cargo fmt --check
 
 fmt-apply:								## Format files
 	@gofmt -w .
-	@cargo fmt
 
-migrate-up:								## Apply pending migrations to DATABASE_URL
-	@cargo run -q -p kourou-admin-server -- migrate up
+migrate-up:								## Apply pending migrations to DATABASE_URL through the admin binary
+	@go run ./server/admin/cmd/admin migrate up
 
-migrate-down:							## Revert the latest migration on DATABASE_URL
-	@cargo run -q -p kourou-admin-server -- migrate down
+migrate-down:							## Revert the latest migration on DATABASE_URL through the admin binary
+	@go run ./server/admin/cmd/admin migrate down
 
-migrate-reset:							## Revert every migration on DATABASE_URL and reapply them
-	@cargo run -q -p kourou-admin-server -- migrate reset --yes
+migrate-reset:							## Revert every migration on DATABASE_URL and reapply them through the admin binary
+	@go run ./server/admin/cmd/admin migrate reset --yes

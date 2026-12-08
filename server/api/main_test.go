@@ -42,8 +42,7 @@ func TestMain(m *testing.M) {
 	ctx := context.Background()
 	db, drop, err := postgres.OpenTestSchema(ctx, os.Getenv("TEST_DATABASE_URL"))
 	if err == nil {
-		err = setup(ctx, db)
-		if err != nil {
+		if err = setup(ctx, db); err != nil {
 			err = errors.Join(err, drop())
 		}
 	}
@@ -59,6 +58,9 @@ func TestMain(m *testing.M) {
 }
 
 func setup(ctx context.Context, db *postgres.DB) error {
+	if _, err := db.Up(ctx); err != nil {
+		return err
+	}
 	bucket := s3.New(storageConfig())
 	if err := bucket.EnsureBucket(ctx); err != nil {
 		return err
