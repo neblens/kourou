@@ -135,8 +135,8 @@ func (m routes) deleteVersion(w http.ResponseWriter, r *http.Request, s servicea
 	return nil
 }
 
-func (m routes) archiveCap(s serviceaccount.Authenticated) int64 {
-	return *cmp.Or(s.MaxArchiveSize, &m.maxArchiveSize)
+func (m routes) fileCap(s serviceaccount.Authenticated) int64 {
+	return *cmp.Or(s.MaxFileSize, &m.maxFileSize)
 }
 
 func (m routes) writeStarted(w http.ResponseWriter, started model.UploadStatus) {

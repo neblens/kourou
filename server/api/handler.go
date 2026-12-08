@@ -6,18 +6,18 @@ import (
 
 type routes struct {
 	Config
-	maxArchiveSize int64
-	uploads        chan struct{}
-	links          uploadLinks
+	maxFileSize int64
+	uploads     chan struct{}
+	links       uploadLinks
 }
 
-func newHandler(cfg Config, maxArchiveSize int64) http.Handler {
+func newHandler(cfg Config, maxFileSize int64) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	rt := routes{cfg, maxArchiveSize, make(chan struct{}, maxConcurrentUploads), newUploadLinks(cfg.LinkKey)}
+	rt := routes{cfg, maxFileSize, make(chan struct{}, maxConcurrentUploads), newUploadLinks(cfg.LinkKey)}
 	mux.Handle("POST /models", requireServiceAccount(cfg.ServiceAccounts, rt.createModel))
 	mux.Handle("GET /models", requireServiceAccount(cfg.ServiceAccounts, rt.listModels))
 	mux.Handle("GET /models/{model_id}", requireServiceAccount(cfg.ServiceAccounts, rt.getModel))

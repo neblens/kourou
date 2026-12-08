@@ -187,16 +187,16 @@ func TestPatchedCapAppliesToTheOrganisationUntilReset(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 	capped := func(size int64) organisation.Organisation {
-		return organisation.Organisation{ID: org.id, Name: org.name, MaxArchiveSize: &size}
+		return organisation.Organisation{ID: org.id, Name: org.name, MaxFileSize: &size}
 	}
 	tests := []struct {
 		name  string
 		patch map[string]any
 		want  organisation.Organisation
 	}{
-		{"raised", map[string]any{"max_archive_size": 64 * mib}, capped(64 * mib)},
+		{"raised", map[string]any{"max_file_size": 64 * mib}, capped(64 * mib)},
 		{"left out", map[string]any{}, capped(64 * mib)},
-		{"reset to the install default", map[string]any{"max_archive_size": nil}, organisation.Organisation{ID: org.id, Name: org.name}},
+		{"reset to the install default", map[string]any{"max_file_size": nil}, organisation.Organisation{ID: org.id, Name: org.name}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -220,8 +220,8 @@ func TestInvalidCapPatchesAreRefused(t *testing.T) {
 		patch  map[string]any
 		reason string
 	}{
-		{"under 1 MiB", map[string]any{"max_archive_size": mib - 1}, "max_archive_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
-		{"over 9,999 × 5 GiB", map[string]any{"max_archive_size": 9_999*(5<<30) + 1}, "max_archive_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"under 1 MiB", map[string]any{"max_file_size": mib - 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"over 9,999 × 5 GiB", map[string]any{"max_file_size": 9_999*(5<<30) + 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
 		{"unknown field", map[string]any{"x": 1}, "invalid request: expected a JSON object with only the documented fields"},
 	}
 	for _, tt := range tests {

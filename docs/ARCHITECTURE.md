@@ -46,7 +46,7 @@ flowchart LR
 ### Admin process
 
 - Go, `server/admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
-- Reads only the database, archive cap and TLS settings, so it holds no storage credentials and no link key.
+- Reads only the database, build file size cap and TLS settings, so it holds no storage credentials and no link key.
 - Reads only the `admin` schema.
 - Terminates TLS itself: TLS 1.3 only, key exchange limited to X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024.
 - Requires a client certificate verified against `ADMIN_CLIENT_CA`, a PEM bundle of a CA or of the operators' self-signed client certificates.
@@ -65,7 +65,7 @@ flowchart LR
 - Each profile is a folder holding `url`, `client.pem`, `client.key` and `ca.pem`, and `--profile` picks one, else the profile named in the `_default` file.
 - `profiles use <name>` writes that name to `_default`, so `_default` is never a profile name.
 - The profile folders live in `KOUADM_HOME`, else `kouadm` in the user config directory, and the CLI alone reads them, on the operator's machine.
-- It lists and creates organisations, sets an organisation's archive cap, and lists, creates and withdraws service accounts, printing tables or, with `--json`, the same fields as JSON.
+- It lists and creates organisations, sets an organisation's build file size cap, and lists, creates and withdraws service accounts, printing tables or, with `--json`, the same fields as JSON.
 - A withdrawn service account stays listed with its withdrawal date.
 - `kouadm certs ca <dir>` issues the CA, `certs server <dir> <host>...` the admin server certificate for DNS names or IP addresses, and `certs profile <dir> <name> <url>` a profile with its client certificate, each valid 3650 days.
 - Every key is a seed-only ML-DSA-65 key in a file of mode 0600, issued with the Go stdlib, and `certs` never overwrites an existing file or profile.

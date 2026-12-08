@@ -92,7 +92,7 @@
 - An unknown field answers `400`.
 - It answers `201` with `id`, `url`, `expires_at` and `upload_expires_at`.
 - A declared size over the organisation's cap answers `413`, naming the cap.
-- The cap is `MAX_ARCHIVE_SIZE`, which now caps a build file, unless the operator sets it for the organisation with `max_archive_size`, see Admin routes.
+- The cap is `MAX_FILE_SIZE`, which caps a build file, unless the operator sets it for the organisation with `max_file_size`, see Admin routes.
 - The URL is relative to the API, signed, and valid for one hour.
 - The file is sent with `PUT` in chunks to its URL, `.../builds/{build_id}/file`, which carries `expires` and `signature` and needs no `Authorization` header.
 - A chunk carries `Content-Range: bytes start-end/total`, where `total` is the declared size and `Content-Length` equals the range length.
@@ -171,13 +171,13 @@
 | ----- | ------ |
 | `POST /admin/organisations` | Takes `{"name": "..."}` and answers `201` with the organisation. |
 | `GET /admin/organisations` | The organisations. |
-| `PATCH /admin/organisations/{org_id}` | Takes `max_archive_size` and answers `200` with the organisation. |
+| `PATCH /admin/organisations/{org_id}` | Takes `max_file_size` and answers `200` with the organisation. |
 | `POST /admin/organisations/{org_id}/service-accounts` | Takes `{"name": "..."}`, answers `201` with `id`, `name`, `created_at`, `withdrawn_at` and `key`, or `404` for an unknown organisation. |
 | `GET /admin/organisations/{org_id}/service-accounts` | The service accounts, with `withdrawn_at` and never their keys. |
 | `DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}` | Withdraws the service account and answers `204`, its models staying with the organisation. |
 
 - `{org_id}` is the organisation's ID.
-- An organisation carries `max_archive_size`, its own cap in bytes on a build file, or `null` when the API's `MAX_ARCHIVE_SIZE` applies.
-- `max_archive_size` is a number from 1 MiB to 9,999 times 5 GiB, else `400`, or `null` to fall back to `MAX_ARCHIVE_SIZE`.
+- An organisation carries `max_file_size`, its own cap in bytes on a build file, or `null` when the API's `MAX_FILE_SIZE` applies.
+- `max_file_size` is a number from 1 MiB to 9,999 times 5 GiB, else `400`, or `null` to fall back to `MAX_FILE_SIZE`.
 - A `PATCH` field left out keeps its value.
 - A body with an unknown field or data after the JSON object answers `400`.

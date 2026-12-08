@@ -14,7 +14,7 @@ ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 CREATE TABLE admin.organisations (
   id uuid PRIMARY KEY,
   name text NOT NULL,
-  max_archive_size bigint,
+  max_file_size bigint,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -35,10 +35,10 @@ GRANT SELECT ON admin.schema_migrations TO kourou_admin;
 
 -- The API's only way into this schema: change it by adding a new function, never in place, so either side upgrades alone.
 CREATE FUNCTION admin.authenticate(key_hash bytea)
-RETURNS TABLE (id uuid, organisation_id uuid, name text, created_at timestamptz, max_archive_size bigint)
+RETURNS TABLE (id uuid, organisation_id uuid, name text, created_at timestamptz, max_file_size bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT s.id, s.organisation_id, s.name, s.created_at, o.max_archive_size
+  SELECT s.id, s.organisation_id, s.name, s.created_at, o.max_file_size
   FROM admin.service_accounts s JOIN admin.organisations o ON o.id = s.organisation_id
   WHERE s.key_hash = $1 AND s.withdrawn_at IS NULL
 $$;

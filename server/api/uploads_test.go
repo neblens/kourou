@@ -239,7 +239,7 @@ func TestDeclaredSizeOverTheOrganisationCapIsRefused(t *testing.T) {
 	org := newTenant(t)
 	tg := newTarget(t, server, org)
 	body := tg.request(newArchive())
-	body["size"] = testMaxArchiveSize + 1
+	body["size"] = testMaxFileSize + 1
 
 	res := call(t, http.MethodPost, tg.collection, org.key, body)
 

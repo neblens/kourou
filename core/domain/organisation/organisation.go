@@ -21,17 +21,17 @@ var (
 )
 
 type Organisation struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	CreatedAt      time.Time `json:"created_at"`
-	MaxArchiveSize *int64    `json:"max_archive_size"`
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	CreatedAt   time.Time `json:"created_at"`
+	MaxFileSize *int64    `json:"max_file_size"`
 }
 
 type Repository interface {
 	Create(ctx context.Context, name string) (Organisation, error)
 	List(ctx context.Context) ([]Organisation, error)
 	ByID(ctx context.Context, id string) (Organisation, error)
-	SetCap(ctx context.Context, id string, maxArchiveSize *int64) (Organisation, error)
+	SetCap(ctx context.Context, id string, maxFileSize *int64) (Organisation, error)
 }
 
 func Find(ctx context.Context, repo Repository, id string) (Organisation, error) {

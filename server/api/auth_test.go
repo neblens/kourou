@@ -84,7 +84,7 @@ func TestOrganisationCapReplacesTheInstallDefault(t *testing.T) {
 		size       int64
 		wantStatus int
 	}{
-		{"raised cap accepts a file over the default", 64 * mib, testMaxArchiveSize + 1, http.StatusCreated},
+		{"raised cap accepts a file over the default", 64 * mib, testMaxFileSize + 1, http.StatusCreated},
 		{"lowered cap refuses a file over it", 16 * mib, 16*mib + 1, http.StatusRequestEntityTooLarge},
 	}
 	for _, tt := range tests {

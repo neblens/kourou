@@ -11,7 +11,7 @@ import (
 	"github.com/neblens/kourou/core/domain/organisation"
 )
 
-const organisationColumns = "id, name, created_at, max_archive_size"
+const organisationColumns = "id, name, created_at, max_file_size"
 
 type organisations struct {
 	pool *pgxpool.Pool
@@ -46,8 +46,8 @@ func (r organisations) ByID(ctx context.Context, id string) (organisation.Organi
 	return one[organisation.Organisation](rows, organisation.ErrNotFound)
 }
 
-func (r organisations) SetCap(ctx context.Context, id string, maxArchiveSize *int64) (organisation.Organisation, error) {
-	rows, err := r.pool.Query(ctx, "UPDATE organisations SET max_archive_size = $2 WHERE id = $1 RETURNING "+organisationColumns, id, maxArchiveSize)
+func (r organisations) SetCap(ctx context.Context, id string, maxFileSize *int64) (organisation.Organisation, error) {
+	rows, err := r.pool.Query(ctx, "UPDATE organisations SET max_file_size = $2 WHERE id = $1 RETURNING "+organisationColumns, id, maxFileSize)
 	if err != nil {
 		return organisation.Organisation{}, fmt.Errorf("set cap of organisation %s: %w", id, err)
 	}

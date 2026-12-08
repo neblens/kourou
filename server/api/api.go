@@ -25,7 +25,7 @@ const (
 type Config struct {
 	Addr            string
 	LinkKey         string
-	MaxArchiveSize  string
+	MaxFileSize     string
 	ServiceAccounts serviceaccount.Authenticator
 	Models          model.Repository
 	Storage         model.Storage
@@ -38,11 +38,11 @@ type Server struct {
 }
 
 func New(cfg Config) (*Server, error) {
-	maxArchiveSize, err := preflight(cfg)
+	maxFileSize, err := preflight(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, maxArchiveSize)}, nil
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize)}, nil
 }
 
 func preflight(cfg Config) (int64, error) {
@@ -52,9 +52,9 @@ func preflight(cfg Config) (int64, error) {
 	if len(cfg.LinkKey) < minLinkKeyLength {
 		return 0, fmt.Errorf("LINK_KEY must be at least %d characters", minLinkKeyLength)
 	}
-	size, err := organisation.ParseDefaultCap(cfg.MaxArchiveSize)
+	size, err := organisation.ParseDefaultCap(cfg.MaxFileSize)
 	if err != nil {
-		return 0, fmt.Errorf("MAX_ARCHIVE_SIZE: %w", err)
+		return 0, fmt.Errorf("MAX_FILE_SIZE: %w", err)
 	}
 	return size, nil
 }

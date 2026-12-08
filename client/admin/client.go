@@ -67,9 +67,9 @@ func (c *Client) CreateOrganisation(ctx context.Context, name string) (organisat
 	return o, err
 }
 
-func (c *Client) SetArchiveCap(ctx context.Context, orgID string, size *int64) (organisation.Organisation, error) {
+func (c *Client) SetFileCap(ctx context.Context, orgID string, size *int64) (organisation.Organisation, error) {
 	var o organisation.Organisation
-	err := c.do(ctx, http.MethodPatch, []string{"admin", "organisations", orgID}, map[string]*int64{"max_archive_size": size}, &o)
+	err := c.do(ctx, http.MethodPatch, []string{"admin", "organisations", orgID}, map[string]*int64{"max_file_size": size}, &o)
 	return o, err
 }
 

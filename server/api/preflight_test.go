@@ -17,7 +17,7 @@ func TestServerRefusesToStart(t *testing.T) {
 		cfg  Config
 	}{
 		{"link key under 32 characters", Config{LinkKey: strings.Repeat("k", 31)}},
-		{"invalid MAX_ARCHIVE_SIZE", Config{LinkKey: strings.Repeat("k", 32), MaxArchiveSize: "1MiB"}},
+		{"invalid MAX_FILE_SIZE", Config{LinkKey: strings.Repeat("k", 32), MaxFileSize: "1MiB"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

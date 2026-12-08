@@ -15,7 +15,7 @@ erDiagram
 
 | Concept      | Definition                                                                                                  | Example                                              |
 | ------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Organisation | A company or team using Kourou, owning its service accounts and models, within an optional storage limit and its build size cap (`max_archive_size`), which defaults to the install's   | A machine maker, or one of its divisions             |
+| Organisation | A company or team using Kourou, owning its service accounts and models, within an optional storage limit and its build size cap (`max_file_size`), which defaults to the install's   | A machine maker, or one of its divisions             |
 | Service account | The identity a client uses, registered by the operator in one organisation, with its own key, withdrawn at any time | The training pipeline's account                  |
 | Model        | A named trained model, declaring at creation the builds it accepts, each a runtime with its quantizations | A person detector declaring `onnxruntime` in `fp32` and `int8` |
 | Model version | A trained iteration of a model, with a label unique in its model, that gathers its builds | The detector's version `1.2.0` |

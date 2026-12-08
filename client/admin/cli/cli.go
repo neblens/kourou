@@ -39,7 +39,7 @@ func newRoot(s *session) *cobra.Command {
 		online(s, group("organisations", "List, create and cap organisations",
 			leaf(s, "list", "List every organisation", listOrganisations, exactArgs()),
 			leaf(s, "create <name>", "Create an organisation", createOrganisation, exactArgs("name")),
-			leaf(s, "set-cap <org_id> <bytes|default>", "Set an organisation's archive size cap in bytes, or reset it to the install default", setCap, exactArgs("org_id", "bytes|default")),
+			leaf(s, "set-cap <org_id> <bytes|default>", "Set an organisation's build file size cap in bytes, or reset it to the install default", setCap, exactArgs("org_id", "bytes|default")),
 		)),
 		online(s, group("service-accounts", "List, create and withdraw an organisation's service accounts",
 			leaf(s, "list <org_id>", "List an organisation's service accounts", listServiceAccounts, exactArgs("org_id")),

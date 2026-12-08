@@ -29,9 +29,9 @@ import (
 )
 
 const (
-	testLinkKey        = "test-link-key-of-at-least-32-characters"
-	testMaxArchiveSize = 32 << 20
-	mib                = 1 << 20
+	testLinkKey     = "test-link-key-of-at-least-32-characters"
+	testMaxFileSize = 32 << 20
+	mib             = 1 << 20
 )
 
 var (
@@ -83,7 +83,7 @@ func setup(ctx context.Context, url string) error {
 		Models:          db.Models(),
 		Storage:         bucket,
 		Jobs:            db.Jobs(),
-		MaxArchiveSize:  strconv.Itoa(testMaxArchiveSize),
+		MaxFileSize:     strconv.Itoa(testMaxFileSize),
 	}
 	testAPI, err = New(testConfig)
 	return err
