@@ -24,6 +24,14 @@ type Build struct {
 	Object       string    `json:"-"`
 }
 
+type UnfinishedBuildError struct {
+	BuildID string
+}
+
+func (e *UnfinishedBuildError) Error() string { return ErrBuildExists.Error() }
+
+func (e *UnfinishedBuildError) Unwrap() error { return ErrBuildExists }
+
 func (b Build) validate() error {
 	if err := oneOf(ErrInvalidUpload, "runtime", b.Runtime, runtimes); err != nil {
 		return err

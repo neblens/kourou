@@ -83,7 +83,6 @@ func TestASecondBuildWithTheSameRuntimeAndQuantizationIsRefused(t *testing.T) {
 		return links
 	}
 	stored := func(t *testing.T, tg target) target { storeFirst(t, tg); return tg }
-	uploading := func(t *testing.T, tg target) target { startFirst(t, tg); return tg }
 
 	accepted := []struct {
 		name         string
@@ -113,23 +112,30 @@ func TestASecondBuildWithTheSameRuntimeAndQuantizationIsRefused(t *testing.T) {
 		})
 	}
 
+	exists := func(t *testing.T, tg target) string {
+		storeFirst(t, tg)
+		return `{"error":"a build with this runtime and quantization already exists"}` + "\n"
+	}
 	refused := []struct {
 		name         string
-		first        func(t *testing.T, tg target) target
+		first        func(t *testing.T, tg target) string
 		quantization string
 	}{
-		{"the same pair stored", stored, "fp32"},
-		{"the same pair still uploading", uploading, "fp32"},
-		{"quantization left out against an explicit fp32 stored", stored, ""},
+		{"the same pair stored", exists, "fp32"},
+		{"the same pair still uploading, naming it to resume or cancel", func(t *testing.T, tg target) string {
+			return `{"build_id":"` + startFirst(t, tg).ID + `","error":"a build with this runtime and quantization already exists"}` + "\n"
+		}, "fp32"},
+		{"quantization left out against an explicit fp32 stored", exists, ""},
 	}
 	for _, tt := range refused {
 		t.Run(tt.name, func(t *testing.T) {
-			tg := tt.first(t, version(t))
+			tg := version(t)
+			want := tt.first(t, tg)
 			before := unfinishedUploadsUnder(t, tg.prefix)
 
 			res, _ := startPair(t, tg, org.key, "onnxruntime", tt.quantization)
 
-			if want := `{"error":"a build with this runtime and quantization already exists"}` + "\n"; res.status != http.StatusConflict || string(res.body) != want {
+			if res.status != http.StatusConflict || string(res.body) != want {
 				t.Fatalf("answer = %d %s, want 409 %s", res.status, res.body, want)
 			}
 			if after := unfinishedUploadsUnder(t, tg.prefix); !reflect.DeepEqual(after, before) {

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -27,6 +28,15 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 			f.VersionID, b.Runtime, b.Quantization)
 		if err != nil {
 			return err
+		}
+		var unfinished string
+		err = tx.QueryRow(ctx, "SELECT f.id::text FROM builds f WHERE f.version_id = $1 AND f.runtime = $2 AND f.quantization = $3 AND "+fileUnfinished,
+			f.VersionID, b.Runtime, b.Quantization).Scan(&unfinished)
+		if err == nil {
+			return &model.UnfinishedBuildError{BuildID: unfinished}
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("find unfinished build: %w", err)
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at) VALUES ($1, $2, $3, $4, $5, $6)",
 			f.BuildID, f.VersionID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt)
