@@ -8,6 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/spf13/cobra"
+
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 )
@@ -15,16 +17,29 @@ import (
 const defaultPort = "3101"
 
 func main() {
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := newRootCommand().ExecuteContext(ctx)
+	stop()
+	if err != nil {
 		slog.Error("admin stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+func newRootCommand() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "admin",
+		Short:         "Serve the admin API",
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context()) },
+	}
+	root.AddCommand(newMigrateCommand())
+	return root
+}
 
+func serve(ctx context.Context) error {
 	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		return err

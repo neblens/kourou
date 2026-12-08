@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,16 +40,20 @@ var (
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
-	db, err := postgres.Open(ctx, os.Getenv("TEST_DATABASE_URL"))
+	db, drop, err := postgres.OpenTestSchema(ctx, os.Getenv("TEST_DATABASE_URL"))
 	if err == nil {
-		err = setup(ctx, db)
+		if err = setup(ctx, db); err != nil {
+			err = errors.Join(err, drop())
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	code := m.Run()
-	db.Close()
+	if err := drop(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
 	os.Exit(code)
 }
 

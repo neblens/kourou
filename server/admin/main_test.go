@@ -13,6 +13,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -35,9 +36,11 @@ var testConfig Config
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
-	db, err := postgres.Open(ctx, os.Getenv("TEST_DATABASE_URL"))
+	db, drop, err := postgres.OpenTestSchema(ctx, os.Getenv("TEST_DATABASE_URL"))
 	if err == nil {
-		_, err = db.Up(ctx)
+		if _, err = db.Up(ctx); err != nil {
+			err = errors.Join(err, drop())
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -48,7 +51,9 @@ func TestMain(m *testing.M) {
 		ServiceAccounts: db.ServiceAccounts(),
 	}
 	code := m.Run()
-	db.Close()
+	if err := drop(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
 	os.Exit(code)
 }
 

@@ -1,8 +1,7 @@
 .PHONY: admin worker
 
 MODULES = $(shell go list -f '{{.Dir}}/...' -m)
-MLDSA_REQ = openssl req -x509 -newkey mldsa65 -provparam ml-dsa.output_formats=seed-only -nodes -keyout $(@:.pem=.key) -out $@
-MLDSA_LEAF = $(MLDSA_REQ) -days 3650 -CA .certs/ca.pem -CAkey .certs/ca.key -addext basicConstraints=critical,CA:FALSE
+KOUADM = go run ./client/cmd/kouadm
 
 default: help
 
@@ -18,18 +17,14 @@ admin: admin-certs						## Start the admin API on port 3101 with the dev certifi
 admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev ML-DSA admin certificates and the default kouadm profile into .certs/ if missing
 
 .certs/ca.pem:
-	@mkdir -p .certs
-	@$(MLDSA_REQ) -days 3650 -subj /CN=kourou-dev-ca -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign
+	@$(KOUADM) certs ca .certs
 
 .certs/admin-server.pem: .certs/ca.pem
-	@$(MLDSA_LEAF) -subj /CN=localhost -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth
+	@$(KOUADM) certs server .certs localhost
 
 .certs/kouadm/dev/client.pem: .certs/ca.pem
-	@mkdir -p $(@D)
-	@$(MLDSA_LEAF) -subj /CN=kourou-dev-operator -addext extendedKeyUsage=clientAuth
-	@cp .certs/ca.pem $(@D)/ca.pem
-	@echo https://localhost:3101 > $(@D)/url
-	@echo dev > .certs/kouadm/_default
+	@KOUADM_HOME=.certs/kouadm $(KOUADM) certs profile .certs dev https://localhost:3101
+	@KOUADM_HOME=.certs/kouadm $(KOUADM) profiles use dev
 
 worker:									## Start the worker checking stored models
 	@go run ./server/worker/cmd/worker
@@ -69,11 +64,11 @@ fmt-check:								## Check formatting
 fmt-apply:								## Format files
 	@gofmt -w .
 
-migrate-up:								## Apply pending migrations to DATABASE_URL
-	@go run ./server/api/cmd/migrate up
+migrate-up:								## Apply pending migrations to DATABASE_URL through the admin binary
+	@go run ./server/admin/cmd/admin migrate up
 
-migrate-down:							## Revert the latest migration on DATABASE_URL
-	@go run ./server/api/cmd/migrate down
+migrate-down:							## Revert the latest migration on DATABASE_URL through the admin binary
+	@go run ./server/admin/cmd/admin migrate down
 
-migrate-reset:							## Revert every migration on DATABASE_URL and reapply them
-	@go run ./server/api/cmd/migrate reset --yes
+migrate-reset:							## Revert every migration on DATABASE_URL and reapply them through the admin binary
+	@go run ./server/admin/cmd/admin migrate reset --yes
