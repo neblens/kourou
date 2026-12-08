@@ -120,18 +120,18 @@ func CreateVersion(ctx context.Context, repo Repository, organisationID, modelID
 	return repo.CreateVersion(ctx, organisationID, modelID, Version{ID: uuid.NewV7().String(), Name: name})
 }
 
-func GetVersion(ctx context.Context, repo Repository, organisationID, modelID, versionID string) (VersionDetail, error) {
-	if !validID(modelID) || !validID(versionID) {
+func GetVersion(ctx context.Context, repo Repository, organisationID string, f FileRef) (VersionDetail, error) {
+	if !f.validVersion() {
 		return VersionDetail{}, ErrNotFound
 	}
-	return repo.Version(ctx, organisationID, modelID, versionID)
+	return repo.Version(ctx, organisationID, f.ModelID, f.VersionID)
 }
 
-func DeleteVersion(ctx context.Context, repo Repository, organisationID, modelID, versionID string) error {
-	if !validID(modelID) || !validID(versionID) {
+func DeleteVersion(ctx context.Context, repo Repository, organisationID string, f FileRef) error {
+	if !f.validVersion() {
 		return ErrNotFound
 	}
-	return repo.DeleteVersion(ctx, organisationID, modelID, versionID)
+	return repo.DeleteVersion(ctx, organisationID, f.ModelID, f.VersionID)
 }
 
 func Open(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef) (File, error) {

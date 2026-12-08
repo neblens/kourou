@@ -154,7 +154,7 @@ func TestFileWithAWrongChecksumRestartsFromByteZero(t *testing.T) {
 	if got := decode[uploadStatus](t, call(t, http.MethodGet, tg.uploadURL(links.ID), org.key, nil)); got.Received != 0 {
 		t.Fatalf("received = %d, want 0", got.Received)
 	}
-	if objects := objectsUnder(t, tg.prefix(links.ID)); len(objects) != 0 {
+	if objects := objectsUnder(t, tg.prefix); len(objects) != 0 {
 		t.Fatalf("objects left = %v, want none", objects)
 	}
 	wantStatus(t, put(t, server, links.URL, archive), http.StatusCreated)
@@ -173,7 +173,7 @@ func TestCancelledUploadRefusesChunksAndLeavesNothingInTheBucket(t *testing.T) {
 	wantCancelled(t, chunk(t, server, links.URL, 5*mib, len(archive), archive[5*mib:]))
 	wantCancelled(t, call(t, http.MethodGet, tg.uploadURL(links.ID), org.key, nil))
 	drain(t)
-	wantEmptyBucket(t, tg.prefix(links.ID))
+	wantEmptyBucket(t, tg.prefix)
 }
 
 func TestUploadStaysResumableForItsLifetime(t *testing.T) {
@@ -225,11 +225,11 @@ func TestSweepCancelsOnlyUploadsPastTheirLifetime(t *testing.T) {
 	drain(t)
 
 	wantStatus(t, call(t, http.MethodGet, expiring.uploadURL(expired.ID), org.key, nil), http.StatusGone)
-	wantEmptyBucket(t, expiring.prefix(expired.ID))
+	wantEmptyBucket(t, expiring.prefix)
 	if got := decode[uploadStatus](t, call(t, http.MethodGet, keeping.uploadURL(kept.ID), org.key, nil)); got.State != "uploading" {
 		t.Fatalf("kept state = %q, want uploading", got.State)
 	}
-	if unfinished := unfinishedUploadsUnder(t, keeping.prefix(kept.ID)); len(unfinished) != 1 {
+	if unfinished := unfinishedUploadsUnder(t, keeping.prefix); len(unfinished) != 1 {
 		t.Fatalf("kept unfinished uploads = %v, want its file's", unfinished)
 	}
 }
@@ -370,7 +370,7 @@ func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) 
 			drain(t)
 
 			wantCancelled(t, res)
-			wantEmptyBucket(t, tg.prefix(links.ID))
+			wantEmptyBucket(t, tg.prefix)
 		})
 	}
 }

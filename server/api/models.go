@@ -119,7 +119,7 @@ func (m routes) createVersion(w http.ResponseWriter, r *http.Request, s servicea
 }
 
 func (m routes) getVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	found, err := model.GetVersion(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id"))
+	found, err := model.GetVersion(r.Context(), m.Models, s.OrganisationID, fileRef(r))
 	if err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ func (m routes) getVersion(w http.ResponseWriter, r *http.Request, s serviceacco
 }
 
 func (m routes) deleteVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	if err := model.DeleteVersion(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
+	if err := model.DeleteVersion(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

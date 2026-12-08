@@ -15,9 +15,7 @@ type target struct {
 	versionID  string
 	collection string
 	request    func(content []byte) map[string]any
-	resource   func(id string) string
-	file       string
-	prefix     func(id string) string
+	prefix     string
 }
 
 func buildRequest(content []byte) map[string]any {
@@ -49,9 +47,7 @@ func buildTarget(server *httptest.Server, org tenant, modelID, versionID string)
 			started++
 			return body
 		},
-		resource: func(id string) string { return builds + "/" + id },
-		file:     "file",
-		prefix:   func(string) string { return versionPrefix(org, versionID) + "build/" },
+		prefix: "orgs/" + org.id + "/versions/" + versionID + "/",
 	}
 }
 
@@ -69,12 +65,16 @@ func (tg target) upload(t *testing.T, server *httptest.Server, key string, conte
 	return res
 }
 
+func (tg target) resource(id string) string {
+	return tg.collection + "/" + id
+}
+
 func (tg target) uploadURL(id string) string {
 	return tg.resource(id) + "/upload"
 }
 
 func (tg target) fileURL(id string) string {
-	return tg.resource(id) + "/" + tg.file
+	return tg.resource(id) + "/file"
 }
 
 type uploadStatus struct {
@@ -85,10 +85,6 @@ type uploadStatus struct {
 	Received        int64     `json:"received"`
 	URL             string    `json:"url"`
 	ExpiresAt       time.Time `json:"expires_at"`
-}
-
-func versionPrefix(org tenant, versionID string) string {
-	return "orgs/" + org.id + "/versions/" + versionID + "/"
 }
 
 func wantCancelled(t *testing.T, res response) {

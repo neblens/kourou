@@ -38,18 +38,6 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 	})
 }
 
-func (r models) storedBuilds(ctx context.Context, versionID string) ([]model.Build, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+buildColumns+" FROM builds f WHERE f.version_id = $1 AND "+fileStored+" ORDER BY f.created_at, f.id", versionID)
-	if err != nil {
-		return nil, fmt.Errorf("list builds: %w", err)
-	}
-	builds, err := pgx.CollectRows(rows, pgx.RowToStructByPos[model.Build])
-	if err != nil {
-		return nil, fmt.Errorf("list builds: %w", err)
-	}
-	return builds, nil
-}
-
 func (r models) Build(ctx context.Context, organisationID string, f model.FileRef) (model.Build, error) {
 	rows, err := r.pool.Query(ctx, "SELECT "+buildColumns+" FROM "+fileOwner+" WHERE m.organisation_id = $4 AND "+fileStored, f.ModelID, f.VersionID, f.BuildID, organisationID)
 	if err != nil {

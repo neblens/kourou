@@ -125,14 +125,14 @@ func TestASecondBuildWithTheSameRuntimeAndQuantizationIsRefused(t *testing.T) {
 	for _, tt := range refused {
 		t.Run(tt.name, func(t *testing.T) {
 			tg := tt.first(t, version(t))
-			before := unfinishedUploadsUnder(t, tg.prefix(""))
+			before := unfinishedUploadsUnder(t, tg.prefix)
 
 			res, _ := startPair(t, tg, org.key, "onnxruntime", tt.quantization)
 
 			if want := `{"error":"a build with this runtime and quantization already exists"}` + "\n"; res.status != http.StatusConflict || string(res.body) != want {
 				t.Fatalf("answer = %d %s, want 409 %s", res.status, res.body, want)
 			}
-			if after := unfinishedUploadsUnder(t, tg.prefix("")); !reflect.DeepEqual(after, before) {
+			if after := unfinishedUploadsUnder(t, tg.prefix); !reflect.DeepEqual(after, before) {
 				t.Fatalf("unfinished build uploads = %v, want %v left as they were", after, before)
 			}
 		})

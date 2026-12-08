@@ -113,20 +113,18 @@ func (r models) modelExists(ctx context.Context, organisationID, modelID string)
 }
 
 func (r models) Version(ctx context.Context, organisationID, modelID, versionID string) (model.VersionDetail, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+` FROM versions v JOIN models m ON m.id = v.model_id
+	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+`, coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'runtime', f.runtime, 'quantization', f.quantization, 'size', f.size, 'sha256', f.sha256, 'created_at', f.created_at) ORDER BY f.created_at, f.id)
+		FROM builds f WHERE f.version_id = v.id AND `+fileStored+`), '[]')
+		FROM versions v JOIN models m ON m.id = v.model_id
 		WHERE m.organisation_id = $1 AND v.model_id = $2 AND v.id = $3`, organisationID, modelID, versionID)
 	if err != nil {
 		return model.VersionDetail{}, fmt.Errorf("find version: %w", err)
 	}
-	v, err := one[model.Version](rows, model.ErrNotFound)
-	if err != nil {
-		return model.VersionDetail{}, err
+	v, err := one[model.VersionDetail](rows, model.ErrNotFound)
+	for i := range v.Builds {
+		v.Builds[i].CreatedAt = v.Builds[i].CreatedAt.Local()
 	}
-	builds, err := r.storedBuilds(ctx, versionID)
-	if err != nil {
-		return model.VersionDetail{}, err
-	}
-	return model.VersionDetail{Version: v, Builds: builds}, nil
+	return v, err
 }
 
 func (r models) CreateVersion(ctx context.Context, organisationID, modelID string, v model.Version) (model.Version, error) {

@@ -13,8 +13,12 @@ type PendingFile struct {
 	Cancelled      bool
 }
 
+func (f FileRef) validVersion() bool {
+	return validID(f.ModelID) && validID(f.VersionID)
+}
+
 func (f FileRef) valid() bool {
-	return validID(f.ModelID) && validID(f.VersionID) && validID(f.BuildID)
+	return f.validVersion() && validID(f.BuildID)
 }
 
 func (f FileRef) objectKey(organisationID, object string) string {

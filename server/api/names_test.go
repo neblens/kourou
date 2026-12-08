@@ -30,18 +30,17 @@ func TestModelNamesOfLettersDigitsSpacesUnderscoresAndHyphensAreAccepted(t *test
 	tests := []struct {
 		name  string
 		value string
-		want  string
 	}{
-		{"one letter", "a", "a"},
-		{"space", "Object Detector", "Object Detector"},
-		{"underscore and hyphen", "detector_v2-final", "detector_v2-final"},
-		{"64 characters", strings.Repeat("A", 64), strings.Repeat("A", 64)},
-		{"surrounding spaces trimmed", " My Model ", "My Model"},
+		{"one letter", "a"},
+		{"space", "Object Detector"},
+		{"underscore and hyphen", "detector_v2-final"},
+		{"64 characters", strings.Repeat("A", 64)},
+		{"surrounding spaces trimmed", " My Model "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := registerModel(t, server, org.key, tt.value).Name; got != tt.want {
-				t.Fatalf("name = %q, want %q", got, tt.want)
+			if got, want := registerModel(t, server, org.key, tt.value).Name, strings.TrimSpace(tt.value); got != want {
+				t.Fatalf("name = %q, want %q", got, want)
 			}
 		})
 	}
@@ -145,18 +144,17 @@ func TestVersionNamesOfLettersDigitsDotsAndHyphensAreAccepted(t *testing.T) {
 	tests := []struct {
 		name  string
 		value string
-		want  string
 	}{
-		{"dots", "0.9.1", "0.9.1"},
-		{"letter and digit", "v1", "v1"},
-		{"hyphens", "2026-12-rc1", "2026-12-rc1"},
-		{"case kept", "1.0-RC1", "1.0-RC1"},
-		{"surrounding spaces trimmed", " 1.2.0 ", "1.2.0"},
+		{"dots", "0.9.1"},
+		{"letter and digit", "v1"},
+		{"hyphens", "2026-12-rc1"},
+		{"case kept", "1.0-RC1"},
+		{"surrounding spaces trimmed", " 1.2.0 "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := createVersion(t, server, org.key, modelID, tt.value).Name; got != tt.want {
-				t.Fatalf("name = %q, want %q", got, tt.want)
+			if got, want := createVersion(t, server, org.key, modelID, tt.value).Name, strings.TrimSpace(tt.value); got != want {
+				t.Fatalf("name = %q, want %q", got, want)
 			}
 		})
 	}

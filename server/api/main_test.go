@@ -284,7 +284,7 @@ func put(t *testing.T, server *httptest.Server, link string, body []byte) respon
 
 func listVersions(t *testing.T, server *httptest.Server, key, modelID string) []model.Version {
 	t.Helper()
-	res := call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions", key, nil)
+	res := call(t, http.MethodGet, versionsURL(server, modelID), key, nil)
 	wantStatus(t, res, http.StatusOK)
 	return decode[[]model.Version](t, res)
 }

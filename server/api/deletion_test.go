@@ -64,7 +64,7 @@ func TestDeletedModelLeavesTheListAndItsFilesTheBucket(t *testing.T) {
 			}
 			for _, tg := range stored {
 				wantStatus(t, call(t, http.MethodGet, versionURL(server, deleted, tg.versionID), org.key, nil), http.StatusNotFound)
-				wantEmptyBucket(t, tg.prefix(""))
+				wantEmptyBucket(t, tg.prefix)
 			}
 		})
 	}
@@ -83,7 +83,7 @@ func TestDeletedModelsHalfSentUploadIsRefusedAndRemoved(t *testing.T) {
 	drain(t)
 
 	wantStatus(t, next, http.StatusNotFound)
-	wantEmptyBucket(t, tg.prefix(links.ID))
+	wantEmptyBucket(t, tg.prefix)
 }
 
 func TestDeletingAMissingDeletedOrForeignModelAnswersLikeAMissingOne(t *testing.T) {
@@ -155,7 +155,7 @@ func TestFailedFileRemovalIsRetriedUntilTheBucketIsEmpty(t *testing.T) {
 	if storage.failed != 1 || queue.retried != 1 {
 		t.Fatalf("failed removals = %d, retries = %d, want 1 and 1", storage.failed, queue.retried)
 	}
-	wantEmptyBucket(t, tg.prefix(""))
+	wantEmptyBucket(t, tg.prefix)
 }
 
 func TestFileCompletedAsItsModelIsDeletedIsNotFoundAndRemoved(t *testing.T) {
@@ -175,7 +175,7 @@ func TestFileCompletedAsItsModelIsDeletedIsNotFoundAndRemoved(t *testing.T) {
 	if missing := `{"error":"not found"}` + "\n"; res.status != http.StatusNotFound || string(res.body) != missing {
 		t.Fatalf("answer = %d %s, want 404 %s like a missing model", res.status, res.body, missing)
 	}
-	wantEmptyBucket(t, tg.prefix(links.ID))
+	wantEmptyBucket(t, tg.prefix)
 }
 
 func TestVersionsAndUploadsStartingDuringADeletionLeaveNothingBehind(t *testing.T) {
@@ -226,14 +226,12 @@ func TestDeletingABuildItsVersionOrItsModelRemovesItsFiles(t *testing.T) {
 	type outcome struct{ next, unfinished, version int }
 	tests := []struct {
 		name    string
-		deleted func(tg target, versionID, buildID string) string
+		deleted func(tg target, buildID string) string
 		want    outcome
 	}{
-		{"build", func(tg target, _, buildID string) string { return tg.resource(buildID) }, outcome{http.StatusNoContent, 1, http.StatusOK}},
-		{"version", func(tg target, versionID, _ string) string {
-			return modelURL(server, tg.modelID) + "/versions/" + versionID
-		}, outcome{http.StatusNotFound, 0, http.StatusNotFound}},
-		{"model", func(tg target, _, _ string) string { return modelURL(server, tg.modelID) }, outcome{http.StatusNotFound, 0, http.StatusNotFound}},
+		{"build", func(tg target, buildID string) string { return tg.resource(buildID) }, outcome{http.StatusNoContent, 1, http.StatusOK}},
+		{"version", func(tg target, _ string) string { return versionURL(server, tg.modelID, tg.versionID) }, outcome{http.StatusNotFound, 0, http.StatusNotFound}},
+		{"model", func(tg target, _ string) string { return modelURL(server, tg.modelID) }, outcome{http.StatusNotFound, 0, http.StatusNotFound}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -242,7 +240,7 @@ func TestDeletingABuildItsVersionOrItsModelRemovesItsFiles(t *testing.T) {
 			half := bigArchive(t, 11*mib)
 			links := tg.start(t, org.key, half)
 			wantStatus(t, chunk(t, server, links.URL, 0, len(half), half[:5*mib]), http.StatusNoContent)
-			deleted := tt.deleted(tg, tg.versionID, stored.ID)
+			deleted := tt.deleted(tg, stored.ID)
 
 			wantStatus(t, call(t, http.MethodDelete, deleted, org.key, nil), http.StatusNoContent)
 			fetched := call(t, http.MethodGet, tg.fileURL(stored.ID), org.key, nil)
@@ -252,11 +250,10 @@ func TestDeletingABuildItsVersionOrItsModelRemovesItsFiles(t *testing.T) {
 
 			wantStatus(t, fetched, http.StatusNotFound)
 			wantStatus(t, again, http.StatusNotFound)
-			prefix := tg.prefix(stored.ID)
-			if objects := objectsUnder(t, prefix); len(objects) != 0 {
+			if objects := objectsUnder(t, tg.prefix); len(objects) != 0 {
 				t.Fatalf("build objects left = %v, want none", objects)
 			}
-			got := outcome{next.status, len(unfinishedUploadsUnder(t, prefix)), call(t, http.MethodGet, versionURL(server, tg.modelID, tg.versionID), org.key, nil).status}
+			got := outcome{next.status, len(unfinishedUploadsUnder(t, tg.prefix)), call(t, http.MethodGet, versionURL(server, tg.modelID, tg.versionID), org.key, nil).status}
 			if got != tt.want {
 				t.Fatalf("next chunk, unfinished build uploads, version = %+v, want %+v", got, tt.want)
 			}

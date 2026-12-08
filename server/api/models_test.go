@@ -61,7 +61,7 @@ func TestNewModelHasNoVersions(t *testing.T) {
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 
-	res := call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions", org.key, nil)
+	res := call(t, http.MethodGet, versionsURL(server, modelID), org.key, nil)
 
 	wantStatus(t, res, http.StatusOK)
 	if got := strings.TrimSpace(string(res.body)); got != "[]" {
@@ -134,37 +134,6 @@ func TestVersionWithoutBuildsIsReadWithAnEmptyBuildList(t *testing.T) {
 	if got := decode[map[string]any](t, res); !reflect.DeepEqual(got, want) {
 		t.Fatalf("version = %+v, want %+v", got, want)
 	}
-}
-
-func TestReadingOrDeletingADeletedOrForeignVersionIsNotFound(t *testing.T) {
-	server := newServer(t)
-	owner, other := newTenant(t), newTenant(t)
-	modelID := newModel(t, server, other.key, "detector")
-	deletedVersion := createVersion(t, server, other.key, modelID, "v1")
-	wantStatus(t, call(t, http.MethodDelete, versionURL(server, modelID, deletedVersion.ID), other.key, nil), http.StatusNoContent)
-	deletedModel := newModel(t, server, other.key, "deleted")
-	orphan := createVersion(t, server, other.key, deletedModel, "v1")
-	wantStatus(t, call(t, http.MethodDelete, modelURL(server, deletedModel), other.key, nil), http.StatusNoContent)
-	foreignModel := newModel(t, server, owner.key, "detector")
-	foreign := createVersion(t, server, owner.key, foreignModel, "v1")
-	tests := []struct {
-		name string
-		url  string
-	}{
-		{"deleted version", versionURL(server, modelID, deletedVersion.ID)},
-		{"version of a deleted model", versionURL(server, deletedModel, orphan.ID)},
-		{"version of another organisation's model", versionURL(server, foreignModel, foreign.ID)},
-	}
-	for _, method := range []string{http.MethodGet, http.MethodDelete} {
-		for _, tt := range tests {
-			t.Run(method+" "+tt.name, func(t *testing.T) {
-				res := call(t, method, tt.url, other.key, nil)
-
-				wantStatus(t, res, http.StatusNotFound)
-			})
-		}
-	}
-	wantStatus(t, call(t, http.MethodGet, versionURL(server, foreignModel, foreign.ID), owner.key, nil), http.StatusOK)
 }
 
 func TestModelsAreListedByName(t *testing.T) {
@@ -343,13 +312,18 @@ func TestCreatingAVersionOrBuildUnderAMissingParentIsNotFound(t *testing.T) {
 	}
 }
 
-func TestOtherOrganisationsMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
+func TestOtherOrganisationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)
 	modelID := newModel(t, server, owner.key, "detector")
 	stored := createVersion(t, server, owner.key, modelID, "v1")
 	sibling := createVersion(t, server, owner.key, modelID, "v2")
 	otherModelID := newModel(t, server, owner.key, "classifier")
+	deletedVersion := createVersion(t, server, owner.key, modelID, "v3")
+	wantStatus(t, call(t, http.MethodDelete, versionURL(server, modelID, deletedVersion.ID), owner.key, nil), http.StatusNoContent)
+	deletedModel := newModel(t, server, owner.key, "deleted")
+	orphan := createVersion(t, server, owner.key, deletedModel, "v1")
+	wantStatus(t, call(t, http.MethodDelete, modelURL(server, deletedModel), owner.key, nil), http.StatusNoContent)
 	tg := buildTarget(server, owner, modelID, stored.ID)
 	storedBuild := decode[model.Build](t, tg.upload(t, server, owner.key, newArchive()))
 	pendingBuild := tg.start(t, owner.key, newArchive())
@@ -387,6 +361,9 @@ func TestOtherOrganisationsMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testi
 		{"delete a malformed version", owner.key, http.MethodDelete, "/models/" + modelID + "/versions/not-a-uuid", "/models/" + modelID + "/versions/" + missing},
 		{"read a version under another model", owner.key, http.MethodGet, "/models/" + otherModelID + "/versions/" + stored.ID, "/models/" + modelID + "/versions/" + missing},
 		{"delete a version under another model", owner.key, http.MethodDelete, "/models/" + otherModelID + "/versions/" + stored.ID, "/models/" + modelID + "/versions/" + missing},
+		{"read a deleted version", owner.key, http.MethodGet, "/models/" + modelID + "/versions/" + deletedVersion.ID, "/models/" + modelID + "/versions/" + missing},
+		{"read a version of a deleted model", owner.key, http.MethodGet, "/models/" + deletedModel + "/versions/" + orphan.ID, "/models/" + missing + "/versions/" + missing},
+		{"delete a version of a deleted model", owner.key, http.MethodDelete, "/models/" + deletedModel + "/versions/" + orphan.ID, "/models/" + missing + "/versions/" + missing},
 	}, buildAnswers...)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
