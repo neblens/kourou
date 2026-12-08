@@ -27,19 +27,13 @@ type Model struct {
 	Tags      map[string]string `json:"tags"`
 }
 
-type Check struct {
-	State  string `json:"state"`
-	Reason string `json:"reason,omitempty"`
-}
-
 type Version struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	Size      int64     `json:"size"`
 	SHA256    string    `json:"sha256"`
 	CreatedAt time.Time `json:"created_at"`
-	Check     `json:"check"`
-	Object    string `json:"-"`
+	Object    string    `json:"-"`
 }
 
 type PendingVersion struct {
@@ -73,14 +67,6 @@ type Repository interface {
 	CancelExpired(ctx context.Context, now time.Time) error
 	DeleteVersion(ctx context.Context, organisationID, versionID string) error
 	DeleteModel(ctx context.Context, organisationID, modelID string) error
-	VersionToCheck(ctx context.Context, organisationID, versionID string) (Version, error)
-	RecordCheck(ctx context.Context, versionID string, c Check) error
-	CreateProfile(ctx context.Context, organisationID, modelID string, p Profile) (Profile, error)
-	ListProfiles(ctx context.Context, organisationID, modelID string) ([]Profile, error)
-	DeleteProfile(ctx context.Context, organisationID, modelID, profileID string) error
-	ListBuilds(ctx context.Context, organisationID, modelID, versionID string) ([]Build, error)
-	BuildToExport(ctx context.Context, organisationID, buildID string) (Build, Version, error)
-	RecordBuild(ctx context.Context, organisationID, buildID string, b Build) error
 }
 
 type Storage interface {
@@ -88,7 +74,6 @@ type Storage interface {
 	PutPart(ctx context.Context, key, uploadID string, part int, r io.Reader, size int64) (string, error)
 	CompleteUpload(ctx context.Context, key, uploadID string, etags []string) error
 	AbortUpload(ctx context.Context, key, uploadID string) error
-	Put(ctx context.Context, key string, r io.Reader, size int64) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, keys ...string) error
 }

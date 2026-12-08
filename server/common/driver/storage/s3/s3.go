@@ -131,19 +131,6 @@ func (b *Bucket) AbortUpload(ctx context.Context, key, uploadID string) error {
 	return nil
 }
 
-func (b *Bucket) Put(ctx context.Context, key string, r io.Reader, size int64) error {
-	_, err := b.client.PutObject(ctx, &awss3.PutObjectInput{
-		Bucket:        aws.String(b.name),
-		Key:           aws.String(key),
-		Body:          r,
-		ContentLength: aws.Int64(size),
-	}, awss3.WithAPIOptions(v4.SwapComputePayloadSHA256ForUnsignedPayloadMiddleware))
-	if err != nil {
-		return fmt.Errorf("put object: %w", err)
-	}
-	return nil
-}
-
 func (b *Bucket) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	out, err := b.client.GetObject(ctx, &awss3.GetObjectInput{Bucket: aws.String(b.name), Key: aws.String(key)})
 	if _, ok := errors.AsType[*types.NoSuchKey](err); ok {

@@ -26,18 +26,6 @@ jobs:
           install-only: true
       - run: make lint-check fmt-check
 
-  runner-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: runners/export/onnxruntime/requirements.txt
-      - run: make runner-deps
-      - run: make runner-test
-
   api-test:
     runs-on: ubuntu-latest
     services:
@@ -78,7 +66,6 @@ jobs:
             go.work.sum
       - name: Wait for SeaweedFS
         run: timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:3900; do sleep 1; done'
-      - run: make runner-image export-image
       - name: Run the Go tests, failing on a skipped one
         shell: bash
         run: |

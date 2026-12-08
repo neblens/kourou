@@ -11,5 +11,4 @@
 ## Service exposure
 
 - Expose only the API to the public network.
-- Keep Postgres, the S3 storage and the worker on a private network and never publish their ports.
-- Runner containers get no network at all.
+- Keep Postgres and the S3 storage on a private network and never publish their ports.

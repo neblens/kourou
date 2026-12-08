@@ -19,10 +19,9 @@ import (
 
 const (
 	deadlockDetected  = "40P01"
-	uniqueViolation   = "23505"
 	maxDeleteAttempts = 3
 	purgeBatchSize    = 100
-	versionColumns    = "v.id, v.name, coalesce(v.size, 0), v.sha256, v.created_at, v.check_state, v.check_reason, coalesce(v.object::text, '')"
+	versionColumns    = "v.id, v.name, coalesce(v.size, 0), v.sha256, v.created_at, coalesce(v.object::text, '')"
 	versionStored     = "v.size IS NOT NULL"
 	versionUnfinished = "v.cancelled_at IS NULL AND v.size IS NULL"
 	versionCancelled  = "(v.cancelled_at IS NOT NULL OR (v.upload_expires_at <= now() AND v.size IS NULL))"
@@ -31,20 +30,10 @@ const (
 			FROM versions v JOIN models m ON m.id = v.model_id
 			LEFT JOIN uploads u ON u.version_id = v.id
 			WHERE coalesce(u.object, v.object) IS NOT NULL
-			UNION ALL
-			SELECT m.organisation_id, m.id, v.id, 'build', b.object::text, ''
-			FROM builds b JOIN versions v ON v.id = b.version_id JOIN models m ON m.id = v.model_id
-			WHERE b.object IS NOT NULL
 		) f WHERE `
-	modelUsedStorage = `(coalesce((SELECT sum(CASE WHEN v.object IS NOT NULL THEN v.size ELSE 0 END
-			+ coalesce((SELECT u.received FROM uploads u WHERE u.version_id = v.id), 0)) FROM versions v WHERE v.model_id = m.id), 0)
-		+ coalesce((SELECT sum(b.size) FROM builds b JOIN versions v ON v.id = b.version_id WHERE v.model_id = m.id AND b.object IS NOT NULL), 0))::bigint`
+	modelUsedStorage = `coalesce((SELECT sum(CASE WHEN v.object IS NOT NULL THEN v.size ELSE 0 END
+			+ coalesce((SELECT u.received FROM uploads u WHERE u.version_id = v.id), 0)) FROM versions v WHERE v.model_id = m.id), 0)::bigint`
 )
-
-type storedVersion struct {
-	OrganisationID string
-	model.Version
-}
 
 type models struct {
 	pool *pgxpool.Pool
@@ -165,28 +154,18 @@ func (r models) SaveProgress(ctx context.Context, versionID string, from int64, 
 }
 
 func (r models) StoreFile(ctx context.Context, versionID string, size int64, object string) (model.Version, error) {
-	var stored storedVersion
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `WITH v AS (UPDATE versions AS v SET size = $2, object = $3 FROM models m
-				WHERE m.id = v.model_id AND v.id = $1 AND v.size IS NULL AND NOT `+versionCancelled+` RETURNING m.organisation_id, `+versionColumns+`),
-			done AS (DELETE FROM uploads u USING v WHERE u.version_id = v.id)
-			SELECT * FROM v`, versionID, size, object)
-		if err != nil {
-			return fmt.Errorf("store file: %w", err)
-		}
-		if stored, err = one[storedVersion](rows, model.ErrAlreadyStored); err != nil {
-			return err
-		}
-		payload, err := json.Marshal(model.CheckRequest{VersionID: versionID})
-		if err != nil {
-			return fmt.Errorf("encode version to check: %w", err)
-		}
-		return enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganisationID: stored.OrganisationID, Kind: model.KindCheckModel, Payload: payload})
-	})
+	rows, err := r.pool.Query(ctx, `WITH v AS (UPDATE versions AS v SET size = $2, object = $3
+			WHERE v.id = $1 AND v.size IS NULL AND NOT `+versionCancelled+` RETURNING `+versionColumns+`),
+		done AS (DELETE FROM uploads u USING v WHERE u.version_id = v.id)
+		SELECT * FROM v`, versionID, size, object)
+	if err != nil {
+		return model.Version{}, fmt.Errorf("store file: %w", err)
+	}
+	v, err := one[model.Version](rows, model.ErrAlreadyStored)
 	if errors.Is(err, model.ErrAlreadyStored) {
 		return model.Version{}, r.refusal(ctx, versionID, err)
 	}
-	return stored.Version, err
+	return v, err
 }
 
 func (r models) UploadStatus(ctx context.Context, organisationID, modelID, versionID string) (model.UploadStatus, error) {
@@ -298,9 +277,6 @@ func (r models) DeleteVersion(ctx context.Context, organisationID, versionID str
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM versions WHERE id = $1 FOR UPDATE", versionID); err != nil {
 			return fmt.Errorf("lock version: %w", err)
 		}
-		if _, err := tx.Exec(ctx, "SELECT 1 FROM builds WHERE version_id = $1 FOR UPDATE", versionID); err != nil {
-			return fmt.Errorf("lock builds: %w", err)
-		}
 		if err := enqueuePurges(ctx, tx, "organisation_id = $1 AND version_id = $2", organisationID, versionID); err != nil {
 			return err
 		}
@@ -336,12 +312,6 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string)
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN versions v ON v.id = u.version_id WHERE v.model_id = $1 FOR UPDATE OF u", modelID); err != nil {
 		return fmt.Errorf("lock uploads: %w", err)
 	}
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM profiles WHERE model_id = $1 FOR UPDATE", modelID); err != nil {
-		return fmt.Errorf("lock profiles: %w", err)
-	}
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM builds b JOIN versions v ON v.id = b.version_id WHERE v.model_id = $1 FOR UPDATE OF b", modelID); err != nil {
-		return fmt.Errorf("lock builds: %w", err)
-	}
 	if err := enqueuePurges(ctx, tx, "model_id = $1", modelID); err != nil {
 		return err
 	}
@@ -352,33 +322,6 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string)
 		return fmt.Errorf("delete model: %w", err)
 	}
 	return nil
-}
-
-func (r models) VersionToCheck(ctx context.Context, organisationID, versionID string) (model.Version, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+` FROM versions v JOIN models m ON m.id = v.model_id
-		WHERE m.organisation_id = $1 AND v.id = $2 AND v.check_state = 'pending' AND `+versionStored, organisationID, versionID)
-	if err != nil {
-		return model.Version{}, fmt.Errorf("find version to check: %w", err)
-	}
-	return one[model.Version](rows, model.ErrNotFound)
-}
-
-func (r models) RecordCheck(ctx context.Context, versionID string, c model.Check) error {
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		var organisationID, modelID string
-		err := tx.QueryRow(ctx, `UPDATE versions v SET check_state = $2, check_reason = $3 FROM models m
-			WHERE m.id = v.model_id AND v.id = $1 AND v.check_state = 'pending' RETURNING m.organisation_id, m.id`, versionID, c.State, c.Reason).Scan(&organisationID, &modelID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("record check: %w", err)
-		}
-		if c.State != model.CheckAccepted {
-			return nil
-		}
-		return queueBuilds(ctx, tx, organisationID, modelID, versionID)
-	})
 }
 
 func (r models) SetTag(ctx context.Context, organisationID, modelID string, t model.Tag, limit int) error {

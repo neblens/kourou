@@ -18,7 +18,6 @@ services:
       ADMIN_TLS_KEY: /workspaces/kourou/.certs/admin-server.key
       ADMIN_CLIENT_CA: /workspaces/kourou/.certs/ca.pem
       KOUADM_HOME: /workspaces/kourou/.certs/kouadm
-      RUNNER_BACKEND: local
     command: sleep infinity
     depends_on:
       postgres:

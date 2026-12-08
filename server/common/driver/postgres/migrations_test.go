@@ -2,13 +2,16 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"os"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/neblens/kourou/core/domain/model"
 )
 
 func emptySchema(t *testing.T) *DB {
@@ -37,7 +40,7 @@ func assertOneDefaultOrganisation(t *testing.T, db *DB) {
 	}
 }
 
-func TestUpAppliesTheInitMigrationOnceAndLeavesExactlyOneDefaultOrganisation(t *testing.T) {
+func TestUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganisation(t *testing.T) {
 	ctx := context.Background()
 	db := emptySchema(t)
 
@@ -68,8 +71,9 @@ func TestUpAppliesTheInitMigrationOnceAndLeavesExactlyOneDefaultOrganisation(t *
 		t.Fatalf("second Up: %v", err)
 	}
 
-	if !slices.Equal(applied, []string{"20261206120000_init"}) || len(again) != 0 {
-		t.Fatalf("applied = %v then %v, want [20261206120000_init] then none", applied, again)
+	want := []string{"20261206120000_init", "20261208120000_drop_export_and_check"}
+	if !slices.Equal(applied, want) || len(again) != 0 {
+		t.Fatalf("applied = %v then %v, want %v then none", applied, again, want)
 	}
 	assertOneDefaultOrganisation(t, db)
 }
@@ -168,5 +172,58 @@ func TestResetRevertsKourouTablesOnlyAndReappliesEveryMigration(t *testing.T) {
 	}
 	if !stray || !slices.Equal(organisations, []string{"default"}) {
 		t.Fatalf("stray table kept = %v, organisations = %v, want true, [default]", stray, organisations)
+	}
+}
+
+func TestDroppingExportQueuesThePurgeOfEveryStoredBuild(t *testing.T) {
+	ctx := context.Background()
+	db := emptySchema(t)
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	organisationID, modelID, versionID, object := uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String()
+	seed := []struct {
+		sql  string
+		args []any
+	}{
+		{"INSERT INTO organisations (id, name) VALUES ($1, 'acme')", []any{organisationID}},
+		{"INSERT INTO models (id, organisation_id, name) VALUES ($1, $2, 'detector')", []any{modelID, organisationID}},
+		{"INSERT INTO versions (id, model_id, name, size, sha256, object, upload_expires_at) VALUES ($1, $2, 'v1', 1, 'abc', $3, now())", []any{versionID, modelID, uuid.NewV7().String()}},
+		{"INSERT INTO builds (id, version_id, runtime, quantization, state, size, sha256, object) VALUES ($1, $2, 'onnxruntime', 'none', 'ready', 1, 'def', $3)", []any{uuid.NewV7().String(), versionID, object}},
+		{"INSERT INTO builds (id, version_id, runtime, quantization, state) VALUES ($1, $2, 'onnxruntime', 'int8', 'pending')", []any{uuid.NewV7().String(), versionID}},
+	}
+	for _, s := range seed {
+		if _, err := db.pool.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := db.pool.Query(ctx, "SELECT organisation_id::text, payload FROM jobs WHERE kind = $1", model.KindPurgeFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []model.Abandoned
+	var organisationIDs []string
+	var id string
+	var payload []byte
+	if _, err := pgx.ForEachRow(rows, []any{&id, &payload}, func() error {
+		var files []model.Abandoned
+		err := json.Unmarshal(payload, &files)
+		organisationIDs = append(organisationIDs, id)
+		got = append(got, files...)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := []model.Abandoned{{VersionID: versionID, File: "build", Object: object}}
+	if !reflect.DeepEqual(got, want) || !slices.Equal(organisationIDs, []string{organisationID}) {
+		t.Fatalf("purged %v for organisations %v, want %v for [%s]", got, organisationIDs, want, organisationID)
 	}
 }

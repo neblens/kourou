@@ -23,8 +23,8 @@ Do:
 - Business unit tests name the domain rule and the cases proving it, never one test per function.
 - Size honestly rather than cautiously, since the size routes the pipeline.
 - `S`: one Go package, no new entity, endpoint or migration, no auth surface.
-- `M`: several packages, no new contract between the API, the worker and the runners.
-- `L`: new entity, endpoint, migration, auth/authz surface, or a changed contract between the API, the worker and the runners.
+- `M`: several packages, no new contract between the API, the admin process and the client.
+- `L`: new entity, endpoint, migration, auth/authz surface, or a changed contract between the API, the admin process and the client.
 - Tag the ticket type for the `$TYPE/$SLUG` branch and its Conventional Commit type.
 
 Don't:

@@ -25,11 +25,12 @@ Features are shaped as pitches in the Notion [Product backlog](https://app.notio
 
 | Epic          | Features                                                                                                       |
 | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| Storage       | Model storage (safetensors), Model deletion, Model checks, Model tags, Resumable uploads, TensorFlow models, PyTorch models |
-| Export        | Export builds for ONNX Runtime, LiteRT builds, ExecuTorch builds, Quantized builds, Calibrated quantization, Export profiles, Export validation |
+| Storage       | Model storage (safetensors), Model deletion, Model tags, Resumable uploads, TensorFlow models, PyTorch models |
 | Delivery      | Device downloads                                                                                               |
-| Notifications | Upload and export notifications                                                                                |
+| Notifications | Upload notifications                                                                                           |
 | Access        | Organisation usage, Organisation limits, Deployment                                                            |
+
+Later cycles: the Export epic (Export builds for ONNX Runtime, LiteRT builds, ExecuTorch builds, Quantized builds, Calibrated quantization, Export profiles, Export validation) and Model checks.
 
 ## Non-goals (for now)
 
@@ -39,3 +40,4 @@ Features are shaped as pitches in the Notion [Product backlog](https://app.notio
 - Builds for microcontrollers, or accelerated for a specific chip vendor.
 - Task-specific accuracy (detection scores) or build speed measurement.
 - Progress updates during an export.
+- Kourou opening, checking or converting uploaded models.

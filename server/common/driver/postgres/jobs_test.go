@@ -65,12 +65,12 @@ func TestConcurrentClaimsNeverReturnTheSameJob(t *testing.T) {
 func TestLeasedJobIsClaimedAgainOnlyOnceItsLeaseExpires(t *testing.T) {
 	db, queue := newQueue(t)
 	enqueueJob(t, db, "purge-files")
-	expired := enqueueJob(t, db, "export")
+	expired := enqueueJob(t, db, "other")
 	claim(t, queue, "purge-files", time.Minute)
-	claim(t, queue, "export", 0)
+	claim(t, queue, "other", 0)
 
 	_, leased := claim(t, queue, "purge-files", time.Minute)
-	again, reclaimed := claim(t, queue, "export", time.Minute)
+	again, reclaimed := claim(t, queue, "other", time.Minute)
 
 	if leased || !reclaimed || again.ID != expired.ID || again.Attempts != 2 {
 		t.Fatalf("leased claimed = %v, expired reclaimed = %v (%+v), want false, then %s on attempt 2", leased, reclaimed, again, expired.ID)
@@ -114,11 +114,11 @@ func TestReleasedJobIsClaimedAtOnceWithoutCountingTheAttempt(t *testing.T) {
 
 func TestConsumerNeverClaimsAKindItDoesNotHandle(t *testing.T) {
 	db, queue := newQueue(t)
-	enqueueJob(t, db, "export")
+	enqueueJob(t, db, "other")
 
 	_, ok := claim(t, queue, "purge-files", time.Minute)
 
 	if ok {
-		t.Fatal("purge consumer claimed an export job")
+		t.Fatal("purge consumer claimed a job of another kind")
 	}
 }

@@ -115,27 +115,6 @@ func (d *Dir) AbortUpload(_ context.Context, _, uploadID string) error {
 	return nil
 }
 
-func (d *Dir) Put(ctx context.Context, key string, r io.Reader, size int64) error {
-	object, err := inside(objectsDir, key)
-	if err != nil {
-		return fmt.Errorf("put object: %w", err)
-	}
-	if err := d.root.MkdirAll(filepath.Dir(object), dirPerm); err != nil {
-		return fmt.Errorf("put object: %w", err)
-	}
-	err = d.writeAtomically(object, func(w io.Writer) error {
-		n, err := io.CopyBuffer(w, ctxReader{ctx, io.LimitReader(r, size)}, make([]byte, copyBuffer))
-		if err == nil && n < size {
-			err = io.ErrUnexpectedEOF
-		}
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("put object: %w", err)
-	}
-	return nil
-}
-
 func (d *Dir) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	object, err := inside(objectsDir, key)
 	if err != nil {

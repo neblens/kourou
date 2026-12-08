@@ -3,8 +3,8 @@
 Kourou stores trained models and turns them into builds ready for embedded devices, self-hosted in the customer's own cloud.
 
 - [docs/PRODUCT.md](docs/PRODUCT.md): the problem, users and scope.
-- [docs/DOMAIN.md](docs/DOMAIN.md): models, versions, builds, profiles and their rules.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the API, the worker, the runners and open technical choices.
+- [docs/DOMAIN.md](docs/DOMAIN.md): models, versions, tags and their rules.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the API, the admin process and open technical choices.
 - [docs/API.md](docs/API.md): the routes, headers and error shapes.
 - [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) (Notion): the features, shaped as pitches.
 
@@ -101,12 +101,10 @@ client/admin/                             admin API Go library, and cli/ the kou
 client/cmd/kouadm/                        kouadm CLI entrypoint
 server/api/                               API module: routes, and cmd/api entrypoint
 server/admin/                             admin module: admin routes, and cmd/admin entrypoint, which also applies the migrations
-server/worker/                            worker module: cmd/worker entrypoint
 server/common/web/                        HTTP helpers shared by the API and the admin process
 server/common/driver/postgres/            database driver: SQL queries
 server/common/driver/postgres/migrations/ SQL migrations
 server/common/driver/storage/             storage drivers (s3, fs)
-server/common/driver/runner/              runner backends (docker, local)
 docs/                                     product, domain and architecture
 ```
 

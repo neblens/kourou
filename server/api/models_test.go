@@ -39,7 +39,7 @@ func TestRegisteredModelIsListedWithNoVersion(t *testing.T) {
 	}
 }
 
-func TestVersionIsListedOnlyOnceItsArchiveIsStoredWithItsCheckPending(t *testing.T) {
+func TestVersionIsListedOnlyOnceItsArchiveIsStored(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
@@ -54,12 +54,13 @@ func TestVersionIsListedOnlyOnceItsArchiveIsStoredWithItsCheckPending(t *testing
 
 	wantStatus(t, res, http.StatusCreated)
 	stored := decode[model.Version](t, res)
-	want := model.Version{ID: links.ID, Name: "v1", Size: int64(len(archive)), SHA256: checksum(archive), CreatedAt: stored.CreatedAt, Check: model.Check{State: "pending"}}
+	want := model.Version{ID: links.ID, Name: "v1", Size: int64(len(archive)), SHA256: checksum(archive), CreatedAt: stored.CreatedAt}
 	if stored != want {
 		t.Fatalf("stored = %+v, want %+v", stored, want)
 	}
-	if versions := listVersions(t, server, org.key, modelID); !reflect.DeepEqual(versions, []model.Version{stored}) {
-		t.Fatalf("versions = %+v, want [%+v]", versions, stored)
+	listed := []map[string]any{{"id": want.ID, "name": want.Name, "size": float64(want.Size), "sha256": want.SHA256, "created_at": want.CreatedAt.Format(time.RFC3339Nano)}}
+	if versions := decode[[]map[string]any](t, call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions", org.key, nil)); !reflect.DeepEqual(versions, listed) {
+		t.Fatalf("versions = %+v, want %+v", versions, listed)
 	}
 }
 
