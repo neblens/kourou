@@ -33,21 +33,12 @@ func fileRef(r *http.Request) model.FileRef {
 }
 
 func filePath(f model.FileRef) string {
-	versionPath := "/models/" + f.ModelID + "/versions/" + f.VersionID
-	if f.BuildID != "" {
-		return versionPath + "/builds/" + f.BuildID + "/file"
-	}
-	return versionPath + "/archive"
+	return "/models/" + f.ModelID + "/versions/" + f.VersionID + "/builds/" + f.BuildID + "/file"
 }
 
 func (l uploadLinks) signature(f model.FileRef, expires string) []byte {
 	mac := hmac.New(sha256.New, l.key)
-	// an archive link signs the same input as before builds, so links issued before an upgrade still verify
-	file := model.FileArchive
-	if f.BuildID != "" {
-		file = "builds/" + f.BuildID
-	}
-	mac.Write([]byte(f.ModelID + "/" + f.VersionID + "/" + file + "/" + expires))
+	mac.Write([]byte(f.ModelID + "/" + f.VersionID + "/builds/" + f.BuildID + "/" + expires))
 	return mac.Sum(nil)
 }
 

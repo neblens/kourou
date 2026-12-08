@@ -55,14 +55,13 @@ type UploadStatus struct {
 type Abandoned struct {
 	OrganisationID  string `json:"-"`
 	VersionID       string `json:"version_id"`
-	File            string `json:"file"`
 	Object          string `json:"object"`
 	StorageUploadID string `json:"storage_upload_id"`
 }
 
 type Receipt struct {
 	Received int64
-	Stored   any
+	Stored   *Build
 }
 
 func ReceiveRange(ctx context.Context, repo Repository, storage Storage, f FileRef, chunk Range, body io.Reader) (Receipt, error) {
@@ -167,17 +166,11 @@ func finish(ctx context.Context, repo Repository, storage Storage, f FileRef, ke
 }
 
 func store(ctx context.Context, repo Repository, f FileRef, done Upload) (Receipt, error) {
-	var stored any
-	var err error
-	if f.Kind() == FileBuild {
-		stored, err = repo.StoreBuild(ctx, f, done.Size, done.Object)
-	} else {
-		stored, err = repo.StoreFile(ctx, f, done.Size, done.Object)
-	}
+	stored, err := repo.StoreBuild(ctx, f, done.Size, done.Object)
 	if err != nil {
 		return Receipt{}, err
 	}
-	return Receipt{Received: done.Size, Stored: stored}, nil
+	return Receipt{Received: done.Size, Stored: &stored}, nil
 }
 
 func saveProgress(ctx context.Context, repo Repository, f FileRef, from int64, u Upload) error {

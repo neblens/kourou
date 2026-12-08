@@ -15,21 +15,10 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 )
 
-var fileTables = map[string]string{model.FileArchive: "versions", model.FileBuild: "builds"}
-
-func fileTable(f model.FileRef) string {
-	return fileTables[f.Kind()]
-}
-
-func fileOwner(f model.FileRef) string {
-	if f.Kind() == model.FileBuild {
-		return "builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id AND m.id = $1 AND v.id = $2 AND f.id = $3"
-	}
-	return "versions f JOIN models m ON m.id = f.model_id AND m.id = $1 AND f.id = $2 AND f.id = $3"
-}
+const fileOwner = "builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id AND m.id = $1 AND v.id = $2 AND f.id = $3"
 
 func (r models) PendingFile(ctx context.Context, f model.FileRef) (model.PendingFile, error) {
-	rows, err := r.pool.Query(ctx, "SELECT m.organisation_id, f.sha256, coalesce(f.object::text, ''), "+fileCancelled+" FROM "+fileOwner(f), f.ModelID, f.VersionID, f.ID())
+	rows, err := r.pool.Query(ctx, "SELECT m.organisation_id, f.sha256, coalesce(f.object::text, ''), "+fileCancelled+" FROM "+fileOwner, f.ModelID, f.VersionID, f.BuildID)
 	if err != nil {
 		return model.PendingFile{}, fmt.Errorf("find pending file: %w", err)
 	}
@@ -37,7 +26,7 @@ func (r models) PendingFile(ctx context.Context, f model.FileRef) (model.Pending
 }
 
 func (r models) Upload(ctx context.Context, f model.FileRef) (model.Upload, error) {
-	rows, err := r.pool.Query(ctx, "SELECT size, object::text, storage_upload_id, received, hash_state, etags FROM uploads WHERE id = $1", f.ID())
+	rows, err := r.pool.Query(ctx, "SELECT size, object::text, storage_upload_id, received, hash_state, etags FROM uploads WHERE id = $1", f.BuildID)
 	if err != nil {
 		return model.Upload{}, fmt.Errorf("find upload: %w", err)
 	}
@@ -50,8 +39,8 @@ func (r models) Upload(ctx context.Context, f model.FileRef) (model.Upload, erro
 
 func (r models) SaveProgress(ctx context.Context, f model.FileRef, from int64, u model.Upload) error {
 	tag, err := r.pool.Exec(ctx, `UPDATE uploads AS u SET storage_upload_id = $3, received = $4, hash_state = coalesce($5::bytea, ''), etags = coalesce($6::text[], '{}')
-		FROM `+fileTable(f)+` f WHERE f.id = u.id AND NOT `+fileCancelled+` AND u.id = $1 AND u.received = $2`,
-		f.ID(), from, u.StorageUploadID, u.Received, u.HashState, u.ETags)
+		FROM builds f WHERE f.id = u.id AND NOT `+fileCancelled+` AND u.id = $1 AND u.received = $2`,
+		f.BuildID, from, u.StorageUploadID, u.Received, u.HashState, u.ETags)
 	if err != nil {
 		return fmt.Errorf("save upload progress: %w", err)
 	}
@@ -62,8 +51,7 @@ func (r models) SaveProgress(ctx context.Context, f model.FileRef, from int64, u
 }
 
 func insertUpload(ctx context.Context, tx pgx.Tx, f model.FileRef, u model.Upload) error {
-	_, err := tx.Exec(ctx, "INSERT INTO uploads (id, version_id, build_id, size, object, storage_upload_id) VALUES ($1, $2, nullif($3, '')::uuid, $4, $5, $6)",
-		f.ID(), f.VersionID, f.BuildID, u.Size, u.Object, u.StorageUploadID)
+	_, err := tx.Exec(ctx, "INSERT INTO uploads (id, size, object, storage_upload_id) VALUES ($1, $2, $3, $4)", f.BuildID, u.Size, u.Object, u.StorageUploadID)
 	if err != nil {
 		return fmt.Errorf("insert upload: %w", err)
 	}
@@ -71,7 +59,7 @@ func insertUpload(ctx context.Context, tx pgx.Tx, f model.FileRef, u model.Uploa
 }
 
 func lockStored(ctx context.Context, tx pgx.Tx, organisationID string, f model.FileRef) error {
-	locked, err := tx.Exec(ctx, "SELECT 1 FROM "+fileOwner(f)+" WHERE m.organisation_id = $4 AND "+fileStored+" FOR UPDATE OF f", f.ModelID, f.VersionID, f.ID(), organisationID)
+	locked, err := tx.Exec(ctx, "SELECT 1 FROM "+fileOwner+" WHERE m.organisation_id = $4 AND "+fileStored+" FOR UPDATE OF f", f.ModelID, f.VersionID, f.BuildID, organisationID)
 	if err != nil {
 		return fmt.Errorf("lock file: %w", err)
 	}
@@ -81,19 +69,15 @@ func lockStored(ctx context.Context, tx pgx.Tx, organisationID string, f model.F
 	return nil
 }
 
-func (r models) StoreFile(ctx context.Context, f model.FileRef, size int64, object string) (model.Version, error) {
-	return store[model.Version](ctx, r, f, versionColumns, size, object)
-}
-
-func store[T any](ctx context.Context, r models, f model.FileRef, columns string, size int64, object string) (T, error) {
-	rows, err := r.pool.Query(ctx, `WITH f AS (UPDATE `+fileTable(f)+` AS f SET size = $2, object = $3
-			WHERE f.id = $1 AND f.size IS NULL AND NOT `+fileCancelled+` RETURNING `+columns+`),
+func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, object string) (model.Build, error) {
+	rows, err := r.pool.Query(ctx, `WITH f AS (UPDATE builds AS f SET size = $2, object = $3
+			WHERE f.id = $1 AND f.size IS NULL AND NOT `+fileCancelled+` RETURNING `+buildColumns+`),
 		done AS (DELETE FROM uploads u USING f WHERE u.id = f.id)
-		SELECT * FROM f`, f.ID(), size, object)
+		SELECT * FROM f`, f.BuildID, size, object)
 	if err != nil {
-		return *new(T), fmt.Errorf("store file: %w", err)
+		return model.Build{}, fmt.Errorf("store file: %w", err)
 	}
-	stored, err := one[T](rows, model.ErrAlreadyStored)
+	stored, err := one[model.Build](rows, model.ErrAlreadyStored)
 	if errors.Is(err, model.ErrAlreadyStored) {
 		return stored, r.refusal(ctx, f, err)
 	}
@@ -101,12 +85,12 @@ func store[T any](ctx context.Context, r models, f model.FileRef, columns string
 }
 
 func (r models) UploadStatus(ctx context.Context, organisationID string, f model.FileRef) (model.UploadStatus, error) {
-	s := model.UploadStatus{ID: f.ID()}
+	s := model.UploadStatus{ID: f.BuildID}
 	err := r.pool.QueryRow(ctx, `SELECT CASE WHEN `+fileCancelled+` THEN 'cancelled' WHEN `+fileStored+` THEN 'stored' ELSE 'uploading' END, f.upload_expires_at,
 			coalesce(f.size, u.size, 0), coalesce(f.size, u.received, 0)
-		FROM `+fileOwner(f)+`
+		FROM `+fileOwner+`
 		LEFT JOIN uploads u ON u.id = f.id
-		WHERE m.organisation_id = $4`, f.ModelID, f.VersionID, f.ID(), organisationID,
+		WHERE m.organisation_id = $4`, f.ModelID, f.VersionID, f.BuildID, organisationID,
 	).Scan(&s.State, &s.UploadExpiresAt, &s.Size, &s.Received)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.UploadStatus{}, model.ErrNotFound
@@ -120,7 +104,7 @@ func (r models) UploadStatus(ctx context.Context, organisationID string, f model
 func (r models) CancelUpload(ctx context.Context, f model.FileRef) error {
 	var cancelled bool
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) (err error) {
-		cancelled, err = cancel(ctx, tx, "UPDATE "+fileTable(f)+" AS f SET cancelled_at = now() WHERE f.id = $1 AND "+fileUnfinished+" RETURNING f.id::text", f.ID())
+		cancelled, err = cancel(ctx, tx, "UPDATE builds AS f SET cancelled_at = now() WHERE f.id = $1 AND "+fileUnfinished+" RETURNING f.id::text", f.BuildID)
 		return err
 	})
 	if err == nil && !cancelled {
@@ -131,16 +115,10 @@ func (r models) CancelUpload(ctx context.Context, f model.FileRef) error {
 
 func (r models) CancelExpired(ctx context.Context, now time.Time) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		for _, kind := range []string{model.FileArchive, model.FileBuild} {
-			table := fileTables[kind]
-			_, err := cancel(ctx, tx, `UPDATE `+table+` SET cancelled_at = now()
-				WHERE id IN (SELECT f.id FROM `+table+` f WHERE f.upload_expires_at <= $1 AND `+fileUnfinished+` FOR UPDATE SKIP LOCKED)
-				RETURNING id::text`, now)
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+		_, err := cancel(ctx, tx, `UPDATE builds SET cancelled_at = now()
+			WHERE id IN (SELECT f.id FROM builds f WHERE f.upload_expires_at <= $1 AND `+fileUnfinished+` FOR UPDATE SKIP LOCKED)
+			RETURNING id::text`, now)
+		return err
 	})
 }
 
@@ -197,7 +175,7 @@ func enqueuePurges(ctx context.Context, tx pgx.Tx, filter string, args ...any) e
 
 func (r models) refusal(ctx context.Context, f model.FileRef, otherwise error) error {
 	var cancelled bool
-	err := r.pool.QueryRow(ctx, "SELECT "+fileCancelled+" FROM "+fileTable(f)+" f WHERE f.id = $1", f.ID()).Scan(&cancelled)
+	err := r.pool.QueryRow(ctx, "SELECT "+fileCancelled+" FROM builds f WHERE f.id = $1", f.BuildID).Scan(&cancelled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.ErrNotFound
 	}

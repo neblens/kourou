@@ -32,7 +32,7 @@ func (b Build) validate() error {
 }
 
 func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, lifetimeSeconds int64) (UploadStatus, error) {
-	if !f.valid() {
+	if !validID(f.ModelID) || !validID(f.VersionID) {
 		return UploadStatus{}, ErrNotFound
 	}
 	if err := b.validate(); err != nil {
@@ -56,9 +56,9 @@ func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, org
 	})
 }
 
-func ListBuilds(ctx context.Context, repo Repository, organisationID string, f FileRef) ([]Build, error) {
+func DeleteBuild(ctx context.Context, repo Repository, organisationID string, f FileRef) error {
 	if !f.valid() {
-		return nil, ErrNotFound
+		return ErrNotFound
 	}
-	return repo.ListBuilds(ctx, organisationID, f.ModelID, f.VersionID)
+	return repo.DeleteBuild(ctx, organisationID, f)
 }

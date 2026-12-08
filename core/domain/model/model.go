@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"time"
+	"uuid"
 )
 
 var (
@@ -30,10 +31,12 @@ type Model struct {
 type Version struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
-	Size      int64     `json:"size"`
-	SHA256    string    `json:"sha256"`
 	CreatedAt time.Time `json:"created_at"`
-	Object    string    `json:"-"`
+}
+
+type VersionDetail struct {
+	Version
+	Builds []Build `json:"builds"`
 }
 
 type File struct {
@@ -52,20 +55,18 @@ type Repository interface {
 	KeyStorage(ctx context.Context, organisationID, key string) (KeyStorage, error)
 	TaggedModels(ctx context.Context, organisationID string, t Tag) ([]ModelUsage, error)
 	ListVersions(ctx context.Context, organisationID, modelID string) ([]Version, error)
-	Version(ctx context.Context, organisationID, modelID, versionID string) (Version, error)
-	CreateVersion(ctx context.Context, organisationID, modelID string, v Version, uploadExpiresAt time.Time, u Upload) error
+	Version(ctx context.Context, organisationID, modelID, versionID string) (VersionDetail, error)
+	CreateVersion(ctx context.Context, organisationID, modelID string, v Version) (Version, error)
 	CreateBuild(ctx context.Context, organisationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload) error
-	ListBuilds(ctx context.Context, organisationID, modelID, versionID string) ([]Build, error)
 	Build(ctx context.Context, organisationID string, f FileRef) (Build, error)
 	PendingFile(ctx context.Context, f FileRef) (PendingFile, error)
 	Upload(ctx context.Context, f FileRef) (Upload, error)
 	SaveProgress(ctx context.Context, f FileRef, from int64, u Upload) error
-	StoreFile(ctx context.Context, f FileRef, size int64, object string) (Version, error)
 	StoreBuild(ctx context.Context, f FileRef, size int64, object string) (Build, error)
 	UploadStatus(ctx context.Context, organisationID string, f FileRef) (UploadStatus, error)
 	CancelUpload(ctx context.Context, f FileRef) error
 	CancelExpired(ctx context.Context, now time.Time) error
-	DeleteVersion(ctx context.Context, organisationID string, f FileRef) error
+	DeleteVersion(ctx context.Context, organisationID, modelID, versionID string) error
 	DeleteBuild(ctx context.Context, organisationID string, f FileRef) error
 	DeleteModel(ctx context.Context, organisationID, modelID string) error
 }
@@ -100,23 +101,38 @@ func ListVersions(ctx context.Context, repo Repository, organisationID, modelID 
 	return repo.ListVersions(ctx, organisationID, modelID)
 }
 
+func CreateVersion(ctx context.Context, repo Repository, organisationID, modelID, name string) (Version, error) {
+	if !validID(modelID) {
+		return Version{}, ErrNotFound
+	}
+	return repo.CreateVersion(ctx, organisationID, modelID, Version{ID: uuid.NewV7().String(), Name: name})
+}
+
+func GetVersion(ctx context.Context, repo Repository, organisationID, modelID, versionID string) (VersionDetail, error) {
+	if !validID(modelID) || !validID(versionID) {
+		return VersionDetail{}, ErrNotFound
+	}
+	return repo.Version(ctx, organisationID, modelID, versionID)
+}
+
+func DeleteVersion(ctx context.Context, repo Repository, organisationID, modelID, versionID string) error {
+	if !validID(modelID) || !validID(versionID) {
+		return ErrNotFound
+	}
+	return repo.DeleteVersion(ctx, organisationID, modelID, versionID)
+}
+
 func Open(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef) (File, error) {
-	file, object, err := storedFile(ctx, repo, organisationID, f)
+	if !f.valid() {
+		return File{}, ErrNotFound
+	}
+	b, err := repo.Build(ctx, organisationID, f)
 	if err != nil {
 		return File{}, err
 	}
-	if file.Body, err = storage.Get(ctx, f.objectKey(organisationID, object)); err != nil {
+	body, err := storage.Get(ctx, f.objectKey(organisationID, b.Object))
+	if err != nil {
 		return File{}, err
 	}
-	return file, nil
-}
-
-func Delete(ctx context.Context, repo Repository, organisationID string, f FileRef) error {
-	if !f.valid() {
-		return ErrNotFound
-	}
-	if f.Kind() == FileBuild {
-		return repo.DeleteBuild(ctx, organisationID, f)
-	}
-	return repo.DeleteVersion(ctx, organisationID, f)
+	return File{Body: body, Size: b.Size, SHA256: b.SHA256}, nil
 }

@@ -49,11 +49,8 @@ type createModelRequest struct {
 	Builds []model.DeclaredBuild `json:"builds"`
 }
 
-type startUploadRequest struct {
-	Name           string `json:"name"`
-	SHA256         string `json:"sha256"`
-	Size           int64  `json:"size"`
-	UploadLifetime int64  `json:"upload_lifetime"`
+type createVersionRequest struct {
+	Name string `json:"name"`
 }
 
 func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
@@ -111,20 +108,36 @@ func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceac
 	return nil
 }
 
-func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	req := startUploadRequest{UploadLifetime: model.DefaultUploadLifetime}
+func (m routes) createVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	var req createVersionRequest
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
 	if err := web.ValidName(req.Name); err != nil {
 		return err
 	}
-	v := model.Version{Name: req.Name, SHA256: req.SHA256, Size: req.Size}
-	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), v, m.archiveCap(s), req.UploadLifetime)
+	created, err := model.CreateVersion(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), req.Name)
 	if err != nil {
 		return err
 	}
-	m.writeStarted(w, started)
+	web.WriteJSON(w, http.StatusCreated, created)
+	return nil
+}
+
+func (m routes) getVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	found, err := model.GetVersion(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id"))
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, http.StatusOK, found)
+	return nil
+}
+
+func (m routes) deleteVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	if err := model.DeleteVersion(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("version_id")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
@@ -229,13 +242,5 @@ func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccou
 	if _, err := io.Copy(w, f.Body); err != nil {
 		slog.Error("stream file", "path", r.URL.Path, "error", err)
 	}
-	return nil
-}
-
-func (m routes) deleteFile(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	if err := model.Delete(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
-		return err
-	}
-	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

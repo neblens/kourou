@@ -18,12 +18,10 @@ func TestPutWithAnInvalidLinkIsRefused(t *testing.T) {
 	org := newTenant(t)
 	modelID, otherModelID := newModel(t, server, org.key, "detector"), newModel(t, server, org.key, "classifier")
 	archive := newArchive()
-	links := startUpload(t, server, org.key, modelID, "v1", archive)
-	sibling := startUpload(t, server, org.key, modelID, "v2", archive)
-	elsewhere := startUpload(t, server, org.key, otherModelID, "v1", archive)
-	stored := upload(t, server, org.key, modelID, "v3", archive)
-	builds := buildTarget(server, org, modelID, stored.ID)
-	build, otherBuild := builds.start(t, org.key, archive), builds.start(t, org.key, archive)
+	builds := buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v1").ID)
+	links, otherBuild := builds.start(t, org.key, archive), builds.start(t, org.key, archive)
+	sibling := buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v2").ID).start(t, org.key, archive)
+	elsewhere := buildTarget(server, org, otherModelID, createVersion(t, server, org.key, otherModelID, "v1").ID).start(t, org.key, archive)
 	withQueryOf := func(link, signed string) string {
 		path, _, _ := strings.Cut(link, "?")
 		_, query, _ := strings.Cut(signed, "?")
@@ -45,11 +43,10 @@ func TestPutWithAnInvalidLinkIsRefused(t *testing.T) {
 	}{
 		{"tampered signature", withParam("signature", strings.Repeat("0", 64))},
 		{"changed expiry", withParam("expires", strconv.FormatInt(time.Now().Add(24*time.Hour).Unix(), 10))},
-		{"past expiry", newUploadLinks(testLinkKey).url(model.FileRef{ModelID: modelID, VersionID: links.ID}, time.Now().Add(-time.Minute))},
+		{"past expiry", newUploadLinks(testLinkKey).url(model.FileRef{ModelID: modelID, VersionID: builds.versionID, BuildID: links.ID}, time.Now().Add(-time.Minute))},
 		{"signed for another version", withQueryOf(sibling.URL, links.URL)},
 		{"signed for another model", withQueryOf(elsewhere.URL, links.URL)},
-		{"signed for another build", withQueryOf(otherBuild.URL, build.URL)},
-		{"a build link on its version's archive", withQueryOf("/models/"+modelID+"/versions/"+stored.ID+"/archive", build.URL)},
+		{"signed for another build", withQueryOf(otherBuild.URL, links.URL)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,17 +58,18 @@ func TestPutWithAnInvalidLinkIsRefused(t *testing.T) {
 			}
 		})
 	}
-	if objects := objectsUnder(t, "orgs/"+org.id+"/"); len(objects) != 1 {
-		t.Fatalf("objects = %v, want only the stored version's archive", objects)
+	if objects := objectsUnder(t, "orgs/"+org.id+"/"); len(objects) != 0 {
+		t.Fatalf("objects = %v, want none", objects)
 	}
 }
 
 func TestUploadOverTheConcurrencyCapIsAskedToRetry(t *testing.T) {
 	full := routes{uploads: make(chan struct{}), links: newUploadLinks(testLinkKey)}
-	modelID, versionID := uuid.NewV7().String(), uuid.NewV7().String()
-	req := httptest.NewRequest(http.MethodPut, full.links.url(model.FileRef{ModelID: modelID, VersionID: versionID}, time.Now().Add(time.Hour)), nil)
-	req.SetPathValue("model_id", modelID)
-	req.SetPathValue("version_id", versionID)
+	f := model.FileRef{ModelID: uuid.NewV7().String(), VersionID: uuid.NewV7().String(), BuildID: uuid.NewV7().String()}
+	req := httptest.NewRequest(http.MethodPut, full.links.url(f, time.Now().Add(time.Hour)), nil)
+	req.SetPathValue("model_id", f.ModelID)
+	req.SetPathValue("version_id", f.VersionID)
+	req.SetPathValue("build_id", f.BuildID)
 	res := httptest.NewRecorder()
 
 	requireSignedLink(full.links, full.receiveChunk).ServeHTTP(res, req)

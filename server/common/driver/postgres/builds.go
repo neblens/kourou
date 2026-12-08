@@ -25,7 +25,7 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at)
 			SELECT $4, v.id, $5, $6, $7, $8 FROM versions v JOIN models m ON m.id = v.model_id
-			WHERE m.organisation_id = $1 AND m.id = $2 AND v.id = $3 AND v.size IS NOT NULL FOR KEY SHARE OF v`,
+			WHERE m.organisation_id = $1 AND m.id = $2 AND v.id = $3 FOR KEY SHARE OF v`,
 			organisationID, f.ModelID, f.VersionID, f.BuildID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt)
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == uniqueViolation {
 			return model.ErrBuildExists
@@ -40,10 +40,7 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 	})
 }
 
-func (r models) ListBuilds(ctx context.Context, organisationID, modelID, versionID string) ([]model.Build, error) {
-	if _, err := r.Version(ctx, organisationID, modelID, versionID); err != nil {
-		return nil, err
-	}
+func (r models) storedBuilds(ctx context.Context, versionID string) ([]model.Build, error) {
 	rows, err := r.pool.Query(ctx, "SELECT "+buildColumns+" FROM builds f WHERE f.version_id = $1 AND "+fileStored+" ORDER BY f.created_at, f.id", versionID)
 	if err != nil {
 		return nil, fmt.Errorf("list builds: %w", err)
@@ -56,15 +53,11 @@ func (r models) ListBuilds(ctx context.Context, organisationID, modelID, version
 }
 
 func (r models) Build(ctx context.Context, organisationID string, f model.FileRef) (model.Build, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+buildColumns+" FROM "+fileOwner(f)+" WHERE m.organisation_id = $4 AND "+fileStored, f.ModelID, f.VersionID, f.ID(), organisationID)
+	rows, err := r.pool.Query(ctx, "SELECT "+buildColumns+" FROM "+fileOwner+" WHERE m.organisation_id = $4 AND "+fileStored, f.ModelID, f.VersionID, f.BuildID, organisationID)
 	if err != nil {
 		return model.Build{}, fmt.Errorf("find build: %w", err)
 	}
 	return one[model.Build](rows, model.ErrNotFound)
-}
-
-func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, object string) (model.Build, error) {
-	return store[model.Build](ctx, r, f, buildColumns, size, object)
 }
 
 func (r models) DeleteBuild(ctx context.Context, organisationID string, f model.FileRef) error {

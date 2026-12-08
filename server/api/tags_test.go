@@ -62,16 +62,16 @@ func wantKeyStorage(t *testing.T, got, want model.KeyStorage) {
 	}
 }
 
-func TestTagStorageFollowsEachStoredVersion(t *testing.T) {
+func TestTagStorageFollowsEachStoredBuild(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	first, second := newArchive(), newArchive()
-	upload(t, server, org.key, modelID, "v1", first)
+	storeBuild(t, server, org, modelID, first)
 	setTag(t, server, org.key, modelID, "project", "acme")
 
 	before := keyStorage(t, server, org.key, "project")
-	upload(t, server, org.key, modelID, "v2", second)
+	storeBuild(t, server, org, modelID, second)
 	after := keyStorage(t, server, org.key, "project")
 
 	wantKeyStorage(t, before, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first)}}})
@@ -83,9 +83,9 @@ func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
 	org := newTenant(t)
 	a, b, c := newModel(t, server, org.key, "a"), newModel(t, server, org.key, "b"), newModel(t, server, org.key, "c")
 	va, vb, vc := newArchive(), newArchive(), newArchive()
-	upload(t, server, org.key, a, "v1", va)
-	upload(t, server, org.key, b, "v1", vb)
-	upload(t, server, org.key, c, "v1", vc)
+	storeBuild(t, server, org, a, va)
+	storeBuild(t, server, org, b, vb)
+	storeBuild(t, server, org, c, vc)
 	setTag(t, server, org.key, a, "project", "acme")
 	setTag(t, server, org.key, b, "project", "beta")
 
@@ -100,7 +100,7 @@ func TestTagStorageListsEachTaggedModelWithItsShare(t *testing.T) {
 	org := newTenant(t)
 	a, b := newModel(t, server, org.key, "a"), newModel(t, server, org.key, "b")
 	va := newArchive()
-	upload(t, server, org.key, a, "v1", va)
+	storeBuild(t, server, org, a, va)
 	setTag(t, server, org.key, a, "project", "acme")
 	setTag(t, server, org.key, b, "project", "acme")
 
@@ -117,7 +117,7 @@ func TestModelUnderTwoKeysCountsInFullUnderEach(t *testing.T) {
 	org := newTenant(t)
 	a := newModel(t, server, org.key, "a")
 	va := newArchive()
-	upload(t, server, org.key, a, "v1", va)
+	storeBuild(t, server, org, a, va)
 	setTag(t, server, org.key, a, "project", "acme")
 	setTag(t, server, org.key, a, "site", "lyon")
 
@@ -155,7 +155,7 @@ func TestRemovedTagLeavesTheModelUntagged(t *testing.T) {
 	org := newTenant(t)
 	a := newModel(t, server, org.key, "a")
 	va := newArchive()
-	upload(t, server, org.key, a, "v1", va)
+	storeBuild(t, server, org, a, va)
 	setTag(t, server, org.key, a, "project", "acme")
 
 	wantStatus(t, call(t, http.MethodDelete, tagURL(server, a, "project"), org.key, nil), http.StatusNoContent)
@@ -168,29 +168,25 @@ func TestRemovedTagLeavesTheModelUntagged(t *testing.T) {
 func TestUploadInProgressCountsItsReceivedBytesUntilCancelled(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	for _, kind := range fileKinds {
-		t.Run(kind.name, func(t *testing.T) {
-			tg := kind.target(t, server, org)
-			setTag(t, server, org.key, tg.modelID, "project", kind.name)
-			stored := newArchive()
-			tg.upload(t, server, org.key, stored)
-			archive := bigArchive(t, 6*mib)
-			uploads := []pendingUpload{tg.start(t, org.key, archive), tg.start(t, org.key, archive)}
-			for _, links := range uploads {
-				wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
-			}
+	tg := newTarget(t, server, org)
+	setTag(t, server, org.key, tg.modelID, "project", "acme")
+	stored := newArchive()
+	tg.upload(t, server, org.key, stored)
+	archive := bigArchive(t, 6*mib)
+	uploads := []pendingUpload{tg.start(t, org.key, archive), tg.start(t, org.key, archive)}
+	for _, links := range uploads {
+		wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
+	}
 
-			uploading := tagStorage(t, server, org.key, "project", kind.name).UsedStorage
-			for _, links := range uploads {
-				wantStatus(t, call(t, http.MethodDelete, tg.uploadURL(links.ID), org.key, nil), http.StatusNoContent)
-			}
-			cancelled := tagStorage(t, server, org.key, "project", kind.name).UsedStorage
+	uploading := tagStorage(t, server, org.key, "project", "acme").UsedStorage
+	for _, links := range uploads {
+		wantStatus(t, call(t, http.MethodDelete, tg.uploadURL(links.ID), org.key, nil), http.StatusNoContent)
+	}
+	cancelled := tagStorage(t, server, org.key, "project", "acme").UsedStorage
 
-			kept := tg.stored + sizeOf(stored)
-			if want := kept + 10*mib; uploading != want || cancelled != kept {
-				t.Fatalf("used storage = %d uploading then %d cancelled, want %d then %d", uploading, cancelled, want, kept)
-			}
-		})
+	kept := sizeOf(stored)
+	if want := kept + 10*mib; uploading != want || cancelled != kept {
+		t.Fatalf("used storage = %d uploading then %d cancelled, want %d then %d", uploading, cancelled, want, kept)
 	}
 }
 

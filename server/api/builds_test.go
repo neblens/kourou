@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/neblens/kourou/core/domain/model"
@@ -23,16 +22,12 @@ func startPair(t *testing.T, tg target, key, runtime, quantization string) (resp
 	return call(t, http.MethodPost, tg.collection, key, buildPair(runtime, quantization, content)), content
 }
 
-func TestVersionListsItsStoredBuilds(t *testing.T) {
+func TestVersionIsReadWithItsStoredBuilds(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
-	tg := buildTarget(server, org, modelID, upload(t, server, org.key, modelID, "v1", newArchive()).ID)
-	none := call(t, http.MethodGet, tg.collection, org.key, nil)
-	wantStatus(t, none, http.StatusOK)
-	if got := strings.TrimSpace(string(none.body)); got != "[]" {
-		t.Fatalf("builds before any = %s, want []", got)
-	}
+	version := createVersion(t, server, org.key, modelID, "v1")
+	tg := buildTarget(server, org, modelID, version.ID)
 	tests := []struct {
 		runtime      string
 		quantization string
@@ -59,11 +54,11 @@ func TestVersionListsItsStoredBuilds(t *testing.T) {
 	wantStatus(t, res, http.StatusCreated)
 	unfinished := decode[pendingUpload](t, res)
 
-	listed := call(t, http.MethodGet, tg.collection, org.key, nil)
+	res = call(t, http.MethodGet, versionURL(server, modelID, version.ID), org.key, nil)
 
-	wantStatus(t, listed, http.StatusOK)
-	if got := decode[[]model.Build](t, listed); !reflect.DeepEqual(got, want) {
-		t.Fatalf("builds = %+v, want %+v", got, want)
+	wantStatus(t, res, http.StatusOK)
+	if got, want := decode[model.VersionDetail](t, res), (model.VersionDetail{Version: version, Builds: want}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("version = %+v, want %+v", got, want)
 	}
 	wantStatus(t, call(t, http.MethodGet, tg.fileURL(unfinished.ID), org.key, nil), http.StatusNotFound)
 }
@@ -73,7 +68,7 @@ func TestASecondBuildWithTheSameRuntimeAndQuantizationIsRefused(t *testing.T) {
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	version := func(t *testing.T) target {
-		return buildTarget(server, org, modelID, upload(t, server, org.key, modelID, "v1", newArchive()).ID)
+		return buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v1").ID)
 	}
 	startFirst := func(t *testing.T, tg target) pendingUpload {
 		res, _ := startPair(t, tg, org.key, "onnxruntime", "fp32")
@@ -148,7 +143,7 @@ func TestABuildTheModelDoesNotDeclareIsRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	modelID := registerModelDeclaring(t, server, org.key, "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}).ID
-	tg := buildTarget(server, org, modelID, upload(t, server, org.key, modelID, "v1", newArchive()).ID)
+	tg := buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v1").ID)
 
 	res, _ := startPair(t, tg, org.key, "onnxruntime", "fp16")
 

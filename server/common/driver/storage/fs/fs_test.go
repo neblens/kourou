@@ -12,7 +12,7 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 )
 
-const key = "orgs/acme/versions/v1/archive/object"
+const key = "orgs/acme/versions/v1/build/object"
 
 func openDir(t *testing.T, path string) *Dir {
 	t.Helper()

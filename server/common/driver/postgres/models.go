@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -19,24 +18,18 @@ const (
 	uniqueViolation   = "23505"
 	maxDeleteAttempts = 3
 	purgeBatchSize    = 100
-	versionColumns    = "f.id, f.name, coalesce(f.size, 0), f.sha256, f.created_at, coalesce(f.object::text, '')"
+	versionColumns    = "v.id, v.name, v.created_at"
 	fileStored        = "f.size IS NOT NULL"
 	fileUnfinished    = "f.cancelled_at IS NULL AND f.size IS NULL"
 	fileCancelled     = "(f.cancelled_at IS NOT NULL OR (f.upload_expires_at <= now() AND f.size IS NULL))"
-	versionFiles      = `SELECT organisation_id, version_id, file, object, storage_upload_id FROM (
-			SELECT m.organisation_id, m.id AS model_id, v.id AS version_id, v.id AS file_id, 'archive' AS file, coalesce(u.object, v.object)::text AS object, coalesce(u.storage_upload_id, '') AS storage_upload_id
-			FROM versions v JOIN models m ON m.id = v.model_id
-			LEFT JOIN uploads u ON u.id = v.id
-			WHERE coalesce(u.object, v.object) IS NOT NULL
-			UNION ALL
-			SELECT m.organisation_id, m.id, v.id, b.id, 'build', coalesce(u.object, b.object)::text, coalesce(u.storage_upload_id, '')
+	versionFiles      = `SELECT organisation_id, version_id, object, storage_upload_id FROM (
+			SELECT m.organisation_id, m.id AS model_id, v.id AS version_id, b.id AS file_id, coalesce(u.object, b.object)::text AS object, coalesce(u.storage_upload_id, '') AS storage_upload_id
 			FROM builds b JOIN versions v ON v.id = b.version_id JOIN models m ON m.id = v.model_id
 			LEFT JOIN uploads u ON u.id = b.id
 			WHERE coalesce(u.object, b.object) IS NOT NULL
 		) f WHERE `
 	modelColumns     = "m.id, m.name, m.created_at, coalesce((SELECT jsonb_object_agg(t.key, t.value) FROM model_tags t WHERE t.model_id = m.id), '{}'), m.builds"
-	modelUsedStorage = `(coalesce((SELECT sum(coalesce(v.size, u.received)) FROM versions v LEFT JOIN uploads u ON u.id = v.id WHERE v.model_id = m.id), 0)
-			+ coalesce((SELECT sum(coalesce(b.size, u.received)) FROM builds b JOIN versions v ON v.id = b.version_id LEFT JOIN uploads u ON u.id = b.id WHERE v.model_id = m.id), 0))::bigint`
+	modelUsedStorage = `coalesce((SELECT sum(coalesce(b.size, u.received)) FROM builds b JOIN versions v ON v.id = b.version_id LEFT JOIN uploads u ON u.id = b.id WHERE v.model_id = m.id), 0)::bigint`
 )
 
 type models struct {
@@ -94,7 +87,7 @@ func (r models) ListVersions(ctx context.Context, organisationID, modelID string
 	if err := r.modelExists(ctx, organisationID, modelID); err != nil {
 		return nil, err
 	}
-	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+" FROM versions f WHERE f.model_id = $1 AND "+fileStored+" ORDER BY f.created_at, f.name", modelID)
+	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+" FROM versions v WHERE v.model_id = $1 ORDER BY v.created_at DESC, v.id DESC", modelID)
 	if err != nil {
 		return nil, fmt.Errorf("list versions: %w", err)
 	}
@@ -116,45 +109,55 @@ func (r models) modelExists(ctx context.Context, organisationID, modelID string)
 	return nil
 }
 
-func (r models) Version(ctx context.Context, organisationID, modelID, versionID string) (model.Version, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+` FROM versions f JOIN models m ON m.id = f.model_id
-		WHERE m.organisation_id = $1 AND f.model_id = $2 AND f.id = $3 AND `+fileStored, organisationID, modelID, versionID)
+func (r models) Version(ctx context.Context, organisationID, modelID, versionID string) (model.VersionDetail, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+` FROM versions v JOIN models m ON m.id = v.model_id
+		WHERE m.organisation_id = $1 AND v.model_id = $2 AND v.id = $3`, organisationID, modelID, versionID)
 	if err != nil {
-		return model.Version{}, fmt.Errorf("find version: %w", err)
+		return model.VersionDetail{}, fmt.Errorf("find version: %w", err)
 	}
-	return one[model.Version](rows, model.ErrNotFound)
+	v, err := one[model.Version](rows, model.ErrNotFound)
+	if err != nil {
+		return model.VersionDetail{}, err
+	}
+	builds, err := r.storedBuilds(ctx, versionID)
+	if err != nil {
+		return model.VersionDetail{}, err
+	}
+	return model.VersionDetail{Version: v, Builds: builds}, nil
 }
 
-func (r models) CreateVersion(ctx context.Context, organisationID, modelID string, v model.Version, uploadExpiresAt time.Time, u model.Upload) error {
+func (r models) CreateVersion(ctx context.Context, organisationID, modelID string, v model.Version) (model.Version, error) {
+	err := r.pool.QueryRow(ctx, `INSERT INTO versions (id, model_id, name)
+		SELECT $3, id, $4 FROM models WHERE id = $2 AND organisation_id = $1 FOR KEY SHARE
+		RETURNING created_at`, organisationID, modelID, v.ID, v.Name).Scan(&v.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.Version{}, model.ErrNotFound
+	}
+	if err != nil {
+		return model.Version{}, fmt.Errorf("insert version: %w", err)
+	}
+	return v, nil
+}
+
+func (r models) DeleteVersion(ctx context.Context, organisationID, modelID, versionID string) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO versions (id, model_id, name, sha256, upload_expires_at)
-			SELECT $3, id, $4, $5, $6 FROM models WHERE id = $2 AND organisation_id = $1 FOR KEY SHARE`,
-			organisationID, modelID, v.ID, v.Name, v.SHA256, uploadExpiresAt)
+		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organisation_id = $1 AND v.model_id = $2 AND v.id = $3 FOR UPDATE OF v", organisationID, modelID, versionID)
 		if err != nil {
-			return fmt.Errorf("insert version: %w", err)
+			return fmt.Errorf("lock version: %w", err)
 		}
-		if tag.RowsAffected() == 0 {
+		if locked.RowsAffected() == 0 {
 			return model.ErrNotFound
 		}
-		return insertUpload(ctx, tx, model.FileRef{ModelID: modelID, VersionID: v.ID}, u)
-	})
-}
-
-func (r models) DeleteVersion(ctx context.Context, organisationID string, f model.FileRef) error {
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if err := lockStored(ctx, tx, organisationID, f); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "SELECT 1 FROM builds WHERE version_id = $1 FOR UPDATE", f.VersionID); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM builds WHERE version_id = $1 FOR UPDATE", versionID); err != nil {
 			return fmt.Errorf("lock builds: %w", err)
 		}
-		if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads WHERE version_id = $1 FOR UPDATE", f.VersionID); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN builds b ON b.id = u.id WHERE b.version_id = $1 FOR UPDATE OF u", versionID); err != nil {
 			return fmt.Errorf("lock uploads: %w", err)
 		}
-		if err := enqueuePurges(ctx, tx, "organisation_id = $1 AND version_id = $2", organisationID, f.VersionID); err != nil {
+		if err := enqueuePurges(ctx, tx, "organisation_id = $1 AND version_id = $2", organisationID, versionID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM versions WHERE id = $1", f.VersionID); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM versions WHERE id = $1", versionID); err != nil {
 			return fmt.Errorf("delete version: %w", err)
 		}
 		return nil
@@ -184,7 +187,7 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string)
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM builds b JOIN versions v ON v.id = b.version_id WHERE v.model_id = $1 FOR UPDATE OF b", modelID); err != nil {
 		return fmt.Errorf("lock builds: %w", err)
 	}
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN versions v ON v.id = u.version_id WHERE v.model_id = $1 FOR UPDATE OF u", modelID); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN builds b ON b.id = u.id JOIN versions v ON v.id = b.version_id WHERE v.model_id = $1 FOR UPDATE OF u", modelID); err != nil {
 		return fmt.Errorf("lock uploads: %w", err)
 	}
 	if err := enqueuePurges(ctx, tx, "model_id = $1", modelID); err != nil {

@@ -6,11 +6,13 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/neblens/kourou/core/domain/model"
 )
 
 type target struct {
 	modelID    string
-	stored     int64
+	versionID  string
 	collection string
 	request    func(content []byte) map[string]any
 	resource   func(id string) string
@@ -22,36 +24,24 @@ func buildRequest(content []byte) map[string]any {
 	return map[string]any{"runtime": "onnxruntime", "sha256": checksum(content), "size": len(content)}
 }
 
-var fileKinds = []struct {
-	name   string
-	target func(t *testing.T, server *httptest.Server, org tenant) target
-}{
-	{"archive", func(t *testing.T, server *httptest.Server, org tenant) target {
-		modelID := newModel(t, server, org.key, "detector")
-		versions := server.URL + "/models/" + modelID + "/versions"
-		return target{
-			modelID:    modelID,
-			collection: versions,
-			request:    func(content []byte) map[string]any { return startRequest("v1", content) },
-			resource:   func(id string) string { return versions + "/" + id },
-			file:       "archive",
-			prefix:     func(id string) string { return versionPrefix(org, id) },
-		}
-	}},
-	{"build", func(t *testing.T, server *httptest.Server, org tenant) target {
-		modelID := newModel(t, server, org.key, "detector")
-		archive := newArchive()
-		tg := buildTarget(server, org, modelID, upload(t, server, org.key, modelID, "v1", archive).ID)
-		tg.stored = int64(len(archive))
-		return tg
-	}},
+func newTarget(t *testing.T, server *httptest.Server, org tenant) target {
+	t.Helper()
+	modelID := newModel(t, server, org.key, "detector")
+	return buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v1").ID)
+}
+
+func storeBuild(t *testing.T, server *httptest.Server, org tenant, modelID string, content []byte) model.Build {
+	t.Helper()
+	tg := buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v1").ID)
+	return decode[model.Build](t, tg.upload(t, server, org.key, content))
 }
 
 func buildTarget(server *httptest.Server, org tenant, modelID, versionID string) target {
-	builds := server.URL + "/models/" + modelID + "/versions/" + versionID + "/builds"
+	builds := versionURL(server, modelID, versionID) + "/builds"
 	started := 0
 	return target{
 		modelID:    modelID,
+		versionID:  versionID,
 		collection: builds,
 		request: func(content []byte) map[string]any {
 			pair := started % (len(runtimes) * len(quantizations))
@@ -95,10 +85,6 @@ type uploadStatus struct {
 	Received        int64     `json:"received"`
 	URL             string    `json:"url"`
 	ExpiresAt       time.Time `json:"expires_at"`
-}
-
-func uploadURL(server *httptest.Server, modelID, versionID string) string {
-	return server.URL + "/models/" + modelID + "/versions/" + versionID + "/upload"
 }
 
 func versionPrefix(org tenant, versionID string) string {
