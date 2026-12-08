@@ -34,6 +34,7 @@ const (
 			LEFT JOIN uploads u ON u.id = b.id
 			WHERE coalesce(u.object, b.object) IS NOT NULL
 		) f WHERE `
+	modelColumns     = "m.id, m.name, m.created_at, coalesce((SELECT jsonb_object_agg(t.key, t.value) FROM model_tags t WHERE t.model_id = m.id), '{}'), m.builds"
 	modelUsedStorage = `(coalesce((SELECT sum(coalesce(v.size, u.received)) FROM versions v LEFT JOIN uploads u ON u.id = v.id WHERE v.model_id = m.id), 0)
 			+ coalesce((SELECT sum(coalesce(b.size, u.received)) FROM builds b JOIN versions v ON v.id = b.version_id LEFT JOIN uploads u ON u.id = b.id WHERE v.model_id = m.id), 0))::bigint`
 )
@@ -42,9 +43,9 @@ type models struct {
 	pool *pgxpool.Pool
 }
 
-func (r models) CreateModel(ctx context.Context, organisationID, name string) (model.Model, error) {
-	m := model.Model{Name: name, Tags: map[string]string{}}
-	err := r.pool.QueryRow(ctx, "INSERT INTO models (id, organisation_id, name) VALUES ($1, $2, $3) RETURNING id, created_at", uuid.NewV7().String(), organisationID, name).Scan(&m.ID, &m.CreatedAt)
+func (r models) CreateModel(ctx context.Context, organisationID, name string, builds []model.DeclaredBuild) (model.Model, error) {
+	m := model.Model{Name: name, Tags: map[string]string{}, Builds: builds}
+	err := r.pool.QueryRow(ctx, "INSERT INTO models (id, organisation_id, name, builds) VALUES ($1, $2, $3, $4) RETURNING id, created_at", uuid.NewV7().String(), organisationID, name, builds).Scan(&m.ID, &m.CreatedAt)
 	if err != nil {
 		return model.Model{}, fmt.Errorf("create model: %w", err)
 	}
@@ -52,7 +53,7 @@ func (r models) CreateModel(ctx context.Context, organisationID, name string) (m
 }
 
 func (r models) ListModels(ctx context.Context, organisationID string, tag model.Tag) ([]model.Model, error) {
-	query := `SELECT m.id, m.name, m.created_at, coalesce((SELECT jsonb_object_agg(t.key, t.value) FROM model_tags t WHERE t.model_id = m.id), '{}') FROM models m`
+	query := "SELECT " + modelColumns + " FROM models m"
 	args := []any{organisationID}
 	if tag != (model.Tag{}) {
 		query += " JOIN model_tags f ON f.model_id = m.id AND f.key = $2 AND f.value = $3"
@@ -67,6 +68,26 @@ func (r models) ListModels(ctx context.Context, organisationID string, tag model
 		return nil, fmt.Errorf("list models: %w", err)
 	}
 	return list, nil
+}
+
+func (r models) Model(ctx context.Context, organisationID, modelID string) (model.Model, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+modelColumns+" FROM models m WHERE m.organisation_id = $1 AND m.id = $2", organisationID, modelID)
+	if err != nil {
+		return model.Model{}, fmt.Errorf("find model: %w", err)
+	}
+	return one[model.Model](rows, model.ErrNotFound)
+}
+
+func (r models) DeclaredBuilds(ctx context.Context, organisationID, modelID string) ([]model.DeclaredBuild, error) {
+	var builds []model.DeclaredBuild
+	err := r.pool.QueryRow(ctx, "SELECT builds FROM models WHERE organisation_id = $1 AND id = $2", organisationID, modelID).Scan(&builds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, model.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find declared builds: %w", err)
+	}
+	return builds, nil
 }
 
 func (r models) ListVersions(ctx context.Context, organisationID, modelID string) ([]model.Version, error) {

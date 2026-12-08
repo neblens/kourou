@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"uuid"
 )
@@ -19,4 +20,11 @@ func parseSHA256(s string) (string, error) {
 		return "", fmt.Errorf("%w: checksum must be %d hex characters of SHA-256", ErrInvalidUpload, 2*sha256.Size)
 	}
 	return s, nil
+}
+
+func oneOf(sentinel error, field, v string, allowed []string) error {
+	if !slices.Contains(allowed, v) {
+		return fmt.Errorf("%w: %s must be one of %s", sentinel, field, strings.Join(allowed, ", "))
+	}
+	return nil
 }

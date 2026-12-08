@@ -44,6 +44,11 @@ func (b idleTimeoutBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
+type createModelRequest struct {
+	Name   string                `json:"name"`
+	Builds []model.DeclaredBuild `json:"builds"`
+}
+
 type startUploadRequest struct {
 	Name           string `json:"name"`
 	SHA256         string `json:"sha256"`
@@ -52,15 +57,27 @@ type startUploadRequest struct {
 }
 
 func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	name, err := web.DecodeName(w, r)
-	if err != nil {
+	var req createModelRequest
+	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	created, err := m.Models.CreateModel(r.Context(), s.OrganisationID, name)
+	if err := web.ValidName(req.Name); err != nil {
+		return err
+	}
+	created, err := model.CreateModel(r.Context(), m.Models, s.OrganisationID, req.Name, req.Builds)
 	if err != nil {
 		return err
 	}
 	web.WriteJSON(w, http.StatusCreated, created)
+	return nil
+}
+
+func (m routes) getModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	found, err := model.GetModel(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"))
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, http.StatusOK, found)
 	return nil
 }
 

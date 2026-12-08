@@ -16,24 +16,90 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 )
 
-func TestRegisteredModelIsListedWithNoVersion(t *testing.T) {
+func TestCreatedModelIsReturnedWithItsBuilds(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
+	builds := []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}}}
 
-	res := call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "Object detector"})
+	res := call(t, http.MethodPost, server.URL+"/models", org.key, map[string]any{"name": "detector", "builds": builds})
 
 	wantStatus(t, res, http.StatusCreated)
-	registered := decode[model.Model](t, res)
-	if registered.ID == "" || registered.Name != "Object detector" || registered.CreatedAt.IsZero() {
-		t.Fatalf("registered = %+v, want an ID, the name sent and a creation time", registered)
+	created := decode[model.Model](t, res)
+	want := model.Model{ID: created.ID, Name: "detector", CreatedAt: created.CreatedAt, Tags: map[string]string{}, Builds: builds}
+	if created.ID == "" || created.CreatedAt.IsZero() || !reflect.DeepEqual(created, want) {
+		t.Fatalf("created = %+v, want %+v with an ID and a creation time", created, want)
 	}
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{registered}) {
-		t.Fatalf("models = %+v, want [%+v]", models, registered)
+}
+
+func TestModelIsReadWithItsBuilds(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	created := registerModelDeclaring(t, server, org.key, "detector", []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}})
+
+	res := call(t, http.MethodGet, server.URL+"/models/"+created.ID, org.key, nil)
+
+	wantStatus(t, res, http.StatusOK)
+	if got := decode[model.Model](t, res); !reflect.DeepEqual(got, created) {
+		t.Fatalf("read = %+v, want %+v", got, created)
 	}
-	versions := call(t, http.MethodGet, server.URL+"/models/"+registered.ID+"/versions", org.key, nil)
-	wantStatus(t, versions, http.StatusOK)
-	if got := strings.TrimSpace(string(versions.body)); got != "[]" {
+}
+
+func TestModelsAreListedWithTheirBuilds(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	created := registerModelDeclaring(t, server, org.key, "detector", []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}})
+
+	models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil))
+
+	if !reflect.DeepEqual(models, []model.Model{created}) {
+		t.Fatalf("models = %+v, want [%+v]", models, created)
+	}
+}
+
+func TestNewModelHasNoVersions(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	modelID := newModel(t, server, org.key, "detector")
+
+	res := call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions", org.key, nil)
+
+	wantStatus(t, res, http.StatusOK)
+	if got := strings.TrimSpace(string(res.body)); got != "[]" {
 		t.Fatalf("versions = %s, want []", got)
+	}
+}
+
+func TestInvalidBuildsAreRefused(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	build := func(runtime string, quantizations ...string) map[string]any {
+		return map[string]any{"runtime": runtime, "quantizations": quantizations}
+	}
+	tests := []struct {
+		name   string
+		builds []any
+		reason string
+	}{
+		{"no build", []any{}, "at least one build is required"},
+		{"builds missing", nil, "at least one build is required"},
+		{"unknown runtime", []any{build("tflite", "fp32")}, "runtime must be one of onnxruntime, litert, executorch"},
+		{"build with no quantization", []any{build("onnxruntime")}, "each build needs at least one quantization"},
+		{"unknown quantization", []any{build("onnxruntime", "int2")}, "quantization must be one of fp32, fp16, int8, int4"},
+		{"runtime declared twice", []any{build("onnxruntime", "fp32"), build("onnxruntime", "int8")}, "runtime onnxruntime is declared twice"},
+		{"quantization declared twice in one build", []any{build("onnxruntime", "int8", "int8")}, "quantization int8 is declared twice for onnxruntime"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := map[string]any{"name": "detector"}
+			if tt.builds != nil {
+				body["builds"] = tt.builds
+			}
+			res := call(t, http.MethodPost, server.URL+"/models", org.key, body)
+
+			if want := `{"error":"invalid builds: ` + tt.reason + `"}` + "\n"; res.status != http.StatusBadRequest || string(res.body) != want {
+				t.Fatalf("answer = %d %s, want 400 %s", res.status, res.body, want)
+			}
+		})
 	}
 }
 
@@ -65,8 +131,8 @@ func TestVersionIsListedOnlyOnceItsArchiveIsStored(t *testing.T) {
 func TestNamesAreNotUnique(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	firstModel := decode[model.Model](t, call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "detector"}))
-	secondModel := decode[model.Model](t, call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "detector"}))
+	firstModel := registerModel(t, server, org.key, "detector")
+	secondModel := registerModel(t, server, org.key, "detector")
 
 	first := upload(t, server, org.key, firstModel.ID, "v1", newArchive())
 	second := upload(t, server, org.key, firstModel.ID, "v1", newArchive())
@@ -82,8 +148,8 @@ func TestNamesAreNotUnique(t *testing.T) {
 func TestModelsAreListedByName(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	zebra := decode[model.Model](t, call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "zebra"}))
-	antelope := decode[model.Model](t, call(t, http.MethodPost, server.URL+"/models", org.key, map[string]string{"name": "antelope"}))
+	zebra := registerModel(t, server, org.key, "zebra")
+	antelope := registerModel(t, server, org.key, "antelope")
 
 	models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil))
 
@@ -287,6 +353,8 @@ func TestOtherOrganisationsMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testi
 		)
 	}
 	tests := append([]answer{
+		{"read another organisation's model", other.key, http.MethodGet, "/models/" + modelID, "/models/" + missing},
+		{"read a malformed model", owner.key, http.MethodGet, "/models/not-a-uuid", "/models/" + missing},
 		{"fetch another organisation's", other.key, http.MethodGet, "/models/" + modelID + "/versions/" + stored.ID + "/archive", "/models/" + missing + "/versions/" + missing + "/archive"},
 		{"list another organisation's", other.key, http.MethodGet, "/models/" + modelID + "/versions", "/models/" + missing + "/versions"},
 		{"delete another organisation's", other.key, http.MethodDelete, "/models/" + modelID + "/versions/" + stored.ID, "/models/" + missing + "/versions/" + missing},

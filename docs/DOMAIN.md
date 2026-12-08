@@ -18,7 +18,7 @@ erDiagram
 | ------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Organisation | A company or team using Kourou, owning its service accounts and models, within an optional storage limit and its archive size cap, which defaults to the install's   | A machine maker, or one of its divisions             |
 | Service account | The identity a client uses, registered by the operator in one organisation, with its own key, withdrawn at any time | The training pipeline's account                  |
-| Model        | A named trained model                                                                                       | A person detector                                    |
+| Model        | A named trained model, declaring at creation the builds it accepts, each a runtime with its quantizations | A person detector declaring `onnxruntime` in `fp32` and `int8` |
 | Version      | One uploaded iteration of a model, as one opaque file with its SHA-256 checked on arrival, that never changes once stored | The detector's third version, as a tar.gz of safetensors |
 | Build        | A file the client built from one version, for one runtime in one quantization, uploaded under that version | The detector's third version for `onnxruntime` in `int8` |
 | Tag          | A key with one value set on a model, to group and report on models                                          | `project=acme`                                       |
@@ -40,6 +40,10 @@ erDiagram
 - Kourou never opens a version's file: it accepts any format and checks nothing but its size cap and SHA-256.
 - A build holds one opaque file, with its SHA-256 checked on arrival and its organisation's size cap applied, and Kourou never opens it.
 - A build is labelled with a runtime, `onnxruntime`, `litert` or `executorch`, and a quantization, `fp32` by default, `fp16`, `int8` or `int4`.
+- A model declares at least one build when registered, each with a runtime and at least one quantization, and neither repeats.
+- A model's declared builds never change.
+- A build is accepted only for a runtime and quantization its model declares.
+- Kourou never checks a file's content against the model's declaration.
 - A version holds at most one build per runtime and quantization, an unfinished upload holding its pair until it is stored, cancelled or swept.
 - A build is uploaded only under a stored version, and an unfinished one is neither listed nor fetchable.
 - Organisation, service account, model and version names are 1 to 64 characters, with no control character or surrounding space, and are never unique.

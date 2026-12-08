@@ -24,6 +24,7 @@ type Model struct {
 	Name      string            `json:"name"`
 	CreatedAt time.Time         `json:"created_at"`
 	Tags      map[string]string `json:"tags"`
+	Builds    []DeclaredBuild   `json:"builds"`
 }
 
 type Version struct {
@@ -42,7 +43,9 @@ type File struct {
 }
 
 type Repository interface {
-	CreateModel(ctx context.Context, organisationID, name string) (Model, error)
+	CreateModel(ctx context.Context, organisationID, name string, builds []DeclaredBuild) (Model, error)
+	Model(ctx context.Context, organisationID, modelID string) (Model, error)
+	DeclaredBuilds(ctx context.Context, organisationID, modelID string) ([]DeclaredBuild, error)
 	ListModels(ctx context.Context, organisationID string, tag Tag) ([]Model, error)
 	SetTag(ctx context.Context, organisationID, modelID string, t Tag, limit int) error
 	RemoveTag(ctx context.Context, organisationID, modelID, key string) error
@@ -74,6 +77,20 @@ type Storage interface {
 	AbortUpload(ctx context.Context, key, uploadID string) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, keys ...string) error
+}
+
+func CreateModel(ctx context.Context, repo Repository, organisationID, name string, builds []DeclaredBuild) (Model, error) {
+	if err := validateBuilds(builds); err != nil {
+		return Model{}, err
+	}
+	return repo.CreateModel(ctx, organisationID, name, builds)
+}
+
+func GetModel(ctx context.Context, repo Repository, organisationID, modelID string) (Model, error) {
+	if !validID(modelID) {
+		return Model{}, ErrNotFound
+	}
+	return repo.Model(ctx, organisationID, modelID)
 }
 
 func ListVersions(ctx context.Context, repo Repository, organisationID, modelID string) ([]Version, error) {
