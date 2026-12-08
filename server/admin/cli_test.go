@@ -238,6 +238,7 @@ func TestOrganisationWithNoServiceAccountListsOnlyTheHeaderOrAnEmptyArray(t *tes
 func TestServerRefusalReachesTheOperatorAsItsMessage(t *testing.T) {
 	op := newOperator(t)
 	op.writeProfile(t, "prefixed", op.url+"/unknown", op.client, op.ca)
+	op.writeProfile(t, "unclean", op.url+"/x/..", op.client, op.ca)
 	tests := []struct {
 		name string
 		args []string
@@ -245,7 +246,7 @@ func TestServerRefusalReachesTheOperatorAsItsMessage(t *testing.T) {
 	}{
 		{"unknown organisation", []string{"service-accounts", "list", uuid.NewV7().String()}, adminclient.Error{Status: 404, Message: "organisation not found"}},
 		{"plain-text 404 under an unknown path prefix", []string{"--profile", "prefixed", "organisations", "list"}, adminclient.Error{Status: 404, Message: "Not Found"}},
-		{"redirect not followed", []string{"service-accounts", "list", ".."}, adminclient.Error{Status: 307, Message: "Temporary Redirect"}},
+		{"redirect not followed", []string{"--profile", "unclean", "organisations", "list"}, adminclient.Error{Status: 307, Message: "Temporary Redirect"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -351,10 +352,11 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"unknown command", "", []string{"organisations", "rename", "x"}, []string{"organisations rename"}},
-		{"missing argument", "", []string{"organisations", "create"}, []string{"<name>"}},
-		{"empty argument", "", []string{"service-accounts", "list", ""}, []string{"<org_id>"}},
-		{"extra argument", "", []string{"organisations", "list", "extra"}, []string{`"extra"`}},
+		{"unknown command", "", []string{"organisations", "rename", "x"}, []string{`"rename"`, "organisations"}},
+		{"missing argument", "", []string{"organisations", "create"}, []string{"accepts 1 arg(s), received 0"}},
+		{"empty argument", "", []string{"service-accounts", "list", ""}, []string{"<org_id>: empty"}},
+		{"extra argument", "", []string{"organisations", "list", "extra"}, []string{"accepts 0 arg(s), received 1"}},
+		{"id that could reach another route", "", []string{"service-accounts", "list", ".."}, []string{`invalid id ".."`}},
 		{"non-numeric cap", "", []string{"organisations", "set-cap", "x", "12x"}, []string{`"12x"`}},
 		{"unknown profile", "", []string{"--profile", "ghost", "organisations", "list"}, []string{filepath.Join(op.home, "ghost", "url")}},
 		{"missing certificate file", "", []string{"--profile", "missing-cert", "organisations", "list"}, []string{"missing-cert", missingCert}},
@@ -383,20 +385,40 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 	}
 }
 
-func TestHelpPrintsTheUsageThatNoArgumentsFailsWith(t *testing.T) {
+func TestHelpPrintsTheUsageOnStdoutAndNoCommandFails(t *testing.T) {
 	t.Setenv("HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	noArgs := runCLI(t, "")
-	if noArgs.err == nil {
-		t.Fatal("error = nil, want the usage")
+	if noArgs.err == nil || !strings.Contains(noArgs.err.Error(), "service-accounts") {
+		t.Fatalf("error = %v, want the commands listed", noArgs.err)
 	}
 	for _, flag := range []string{"help", "-h", "--help"} {
 		t.Run(flag, func(t *testing.T) {
 			out := runCLI(t, "", flag)
 
-			if out.err != nil || out.stdout != noArgs.err.Error()+"\n" || !strings.Contains(out.stdout, "service-accounts withdraw") {
-				t.Fatalf("output = %+v, want the usage %q on stdout", out, noArgs.err)
+			if out.err != nil || !strings.Contains(out.stdout, "service-accounts") || !strings.Contains(out.stdout, "_default is no profile name") {
+				t.Fatalf("output = %+v, want the commands and the profiles help on stdout", out)
 			}
 		})
 	}
+}
+
+func TestProfileIssuedByKouadmCertsReachesAServerUsingItsCertificates(t *testing.T) {
+	caDir, home := t.TempDir(), t.TempDir()
+	runCLIOK := func(args ...string) {
+		t.Helper()
+		if out := runCLI(t, home, args...); out.err != nil {
+			t.Fatalf("kouadm %s: %v", strings.Join(args, " "), out.err)
+		}
+	}
+	runCLIOK("certs", "ca", caDir)
+	runCLIOK("certs", "server", caDir, "localhost")
+	cfg := testConfig
+	cfg.CertFile = filepath.Join(caDir, "admin-server.pem")
+	cfg.KeyFile = filepath.Join(caDir, "admin-server.key")
+	cfg.ClientCAFile = filepath.Join(caDir, "ca.pem")
+	server := startServer(t, cfg)
+	runCLIOK("certs", "profile", caDir, "issued", strings.Replace(server.URL, "127.0.0.1", "localhost", 1))
+
+	runCLIOK("--profile", "issued", "organisations", "list")
 }

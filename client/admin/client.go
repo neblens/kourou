@@ -49,25 +49,25 @@ func New(cfg Config) (*Client, error) {
 
 func (c *Client) Organisations(ctx context.Context) ([]organisation.Organisation, error) {
 	var list []organisation.Organisation
-	err := c.do(ctx, http.MethodGet, "/admin/organisations", nil, &list)
+	err := c.do(ctx, http.MethodGet, []string{"admin", "organisations"}, nil, &list)
 	return list, err
 }
 
 func (c *Client) CreateOrganisation(ctx context.Context, name string) (organisation.Organisation, error) {
 	var o organisation.Organisation
-	err := c.do(ctx, http.MethodPost, "/admin/organisations", map[string]string{"name": name}, &o)
+	err := c.do(ctx, http.MethodPost, []string{"admin", "organisations"}, map[string]string{"name": name}, &o)
 	return o, err
 }
 
 func (c *Client) SetArchiveCap(ctx context.Context, orgID string, size *int64) (organisation.Organisation, error) {
 	var o organisation.Organisation
-	err := c.do(ctx, http.MethodPatch, "/admin/organisations/"+url.PathEscape(orgID), map[string]*int64{"max_archive_size": size}, &o)
+	err := c.do(ctx, http.MethodPatch, []string{"admin", "organisations", orgID}, map[string]*int64{"max_archive_size": size}, &o)
 	return o, err
 }
 
 func (c *Client) ServiceAccounts(ctx context.Context, orgID string) ([]serviceaccount.ServiceAccount, error) {
 	var list []serviceaccount.ServiceAccount
-	err := c.do(ctx, http.MethodGet, serviceAccountsPath(orgID), nil, &list)
+	err := c.do(ctx, http.MethodGet, serviceAccounts(orgID), nil, &list)
 	for i := range list {
 		list[i].OrganisationID = orgID
 	}
@@ -76,7 +76,7 @@ func (c *Client) ServiceAccounts(ctx context.Context, orgID string) ([]serviceac
 
 func (c *Client) CreateServiceAccount(ctx context.Context, orgID, name string) (serviceaccount.Registered, error) {
 	var s serviceaccount.Registered
-	if err := c.do(ctx, http.MethodPost, serviceAccountsPath(orgID), map[string]string{"name": name}, &s); err != nil {
+	if err := c.do(ctx, http.MethodPost, serviceAccounts(orgID), map[string]string{"name": name}, &s); err != nil {
 		return serviceaccount.Registered{}, err
 	}
 	s.OrganisationID = orgID
@@ -84,14 +84,29 @@ func (c *Client) CreateServiceAccount(ctx context.Context, orgID, name string) (
 }
 
 func (c *Client) WithdrawServiceAccount(ctx context.Context, orgID, id string) error {
-	return c.do(ctx, http.MethodDelete, serviceAccountsPath(orgID)+"/"+url.PathEscape(id), nil, nil)
+	return c.do(ctx, http.MethodDelete, append(serviceAccounts(orgID), id), nil, nil)
 }
 
-func serviceAccountsPath(orgID string) string {
-	return "/admin/organisations/" + url.PathEscape(orgID) + "/service-accounts"
+func serviceAccounts(orgID string) []string {
+	return []string{"admin", "organisations", orgID, "service-accounts"}
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+func endpoint(segments []string) (string, error) {
+	var path strings.Builder
+	for _, segment := range segments {
+		if segment == "" || segment == "." || segment == ".." {
+			return "", fmt.Errorf("invalid id %q", segment)
+		}
+		path.WriteString("/" + url.PathEscape(segment))
+	}
+	return path.String(), nil
+}
+
+func (c *Client) do(ctx context.Context, method string, segments []string, body, out any) error {
+	path, err := endpoint(segments)
+	if err != nil {
+		return err
+	}
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)

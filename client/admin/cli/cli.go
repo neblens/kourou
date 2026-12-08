@@ -3,121 +3,114 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
-	"slices"
-	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/neblens/kourou/client/admin"
 )
 
-const usage = `usage: kouadm [--profile <name>] [--json] <command>
-
-commands:
-  organisations list
-  organisations create <name>
-  organisations set-cap <org_id> <bytes|default>
-  service-accounts list <org_id>
-  service-accounts create <org_id> <name>
-  service-accounts withdraw <org_id> <service_account_id>
-  profiles use <name>
-
-A profile is a folder of $KOUADM_HOME (kouadm in the user config directory by default) holding url, client.pem, client.key and ca.pem.
+const profilesHelp = `A profile is a folder of $KOUADM_HOME (kouadm in the user config directory by default) holding url, client.pem, client.key and ca.pem.
 --profile defaults to the profile named in the _default file, which profiles use writes, and _default is no profile name.
 Put an argument starting with - after --, as in: organisations create -- -name`
 
-type command struct {
-	params  []string
-	run     func(ctx context.Context, s session, args []string) error
-	offline bool
-}
-
-var commands = map[string]command{
-	"organisations list":        {run: listOrganisations},
-	"organisations create":      {params: []string{"name"}, run: createOrganisation},
-	"organisations set-cap":     {params: []string{"org_id", "bytes|default"}, run: setCap},
-	"service-accounts list":     {params: []string{"org_id"}, run: listServiceAccounts},
-	"service-accounts create":   {params: []string{"org_id", "name"}, run: createServiceAccount},
-	"service-accounts withdraw": {params: []string{"org_id", "service_account_id"}, run: withdrawServiceAccount},
-	"profiles use":              {params: []string{"name"}, run: useProfile, offline: true},
-}
-
 type session struct {
-	home   string
-	client *admin.Client
-	stdout io.Writer
-	stderr io.Writer
-	json   bool
+	home    string
+	profile string
+	json    bool
+	client  *admin.Client
+	stdout  io.Writer
+	stderr  io.Writer
 }
+
+type action func(ctx context.Context, s session, args []string) error
 
 func Run(ctx context.Context, args []string, home string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet("kouadm", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	profile := flags.String("profile", "", "")
-	asJSON := flags.Bool("json", false, "")
-	words, err := parse(flags, args)
-	if errors.Is(err, flag.ErrHelp) || err == nil && len(words) > 0 && words[0] == "help" {
-		_, err := fmt.Fprintln(stdout, usage)
-		return err
+	root := newRoot(&session{home: home, stdout: stdout, stderr: stderr})
+	root.SetArgs(args)
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	return root.ExecuteContext(ctx)
+}
+
+func newRoot(s *session) *cobra.Command {
+	root := group("kouadm", "Manage a Kourou install's organisations and service accounts through its admin API",
+		online(s, group("organisations", "List, create and cap organisations",
+			leaf(s, "list", "List every organisation", listOrganisations, exactArgs()),
+			leaf(s, "create <name>", "Create an organisation", createOrganisation, exactArgs("name")),
+			leaf(s, "set-cap <org_id> <bytes|default>", "Set an organisation's archive size cap in bytes, or reset it to the install default", setCap, exactArgs("org_id", "bytes|default")),
+		)),
+		online(s, group("service-accounts", "List, create and withdraw an organisation's service accounts",
+			leaf(s, "list <org_id>", "List an organisation's service accounts", listServiceAccounts, exactArgs("org_id")),
+			leaf(s, "create <org_id> <name>", "Create a service account and print its key, shown once", createServiceAccount, exactArgs("org_id", "name")),
+			leaf(s, "withdraw <org_id> <service_account_id>", "Withdraw a service account, refusing its key from then on", withdrawServiceAccount, exactArgs("org_id", "service_account_id")),
+		)),
+		group("profiles", "Pick the default profile",
+			leaf(s, "use <name>", "Make a profile the default", useProfile, exactArgs("name")),
+		),
+		group("certs", "Issue the admin certificates and operator profiles, offline",
+			leaf(s, "ca <dir>", "Issue a new CA into <dir> as ca.pem and ca.key", issueCA, exactArgs("dir")),
+			leaf(s, "server <ca_dir> <dns>...", "Issue the admin server certificate into <ca_dir> as admin-server.pem and admin-server.key", issueServer, cobra.MatchAll(cobra.MinimumNArgs(2), nonEmpty("ca_dir", "dns"))),
+			leaf(s, "profile <ca_dir> <name> <url>", "Issue an operator's client certificate into a new profile of $KOUADM_HOME", issueProfile, exactArgs("ca_dir", "name", "url")),
+		),
+	)
+	root.Long = root.Short + "\n\n" + profilesHelp
+	root.SilenceUsage = true
+	root.SilenceErrors = true
+	root.CompletionOptions.DisableDefaultCmd = true
+	root.PersistentFlags().StringVar(&s.profile, "profile", "", "Use this profile instead of the default one")
+	root.PersistentFlags().BoolVar(&s.json, "json", false, "Print JSON instead of a table")
+	return root
+}
+
+func group(use, short string, commands ...*cobra.Command) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return errors.New(cmd.UsageString())
+		},
 	}
-	if err != nil {
-		return err
-	}
-	if len(words) == 0 {
-		return errors.New(usage)
-	}
-	cmd, args, err := lookup(words)
-	if err != nil {
-		return err
-	}
-	s := session{stdout: stdout, stderr: stderr, json: *asJSON}
-	if s.home, err = profilesHome(home); err != nil {
-		return err
-	}
-	if !cmd.offline {
-		if s.client, err = openProfile(s.home, *profile); err != nil {
+	cmd.AddCommand(commands...)
+	return cmd
+}
+
+func online(s *session, cmd *cobra.Command) *cobra.Command {
+	cmd.PersistentPreRunE = func(*cobra.Command, []string) error {
+		home, err := profilesHome(s.home)
+		if err != nil {
 			return err
 		}
+		s.client, err = openProfile(home, s.profile)
+		return err
 	}
-	return cmd.run(ctx, s, args)
+	return cmd
 }
 
-func parse(flags *flag.FlagSet, args []string) ([]string, error) {
-	var tail []string
-	if i := slices.Index(args, "--"); i >= 0 {
-		args, tail = args[:i], args[i+1:]
+func leaf(s *session, use, short string, run action, args cobra.PositionalArgs) *cobra.Command {
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  args,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return run(cmd.Context(), *s, args)
+		},
 	}
-	var words []string
-	for len(args) > 0 {
-		if err := flags.Parse(args); err != nil {
-			return nil, err
-		}
-		args = flags.Args()
-		if len(args) > 0 {
-			words, args = append(words, args[0]), args[1:]
-		}
-	}
-	return append(words, tail...), nil
 }
 
-func lookup(words []string) (command, []string, error) {
-	split := min(2, len(words))
-	name, args := strings.Join(words[:split], " "), words[split:]
-	cmd, ok := commands[name]
-	if !ok {
-		return command{}, nil, fmt.Errorf("unknown command %q", name)
-	}
-	for i, param := range cmd.params {
-		if i >= len(args) {
-			return command{}, nil, fmt.Errorf("%s: missing <%s>", name, param)
+func exactArgs(names ...string) cobra.PositionalArgs {
+	return cobra.MatchAll(cobra.ExactArgs(len(names)), nonEmpty(names...))
+}
+
+func nonEmpty(names ...string) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		for i, arg := range args {
+			if arg == "" {
+				return fmt.Errorf("<%s>: empty", names[min(i, len(names)-1)])
+			}
 		}
-		if args[i] == "" {
-			return command{}, nil, fmt.Errorf("%s: empty <%s>", name, param)
-		}
+		return nil
 	}
-	if len(args) > len(cmd.params) {
-		return command{}, nil, fmt.Errorf("%s: unexpected argument %q", name, args[len(cmd.params)])
-	}
-	return cmd, args, nil
 }

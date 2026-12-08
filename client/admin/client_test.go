@@ -1,0 +1,45 @@
+package admin
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("request %s %s sent, want none", r.Method, r.URL.Path)
+	}))
+	t.Cleanup(server.Close)
+	client := &Client{url: server.URL, http: server.Client()}
+	calls := []struct {
+		name string
+		call func(ctx context.Context, id string) error
+	}{
+		{"set cap", func(ctx context.Context, id string) error { _, err := client.SetArchiveCap(ctx, id, nil); return err }},
+		{"list service accounts", func(ctx context.Context, id string) error { _, err := client.ServiceAccounts(ctx, id); return err }},
+		{"create service account", func(ctx context.Context, id string) error {
+			_, err := client.CreateServiceAccount(ctx, id, "pipeline")
+			return err
+		}},
+		{"withdraw from organisation", func(ctx context.Context, id string) error {
+			return client.WithdrawServiceAccount(ctx, id, "0190a7f4-0000-7000-8000-000000000000")
+		}},
+		{"withdraw service account", func(ctx context.Context, id string) error {
+			return client.WithdrawServiceAccount(ctx, "0190a7f4-0000-7000-8000-000000000000", id)
+		}},
+	}
+	for _, call := range calls {
+		for _, id := range []string{"", ".", ".."} {
+			t.Run(call.name+" "+id, func(t *testing.T) {
+				err := call.call(t.Context(), id)
+
+				if err == nil || !strings.Contains(err.Error(), "invalid id") {
+					t.Fatalf("error = %v, want an invalid id", err)
+				}
+			})
+		}
+	}
+}

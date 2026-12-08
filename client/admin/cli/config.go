@@ -63,8 +63,12 @@ func useProfile(_ context.Context, s session, args []string) error {
 	if err := profileName(name); err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(s.home, name, "url")); err != nil {
+	home, err := profilesHome(s.home)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(home, name, "url")); err != nil {
 		return fmt.Errorf("profile %q: %w", name, err)
 	}
-	return os.WriteFile(filepath.Join(s.home, defaultProfile), []byte(name+"\n"), 0o600)
+	return os.WriteFile(filepath.Join(home, defaultProfile), []byte(name+"\n"), 0o600)
 }
