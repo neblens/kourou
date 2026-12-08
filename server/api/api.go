@@ -26,8 +26,7 @@ type Config struct {
 	Addr            string
 	LinkKey         string
 	MaxArchiveSize  string
-	Organisations   organisation.Repository
-	ServiceAccounts serviceaccount.Repository
+	ServiceAccounts serviceaccount.Authenticator
 	Models          model.Repository
 	Storage         model.Storage
 	Jobs            job.Queue

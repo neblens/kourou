@@ -36,13 +36,14 @@ const (
 var (
 	testAPI    *Server
 	testConfig Config
+	testOwner  *postgres.DB
 )
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
-	db, drop, err := postgres.OpenTestSchema(ctx, os.Getenv("TEST_DATABASE_URL"))
+	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
 	if err == nil {
-		if err = setup(ctx, db); err != nil {
+		if err = setup(ctx, url); err != nil {
 			err = errors.Join(err, drop())
 		}
 	}
@@ -57,8 +58,18 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func setup(ctx context.Context, db *postgres.DB) error {
-	if _, err := db.Up(ctx); err != nil {
+func setup(ctx context.Context, url string) error {
+	var err error
+	if testOwner, err = postgres.Open(ctx, url, ""); err != nil {
+		return err
+	}
+	for _, svc := range []postgres.Service{postgres.Admin, postgres.API} {
+		if _, err := testOwner.Up(ctx, svc); err != nil {
+			return err
+		}
+	}
+	db, err := postgres.Open(ctx, url, postgres.API.Role)
+	if err != nil {
 		return err
 	}
 	bucket := s3.New(storageConfig())
@@ -67,14 +78,12 @@ func setup(ctx context.Context, db *postgres.DB) error {
 	}
 	testConfig = Config{
 		LinkKey:         testLinkKey,
-		Organisations:   db.Organisations(),
-		ServiceAccounts: db.ServiceAccounts(),
+		ServiceAccounts: db.Authenticator(),
 		Models:          db.Models(),
 		Storage:         bucket,
 		Jobs:            db.Jobs(),
 		MaxArchiveSize:  strconv.Itoa(testMaxArchiveSize),
 	}
-	var err error
 	testAPI, err = New(testConfig)
 	return err
 }
@@ -176,11 +185,11 @@ type tenant struct {
 func newTenant(t *testing.T) tenant {
 	t.Helper()
 	ctx := context.Background()
-	org, err := testConfig.Organisations.Create(ctx, "org-"+strings.ToLower(rand.Text()))
+	org, err := testOwner.Organisations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	serviceAccount, key, err := serviceaccount.Register(ctx, testConfig.ServiceAccounts, org.ID, "pipeline")
+	serviceAccount, key, err := serviceaccount.Register(ctx, testOwner.ServiceAccounts(), org.ID, "pipeline")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,12 @@
 - Domain code depends on the `Repository` and `Storage` interfaces only, never on one implementation.
 - Postgres is the only database, and the storage drivers are S3-compatible and filesystem.
 - A new storage driver is built only when a customer asks for it.
-- The Go code owns the Postgres schema and its migrations, and the admin binary applies those in `server/common/driver/postgres/migrations` (`admin migrate`).
+- Admin tables live in schema `admin` and API tables in `api`.
+- A migration creating a table or a function names its schema and grants it to the role using it, since new functions grant `PUBLIC` nothing.
+- The API reaches admin data only through `SECURITY DEFINER` functions.
+- The Go code owns the Postgres schema, and each schema has its own migrations in `server/common/driver/postgres/migrations/<schema>`, applied only by its service's binary (`api migrate`, `admin migrate`).
+- No foreign key crosses the schemas, so each service upgrades without the other.
+- `admin.authenticate` is the one contract between them: change it only by adding a new function.
 
 ## Edition
 
@@ -18,7 +23,7 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the admin library in `admin/`, the CLI commands in `admin/cli/`), and under `server/` one module per service (`api/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `web/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the admin library in `admin/`, the CLI commands in `admin/cli/`), and under `server/` one module per service (`api/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `migrate/`, `web/`).
 - All server code lives under `server/`.
 - `core` stays stdlib only and never imports `server/`, so Go client libraries in this repo can depend on it.
 - `client` imports only the stdlib, `core` and cobra, never `server/`.

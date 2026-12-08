@@ -1,0 +1,81 @@
+# Deployment
+
+How to run a real install, see [ARCHITECTURE.md](ARCHITECTURE.md) for what each component does.
+
+## Requirements
+
+An install needs one Postgres database (version 18 or later, for `uuidv7()`), one S3 bucket or one directory, a link key and the admin TLS certificates, nothing else.
+
+- Production: Kubernetes through a Helm chart, and Docker Compose for small installs, neither built yet.
+- The `fs` storage driver suits small single-host installs: the `STORAGE_DIR` directory belongs to the API's user, since its files are readable by their owner only.
+
+## Network
+
+- Only the API is public; Postgres and the storage stay on a private network.
+- The admin port's exposure is the operator's choice, and it should stay on a private network.
+- The admin process has no `/healthz`, so probes use TCP.
+
+## Configuration
+
+| Variable               | What it sets                                 |
+| ---------------------- | -------------------------------------------- |
+| `DATABASE_URL`         | The Postgres database, ideally with one of three users: the owner for `migrate`, a member of `kourou_admin` for the admin process, and a member of `kourou_api` for the API |
+| `STORAGE_DRIVER`       | The storage driver, `s3` by default or `fs`  |
+| `STORAGE_DIR`          | The directory holding every file, required with `fs` |
+| `S3_ENDPOINT`          | The S3-compatible endpoint, empty for AWS S3, only with `s3` |
+| `S3_REGION`            | The bucket region, `us-east-1` by default, only with `s3` |
+| `S3_BUCKET`            | The bucket holding every file, only with `s3` |
+| `S3_ACCESS_KEY_ID`     | The storage access key, only with `s3`       |
+| `S3_SECRET_ACCESS_KEY` | The storage secret key, only with `s3`       |
+| `LINK_KEY`             | The API's key for signing links, at least 32 characters, so rotating it voids open links |
+| `PORT`                 | The API port, `3100` by default              |
+| `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive and on each build file, `2147483648` by default, read by the API only |
+| `ADMIN_PORT`           | The admin process's port, `3101` by default  |
+| `ADMIN_TLS_CERT`       | The admin process's server certificate, with an ML-DSA key |
+| `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 seed-only |
+| `ADMIN_CLIENT_CA`      | The admin process's PEM bundle of trusted client CAs or certificates, each with an ML-DSA key |
+| `KOUADM_HOME`          | The `kouadm` CLI's folder of profile folders, `kouadm` in the user config directory by default, read by the CLI only |
+
+## Database users
+
+Give a real install three database users, each handed only to what needs it:
+
+| User                 | Used by                                  | Can                                        |
+| -------------------- | ---------------------------------------- | ------------------------------------------ |
+| the database owner   | `admin migrate` and `api migrate` only   | create and change the schemas               |
+| `kourou_admin_login` | the admin process                        | read and write the `admin` tables           |
+| `kourou_api_login`   | the API                                  | read and write the `api` tables, run `admin.authenticate` |
+
+1. Apply each service's migrations as the database owner, which needs `CREATEROLE` unless the `kourou_api` and `kourou_admin` roles already exist: `admin migrate up` and `api migrate up`, in any order.
+2. As the role that created `kourou_api` and `kourou_admin`, a superuser, or a role granted them `WITH ADMIN OPTION`, create one login role per process:
+
+   ```sql
+   CREATE ROLE kourou_api_login LOGIN PASSWORD '...' IN ROLE kourou_api;
+   CREATE ROLE kourou_admin_login LOGIN PASSWORD '...' IN ROLE kourou_admin;
+   ```
+
+3. Give the API a `DATABASE_URL` with `kourou_api_login`, and the admin process one with `kourou_admin_login`.
+
+- Each process switches to its `NOLOGIN` role when it connects, so its login role must be a member of it.
+- Kourou does not check the users: a login able to act as the owner or as the other process, through `SET ROLE`, gets those rights too.
+- `kourou_api` and `kourou_admin` are cluster-wide names: run one install per Postgres cluster, or revoke `CONNECT` on each install's database from `PUBLIC` and grant it to that install's login roles only.
+
+## Upgrades
+
+- Each binary migrates only its own schema, so the API and the admin process upgrade without each other.
+- Run `<binary> migrate up` as the database owner before starting the new version, since each process refuses to start while one of its own migrations is pending.
+- The API authenticates nobody until `admin migrate up` has run once, since `admin.authenticate` comes with it.
+
+## Admin certificates
+
+On a machine you trust, keeping the CA key there:
+
+1. Issue the CA: `kouadm certs ca <dir>`.
+2. Issue the admin server certificate: `kouadm certs server <dir> <host>...` (DNS names or IP addresses), then point `ADMIN_TLS_CERT`, `ADMIN_TLS_KEY` and `ADMIN_CLIENT_CA` at `<dir>/admin-server.pem`, `<dir>/admin-server.key` and `<dir>/ca.pem`.
+3. Issue an operator's profile: `kouadm certs profile <dir> <name> <url>`, which writes it into `KOUADM_HOME`.
+
+- The CA key must sit on the machine issuing profiles.
+- `certs` never overwrites an existing file or profile.
+- An ML-DSA key from elsewhere must be PKCS#8 seed-only, generated with `-provparam ml-dsa.output_formats=seed-only`.
+- Revoke a certificate by removing it from the bundle, or rotating the CA, then restart the admin process, which reads certificates at startup only.
+- Renewal is not built yet.

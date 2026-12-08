@@ -16,8 +16,16 @@ type DB struct {
 	pool *pgxpool.Pool
 }
 
-func Open(ctx context.Context, url string) (*DB, error) {
-	pool, err := pgxpool.New(ctx, url)
+func Open(ctx context.Context, url, role string) (*DB, error) {
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = "api, admin"
+	if role != "" {
+		cfg.ConnConfig.RuntimeParams["role"] = role
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -29,6 +37,8 @@ func (db *DB) Close() { db.pool.Close() }
 func (db *DB) Organisations() organisation.Repository { return organisations{db.pool} }
 
 func (db *DB) ServiceAccounts() serviceaccount.Repository { return serviceAccounts{db.pool} }
+
+func (db *DB) Authenticator() serviceaccount.Authenticator { return serviceAccounts{db.pool} }
 
 func (db *DB) Models() model.Repository { return models{db.pool} }
 

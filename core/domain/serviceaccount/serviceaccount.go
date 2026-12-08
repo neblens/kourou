@@ -33,11 +33,19 @@ type Registered struct {
 	Key string `json:"key"`
 }
 
+type Authenticated struct {
+	ServiceAccount
+	MaxArchiveSize *int64
+}
+
+type Authenticator interface {
+	ActiveByKeyHash(ctx context.Context, keyHash []byte) (Authenticated, error)
+}
+
 type Repository interface {
 	Register(ctx context.Context, organisationID, name string, keyHash []byte) (ServiceAccount, error)
 	List(ctx context.Context, organisationID string) ([]ServiceAccount, error)
 	Withdraw(ctx context.Context, organisationID, id string) error
-	ActiveByKeyHash(ctx context.Context, keyHash []byte) (ServiceAccount, error)
 }
 
 func Register(ctx context.Context, repo Repository, organisationID, name string) (ServiceAccount, string, error) {
@@ -51,10 +59,10 @@ func Register(ctx context.Context, repo Repository, organisationID, name string)
 	return s, key, nil
 }
 
-func Authenticate(ctx context.Context, repo Repository, key string) (ServiceAccount, error) {
+func Authenticate(ctx context.Context, repo Authenticator, key string) (Authenticated, error) {
 	s, err := repo.ActiveByKeyHash(ctx, hash(key))
 	if errors.Is(err, ErrNotFound) {
-		return ServiceAccount{}, ErrUnauthenticated
+		return Authenticated{}, ErrUnauthenticated
 	}
 	return s, err
 }

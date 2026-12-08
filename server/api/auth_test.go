@@ -56,7 +56,7 @@ func TestBearerSchemeIsCaseInsensitive(t *testing.T) {
 func TestWithdrawnServiceAccountIsRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	if err := serviceaccount.Withdraw(context.Background(), testConfig.ServiceAccounts, org.id, org.serviceAccountID); err != nil {
+	if err := serviceaccount.Withdraw(context.Background(), testOwner.ServiceAccounts(), org.id, org.serviceAccountID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -76,20 +76,32 @@ func TestAdminRoutesAreNotServedByTheAPI(t *testing.T) {
 	wantStatus(t, res, http.StatusNotFound)
 }
 
-func TestOrganisationCapOverridesTheInstallDefault(t *testing.T) {
+func TestOrganisationCapReplacesTheInstallDefault(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
-	raised := int64(64 * mib)
-	if _, err := testConfig.Organisations.SetCap(context.Background(), org.id, &raised); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name       string
+		cap        int64
+		size       int64
+		wantStatus int
+	}{
+		{"raised cap accepts a file over the default", 64 * mib, testMaxArchiveSize + 1, http.StatusCreated},
+		{"lowered cap refuses a file over it", 16 * mib, 16*mib + 1, http.StatusRequestEntityTooLarge},
 	}
-	overDefault := startRequest("v1", newArchive())
-	overDefault["size"] = testMaxArchiveSize + 1
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			org := newTenant(t)
+			modelID := newModel(t, server, org.key, "detector")
+			if _, err := testOwner.Organisations().SetCap(context.Background(), org.id, &tt.cap); err != nil {
+				t.Fatal(err)
+			}
+			req := startRequest("v1", newArchive())
+			req["size"] = tt.size
 
-	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, overDefault)
+			res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, req)
 
-	wantStatus(t, res, http.StatusCreated)
+			wantStatus(t, res, tt.wantStatus)
+		})
+	}
 }
 
 func TestEveryCreatedIDIsAUUIDv7(t *testing.T) {

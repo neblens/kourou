@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -50,7 +51,7 @@ type startUploadRequest struct {
 	UploadLifetime int64  `json:"upload_lifetime"`
 }
 
-func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	name, err := web.DecodeName(w, r)
 	if err != nil {
 		return err
@@ -63,7 +64,7 @@ func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceacc
 	return nil
 }
 
-func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	tag, err := tagFilter(r)
 	if err != nil {
 		return err
@@ -76,7 +77,7 @@ func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceacco
 	return nil
 }
 
-func (m routes) deleteModel(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) deleteModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	if err := model.DeleteModel(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id")); err != nil {
 		return err
 	}
@@ -84,7 +85,7 @@ func (m routes) deleteModel(w http.ResponseWriter, r *http.Request, s serviceacc
 	return nil
 }
 
-func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	versions, err := model.ListVersions(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"))
 	if err != nil {
 		return err
@@ -93,7 +94,7 @@ func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceac
 	return nil
 }
 
-func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	req := startUploadRequest{UploadLifetime: model.DefaultUploadLifetime}
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
@@ -102,7 +103,7 @@ func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceacc
 		return err
 	}
 	v := model.Version{Name: req.Name, SHA256: req.SHA256, Size: req.Size}
-	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), v, m.archiveCap(r, s), req.UploadLifetime)
+	started, err := model.StartUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, r.PathValue("model_id"), v, m.archiveCap(s), req.UploadLifetime)
 	if err != nil {
 		return err
 	}
@@ -110,14 +111,8 @@ func (m routes) startUpload(w http.ResponseWriter, r *http.Request, s serviceacc
 	return nil
 }
 
-func (m routes) archiveCap(r *http.Request, s serviceaccount.ServiceAccount) func() (int64, error) {
-	return func() (int64, error) {
-		o, err := m.Organisations.ByID(r.Context(), s.OrganisationID)
-		if err != nil {
-			return 0, err
-		}
-		return *o.WithDefaultCap(m.maxArchiveSize).MaxArchiveSize, nil
-	}
+func (m routes) archiveCap(s serviceaccount.Authenticated) int64 {
+	return *cmp.Or(s.MaxArchiveSize, &m.maxArchiveSize)
 }
 
 func (m routes) writeStarted(w http.ResponseWriter, started model.UploadStatus) {
@@ -128,7 +123,7 @@ func (m routes) writeStarted(w http.ResponseWriter, started model.UploadStatus) 
 	}{started.ID, m.links.fresh(started.File), started.UploadExpiresAt})
 }
 
-func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	f := fileRef(r)
 	status, err := model.UploadState(r.Context(), m.Models, s.OrganisationID, f)
 	if err != nil {
@@ -141,7 +136,7 @@ func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceac
 	return nil
 }
 
-func (m routes) cancelUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) cancelUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	if err := model.Cancel(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
 		return err
 	}
@@ -198,7 +193,7 @@ func parseContentRange(r *http.Request) (model.Range, error) {
 	return chunk, nil
 }
 
-func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	f, err := model.Open(r.Context(), m.Models, m.Storage, s.OrganisationID, fileRef(r))
 	if err != nil {
 		return err
@@ -220,7 +215,7 @@ func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccou
 	return nil
 }
 
-func (m routes) deleteFile(w http.ResponseWriter, r *http.Request, s serviceaccount.ServiceAccount) error {
+func (m routes) deleteFile(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	if err := model.Delete(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
 		return err
 	}

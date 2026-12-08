@@ -9,10 +9,10 @@ help:									## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
 dev:									## Start the API on port 3100
-	@go run ./server/api/cmd/api
+	@DATABASE_URL=$$API_DATABASE_URL go run ./server/api/cmd/api
 
 admin: admin-certs						## Start the admin API on port 3101 with the dev certificates
-	@go run ./server/admin/cmd/admin
+	@DATABASE_URL=$$ADMIN_DATABASE_URL go run ./server/admin/cmd/admin
 
 admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev ML-DSA admin certificates and the default kouadm profile into .certs/ if missing
 
@@ -44,11 +44,14 @@ fmt-check:								## Check formatting
 fmt-apply:								## Format files
 	@gofmt -w .
 
-migrate-up:								## Apply pending migrations to DATABASE_URL through the admin binary
+migrate-up:								## Apply the admin then the api pending migrations to DATABASE_URL
 	@go run ./server/admin/cmd/admin migrate up
+	@go run ./server/api/cmd/api migrate up
 
-migrate-down:							## Revert the latest migration on DATABASE_URL through the admin binary
+migrate-down:							## Revert the latest api then the latest admin migration on DATABASE_URL
+	@go run ./server/api/cmd/api migrate down
 	@go run ./server/admin/cmd/admin migrate down
 
-migrate-reset:							## Revert every migration on DATABASE_URL and reapply them through the admin binary
+migrate-reset:							## Revert every admin and api migration on DATABASE_URL and reapply them
 	@go run ./server/admin/cmd/admin migrate reset --yes
+	@go run ./server/api/cmd/api migrate reset --yes

@@ -8,26 +8,42 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/spf13/cobra"
+
 	"github.com/neblens/kourou/server/api"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
+	"github.com/neblens/kourou/server/common/migrate"
 )
 
 const defaultPort = "3100"
 
 func main() {
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := newRootCommand().ExecuteContext(ctx)
+	stop()
+	if err != nil {
 		slog.Error("api stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+func newRootCommand() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "api",
+		Short:         "Serve the API",
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context()) },
+	}
+	root.AddCommand(migrate.Command(postgres.API))
+	return root
+}
 
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"))
+func serve(ctx context.Context) error {
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"), postgres.API)
 	if err != nil {
 		return err
 	}
@@ -50,8 +66,7 @@ func run() error {
 		Addr:            ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
 		LinkKey:         os.Getenv("LINK_KEY"),
 		MaxArchiveSize:  os.Getenv("MAX_ARCHIVE_SIZE"),
-		Organisations:   db.Organisations(),
-		ServiceAccounts: db.ServiceAccounts(),
+		ServiceAccounts: db.Authenticator(),
 		Models:          db.Models(),
 		Storage:         store,
 		Jobs:            db.Jobs(),
