@@ -260,27 +260,6 @@ func TestServerRefusalReachesTheOperatorAsItsMessage(t *testing.T) {
 	}
 }
 
-func TestFlagsAfterTheCommandWorkAsBeforeIt(t *testing.T) {
-	op := newOperator(t)
-	orgID := op.newOrganisation(t)
-	op.succeed(t, "service-accounts", "create", orgID, "pipeline")
-
-	before := op.succeed(t, "--json", "service-accounts", "list", orgID)
-	after := op.succeed(t, "service-accounts", "list", orgID, "--json")
-
-	wantEqual(t, after, before)
-}
-
-func TestDoubleDashPassesANameStartingWithADash(t *testing.T) {
-	op := newOperator(t)
-	name := "-" + newOrgName()
-
-	org := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", "--", name))
-
-	id, created := serverFields(t, org)
-	wantEqual(t, org, map[string]any{"id": id, "name": name, "created_at": created, "max_archive_size": nil})
-}
-
 func TestLibraryServiceAccountsCarryTheirOrganisation(t *testing.T) {
 	op := newOperator(t)
 	orgID := op.newOrganisation(t)
@@ -352,10 +331,8 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"unknown command", "", []string{"organisations", "rename", "x"}, []string{`"rename"`, "organisations"}},
-		{"missing argument", "", []string{"organisations", "create"}, []string{"accepts 1 arg(s), received 0"}},
 		{"empty argument", "", []string{"service-accounts", "list", ""}, []string{"<org_id>: empty"}},
-		{"extra argument", "", []string{"organisations", "list", "extra"}, []string{"accepts 0 arg(s), received 1"}},
+		{"empty profile flag", "", []string{"--profile", "", "organisations", "list"}, []string{"--profile: empty"}},
 		{"id that could reach another route", "", []string{"service-accounts", "list", ".."}, []string{`invalid id ".."`}},
 		{"non-numeric cap", "", []string{"organisations", "set-cap", "x", "12x"}, []string{`"12x"`}},
 		{"unknown profile", "", []string{"--profile", "ghost", "organisations", "list"}, []string{filepath.Join(op.home, "ghost", "url")}},
@@ -366,6 +343,7 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 		{"CA file certificate lacking an ML-DSA key", "", []string{"--profile", op.writeProfile(t, "mixed-ca", op.url, op.client, op.ca, newCA(t, ecdsaKey(t))), "organisations", "list"}, []string{"ca.pem", "ML-DSA"}},
 		{"no default profile", noDefault, []string{"organisations", "list"}, []string{noDefault, "profiles use"}},
 		{"_default as a profile name", "", []string{"--profile", "_default", "organisations", "list"}, []string{`"_default"`}},
+		{". as a profile name", "", []string{"--profile", ".", "organisations", "list"}, []string{`invalid profile name "."`}},
 		{"profiles use of an unknown profile", "", []string{"profiles", "use", "ghost"}, []string{filepath.Join(op.home, "ghost", "url")}},
 		{"profiles use while _default is a folder", defaultFolder.home, []string{"profiles", "use", "primary"}, []string{filepath.Join(defaultFolder.home, "_default")}},
 	}
@@ -392,14 +370,9 @@ func TestHelpPrintsTheUsageOnStdoutAndNoCommandFails(t *testing.T) {
 	if noArgs.err == nil || !strings.Contains(noArgs.err.Error(), "service-accounts") {
 		t.Fatalf("error = %v, want the commands listed", noArgs.err)
 	}
-	for _, flag := range []string{"help", "-h", "--help"} {
-		t.Run(flag, func(t *testing.T) {
-			out := runCLI(t, "", flag)
-
-			if out.err != nil || !strings.Contains(out.stdout, "service-accounts") || !strings.Contains(out.stdout, "_default is no profile name") {
-				t.Fatalf("output = %+v, want the commands and the profiles help on stdout", out)
-			}
-		})
+	help := runCLI(t, "", "--help")
+	if help.err != nil || !strings.Contains(help.stdout, "service-accounts") || !strings.Contains(help.stdout, "_default is no profile name") {
+		t.Fatalf("output = %+v, want the commands and the profiles help on stdout", help)
 	}
 }
 

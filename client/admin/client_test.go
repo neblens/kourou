@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,15 +32,15 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 			return client.WithdrawServiceAccount(ctx, "0190a7f4-0000-7000-8000-000000000000", id)
 		}},
 	}
+	var sent []string
 	for _, call := range calls {
 		for _, id := range []string{"", ".", ".."} {
-			t.Run(call.name+" "+id, func(t *testing.T) {
-				err := call.call(t.Context(), id)
-
-				if err == nil || !strings.Contains(err.Error(), "invalid id") {
-					t.Fatalf("error = %v, want an invalid id", err)
-				}
-			})
+			if err := call.call(t.Context(), id); err == nil || !strings.Contains(err.Error(), "invalid id") {
+				sent = append(sent, fmt.Sprintf("%s %q: %v", call.name, id, err))
+			}
 		}
+	}
+	if len(sent) > 0 {
+		t.Fatalf("ids not refused as invalid: %v", sent)
 	}
 }
