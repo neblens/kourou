@@ -103,7 +103,7 @@ func (a routes) withdrawServiceAccount(w http.ResponseWriter, r *http.Request) e
 }
 
 type capRequest struct {
-	MaxArchiveSize json.RawMessage `json:"max_archive_size"`
+	MaxFileSize json.RawMessage `json:"max_file_size"`
 }
 
 func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
@@ -112,9 +112,9 @@ func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var size *int64
-	if req.MaxArchiveSize != nil {
+	if req.MaxFileSize != nil {
 		var err error
-		if size, err = parseCap(req.MaxArchiveSize); err != nil {
+		if size, err = parseCap(req.MaxFileSize); err != nil {
 			return err
 		}
 	}
@@ -122,7 +122,7 @@ func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if req.MaxArchiveSize != nil {
+	if req.MaxFileSize != nil {
 		if o, err = a.Organisations.SetCap(r.Context(), o.ID, size); err != nil {
 			return err
 		}
@@ -134,13 +134,13 @@ func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
 func parseCap(patch json.RawMessage) (*int64, error) {
 	var size *int64
 	if err := json.Unmarshal(patch, &size); err != nil {
-		return nil, fmt.Errorf("%w: max_archive_size must be a number of bytes or null", web.ErrInvalidRequest)
+		return nil, fmt.Errorf("%w: max_file_size must be a number of bytes or null", web.ErrInvalidRequest)
 	}
 	if size == nil {
 		return nil, nil
 	}
 	if err := organisation.ValidCap(*size); err != nil {
-		return nil, fmt.Errorf("max_archive_size: %w", err)
+		return nil, fmt.Errorf("max_file_size: %w", err)
 	}
 	return size, nil
 }

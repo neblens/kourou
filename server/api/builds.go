@@ -22,7 +22,7 @@ func (m routes) startBuildUpload(w http.ResponseWriter, r *http.Request, s servi
 		return err
 	}
 	b := model.Build{Runtime: req.Runtime, Quantization: req.Quantization, SHA256: req.SHA256, Size: req.Size}
-	started, err := model.StartBuildUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, fileRef(r), b, m.archiveCap(s), req.UploadLifetime)
+	started, err := model.StartBuildUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, fileRef(r), b, m.fileCap(s), req.UploadLifetime)
 	if err != nil {
 		return err
 	}
@@ -30,11 +30,10 @@ func (m routes) startBuildUpload(w http.ResponseWriter, r *http.Request, s servi
 	return nil
 }
 
-func (m routes) listBuilds(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	builds, err := model.ListBuilds(r.Context(), m.Models, s.OrganisationID, fileRef(r))
-	if err != nil {
+func (m routes) deleteBuild(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	if err := model.DeleteBuild(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, builds)
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

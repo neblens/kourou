@@ -29,7 +29,7 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 | `S3_SECRET_ACCESS_KEY` | The storage secret key, only with `s3`       |
 | `LINK_KEY`             | The API's key for signing links, at least 32 characters, so rotating it voids open links |
 | `PORT`                 | The API port, `3100` by default              |
-| `MAX_ARCHIVE_SIZE`     | The default cap in bytes on a version's archive and on each build file, `2147483648` by default, read by the API only |
+| `MAX_FILE_SIZE`        | The default cap in bytes on each build file, `2147483648` by default, read by the API only |
 | `ADMIN_PORT`           | The admin process's port, `3101` by default  |
 | `ADMIN_TLS_CERT`       | The admin process's server certificate, with an ML-DSA key |
 | `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 seed-only |

@@ -8,3 +8,5 @@ alias a="git add -p"
 alias s="git status"
 alias d="git diff"
 EOF2
+
+git config core.hooksPath .githooks

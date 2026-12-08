@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
@@ -28,9 +29,9 @@ import (
 )
 
 const (
-	testLinkKey        = "test-link-key-of-at-least-32-characters"
-	testMaxArchiveSize = 32 << 20
-	mib                = 1 << 20
+	testLinkKey     = "test-link-key-of-at-least-32-characters"
+	testMaxFileSize = 32 << 20
+	mib             = 1 << 20
 )
 
 var (
@@ -82,7 +83,7 @@ func setup(ctx context.Context, url string) error {
 		Models:          db.Models(),
 		Storage:         bucket,
 		Jobs:            db.Jobs(),
-		MaxArchiveSize:  strconv.Itoa(testMaxArchiveSize),
+		MaxFileSize:     strconv.Itoa(testMaxFileSize),
 	}
 	testAPI, err = New(testConfig)
 	return err
@@ -182,6 +183,10 @@ type tenant struct {
 	serviceAccountID string
 }
 
+func uniqueName() string {
+	return uuid.NewV7().String()
+}
+
 func newTenant(t *testing.T) tenant {
 	t.Helper()
 	ctx := context.Background()
@@ -242,15 +247,19 @@ func newModel(t *testing.T, server *httptest.Server, key, name string) string {
 	return registerModel(t, server, key, name).ID
 }
 
-func startRequest(name string, archive []byte) map[string]any {
-	return map[string]any{"name": name, "sha256": checksum(archive), "size": len(archive)}
+func versionsURL(server *httptest.Server, modelID string) string {
+	return server.URL + "/models/" + modelID + "/versions"
 }
 
-func startUpload(t *testing.T, server *httptest.Server, key, modelID, name string, archive []byte) pendingUpload {
+func versionURL(server *httptest.Server, modelID, versionID string) string {
+	return versionsURL(server, modelID) + "/" + versionID
+}
+
+func createVersion(t *testing.T, server *httptest.Server, key, modelID, name string) model.Version {
 	t.Helper()
-	res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", key, startRequest(name, archive))
+	res := call(t, http.MethodPost, versionsURL(server, modelID), key, map[string]string{"name": name})
 	wantStatus(t, res, http.StatusCreated)
-	return decode[pendingUpload](t, res)
+	return decode[model.Version](t, res)
 }
 
 func chunkRequest(t *testing.T, server *httptest.Server, link string, start, total int, body []byte) *http.Request {
@@ -273,21 +282,9 @@ func put(t *testing.T, server *httptest.Server, link string, body []byte) respon
 	return chunk(t, server, link, 0, len(body), body)
 }
 
-func upload(t *testing.T, server *httptest.Server, key, modelID, name string, archive []byte) model.Version {
-	t.Helper()
-	links := startUpload(t, server, key, modelID, name, archive)
-	res := put(t, server, links.URL, archive)
-	wantStatus(t, res, http.StatusCreated)
-	return decode[model.Version](t, res)
-}
-
-func archiveURL(server *httptest.Server, modelID, versionID string) string {
-	return server.URL + "/models/" + modelID + "/versions/" + versionID + "/archive"
-}
-
 func listVersions(t *testing.T, server *httptest.Server, key, modelID string) []model.Version {
 	t.Helper()
-	res := call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions", key, nil)
+	res := call(t, http.MethodGet, versionsURL(server, modelID), key, nil)
 	wantStatus(t, res, http.StatusOK)
 	return decode[[]model.Version](t, res)
 }

@@ -84,20 +84,20 @@ func TestOrganisationCapReplacesTheInstallDefault(t *testing.T) {
 		size       int64
 		wantStatus int
 	}{
-		{"raised cap accepts a file over the default", 64 * mib, testMaxArchiveSize + 1, http.StatusCreated},
+		{"raised cap accepts a file over the default", 64 * mib, testMaxFileSize + 1, http.StatusCreated},
 		{"lowered cap refuses a file over it", 16 * mib, 16*mib + 1, http.StatusRequestEntityTooLarge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			org := newTenant(t)
-			modelID := newModel(t, server, org.key, "detector")
+			tg := newTarget(t, server, org)
 			if _, err := testOwner.Organisations().SetCap(context.Background(), org.id, &tt.cap); err != nil {
 				t.Fatal(err)
 			}
-			req := startRequest("v1", newArchive())
+			req := tg.request(newArchive())
 			req["size"] = tt.size
 
-			res := call(t, http.MethodPost, server.URL+"/models/"+modelID+"/versions", org.key, req)
+			res := call(t, http.MethodPost, tg.collection, org.key, req)
 
 			wantStatus(t, res, tt.wantStatus)
 		})
@@ -109,7 +109,7 @@ func TestEveryCreatedIDIsAUUIDv7(t *testing.T) {
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 
-	ids := map[string]string{"organisation": org.id, "service account": org.serviceAccountID, "model": modelID, "version": upload(t, server, org.key, modelID, "v1", newArchive()).ID}
+	ids := map[string]string{"organisation": org.id, "service account": org.serviceAccountID, "model": modelID, "version": createVersion(t, server, org.key, modelID, "v1").ID}
 
 	var notV7 []string
 	for kind, id := range ids {

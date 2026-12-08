@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets, and [DEPLOYMENT.md](DEPLOYMENT.md) how to run it.
 
-Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model version storage, builds the client uploads for a version, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations each binary applies to its own schema.
+Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model versions that gather the builds the client uploads, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations each binary applies to its own schema.
 
 Nothing opens an uploaded file in cycle one: export and the model check, with the worker and the runners they needed, wait for a later cycle.
 
@@ -34,19 +34,19 @@ flowchart LR
 - Answers `401` with no detail to a refused key, so it learns nothing about what exists.
 - Scopes every query by the service account's organisation, answering the same `404` for a missing resource and another organisation's.
 - Streams every byte between clients and the storage, never loading a whole file in memory.
-- Takes each version's archive and each build's file as one opaque file in byte-range chunks resumed from the last byte received, within its organisation's size cap, and never opens it.
+- Takes each build's file as one opaque file in byte-range chunks resumed from the last byte received, within its organisation's size cap, and never opens it.
 - Checks the file's SHA-256 on arrival.
-- Sweeps unfinished version and build uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the uploads another one is cancelling.
+- Sweeps unfinished build uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the uploads another one is cancelling.
 - Drains the `purge-files` jobs.
 - Signs links with `LINK_KEY`, derived into the signing key, so rotating it voids open links.
 - Issues signed upload links valid for one file and one hour, signing the file's canonical path and expiry, and receives the raw file itself, so the storage stays private.
 - Notifies subscribed service accounts by webhook when an upload completes, retrying for a while before dropping.
-- Every notification carries the model's used storage: each version with its size, and the model's total.
+- Every notification carries the model's used storage: each build with its size, and the model's total.
 
 ### Admin process
 
 - Go, `server/admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
-- Reads only the database, archive cap and TLS settings, so it holds no storage credentials and no link key.
+- Reads only the database, build file size cap and TLS settings, so it holds no storage credentials and no link key.
 - Reads only the `admin` schema.
 - Terminates TLS itself: TLS 1.3 only, key exchange limited to X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024.
 - Requires a client certificate verified against `ADMIN_CLIENT_CA`, a PEM bundle of a CA or of the operators' self-signed client certificates.
@@ -65,7 +65,7 @@ flowchart LR
 - Each profile is a folder holding `url`, `client.pem`, `client.key` and `ca.pem`, and `--profile` picks one, else the profile named in the `_default` file.
 - `profiles use <name>` writes that name to `_default`, so `_default` is never a profile name.
 - The profile folders live in `KOUADM_HOME`, else `kouadm` in the user config directory, and the CLI alone reads them, on the operator's machine.
-- It lists and creates organisations, sets an organisation's archive cap, and lists, creates and withdraws service accounts, printing tables or, with `--json`, the same fields as JSON.
+- It lists and creates organisations, sets an organisation's build file size cap, and lists, creates and withdraws service accounts, printing tables or, with `--json`, the same fields as JSON.
 - A withdrawn service account stays listed with its withdrawal date.
 - `kouadm certs ca <dir>` issues the CA, `certs server <dir> <host>...` the admin server certificate for DNS names or IP addresses, and `certs profile <dir> <name> <url>` a profile with its client certificate, each valid 3650 days.
 - Every key is a seed-only ML-DSA-65 key in a file of mode 0600, issued with the Go stdlib, and `certs` never overwrites an existing file or profile.
@@ -88,7 +88,8 @@ flowchart LR
 ### Postgres
 
 - Holds organisations, service accounts, models, versions, builds, uploads, tags, subscriptions and jobs.
-- `uploads` holds one row per file in progress, keyed by the version's or the build's id, with a `build_id` for a build.
+- `uploads` holds one row per build file in progress, keyed by the build's id.
+- A model's name is unique per organisation through a stored slug, and a version's name per model through a unique index on its lowercased name.
 - Root tables (service accounts, models, subscriptions, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
 - Two schemas, so a compromised API cannot touch credentials or caps and a compromised admin process cannot touch models: `admin` holds `organisations` and `service_accounts`, and `api` holds `models`, `model_tags`, `versions`, `uploads`, `builds` and `jobs`.
@@ -108,7 +109,7 @@ flowchart LR
 
 ### Storage
 
-- Holds version and build files, a build's under `orgs/{org}/versions/{version}/build/{object}`.
+- Holds build files, each under `orgs/{org}/versions/{version}/build/{object}`.
 - Either an S3-compatible backend (AWS S3, MinIO, Ceph, SeaweedFS), so customers self-host it, or a filesystem directory.
 - `STORAGE_DRIVER` picks `s3` (default) or `fs`, through `storage.Open`.
 - Reached through the `model.Storage` interface, implemented by the `driver/storage/s3` and `driver/storage/fs` drivers, another driver such as Azure Blob being built only when a customer asks.
@@ -133,5 +134,5 @@ flowchart LR
 
 - An unfinished upload's lifetime is chosen per upload, 24 hours by default and from 1 hour to 30 days.
 - Received parts of unfinished uploads count toward used storage.
-- A version is one opaque file, which Kourou never opens.
+- A build is one opaque file, which Kourou never opens.
 - The admin API is its own process over strict post-quantum mutual TLS, with no classical fallback, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).

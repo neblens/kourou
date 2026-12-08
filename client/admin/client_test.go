@@ -19,7 +19,7 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 		name string
 		call func(ctx context.Context, id string) error
 	}{
-		{"set cap", func(ctx context.Context, id string) error { _, err := client.SetArchiveCap(ctx, id, nil); return err }},
+		{"set cap", func(ctx context.Context, id string) error { _, err := client.SetFileCap(ctx, id, nil); return err }},
 		{"list service accounts", func(ctx context.Context, id string) error { _, err := client.ServiceAccounts(ctx, id); return err }},
 		{"create service account", func(ctx context.Context, id string) error {
 			_, err := client.CreateServiceAccount(ctx, id, "pipeline")

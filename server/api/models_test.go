@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,31 +40,6 @@ func TestModelIsReadWithItsBuilds(t *testing.T) {
 	wantStatus(t, res, http.StatusOK)
 	if got := decode[model.Model](t, res); !reflect.DeepEqual(got, created) {
 		t.Fatalf("read = %+v, want %+v", got, created)
-	}
-}
-
-func TestModelsAreListedWithTheirBuilds(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	created := registerModelDeclaring(t, server, org.key, "detector", []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}})
-
-	models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil))
-
-	if !reflect.DeepEqual(models, []model.Model{created}) {
-		t.Fatalf("models = %+v, want [%+v]", models, created)
-	}
-}
-
-func TestNewModelHasNoVersions(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
-
-	res := call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions", org.key, nil)
-
-	wantStatus(t, res, http.StatusOK)
-	if got := strings.TrimSpace(string(res.body)); got != "[]" {
-		t.Fatalf("versions = %s, want []", got)
 	}
 }
 
@@ -103,45 +77,36 @@ func TestInvalidBuildsAreRefused(t *testing.T) {
 	}
 }
 
-func TestVersionIsListedOnlyOnceItsArchiveIsStored(t *testing.T) {
+func TestVersionsAreListedNewestFirstWithoutTheirBuilds(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
-	archive := bigArchive(t, 6*mib)
-	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	first := createVersion(t, server, org.key, modelID, "v1")
+	second := createVersion(t, server, org.key, modelID, "v2")
 
-	wantStatus(t, chunk(t, server, links.URL, 0, len(archive), archive[:5*mib]), http.StatusNoContent)
-	if versions := listVersions(t, server, org.key, modelID); len(versions) != 0 {
-		t.Fatalf("versions after the first chunk = %+v, want none", versions)
-	}
-	res := chunk(t, server, links.URL, 5*mib, len(archive), archive[5*mib:])
+	res := call(t, http.MethodGet, versionsURL(server, modelID), org.key, nil)
 
-	wantStatus(t, res, http.StatusCreated)
-	stored := decode[model.Version](t, res)
-	want := model.Version{ID: links.ID, Name: "v1", Size: int64(len(archive)), SHA256: checksum(archive), CreatedAt: stored.CreatedAt}
-	if stored != want {
-		t.Fatalf("stored = %+v, want %+v", stored, want)
+	wantStatus(t, res, http.StatusOK)
+	listed := func(v model.Version) map[string]any {
+		return map[string]any{"id": v.ID, "name": v.Name, "created_at": v.CreatedAt.Format(time.RFC3339Nano)}
 	}
-	listed := []map[string]any{{"id": want.ID, "name": want.Name, "size": float64(want.Size), "sha256": want.SHA256, "created_at": want.CreatedAt.Format(time.RFC3339Nano)}}
-	if versions := decode[[]map[string]any](t, call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions", org.key, nil)); !reflect.DeepEqual(versions, listed) {
-		t.Fatalf("versions = %+v, want %+v", versions, listed)
+	if got, want := decode[[]map[string]any](t, res), []map[string]any{listed(second), listed(first)}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("versions = %+v, want %+v", got, want)
 	}
 }
 
-func TestNamesAreNotUnique(t *testing.T) {
+func TestVersionWithoutBuildsIsReadWithAnEmptyBuildList(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	firstModel := registerModel(t, server, org.key, "detector")
-	secondModel := registerModel(t, server, org.key, "detector")
+	modelID := newModel(t, server, org.key, "detector")
+	created := createVersion(t, server, org.key, modelID, "v1")
 
-	first := upload(t, server, org.key, firstModel.ID, "v1", newArchive())
-	second := upload(t, server, org.key, firstModel.ID, "v1", newArchive())
+	res := call(t, http.MethodGet, versionURL(server, modelID, created.ID), org.key, nil)
 
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{firstModel, secondModel}) {
-		t.Fatalf("models = %+v, want [%+v %+v]", models, firstModel, secondModel)
-	}
-	if versions := listVersions(t, server, org.key, firstModel.ID); !reflect.DeepEqual(versions, []model.Version{first, second}) {
-		t.Fatalf("versions = %+v, want [%+v %+v]", versions, first, second)
+	wantStatus(t, res, http.StatusOK)
+	want := map[string]any{"id": created.ID, "name": "v1", "created_at": created.CreatedAt.Format(time.RFC3339Nano), "builds": []any{}}
+	if got := decode[map[string]any](t, res); !reflect.DeepEqual(got, want) {
+		t.Fatalf("version = %+v, want %+v", got, want)
 	}
 }
 
@@ -161,52 +126,55 @@ func TestModelsAreListedByName(t *testing.T) {
 func TestUploadedFileIsFetchedByteIdenticalWithItsSizeAndChecksum(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	for _, kind := range fileKinds {
-		t.Run(kind.name, func(t *testing.T) {
-			tg := kind.target(t, server, org)
-			archive := newArchive()
-			stored := decode[struct{ ID string }](t, tg.upload(t, server, org.key, archive))
+	tg := newTarget(t, server, org)
+	archive := newArchive()
+	stored := decode[struct{ ID string }](t, tg.upload(t, server, org.key, archive))
 
-			got := call(t, http.MethodGet, tg.fileURL(stored.ID), org.key, nil)
+	got := call(t, http.MethodGet, tg.fileURL(stored.ID), org.key, nil)
 
-			wantStatus(t, got, http.StatusOK)
-			if !bytes.Equal(got.body, archive) || got.header.Get("Kourou-Sha256") != checksum(archive) || got.header.Get("Content-Length") != strconv.Itoa(len(archive)) {
-				t.Fatalf("file = %q (sha %s, length %s), want %q (sha %s, length %d)", got.body, got.header.Get("Kourou-Sha256"), got.header.Get("Content-Length"), archive, checksum(archive), len(archive))
-			}
-		})
+	wantStatus(t, got, http.StatusOK)
+	if !bytes.Equal(got.body, archive) || got.header.Get("Kourou-Sha256") != checksum(archive) || got.header.Get("Content-Length") != strconv.Itoa(len(archive)) {
+		t.Fatalf("file = %q (sha %s, length %s), want %q (sha %s, length %d)", got.body, got.header.Get("Kourou-Sha256"), got.header.Get("Content-Length"), archive, checksum(archive), len(archive))
 	}
 }
 
-func TestDeletedVersionIsGone(t *testing.T) {
+func TestDeletedVersionLeavesTheListAndItsModelStays(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
-	kept := upload(t, server, org.key, modelID, "kept", newArchive())
-	deleted := upload(t, server, org.key, modelID, "deleted", newArchive())
+	created := registerModel(t, server, org.key, "detector")
+	kept := createVersion(t, server, org.key, created.ID, "kept")
+	deleted := createVersion(t, server, org.key, created.ID, "deleted")
 
-	wantStatus(t, call(t, http.MethodDelete, server.URL+"/models/"+modelID+"/versions/"+deleted.ID, org.key, nil), http.StatusNoContent)
-	drain(t)
+	first := call(t, http.MethodDelete, versionURL(server, created.ID, deleted.ID), org.key, nil)
+	again := call(t, http.MethodDelete, versionURL(server, created.ID, deleted.ID), org.key, nil)
+	afterOne := listVersions(t, server, org.key, created.ID)
+	wantStatus(t, call(t, http.MethodDelete, versionURL(server, created.ID, kept.ID), org.key, nil), http.StatusNoContent)
 
-	wantEmptyBucket(t, versionPrefix(org, deleted.ID))
-	wantStatus(t, call(t, http.MethodGet, archiveURL(server, modelID, deleted.ID), org.key, nil), http.StatusNotFound)
-	wantStatus(t, call(t, http.MethodDelete, server.URL+"/models/"+modelID+"/versions/"+deleted.ID, org.key, nil), http.StatusNotFound)
-	if versions := listVersions(t, server, org.key, modelID); !reflect.DeepEqual(versions, []model.Version{kept}) {
-		t.Fatalf("versions = %+v, want only [%+v]", versions, kept)
+	wantStatus(t, first, http.StatusNoContent)
+	wantStatus(t, again, http.StatusNotFound)
+	if !reflect.DeepEqual(afterOne, []model.Version{kept}) {
+		t.Fatalf("versions = %+v, want only [%+v]", afterOne, kept)
+	}
+	if versions := listVersions(t, server, org.key, created.ID); len(versions) != 0 || versions == nil {
+		t.Fatalf("versions after deleting the last = %+v, want []", versions)
+	}
+	if found := decode[model.Model](t, call(t, http.MethodGet, modelURL(server, created.ID), org.key, nil)); !reflect.DeepEqual(found, created) {
+		t.Fatalf("model = %+v, want %+v kept", found, created)
 	}
 }
 
 func TestPutOfAStoredFileIsRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
+	tg := newTarget(t, server, org)
 	archive := newArchive()
-	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	links := tg.start(t, org.key, archive)
 	wantStatus(t, put(t, server, links.URL, archive), http.StatusCreated)
 
 	res := put(t, server, links.URL, newArchive())
 
 	wantStatus(t, res, http.StatusConflict)
-	if got := call(t, http.MethodGet, archiveURL(server, modelID, links.ID), org.key, nil); !bytes.Equal(got.body, archive) {
+	if got := call(t, http.MethodGet, tg.fileURL(links.ID), org.key, nil); !bytes.Equal(got.body, archive) {
 		t.Fatalf("archive = %q, want %q", got.body, archive)
 	}
 }
@@ -214,9 +182,8 @@ func TestPutOfAStoredFileIsRefused(t *testing.T) {
 func TestConcurrentPutsOfOneFileStoreOne(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
 	archive := newArchive()
-	links := startUpload(t, server, org.key, modelID, "v1", archive)
+	links := newTarget(t, server, org).start(t, org.key, archive)
 	requests := []*http.Request{chunkRequest(t, server, links.URL, 0, len(archive), archive), chunkRequest(t, server, links.URL, 0, len(archive), archive)}
 	statuses := make([]int, len(requests))
 	errs := make([]error, len(requests))
@@ -251,7 +218,7 @@ func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 	versions := "/models/" + modelID + "/versions"
-	builds := versions + "/" + upload(t, server, org.key, modelID, "v1", newArchive()).ID + "/builds"
+	builds := versions + "/" + createVersion(t, server, org.key, modelID, "v1").ID + "/builds"
 	with := func(body map[string]any, field string, value any) map[string]any {
 		body[field] = value
 		if value == nil {
@@ -265,13 +232,11 @@ func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 		body   map[string]any
 		reason string
 	}{
-		{"model name", "/models", map[string]any{"name": " detector"}, "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
-		{"version name", versions, with(startRequest("v1", newArchive()), "name", ""), "invalid request: name must be 1 to 64 characters, with no control character or surrounding space"},
-		{"checksum", versions, with(startRequest("v1", newArchive()), "sha256", "abc"), "invalid upload: checksum must be 64 hex characters of SHA-256"},
-		{"size under 1 byte", versions, with(startRequest("v1", newArchive()), "size", 0), "invalid upload: size must be at least 1 byte"},
-		{"two-file field", versions, with(startRequest("v1", newArchive()), "weights_sha256", checksum(newArchive())), "invalid request: expected a JSON object with only the documented fields"},
-		{"upload lifetime under 1 hour", versions, with(startRequest("v1", newArchive()), "upload_lifetime", 3599), "invalid upload: upload lifetime must be 3600 to 2592000 seconds"},
-		{"upload lifetime over 30 days", versions, with(startRequest("v1", newArchive()), "upload_lifetime", 2592001), "invalid upload: upload lifetime must be 3600 to 2592000 seconds"},
+		{"version file field", versions, map[string]any{"name": "v1", "sha256": checksum(newArchive())}, "invalid request: expected a JSON object with only the documented fields"},
+		{"checksum", builds, with(buildRequest(newArchive()), "sha256", "abc"), "invalid upload: checksum must be 64 hex characters of SHA-256"},
+		{"size under 1 byte", builds, with(buildRequest(newArchive()), "size", 0), "invalid upload: size must be at least 1 byte"},
+		{"upload lifetime under 1 hour", builds, with(buildRequest(newArchive()), "upload_lifetime", 3599), "invalid upload: upload lifetime must be 3600 to 2592000 seconds"},
+		{"upload lifetime over 30 days", builds, with(buildRequest(newArchive()), "upload_lifetime", 2592001), "invalid upload: upload lifetime must be 3600 to 2592000 seconds"},
 		{"missing runtime", builds, with(buildRequest(newArchive()), "runtime", nil), "invalid upload: runtime must be one of onnxruntime, litert, executorch"},
 		{"unsupported runtime", builds, with(buildRequest(newArchive()), "runtime", "tflite"), "invalid upload: runtime must be one of onnxruntime, litert, executorch"},
 		{"unsupported quantization", builds, with(buildRequest(newArchive()), "quantization", "int2"), "invalid upload: quantization must be one of fp32, fp16, int8, int4"},
@@ -289,23 +254,25 @@ func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 	}
 }
 
-func TestStartingAnUploadOnAMissingModelOrAnUnstoredVersionIsNotFound(t *testing.T) {
+func TestCreatingAVersionOrBuildUnderAMissingParentIsNotFound(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)
 	foreignModel := newModel(t, server, owner.key, "detector")
-	foreignVersion := upload(t, server, owner.key, foreignModel, "v1", newArchive())
+	foreignVersion := createVersion(t, server, owner.key, foreignModel, "v1")
 	modelID, otherModelID := newModel(t, server, other.key, "detector"), newModel(t, server, other.key, "classifier")
-	uploading := startUpload(t, server, other.key, modelID, "v1", newArchive())
-	otherModelsVersion := upload(t, server, other.key, otherModelID, "v1", newArchive())
+	otherModelsVersion := createVersion(t, server, other.key, otherModelID, "v1")
+	deletedModel := newModel(t, server, other.key, "deleted")
+	wantStatus(t, call(t, http.MethodDelete, modelURL(server, deletedModel), other.key, nil), http.StatusNoContent)
+	version := map[string]any{"name": "v1"}
 	tests := []struct {
 		name string
 		path string
 		body map[string]any
 	}{
-		{"version on another organisation's model", "/models/" + foreignModel + "/versions", startRequest("v1", newArchive())},
-		{"version on an unknown model", "/models/" + uuid.NewV7().String() + "/versions", startRequest("v1", newArchive())},
-		{"version on a malformed model", "/models/not-a-uuid/versions", startRequest("v1", newArchive())},
-		{"build on a version still uploading", "/models/" + modelID + "/versions/" + uploading.ID + "/builds", buildRequest(newArchive())},
+		{"version on another organisation's model", "/models/" + foreignModel + "/versions", version},
+		{"version on an unknown model", "/models/" + uuid.NewV7().String() + "/versions", version},
+		{"version on a deleted model", "/models/" + deletedModel + "/versions", version},
+		{"version on a malformed model", "/models/not-a-uuid/versions", version},
 		{"build on another model's version", "/models/" + modelID + "/versions/" + otherModelsVersion.ID + "/builds", buildRequest(newArchive())},
 		{"build on another organisation's version", "/models/" + foreignModel + "/versions/" + foreignVersion.ID + "/builds", buildRequest(newArchive())},
 		{"build on a malformed version", "/models/" + modelID + "/versions/not-a-uuid/builds", buildRequest(newArchive())},
@@ -319,13 +286,18 @@ func TestStartingAnUploadOnAMissingModelOrAnUnstoredVersionIsNotFound(t *testing
 	}
 }
 
-func TestOtherOrganisationsMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
+func TestOtherOrganisationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)
 	modelID := newModel(t, server, owner.key, "detector")
-	stored := upload(t, server, owner.key, modelID, "v1", newArchive())
-	pending := startUpload(t, server, owner.key, modelID, "v2", newArchive())
+	stored := createVersion(t, server, owner.key, modelID, "v1")
+	sibling := createVersion(t, server, owner.key, modelID, "v2")
 	otherModelID := newModel(t, server, owner.key, "classifier")
+	deletedVersion := createVersion(t, server, owner.key, modelID, "v3")
+	wantStatus(t, call(t, http.MethodDelete, versionURL(server, modelID, deletedVersion.ID), owner.key, nil), http.StatusNoContent)
+	deletedModel := newModel(t, server, owner.key, "deleted")
+	orphan := createVersion(t, server, owner.key, deletedModel, "v1")
+	wantStatus(t, call(t, http.MethodDelete, modelURL(server, deletedModel), owner.key, nil), http.StatusNoContent)
 	tg := buildTarget(server, owner, modelID, stored.ID)
 	storedBuild := decode[model.Build](t, tg.upload(t, server, owner.key, newArchive()))
 	pendingBuild := tg.start(t, owner.key, newArchive())
@@ -347,7 +319,7 @@ func TestOtherOrganisationsMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testi
 	} {
 		buildAnswers = append(buildAnswers,
 			answer{route.name + " another organisation's build", other.key, route.method, builds + route.id + route.suffix, "/models/" + missing + "/versions/" + missing + "/builds/" + missing + route.suffix},
-			answer{route.name + " a build under another version", owner.key, route.method, "/models/" + modelID + "/versions/" + pending.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
+			answer{route.name + " a build under another version", owner.key, route.method, "/models/" + modelID + "/versions/" + sibling.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
 			answer{route.name + " a build under another model", owner.key, route.method, "/models/" + otherModelID + "/versions/" + stored.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
 			answer{route.name + " a malformed build", owner.key, route.method, builds + "not-a-uuid" + route.suffix, missingBuilds + route.suffix},
 		)
@@ -355,18 +327,17 @@ func TestOtherOrganisationsMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testi
 	tests := append([]answer{
 		{"read another organisation's model", other.key, http.MethodGet, "/models/" + modelID, "/models/" + missing},
 		{"read a malformed model", owner.key, http.MethodGet, "/models/not-a-uuid", "/models/" + missing},
-		{"fetch another organisation's", other.key, http.MethodGet, "/models/" + modelID + "/versions/" + stored.ID + "/archive", "/models/" + missing + "/versions/" + missing + "/archive"},
-		{"list another organisation's", other.key, http.MethodGet, "/models/" + modelID + "/versions", "/models/" + missing + "/versions"},
-		{"delete another organisation's", other.key, http.MethodDelete, "/models/" + modelID + "/versions/" + stored.ID, "/models/" + missing + "/versions/" + missing},
-		{"read another organisation's upload", other.key, http.MethodGet, "/models/" + modelID + "/versions/" + pending.ID + "/upload", "/models/" + missing + "/versions/" + missing + "/upload"},
-		{"cancel another organisation's upload", other.key, http.MethodDelete, "/models/" + modelID + "/versions/" + pending.ID + "/upload", "/models/" + missing + "/versions/" + missing + "/upload"},
-		{"fetch a malformed version", owner.key, http.MethodGet, "/models/" + modelID + "/versions/not-a-uuid/archive", "/models/" + modelID + "/versions/" + missing + "/archive"},
-		{"list a malformed model", owner.key, http.MethodGet, "/models/not-a-uuid/versions", "/models/" + missing + "/versions"},
+		{"list another organisation's versions", other.key, http.MethodGet, "/models/" + modelID + "/versions", "/models/" + missing + "/versions"},
+		{"read another organisation's version", other.key, http.MethodGet, "/models/" + modelID + "/versions/" + stored.ID, "/models/" + missing + "/versions/" + missing},
+		{"delete another organisation's version", other.key, http.MethodDelete, "/models/" + modelID + "/versions/" + stored.ID, "/models/" + missing + "/versions/" + missing},
+		{"list the versions of a malformed model", owner.key, http.MethodGet, "/models/not-a-uuid/versions", "/models/" + missing + "/versions"},
+		{"read a malformed version", owner.key, http.MethodGet, "/models/" + modelID + "/versions/not-a-uuid", "/models/" + modelID + "/versions/" + missing},
 		{"delete a malformed version", owner.key, http.MethodDelete, "/models/" + modelID + "/versions/not-a-uuid", "/models/" + modelID + "/versions/" + missing},
-		{"fetch a version under another model", owner.key, http.MethodGet, "/models/" + otherModelID + "/versions/" + stored.ID + "/archive", "/models/" + modelID + "/versions/" + missing + "/archive"},
+		{"read a version under another model", owner.key, http.MethodGet, "/models/" + otherModelID + "/versions/" + stored.ID, "/models/" + modelID + "/versions/" + missing},
 		{"delete a version under another model", owner.key, http.MethodDelete, "/models/" + otherModelID + "/versions/" + stored.ID, "/models/" + modelID + "/versions/" + missing},
-		{"list another organisation's builds", other.key, http.MethodGet, "/models/" + modelID + "/versions/" + stored.ID + "/builds", "/models/" + missing + "/versions/" + missing + "/builds"},
-		{"list the builds of a malformed version", owner.key, http.MethodGet, "/models/" + modelID + "/versions/not-a-uuid/builds", "/models/" + modelID + "/versions/" + missing + "/builds"},
+		{"read a deleted version", owner.key, http.MethodGet, "/models/" + modelID + "/versions/" + deletedVersion.ID, "/models/" + modelID + "/versions/" + missing},
+		{"read a version of a deleted model", owner.key, http.MethodGet, "/models/" + deletedModel + "/versions/" + orphan.ID, "/models/" + missing + "/versions/" + missing},
+		{"delete a version of a deleted model", owner.key, http.MethodDelete, "/models/" + deletedModel + "/versions/" + orphan.ID, "/models/" + missing + "/versions/" + missing},
 	}, buildAnswers...)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -378,8 +349,7 @@ func TestOtherOrganisationsMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testi
 			}
 		})
 	}
-	wantStatus(t, call(t, http.MethodGet, archiveURL(server, modelID, stored.ID), owner.key, nil), http.StatusOK)
-	wantStatus(t, call(t, http.MethodGet, server.URL+"/models/"+modelID+"/versions/"+pending.ID+"/upload", owner.key, nil), http.StatusOK)
+	wantStatus(t, call(t, http.MethodGet, versionURL(server, modelID, stored.ID), owner.key, nil), http.StatusOK)
 	wantStatus(t, call(t, http.MethodGet, server.URL+builds+storedBuild.ID+"/file", owner.key, nil), http.StatusOK)
 	wantStatus(t, call(t, http.MethodGet, server.URL+builds+pendingBuild.ID+"/upload", owner.key, nil), http.StatusOK)
 }

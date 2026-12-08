@@ -20,7 +20,7 @@ import (
 )
 
 var (
-	organisationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "ARCHIVE", "SIZE"}
+	organisationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE"}
 	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN"}
 )
 
@@ -133,12 +133,12 @@ func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
 
 	org := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name))
 	orgID, orgCreated := serverFields(t, org)
-	wantEqual(t, org, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_archive_size": nil})
+	wantEqual(t, org, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_file_size": nil})
 
 	capped := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-cap", orgID, fmt.Sprint(mib)))
-	wantEqual(t, capped, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_archive_size": float64(mib)})
+	wantEqual(t, capped, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_file_size": float64(mib)})
 	reset := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-cap", orgID, "default"))
-	wantEqual(t, reset, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_archive_size": nil})
+	wantEqual(t, reset, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_file_size": nil})
 
 	created := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "service-accounts", "create", orgID, "pipeline"))
 	id, accountCreated := serverFields(t, created)

@@ -31,36 +31,25 @@ func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
 	db, _ := migratedDatabase(t)
 	repo, orgID := db.Models(), defaultOrganisation(t, db)
-	m, err := repo.CreateModel(context.Background(), orgID, "detector", onnxBuild)
+	m, err := repo.CreateModel(context.Background(), orgID, "detector", "detector", onnxBuild)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return db, repo, orgID, m.ID
 }
 
-func pendingVersion(t *testing.T, repo model.Repository, orgID, modelID string, uploadExpiresAt time.Time) (model.Version, model.Upload) {
+func newVersion(t *testing.T, repo model.Repository, orgID, modelID string) model.Version {
 	t.Helper()
-	v := model.Version{ID: uuid.NewV7().String(), Name: "v1", SHA256: "archive"}
-	archive := model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
-	if err := repo.CreateVersion(context.Background(), orgID, modelID, v, uploadExpiresAt, archive); err != nil {
-		t.Fatal(err)
-	}
-	return v, archive
-}
-
-func storedVersion(t *testing.T, repo model.Repository, orgID, modelID string) model.Version {
-	t.Helper()
-	v, archive := pendingVersion(t, repo, orgID, modelID, time.Now().Add(time.Hour))
-	stored, err := repo.StoreFile(context.Background(), model.FileRef{ModelID: modelID, VersionID: v.ID}, archive.Size, archive.Object)
+	v, err := repo.CreateVersion(context.Background(), orgID, modelID, model.Version{ID: uuid.NewV7().String(), Name: uuid.NewV7().String()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return stored
+	return v
 }
 
 func pendingBuild(t *testing.T, repo model.Repository, orgID, modelID string, uploadExpiresAt time.Time) (model.FileRef, model.Upload) {
 	t.Helper()
-	v := storedVersion(t, repo, orgID, modelID)
+	v := newVersion(t, repo, orgID, modelID)
 	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 	file := model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
@@ -70,41 +59,19 @@ func pendingBuild(t *testing.T, repo model.Repository, orgID, modelID string, up
 	return f, file
 }
 
-var fileKinds = []struct {
-	file    string
-	pending func(t *testing.T, repo model.Repository, orgID, modelID string, uploadExpiresAt time.Time) (model.FileRef, model.Upload)
-	store   func(ctx context.Context, repo model.Repository, f model.FileRef, u model.Upload) error
-}{
-	{model.FileArchive, func(t *testing.T, repo model.Repository, orgID, modelID string, uploadExpiresAt time.Time) (model.FileRef, model.Upload) {
-		v, archive := pendingVersion(t, repo, orgID, modelID, uploadExpiresAt)
-		return model.FileRef{ModelID: modelID, VersionID: v.ID}, archive
-	}, func(ctx context.Context, repo model.Repository, f model.FileRef, u model.Upload) error {
-		_, err := repo.StoreFile(ctx, f, u.Size, u.Object)
-		return err
-	}},
-	{model.FileBuild, pendingBuild, func(ctx context.Context, repo model.Repository, f model.FileRef, u model.Upload) error {
-		_, err := repo.StoreBuild(ctx, f, u.Size, u.Object)
-		return err
-	}},
-}
-
 func TestUploadPastItsLifetimeIsCancelledBeforeTheSweep(t *testing.T) {
 	ctx := context.Background()
 	_, repo, orgID, modelID := modelSchema(t)
-	for _, kind := range fileKinds {
-		t.Run(kind.file, func(t *testing.T) {
-			f, file := kind.pending(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
-			received := file
-			received.Received = file.Size
+	f, file := pendingBuild(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
+	received := file
+	received.Received = file.Size
 
-			pending, pendingErr := repo.PendingFile(ctx, f)
-			progressErr := repo.SaveProgress(ctx, f, 0, received)
-			storeErr := kind.store(ctx, repo, f, file)
+	pending, pendingErr := repo.PendingFile(ctx, f)
+	progressErr := repo.SaveProgress(ctx, f, 0, received)
+	_, storeErr := repo.StoreBuild(ctx, f, file.Size, file.Object)
 
-			if pendingErr != nil || !pending.Cancelled || !errors.Is(progressErr, model.ErrCancelled) || !errors.Is(storeErr, model.ErrCancelled) {
-				t.Fatalf("cancelled = %v (%v), save progress = %v, store = %v, want true and upload cancelled twice", pending.Cancelled, pendingErr, progressErr, storeErr)
-			}
-		})
+	if pendingErr != nil || !pending.Cancelled || !errors.Is(progressErr, model.ErrCancelled) || !errors.Is(storeErr, model.ErrCancelled) {
+		t.Fatalf("cancelled = %v (%v), save progress = %v, store = %v, want true and upload cancelled twice", pending.Cancelled, pendingErr, progressErr, storeErr)
 	}
 }
 
@@ -120,7 +87,7 @@ func TestBuildPastItsLifetimeFreesItsRuntimeAndQuantizationAtOnce(t *testing.T) 
 	if err != nil {
 		t.Fatalf("CreateBuild = %v, want the expired build's pair free", err)
 	}
-	want := []model.Abandoned{{OrganisationID: orgID, VersionID: expired.VersionID, File: model.FileBuild, Object: file.Object, StorageUploadID: file.StorageUploadID}}
+	want := []model.Abandoned{{OrganisationID: orgID, VersionID: expired.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID}}
 	if queued := queuedPurges(t, db); !reflect.DeepEqual(queued, want) {
 		t.Fatalf("queued files = %+v, want the expired build's: %+v", queued, want)
 	}
@@ -144,7 +111,7 @@ func waitUntilBlockedBy(t *testing.T, db *DB, holder int) {
 func TestModelDeletionChosenAsADeadlockVictimIsRetried(t *testing.T) {
 	ctx := context.Background()
 	db, repo, orgID, modelID := modelSchema(t)
-	v, _ := pendingVersion(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+	f, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
 	other, err := db.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +121,7 @@ func TestModelDeletionChosenAsADeadlockVictimIsRetried(t *testing.T) {
 	if err := other.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := other.Exec(ctx, "SELECT 1 FROM uploads WHERE version_id = $1 FOR UPDATE", v.ID); err != nil {
+	if _, err := other.Exec(ctx, "SELECT 1 FROM uploads WHERE id = $1 FOR UPDATE", f.BuildID); err != nil {
 		t.Fatal(err)
 	}
 	deleted := make(chan error, 1)
@@ -163,7 +130,7 @@ func TestModelDeletionChosenAsADeadlockVictimIsRetried(t *testing.T) {
 	}()
 	waitUntilBlockedBy(t, db, holder)
 
-	_, lockErr := other.Exec(ctx, "SELECT 1 FROM versions WHERE id = $1 FOR UPDATE", v.ID)
+	_, lockErr := other.Exec(ctx, "SELECT 1 FROM versions WHERE id = $1 FOR UPDATE", f.VersionID)
 	commitErr := other.Commit(ctx)
 	deleteErr := <-deleted
 
@@ -189,7 +156,7 @@ func queuedPurges(t *testing.T, db *DB) []model.Abandoned {
 		}
 	}
 	slices.SortFunc(queued, func(a, b model.Abandoned) int {
-		return cmp.Or(strings.Compare(a.VersionID, b.VersionID), strings.Compare(a.File, b.File))
+		return cmp.Or(strings.Compare(a.VersionID, b.VersionID), strings.Compare(a.Object, b.Object))
 	})
 	return queued
 }
@@ -199,13 +166,11 @@ func TestConcurrentSweepsQueueEachExpiredUploadsFilesOnce(t *testing.T) {
 	db, repo, orgID, modelID := modelSchema(t)
 	var want []model.Abandoned
 	for range 2 {
-		for _, kind := range fileKinds {
-			f, file := kind.pending(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
-			want = append(want, model.Abandoned{OrganisationID: orgID, VersionID: f.VersionID, File: kind.file, Object: file.Object, StorageUploadID: file.StorageUploadID})
-		}
+		f, file := pendingBuild(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
+		want = append(want, model.Abandoned{OrganisationID: orgID, VersionID: f.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID})
 	}
 	slices.SortFunc(want, func(a, b model.Abandoned) int {
-		return cmp.Or(strings.Compare(a.VersionID, b.VersionID), strings.Compare(a.File, b.File))
+		return cmp.Or(strings.Compare(a.VersionID, b.VersionID), strings.Compare(a.Object, b.Object))
 	})
 
 	var wg sync.WaitGroup
@@ -226,7 +191,7 @@ func TestConcurrentSweepsQueueEachExpiredUploadsFilesOnce(t *testing.T) {
 func TestPurgeJobCarriesAtMostOneBatchOfFiles(t *testing.T) {
 	db, repo, orgID, modelID := modelSchema(t)
 	for range purgeBatchSize + 1 {
-		pendingVersion(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+		pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
 	}
 
 	if err := repo.DeleteModel(context.Background(), orgID, modelID); err != nil {

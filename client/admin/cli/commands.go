@@ -27,7 +27,7 @@ func setCap(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	o, err := s.client.SetArchiveCap(ctx, args[0], size)
+	o, err := s.client.SetFileCap(ctx, args[0], size)
 	if err != nil {
 		return err
 	}

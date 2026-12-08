@@ -1,0 +1,28 @@
+#!/usr/bin/env sh
+set -ef
+IFS='
+'
+
+files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.go')
+[ -n "$files" ] || exit 0
+
+unstaged=$(git diff --name-only -- $files)
+if [ -n "$unstaged" ]; then
+	echo "pre-commit: stage or stash the unstaged changes of these Go files first, so fixes never stage them:" >&2
+	echo "$unstaged" >&2
+	exit 1
+fi
+
+index=$(mktemp -d)
+patch=$(mktemp)
+trap 'rm -rf "$index" "$patch"' EXIT
+git checkout-index --all --prefix="$index/"
+git diff --cached -- $files >"$patch"
+
+(
+	cd "$index"
+	gofmt -w $files
+	golangci-lint run --fix --new-from-patch="$patch" --whole-files $(for f in $files; do echo "./$(dirname "$f")"; done | sort -u)
+)
+for f in $files; do cp "$index/$f" "$f"; done
+git add -- $files

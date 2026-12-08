@@ -32,7 +32,7 @@ func (b Build) validate() error {
 }
 
 func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, lifetimeSeconds int64) (UploadStatus, error) {
-	if !f.valid() {
+	if !f.validVersion() {
 		return UploadStatus{}, ErrNotFound
 	}
 	if err := b.validate(); err != nil {
@@ -41,6 +41,15 @@ func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, org
 	sha256, err := parseSHA256(b.SHA256)
 	if err != nil {
 		return UploadStatus{}, err
+	}
+	if b.Size < 1 {
+		return UploadStatus{}, fmt.Errorf("%w: size must be at least 1 byte", ErrInvalidUpload)
+	}
+	if lifetimeSeconds < minUploadLifetime || lifetimeSeconds > maxUploadLifetime {
+		return UploadStatus{}, fmt.Errorf("%w: upload lifetime must be %d to %d seconds", ErrInvalidUpload, minUploadLifetime, maxUploadLifetime)
+	}
+	if b.Size > maxSize {
+		return UploadStatus{}, fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, maxSize)
 	}
 	builds, err := repo.DeclaredBuilds(ctx, organisationID, f.ModelID)
 	if err != nil {
@@ -51,14 +60,23 @@ func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, org
 	}
 	b.ID, b.SHA256 = uuid.NewV7().String(), sha256
 	f.BuildID = b.ID
-	return start(ctx, storage, organisationID, f, b.Size, maxSize, lifetimeSeconds, func(expiresAt time.Time, u Upload) error {
-		return repo.CreateBuild(ctx, organisationID, f, b, expiresAt, u)
-	})
+	object := uuid.NewV7().String()
+	key := f.objectKey(organisationID, object)
+	uploadID, err := storage.CreateUpload(ctx, key)
+	if err != nil {
+		return UploadStatus{}, err
+	}
+	expiresAt := time.Now().Add(time.Duration(lifetimeSeconds) * time.Second).Truncate(time.Second).UTC()
+	if err := repo.CreateBuild(ctx, organisationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}); err != nil {
+		abort(ctx, storage, key, uploadID)
+		return UploadStatus{}, err
+	}
+	return UploadStatus{ID: f.BuildID, UploadExpiresAt: expiresAt, File: f}, nil
 }
 
-func ListBuilds(ctx context.Context, repo Repository, organisationID string, f FileRef) ([]Build, error) {
+func DeleteBuild(ctx context.Context, repo Repository, organisationID string, f FileRef) error {
 	if !f.valid() {
-		return nil, ErrNotFound
+		return ErrNotFound
 	}
-	return repo.ListBuilds(ctx, organisationID, f.ModelID, f.VersionID)
+	return repo.DeleteBuild(ctx, organisationID, f)
 }

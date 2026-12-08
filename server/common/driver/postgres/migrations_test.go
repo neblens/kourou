@@ -187,7 +187,7 @@ func TestResetRevertsOnlyItsServiceTablesAndReappliesItsMigrations(t *testing.T)
 	if _, err := db.pool.Exec(ctx, "INSERT INTO organisations (id, name) VALUES ($1, 'acme')", uuid.NewV7().String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Models().CreateModel(ctx, defaultOrganisation(t, db), "detector", onnxBuild); err != nil {
+	if _, err := db.Models().CreateModel(ctx, defaultOrganisation(t, db), "detector", "detector", onnxBuild); err != nil {
 		t.Fatal(err)
 	}
 
