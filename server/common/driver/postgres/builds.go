@@ -14,25 +14,27 @@ const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sh
 
 func (r models) CreateBuild(ctx context.Context, organisationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		_, err := cancel(ctx, tx, `UPDATE builds AS f SET cancelled_at = now() FROM versions v JOIN models m ON m.id = v.model_id
-			WHERE v.id = f.version_id AND m.organisation_id = $1 AND m.id = $2 AND v.id = $3 AND f.runtime = $4 AND f.quantization = $5
-			AND f.upload_expires_at <= now() AND `+fileUnfinished+` RETURNING f.id::text`,
-			organisationID, f.ModelID, f.VersionID, b.Runtime, b.Quantization)
+		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organisation_id = $1 AND m.id = $2 AND v.id = $3 FOR KEY SHARE OF v",
+			organisationID, f.ModelID, f.VersionID)
+		if err != nil {
+			return fmt.Errorf("lock version: %w", err)
+		}
+		if locked.RowsAffected() == 0 {
+			return model.ErrNotFound
+		}
+		_, err = cancel(ctx, tx, `UPDATE builds AS f SET cancelled_at = now()
+			WHERE f.version_id = $1 AND f.runtime = $2 AND f.quantization = $3 AND f.upload_expires_at <= now() AND `+fileUnfinished+` RETURNING f.id::text`,
+			f.VersionID, b.Runtime, b.Quantization)
 		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at)
-			SELECT $4, v.id, $5, $6, $7, $8 FROM versions v JOIN models m ON m.id = v.model_id
-			WHERE m.organisation_id = $1 AND m.id = $2 AND v.id = $3 FOR KEY SHARE OF v`,
-			organisationID, f.ModelID, f.VersionID, f.BuildID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt)
+		_, err = tx.Exec(ctx, "INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at) VALUES ($1, $2, $3, $4, $5, $6)",
+			f.BuildID, f.VersionID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt)
 		if isUniqueViolation(err) {
 			return model.ErrBuildExists
 		}
 		if err != nil {
 			return fmt.Errorf("insert build: %w", err)
-		}
-		if tag.RowsAffected() == 0 {
-			return model.ErrNotFound
 		}
 		return insertUpload(ctx, tx, f, u)
 	})
