@@ -111,15 +111,18 @@ func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
+	var size *int64
+	if req.MaxArchiveSize != nil {
+		var err error
+		if size, err = parseCap(req.MaxArchiveSize); err != nil {
+			return err
+		}
+	}
 	o, err := organisation.Find(r.Context(), a.Organisations, r.PathValue("org_id"))
 	if err != nil {
 		return err
 	}
 	if req.MaxArchiveSize != nil {
-		size, err := parseCap(req.MaxArchiveSize)
-		if err != nil {
-			return err
-		}
 		if o, err = a.Organisations.SetCap(r.Context(), o.ID, size); err != nil {
 			return err
 		}
