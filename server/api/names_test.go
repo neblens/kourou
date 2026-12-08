@@ -27,10 +27,21 @@ func wantRefusal(t *testing.T, res response, status int, reason string) {
 func TestModelNamesOfLettersDigitsSpacesUnderscoresAndHyphensAreAccepted(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	for _, name := range []string{"a", "Object Detector", "detector_v2-final", strings.Repeat("A", 64)} {
-		t.Run(name, func(t *testing.T) {
-			if got := registerModel(t, server, org.key, name).Name; got != name {
-				t.Fatalf("name = %q, want %q", got, name)
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{"one letter", "a", "a"},
+		{"space", "Object Detector", "Object Detector"},
+		{"underscore and hyphen", "detector_v2-final", "detector_v2-final"},
+		{"64 characters", strings.Repeat("A", 64), strings.Repeat("A", 64)},
+		{"surrounding spaces trimmed", " My Model ", "My Model"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := registerModel(t, server, org.key, tt.value).Name; got != tt.want {
+				t.Fatalf("name = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -44,6 +55,7 @@ func TestInvalidModelNamesAreRefused(t *testing.T) {
 		value string
 	}{
 		{"empty", ""},
+		{"only spaces", "   "},
 		{"dot", "detector.v1"},
 		{"slash", "detectors/v1"},
 		{"accented letter", "modèle"},
@@ -63,8 +75,8 @@ func TestInvalidModelNamesAreRefused(t *testing.T) {
 func TestModelNamesSharingASlugCollideInOneOrganisation(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	registerModel(t, server, org.key, "My Model")
-	for _, name := range []string{"My Model", "my_model", "my--model", "MY MODEL", "_my model-"} {
+	registerModel(t, server, org.key, "my-model")
+	for _, name := range []string{"My Model", "my_model", "my--model", "MY MODEL", "_my model-", " My Model "} {
 		t.Run(name, func(t *testing.T) {
 			res := call(t, http.MethodPost, server.URL+"/models", org.key, map[string]any{"name": name, "builds": everyBuild()})
 
@@ -130,10 +142,21 @@ func TestVersionNamesOfLettersDigitsDotsAndHyphensAreAccepted(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
-	for _, name := range []string{"1.2.0", "v1", "2026-12-rc1"} {
-		t.Run(name, func(t *testing.T) {
-			if got := createVersion(t, server, org.key, modelID, name).Name; got != name {
-				t.Fatalf("name = %q, want %q", got, name)
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{"dots", "0.9.1", "0.9.1"},
+		{"letter and digit", "v1", "v1"},
+		{"hyphens", "2026-12-rc1", "2026-12-rc1"},
+		{"case kept", "1.0-RC1", "1.0-RC1"},
+		{"surrounding spaces trimmed", " 1.2.0 ", "1.2.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := createVersion(t, server, org.key, modelID, tt.value).Name; got != tt.want {
+				t.Fatalf("name = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -162,24 +185,27 @@ func TestInvalidVersionNamesAreRefused(t *testing.T) {
 	}
 }
 
-func TestVersionNameTakenInItsModelIsAConflict(t *testing.T) {
+func TestVersionNameTakenInItsModelIgnoringCaseIsAConflict(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
-	createVersion(t, server, org.key, modelID, "v1")
+	tests := []struct {
+		name     string
+		existing string
+		value    string
+	}{
+		{"same name", "v1", "v1"},
+		{"other case", "1.0-RC1", "1.0-rc1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			modelID := newModel(t, server, org.key, tt.name)
+			createVersion(t, server, org.key, modelID, tt.existing)
 
-	res := call(t, http.MethodPost, versionsURL(server, modelID), org.key, map[string]string{"name": "v1"})
+			res := call(t, http.MethodPost, versionsURL(server, modelID), org.key, map[string]string{"name": tt.value})
 
-	wantRefusal(t, res, http.StatusConflict, model.ErrVersionNameTaken.Error())
-}
-
-func TestVersionNamesAreComparedCaseSensitively(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	modelID := newModel(t, server, org.key, "detector")
-	createVersion(t, server, org.key, modelID, "v1")
-
-	createVersion(t, server, org.key, modelID, "V1")
+			wantRefusal(t, res, http.StatusConflict, model.ErrVersionNameTaken.Error())
+		})
+	}
 }
 
 func TestAnotherModelMayReuseAVersionName(t *testing.T) {

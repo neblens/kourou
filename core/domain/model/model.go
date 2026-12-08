@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"time"
 	"uuid"
 )
@@ -19,7 +20,7 @@ var (
 	ErrUploadGone       = errors.New("storage upload gone")
 	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
 	ErrModelNameTaken   = errors.New("a model with this name, ignoring case, spaces, '_' and '-', already exists")
-	ErrVersionNameTaken = errors.New("a version with this name already exists in this model")
+	ErrVersionNameTaken = errors.New("a version with this name, ignoring case, already exists in this model")
 )
 
 type Model struct {
@@ -83,6 +84,7 @@ type Storage interface {
 }
 
 func CreateModel(ctx context.Context, repo Repository, organisationID, name string, builds []DeclaredBuild) (Model, error) {
+	name = strings.TrimSpace(name)
 	slug, err := modelSlug(name)
 	if err != nil {
 		return Model{}, err
@@ -111,6 +113,7 @@ func CreateVersion(ctx context.Context, repo Repository, organisationID, modelID
 	if !validID(modelID) {
 		return Version{}, ErrNotFound
 	}
+	name = strings.TrimSpace(name)
 	if err := validVersionName(name); err != nil {
 		return Version{}, err
 	}

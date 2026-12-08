@@ -35,7 +35,7 @@ CREATE TABLE api.versions (
 );
 
 CREATE INDEX versions_model_id ON api.versions (model_id, created_at);
-CREATE UNIQUE INDEX versions_model_id_name ON api.versions (model_id, name);
+CREATE UNIQUE INDEX versions_model_id_name ON api.versions (model_id, lower(name));
 
 CREATE TABLE api.builds (
   id uuid PRIMARY KEY,
