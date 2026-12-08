@@ -15,7 +15,7 @@ func TestCommandsRejectedBeforeTouchingTheDatabase(t *testing.T) {
 		want string
 	}{
 		{"reset without confirmation", []string{"migrate", "reset"}, "--yes"},
-		{"migrate without subcommand", []string{"migrate"}, "admin migrate [command]"},
+		{"migrate without subcommand", []string{"migrate"}, "up, down or reset"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

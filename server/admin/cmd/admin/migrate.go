@@ -16,7 +16,10 @@ func newMigrateCommand() *cobra.Command {
 		Use:   "migrate",
 		Short: "Apply or revert the migrations on DATABASE_URL",
 		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return errors.New(cmd.UsageString()) },
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.PrintErr(cmd.UsageString())
+			return errors.New("migrate needs a subcommand: up, down or reset")
+		},
 	}
 	var yes bool
 	reset := &cobra.Command{

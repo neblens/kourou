@@ -21,7 +21,7 @@ func main() {
 	err := newRootCommand().ExecuteContext(ctx)
 	stop()
 	if err != nil {
-		slog.Error("admin stopped", "error", err)
+		slog.Error("admin failed", "error", err)
 		os.Exit(1)
 	}
 }
