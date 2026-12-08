@@ -11,7 +11,7 @@
 ## Errors
 
 - An error body is `{"error": "<reason>"}`.
-- `400`: an invalid name, body, size, lifetime, checksum, runtime, quantization, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
+- `400`: an invalid name, body, declared builds, size, lifetime, checksum, runtime, quantization, build pair the model does not declare, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
 - `401`: a refused key, with an empty body.
 - `403`: an upload link that is wrong, expired or for another file, `{"error": "invalid or expired link"}`.
 - `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, a version not stored yet, or a tag value carried by no model on its storage route.
@@ -31,8 +31,9 @@
 
 | Route | Result |
 | ----- | ------ |
-| `POST /models` | Takes `{"name": "..."}`, registers a model and answers `201` with `id`, `name`, `created_at` and `tags` as `{}`. |
-| `GET /models` | Every registered model's `id`, `name`, `created_at` and `tags`, by name, or only those carrying one tag with `?tag=<key>=<value>`, see Tags. |
+| `POST /models` | Takes `{"name": "...", "builds": [...]}`, registers a model and answers `201` with `id`, `name`, `created_at`, `tags` as `{}` and `builds`, see Models. |
+| `GET /models` | Every registered model's `id`, `name`, `created_at`, `tags` and `builds`, by name, or only those carrying one tag with `?tag=<key>=<value>`, see Tags. |
+| `GET /models/{model_id}` | One model's `id`, `name`, `created_at`, `tags` and `builds`, or `404`. |
 | `DELETE /models/{model_id}` | Deletes the model with its versions, builds, unfinished uploads and tags and answers `204`, see Deletion. |
 | `PUT /models/{model_id}/tags/{key}` | Takes `{"value": "..."}`, sets or replaces the tag and answers `204`, see Tags. |
 | `DELETE /models/{model_id}/tags/{key}` | Removes the tag and answers `204`, also when the model lacks it. |
@@ -54,6 +55,24 @@
 | `GET /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | Streams the build, with `Content-Length` and `Kourou-Sha256`. |
 | `HEAD /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | The same headers, with no body. |
 | `DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}` | Answers `204`, the build answers `404` afterwards, and its file leaves the storage in the background. |
+
+### Models
+
+- `POST /models` takes `{"name", "builds"}`.
+- `builds` is a list of `{"runtime", "quantizations"}`, declaring the builds the model accepts.
+- `runtime` is one of `onnxruntime`, `litert` or `executorch`, and `quantizations` lists values among `fp32`, `fp16`, `int8` and `int4`.
+- A model declares at least one build, each with at least one quantization, and no runtime or quantization twice.
+- A refused declaration answers `400` with `{"error": "invalid builds: <reason>"}`, the reason being one of:
+  - `at least one build is required`, also when `builds` is missing.
+  - `runtime must be one of onnxruntime, litert, executorch`.
+  - `each build needs at least one quantization`.
+  - `quantization must be one of fp32, fp16, int8, int4`.
+  - `runtime onnxruntime is declared twice`, naming the runtime.
+  - `quantization int8 is declared twice for onnxruntime`, naming the quantization and the runtime.
+- Every model JSON, from create, list and get, carries `builds` as declared.
+- Declarations never change after creation.
+- `GET /models/{model_id}` answers `404` for a missing, malformed or other organisation's ID, with the same body.
+- Kourou never checks a file's content against its declaration.
 
 ### Upload
 
@@ -95,6 +114,7 @@
 - `POST .../builds` takes `{"runtime", "quantization", "sha256", "size"}` and the optional `upload_lifetime`, and an unknown field answers `400`.
 - `runtime` is required and one of `onnxruntime`, `litert` or `executorch`.
 - `quantization` is one of `fp32`, `fp16`, `int8` or `int4`, `fp32` when the field is absent, and an explicit empty string answers `400`.
+- The pair must be one the model declares, else `400` with `{"error": "invalid upload: model does not declare onnxruntime with fp16"}`, naming the runtime and quantization.
 - A version holds at most one build per runtime and quantization, and a second one answers `409` with `{"error": "a build with this runtime and quantization already exists"}`.
 - A build still uploading holds its pair until its upload is cancelled or past its lifetime, or its version or model is deleted.
 - It answers `201` with `id`, `url`, `expires_at` and `upload_expires_at`.
