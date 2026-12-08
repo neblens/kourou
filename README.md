@@ -89,6 +89,9 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): requirements, configuration, datab
 
 Run `make` alone to list every command.
 
+- A pre-commit hook formats the staged Go files and lints with fixes, re-staging what it fixed and blocking the commit on a remaining issue.
+- The dev container enables it, and `git config core.hooksPath .githooks` enables it elsewhere.
+
 ## Layout
 
 ```
