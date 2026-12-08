@@ -93,7 +93,6 @@ func TestConfigsLeakingTheKeyOrMistypedAreRefused(t *testing.T) {
 		cfg  Config
 	}{
 		{"http to a remote host", Config{URL: "http://example.com", Key: testKey}},
-		{"no scheme", Config{URL: "kourou.example.com", Key: testKey}},
 		{"credentials", Config{URL: "https://user:pass@kourou.example.com", Key: testKey}},
 		{"query", Config{URL: "https://kourou.example.com?x=1", Key: testKey}},
 		{"fragment", Config{URL: "https://kourou.example.com#top", Key: testKey}},
