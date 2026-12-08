@@ -34,6 +34,8 @@
 
 ## Client routes
 
+- Go programs call these routes through the SDK `client/kourou`, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
 | Route | Result |
 | ----- | ------ |
 | `POST /models` | Takes `{"name": "...", "builds": [...]}`, registers a model and answers `201` with `id`, `name`, `created_at`, `tags` as `{}` and `builds`, see Models. |
@@ -124,6 +126,7 @@
 - `quantization` is one of `fp32`, `fp16`, `int8` or `int4`, `fp32` when the field is absent, and an explicit empty string answers `400`.
 - The pair must be one the model declares, else `400` with `{"error": "invalid upload: model does not declare onnxruntime with fp16"}`, naming the runtime and quantization.
 - A version holds at most one build per runtime and quantization, and a second one answers `409` with `{"error": "a build with this runtime and quantization already exists"}`.
+- When the first one is still uploading, that `409` also carries its `build_id`, so a client whose answer to `POST` was lost resumes or cancels it.
 - A build still uploading holds its pair until its upload is cancelled or past its lifetime, or its version or model is deleted.
 - It answers `201` with `id`, `url`, `expires_at` and `upload_expires_at`.
 - It answers `404` when the version is deleted, another model's or another organisation's.

@@ -5,6 +5,7 @@ go 1.27
 require (
 	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.116.0
+	github.com/neblens/kourou/client v0.0.0
 	github.com/neblens/kourou/core v0.0.0
 	github.com/neblens/kourou/server/common v0.0.0
 	github.com/spf13/cobra v1.10.2
@@ -33,3 +34,5 @@ require (
 replace github.com/neblens/kourou/core => ../../core
 
 replace github.com/neblens/kourou/server/common => ../common
+
+replace github.com/neblens/kourou/client => ../../client

@@ -42,6 +42,10 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 		WriteJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": fmt.Sprintf("body larger than %d bytes", tooLarge.Limit)})
 		return
 	}
+	if unfinished, ok := errors.AsType[*model.UnfinishedBuildError](err); ok {
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "build_id": unfinished.BuildID})
+		return
+	}
 	for _, s := range statuses {
 		if errors.Is(err, s.err) {
 			WriteJSON(w, s.status, map[string]string{"error": err.Error()})

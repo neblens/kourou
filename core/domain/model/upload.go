@@ -108,6 +108,10 @@ func ReceiveRange(ctx context.Context, repo Repository, storage Storage, f FileR
 	return finish(ctx, repo, storage, f, key, before, after)
 }
 
+func ChunkFloor(total int64) int64 {
+	return max(minChunkSize, (total+maxNonFinalChunks-1)/maxNonFinalChunks)
+}
+
 func checkChunk(u Upload, chunk Range) error {
 	if chunk.Total != u.Size {
 		return fmt.Errorf("%w: total must be the declared size %d", ErrInvalidUpload, u.Size)
@@ -115,7 +119,7 @@ func checkChunk(u Upload, chunk Range) error {
 	if chunk.Start != u.Received {
 		return fmt.Errorf("%w: next expected byte is %d", ErrWrongOffset, u.Received)
 	}
-	floor := max(minChunkSize, (u.Size+maxNonFinalChunks-1)/maxNonFinalChunks)
+	floor := ChunkFloor(u.Size)
 	if chunk.Len() > maxChunkSize || (chunk.End+1 < chunk.Total && chunk.Len() < floor) {
 		return fmt.Errorf("%w: a chunk must be at most %d bytes, and at least %d unless it ends the file", ErrInvalidUpload, maxChunkSize, floor)
 	}

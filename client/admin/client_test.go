@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/neblens/kourou/client/internal/rest"
 )
 
 func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
@@ -14,7 +16,7 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 		t.Errorf("request %s %s sent, want none", r.Method, r.URL.Path)
 	}))
 	t.Cleanup(server.Close)
-	client := &Client{url: server.URL, http: server.Client()}
+	client := &Client{rest.Client{URL: server.URL, HTTP: server.Client()}}
 	calls := []struct {
 		name string
 		call func(ctx context.Context, id string) error

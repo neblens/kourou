@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 	"uuid"
 )
@@ -46,6 +47,11 @@ type Repository interface {
 	Register(ctx context.Context, organisationID, name string, keyHash []byte) (ServiceAccount, error)
 	List(ctx context.Context, organisationID string) ([]ServiceAccount, error)
 	Withdraw(ctx context.Context, organisationID, id string) error
+}
+
+func ValidKey(key string) bool {
+	digits, ok := strings.CutPrefix(key, keyPrefix)
+	return ok && len(digits) == 2*keyBytes && strings.Trim(digits, "0123456789abcdef") == ""
 }
 
 func Register(ctx context.Context, repo Repository, organisationID, name string) (ServiceAccount, string, error) {

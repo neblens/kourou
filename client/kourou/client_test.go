@@ -1,0 +1,152 @@
+package kourou
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/neblens/kourou/core/domain/model"
+)
+
+const (
+	testKey = "kou_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	id      = "0190a7f4-0000-7000-8000-000000000000"
+)
+
+func newTestClient(t *testing.T, url string) *Client {
+	t.Helper()
+	c, err := New(Config{URL: url, Key: testKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("request %s %s sent, want none", r.Method, r.URL.Path)
+	}))
+	t.Cleanup(server.Close)
+	c := newTestClient(t, server.URL)
+	file := strings.NewReader("x")
+	calls := []struct {
+		name string
+		call func(ctx context.Context, bad string) error
+	}{
+		{"model", func(ctx context.Context, bad string) error { _, err := c.Model(ctx, bad); return err }},
+		{"delete model", func(ctx context.Context, bad string) error { return c.DeleteModel(ctx, bad) }},
+		{"set tag model", func(ctx context.Context, bad string) error { return c.SetTag(ctx, bad, "team", "vision") }},
+		{"set tag key", func(ctx context.Context, bad string) error { return c.SetTag(ctx, id, bad, "vision") }},
+		{"remove tag", func(ctx context.Context, bad string) error { return c.RemoveTag(ctx, bad, "team") }},
+		{"key storage", func(ctx context.Context, bad string) error { _, err := c.KeyStorage(ctx, bad); return err }},
+		{"tag storage", func(ctx context.Context, bad string) error {
+			_, err := c.TagStorage(ctx, model.Tag{Key: "team", Value: bad})
+			return err
+		}},
+		{"create version", func(ctx context.Context, bad string) error { _, err := c.CreateVersion(ctx, bad, "v1"); return err }},
+		{"versions", func(ctx context.Context, bad string) error { _, err := c.Versions(ctx, bad); return err }},
+		{"version", func(ctx context.Context, bad string) error { _, err := c.Version(ctx, id, bad); return err }},
+		{"delete version", func(ctx context.Context, bad string) error { return c.DeleteVersion(ctx, id, bad) }},
+		{"delete build", func(ctx context.Context, bad string) error { return c.DeleteBuild(ctx, id, id, bad) }},
+		{"upload build", func(ctx context.Context, bad string) error {
+			_, err := c.UploadBuild(ctx, id, bad, NewBuild{Runtime: "onnxruntime"}, file, 1)
+			return err
+		}},
+		{"resume upload", func(ctx context.Context, bad string) error {
+			_, err := c.ResumeUpload(ctx, id, id, bad, file, 1)
+			return err
+		}},
+		{"upload state", func(ctx context.Context, bad string) error { _, err := c.UploadState(ctx, bad, id, id); return err }},
+		{"cancel upload", func(ctx context.Context, bad string) error { return c.CancelUpload(ctx, id, id, bad) }},
+		{"download", func(ctx context.Context, bad string) error { _, err := c.Download(ctx, id, id, bad); return err }},
+	}
+	var sent []string
+	for _, call := range calls {
+		for _, bad := range []string{"", ".", ".."} {
+			if err := call.call(t.Context(), bad); err == nil || !strings.Contains(err.Error(), "invalid id") {
+				sent = append(sent, fmt.Sprintf("%s %q: %v", call.name, bad, err))
+			}
+		}
+	}
+	if len(sent) > 0 {
+		t.Fatalf("ids not refused as invalid: %v", sent)
+	}
+}
+
+func TestConfigsReachingTheAPISafelyAreAccepted(t *testing.T) {
+	for _, url := range []string{"https://kourou.example.com", "https://kourou.example.com/api/", "http://127.0.0.1:3100", "http://localhost:3100", "http://[::1]:3100"} {
+		t.Run(url, func(t *testing.T) {
+			if _, err := New(Config{URL: url, Key: testKey}); err != nil {
+				t.Fatalf("New(%q) = %v, want accepted", url, err)
+			}
+		})
+	}
+}
+
+func TestConfigsLeakingTheKeyOrMistypedAreRefused(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  Config
+	}{
+		{"http to a remote host", Config{URL: "http://example.com", Key: testKey}},
+		{"credentials", Config{URL: "https://user:pass@kourou.example.com", Key: testKey}},
+		{"query", Config{URL: "https://kourou.example.com?x=1", Key: testKey}},
+		{"fragment", Config{URL: "https://kourou.example.com#top", Key: testKey}},
+		{"key without prefix", Config{URL: "https://kourou.example.com", Key: strings.TrimPrefix(testKey, "kou_")}},
+		{"key too short", Config{URL: "https://kourou.example.com", Key: testKey[:len(testKey)-1]}},
+		{"key not hex", Config{URL: "https://kourou.example.com", Key: testKey[:len(testKey)-1] + "g"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := New(tc.cfg); err == nil {
+				t.Fatalf("New(%+v) accepted, want refused", tc.cfg)
+			}
+		})
+	}
+}
+
+func TestRedirectIsNotFollowedSoTheKeyNeverLeaves(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("redirect followed to %s with Authorization %q", r.URL.Path, r.Header.Get("Authorization"))
+	}))
+	t.Cleanup(target.Close)
+	api := httptest.NewServer(http.RedirectHandler(target.URL+"/models", http.StatusFound))
+	t.Cleanup(api.Close)
+
+	_, err := newTestClient(t, api.URL).Models(t.Context(), nil)
+
+	if e, ok := err.(*Error); !ok || e.Status != http.StatusFound {
+		t.Fatalf("err = %v, want the redirect status %d", err, http.StatusFound)
+	}
+}
+
+func TestTagsWithReservedCharactersReachTheAPIIntact(t *testing.T) {
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.URL.EscapedPath()+" "+r.URL.Query().Get("tag"))
+		if r.URL.Path == "/models" {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(server.Close)
+	c := newTestClient(t, server.URL)
+	tag := model.Tag{Key: "team", Value: "vision/edge=1&x"}
+
+	if _, err := c.TagStorage(t.Context(), tag); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Models(t.Context(), &tag); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"/tags/team/vision%2Fedge=1&x/storage ", "/models team=vision/edge=1&x"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("requests = %q, want %q", got, want)
+	}
+}
