@@ -6,6 +6,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - [docs/DOMAIN.md](docs/DOMAIN.md): models, versions, tags and their rules.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the API, the admin process and open technical choices.
 - [docs/API.md](docs/API.md): the routes, headers and error shapes.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): how to run a real install.
 - [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) (Notion): the features, shaped as pitches.
 
 ## Start the API in the dev container
@@ -24,6 +25,7 @@ The dev container brings Go, golangci-lint, two Postgres servers (dev and test) 
 4. Check it answers: `curl -i http://localhost:3100/healthz`.
 
 - After a change to `.devcontainer/`, run **Dev Containers: Rebuild Container** to pick it up.
+- `make dev` and `make admin` connect as `kourou_api_login` and `kourou_admin_login`, which [postgres-init.sql](.devcontainer/postgres-init.sql) creates, while `make migrate-*` connects as the owner.
 - The API refuses to start while a migration is pending, or when `LINK_KEY` is missing or under 32 characters.
 - The admin process refuses to start while a migration is pending, or when a certificate has no ML-DSA key or a file is missing.
 
@@ -53,17 +55,9 @@ go run ./client/cmd/kouadm service-accounts create <org_id> pipeline
 - `kouadm profiles use <name>` makes a profile the default by writing its name to the `_default` file, and `--profile <name>` overrides it for one command.
 - Go programs can call the admin API with the `client/admin` package.
 
-## Issue a real install's certificates
+## Run a real install
 
-On a machine you trust, keeping the CA key there:
-
-1. Issue the CA: `kouadm certs ca <dir>`.
-2. Issue the admin server certificate: `kouadm certs server <dir> <host>...` (DNS names or IP addresses), then point `ADMIN_TLS_CERT`, `ADMIN_TLS_KEY` and `ADMIN_CLIENT_CA` at `<dir>/admin-server.pem`, `<dir>/admin-server.key` and `<dir>/ca.pem`.
-3. Issue an operator's profile: `kouadm certs profile <dir> <name> <url>`, which writes it into `KOUADM_HOME`.
-
-- The CA key must sit on the machine issuing profiles.
-- Renewal and revocation are not built yet.
-- `certs` never overwrites an existing file or profile.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): requirements, configuration, database users, upgrades and admin certificates.
 
 ## Services
 
@@ -71,11 +65,13 @@ On a machine you trust, keeping the CA key there:
 | ---------------------- | -------------------------------------------------------------------------------- | ----------------------------- |
 | API                    | http://localhost:3100                                                            | yes                           |
 | Admin API              | https://localhost:3101, mutual TLS                                               | no                            |
-| Dev database           | `postgres://kourou:kourou@postgres:5432/kourou`                                  | no                            |
+| Dev database           | `postgres://kourou:kourou@postgres:5432/kourou` (owner, for `migrate`), `kourou_api_login` and `kourou_admin_login` with password `kourou` | no |
 | Test and e2e databases | `postgres://kourou:kourou@postgres-test:5432/kourou_test` and `.../kourou_e2e`   | no                            |
 | S3 storage (SeaweedFS) | http://localhost:3900, bucket `kourou`, key `kourou` / `kourou`                  | no                            |
 
 - The connection settings are set as env vars in the container (`DATABASE_URL`, `S3_ENDPOINT`...), see [.devcontainer/compose.yaml](.devcontainer/compose.yaml).
+- `DATABASE_URL` is the owner, for `make migrate-*`, and `make dev` and `make admin` pass `API_DATABASE_URL` and `ADMIN_DATABASE_URL` as `DATABASE_URL` instead.
+- SeaweedFS shares the devcontainer network, with S3 on port 3900, never forwarded to the host.
 
 ## Commands
 
@@ -83,9 +79,9 @@ On a machine you trust, keeping the CA key there:
 | ---------------- | ----------------------------------------- |
 | `make dev`       | Start the API on port 3100.               |
 | `make admin`     | Start the admin process on port 3101 with dev certificates. |
-| `make migrate-up` | Apply pending migrations to `DATABASE_URL`, through the admin binary. |
-| `make migrate-down` | Revert the latest migration.            |
-| `make migrate-reset` | Revert every migration on `DATABASE_URL` and reapply them. |
+| `make migrate-up` | Apply the admin then the api pending migrations to `DATABASE_URL`. |
+| `make migrate-down` | Revert the latest api then the latest admin migration. |
+| `make migrate-reset` | Revert every admin and api migration on `DATABASE_URL` and reapply them. |
 | `make build`     | Build the binaries, `kouadm` included, into `bin/`. |
 | `make test`      | Run the tests.                            |
 | `make lint-check` | Lint with golangci-lint.                 |
@@ -100,12 +96,13 @@ core/domain/                              domain packages, one per concept (mode
 client/admin/                             admin API Go library, and cli/ the kouadm commands
 client/cmd/kouadm/                        kouadm CLI entrypoint
 server/api/                               API module: routes, and cmd/api entrypoint
-server/admin/                             admin module: admin routes, and cmd/admin entrypoint, which also applies the migrations
+server/admin/                             admin module: admin routes, and cmd/admin entrypoint
 server/common/web/                        HTTP helpers shared by the API and the admin process
+server/common/migrate/                    the migrate command each binary runs on its own schema
 server/common/driver/postgres/            database driver: SQL queries
-server/common/driver/postgres/migrations/ SQL migrations
+server/common/driver/postgres/migrations/ SQL migrations, one folder per schema
 server/common/driver/storage/             storage drivers (s3, fs)
-docs/                                     product, domain and architecture
+docs/                                     product, domain, architecture and deployment
 ```
 
 ## License
