@@ -10,7 +10,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 
 ## Start the API in the dev container
 
-The dev container brings Go, golangci-lint, Rust (with clippy and rustfmt), two Postgres servers (dev and test) and SeaweedFS as S3 storage.
+The dev container brings Go, golangci-lint, two Postgres servers (dev and test) and SeaweedFS as S3 storage.
 
 1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
 2. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
@@ -29,7 +29,7 @@ The dev container brings Go, golangci-lint, Rust (with clippy and rustfmt), two 
 
 ## Try the admin API
 
-In a second terminal, start the admin process, which first issues dev ML-DSA certificates into `.certs/` with `kouadm certs` if missing:
+In a second terminal, start the admin process, which first issues dev ML-DSA certificates into `.certs/` if missing:
 
 ```bash
 make admin
@@ -40,8 +40,8 @@ curl and other OpenSSL clients never present an ML-DSA certificate, so they cann
 Use the `kouadm` CLI instead, whose `dev` profile `make admin` writes to `.certs/kouadm/` and makes the default, where the dev container's `KOUADM_HOME` points:
 
 ```bash
-cargo run -p kouadm -- organisations create acme
-cargo run -p kouadm -- service-accounts create <org_id> pipeline
+go run ./client/cmd/kouadm organisations create acme
+go run ./client/cmd/kouadm service-accounts create <org_id> pipeline
 ```
 
 - `make build` also builds it as `bin/kouadm`.
@@ -51,19 +51,7 @@ cargo run -p kouadm -- service-accounts create <org_id> pipeline
 - Run `kouadm help` for every command, and add `--json` to print JSON instead of a table.
 - Outside the dev container, each profile is a folder of `KOUADM_HOME` (`kouadm` in the user config directory by default) holding `url`, `client.pem`, `client.key` and `ca.pem`.
 - `kouadm profiles use <name>` makes a profile the default by writing its name to the `_default` file, and `--profile <name>` overrides it for one command.
-- Rust programs can call the admin API with the `kourou-admin` crate (`client/admin`).
-
-## Issue a real install's certificates
-
-On a machine you trust, keeping the CA key there:
-
-1. Issue the CA: `kouadm certs ca <dir>`.
-2. Issue the admin server certificate: `kouadm certs server <dir> <dns_name>...`, then point `ADMIN_TLS_CERT`, `ADMIN_TLS_KEY` and `ADMIN_CLIENT_CA` at `<dir>/admin-server.pem`, `<dir>/admin-server.key` and `<dir>/ca.pem`.
-3. Issue an operator's profile: `kouadm certs profile <dir> <name> <url>`, which writes it into `KOUADM_HOME`.
-
-- The CA key must sit on the machine issuing profiles.
-- Renewal and revocation are not built yet.
-- `certs` never overwrites an existing file or profile.
+- Go programs can call the admin API with the `client/admin` package.
 
 ## Services
 
@@ -86,22 +74,19 @@ On a machine you trust, keeping the CA key there:
 | `make migrate-up` | Apply pending migrations to `DATABASE_URL`. |
 | `make migrate-down` | Revert the latest migration.            |
 | `make migrate-reset` | Revert every migration on `DATABASE_URL` and reapply them. |
-| `make build`     | Build the Go and Rust binaries, `kouadm` included, into `bin/`. |
-| `make test`      | Run the Go and Rust tests.                |
-| `make lint-check` | Lint with golangci-lint and clippy.      |
-| `make fmt-apply` | Format with gofmt and cargo fmt.          |
+| `make build`     | Build the binaries, `kouadm` included, into `bin/`. |
+| `make test`      | Run the tests.                            |
+| `make lint-check` | Lint with golangci-lint.                 |
+| `make fmt-apply` | Format with gofmt.                        |
 
 Run `make` alone to list every command.
-
-- A pre-commit hook in `.githooks/` runs `cargo fmt --check` and clippy when a commit stages Rust files.
-- The dev container enables it, and elsewhere `git config core.hooksPath .githooks` does.
 
 ## Layout
 
 ```
 core/domain/                              domain packages, one per concept (model, organisation, serviceaccount), stdlib only
-client/admin/                             kourou-admin Rust library, the admin API client
-client/kouadm/                            kouadm Rust CLI
+client/admin/                             admin API Go library, stdlib and core only, and cli/ the kouadm commands
+client/cmd/kouadm/                        kouadm CLI entrypoint
 server/api/                               API module: routes, and cmd/api and cmd/migrate entrypoints
 server/admin/                             admin module: admin routes, and cmd/admin entrypoint
 server/worker/                            worker module: cmd/worker entrypoint

@@ -35,8 +35,6 @@ Does this state a business rule the code cannot? "No" deletes it.
 | TODO or out-of-scope note, temporary by construction           | `// TODO(#87): drop once the billing sync ships`                                 |
 | Tool directive, removing it changes behavior                   | `//nolint:errcheck`, `//go:build`, `//go:generate`, `//go:embed`, `# noqa`       |
 
-- Rust attributes (`#[allow(...)]`, `#[expect(...)]`) are code, not comments, and a `///` doc comment follows the same rules as any other comment.
-
 - A business rule is a fact about the domain (its entities, states, policies, users), never a fact about the code, a library or the runtime.
 - A temporary note names the work that deletes it, so it leaves with that work and never settles in as documentation.
 

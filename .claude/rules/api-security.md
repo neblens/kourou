@@ -1,7 +1,6 @@
 ---
 paths:
   - "**/*.go"
-  - "**/*.rs"
 ---
 
 # API security
@@ -20,7 +19,6 @@ The API is the trust boundary: every client uses a service account, and only the
 ## Admin API
 
 - Serve `/admin/` routes only from the admin process, to clients holding a trusted ML-DSA certificate over TLS 1.3 with an ML-KEM key exchange.
-- The admin client (`client/admin`) holds itself to the same policy, refusing a server whose chain carries a non-ML-DSA key or that offers no ML-KEM key exchange.
 - Return a new service account key once, at registration.
 
 ## Input validation

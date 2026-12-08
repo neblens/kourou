@@ -18,7 +18,7 @@ Constraints:
 Read first:
 
 - `.claude/rules/{api-security,common-infra}.md`
-- `.claude/rules/common-architecture.md`, plus `go.md` or `rust.md` for the languages the diff touches, since the API holds the trust boundary and runners hold untrusted models
+- `.claude/rules/{common-architecture,go}.md`, since the API holds the trust boundary and runners hold untrusted models
 - the `/security-review` skill
 
 Do:

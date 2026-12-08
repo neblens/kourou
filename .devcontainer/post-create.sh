@@ -14,5 +14,3 @@ PATH="$HOME/.venvs/runners/bin:$PATH" make runner-deps
 for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
   echo 'export PATH="$HOME/.venvs/runners/bin:$PATH"' >> "$rc"
 done
-
-git config core.hooksPath .githooks
