@@ -5,12 +5,23 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
+)
+
+const drainLimit = 4 << 10
+
+var (
+	ErrInvalidID  = errors.New("invalid id")
+	loopbackHosts = []string{"localhost", "127.0.0.1", "::1"}
 )
 
 type Client struct {
@@ -20,31 +31,69 @@ type Client struct {
 }
 
 type Error struct {
-	Status  int
-	Message string
+	Status     int
+	Message    string
+	RetryAfter time.Duration
+	BuildID    string
 }
 
 func (e *Error) Error() string { return e.Message }
 
 func AnswerError(res *http.Response) *Error {
 	var body struct {
-		Error string `json:"error"`
+		Error   string `json:"error"`
+		BuildID string `json:"build_id"`
 	}
-	if json.NewDecoder(res.Body).Decode(&body) != nil {
-		body.Error = ""
+	if json.NewDecoder(io.LimitReader(res.Body, drainLimit)).Decode(&body) != nil {
+		body.Error, body.BuildID = "", ""
 	}
-	return &Error{Status: res.StatusCode, Message: cmp.Or(body.Error, http.StatusText(res.StatusCode), fmt.Sprintf("status %d", res.StatusCode))}
+	return &Error{
+		Status:     res.StatusCode,
+		Message:    cmp.Or(body.Error, http.StatusText(res.StatusCode), fmt.Sprintf("status %d", res.StatusCode)),
+		RetryAfter: retryAfter(res.Header.Get("Retry-After")),
+		BuildID:    body.BuildID,
+	}
 }
+
+func retryAfter(value string) time.Duration {
+	if seconds, err := strconv.Atoi(value); err == nil {
+		return time.Duration(max(seconds, 0)) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return max(time.Until(at), 0)
+	}
+	return 0
+}
+
+func BaseURL(raw string, loopbackHTTP bool) (string, error) {
+	u, err := url.Parse(raw)
+	secure := err == nil && (u.Scheme == "https" || loopbackHTTP && u.Scheme == "http" && slices.Contains(loopbackHosts, u.Hostname()))
+	if !secure || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		if loopbackHTTP {
+			return "", fmt.Errorf("URL %q is not https://<host>[/<path>], or http:// to localhost", raw)
+		}
+		return "", fmt.Errorf("URL %q is not https://<host>[/<path>]", raw)
+	}
+	return strings.TrimSuffix(u.Scheme+"://"+u.Host+u.EscapedPath(), "/"), nil
+}
+
+func NoRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 func Endpoint(segments []string) (string, error) {
 	var path strings.Builder
 	for _, segment := range segments {
 		if segment == "" || segment == "." || segment == ".." {
-			return "", fmt.Errorf("invalid id %q", segment)
+			return "", fmt.Errorf("%w %q", ErrInvalidID, segment)
 		}
-		path.WriteString("/" + url.PathEscape(segment))
+		path.WriteString("/")
+		path.WriteString(url.PathEscape(segment))
 	}
 	return path.String(), nil
+}
+
+func Close(res *http.Response) {
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, drainLimit))
+	_ = res.Body.Close()
 }
 
 func (c Client) Request(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
@@ -54,6 +103,18 @@ func (c Client) Request(ctx context.Context, method, path string, body io.Reader
 	}
 	maps.Copy(req.Header, c.Header)
 	return req, nil
+}
+
+func (c Client) Send(req *http.Request) (*http.Response, error) {
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		defer Close(res)
+		return nil, AnswerError(res)
+	}
+	return res, nil
 }
 
 func (c Client) Do(ctx context.Context, method string, segments []string, query url.Values, body, out any) error {
@@ -76,14 +137,11 @@ func (c Client) Do(ctx context.Context, method string, segments []string, query 
 	if err != nil {
 		return err
 	}
-	res, err := c.HTTP.Do(req)
+	res, err := c.Send(req)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return AnswerError(res)
-	}
+	defer Close(res)
 	if out == nil {
 		return nil
 	}

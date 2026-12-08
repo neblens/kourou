@@ -2,10 +2,7 @@ package admin
 
 import (
 	"context"
-	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/organisation"
@@ -19,17 +16,14 @@ type Config struct {
 	CAFile   string
 }
 
+type Error = rest.Error
+
 type Client struct {
-	url  string
-	http *http.Client
+	rest rest.Client
 }
 
 func BaseURL(raw string) (string, error) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return "", fmt.Errorf("URL %q is not https://<host>[/<path>]", raw)
-	}
-	return strings.TrimSuffix("https://"+u.Host+u.EscapedPath(), "/"), nil
+	return rest.BaseURL(raw, false)
 }
 
 func New(cfg Config) (*Client, error) {
@@ -44,13 +38,7 @@ func New(cfg Config) (*Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.TLSClientConfig = tlsCfg
-	return &Client{
-		url: base,
-		http: &http.Client{
-			Transport:     transport,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-	}, nil
+	return &Client{rest.Client{URL: base, HTTP: &http.Client{Transport: transport, CheckRedirect: rest.NoRedirect}}}, nil
 }
 
 func (c *Client) Organisations(ctx context.Context) ([]organisation.Organisation, error) {
@@ -98,5 +86,5 @@ func serviceAccounts(orgID string) []string {
 }
 
 func (c *Client) do(ctx context.Context, method string, segments []string, body, out any) error {
-	return rest.Client{URL: c.url, HTTP: c.http}.Do(ctx, method, segments, nil, body, out)
+	return c.rest.Do(ctx, method, segments, nil, body, out)
 }

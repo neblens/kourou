@@ -8,9 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,11 +20,11 @@ import (
 )
 
 const (
-	minChunkSize      = 5 << 20
-	maxNonFinalChunks = 9_999
-	linkMargin        = 5 * time.Minute
-	maxStalls         = 3
+	linkMargin = 5 * time.Minute
+	maxStalls  = 3
 )
+
+var retryDelay = time.Second
 
 type NewBuild struct {
 	Runtime        string
@@ -41,14 +42,10 @@ func (e *UploadError) Error() string { return fmt.Sprintf("upload build %s: %v",
 
 func (e *UploadError) Unwrap() error { return e.Err }
 
-type uploadLink struct {
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expires_at"`
-}
-
 type uploadState struct {
 	model.UploadStatus
-	uploadLink
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 type startBuild struct {
@@ -58,15 +55,6 @@ type startBuild struct {
 	Size           int64  `json:"size"`
 	UploadLifetime int64  `json:"upload_lifetime,omitempty"`
 }
-
-type busyError struct {
-	err  *rest.Error
-	wait time.Duration
-}
-
-func (e *busyError) Error() string { return e.err.Error() }
-
-func (e *busyError) Unwrap() error { return e.err }
 
 type upload struct {
 	c                           *Client
@@ -78,14 +66,21 @@ type upload struct {
 func (c *Client) UploadBuild(ctx context.Context, modelID, versionID string, b NewBuild, file io.ReaderAt, size int64) (model.Build, error) {
 	if b.SHA256 == "" {
 		h := sha256.New()
-		if _, err := io.Copy(h, io.NewSectionReader(file, 0, size)); err != nil {
+		n, err := io.Copy(h, io.NewSectionReader(file, 0, size))
+		if err != nil {
 			return model.Build{}, fmt.Errorf("hash file: %w", err)
+		}
+		if n != size {
+			return model.Build{}, fmt.Errorf("file holds %d bytes, want %d", n, size)
 		}
 		b.SHA256 = hex.EncodeToString(h.Sum(nil))
 	}
 	var started uploadState
 	req := startBuild{b.Runtime, b.Quantization, b.SHA256, size, int64(b.UploadLifetime / time.Second)}
 	if err := c.api.Do(ctx, http.MethodPost, versionPath(modelID, versionID, "builds"), nil, req, &started); err != nil {
+		if refused, ok := errors.AsType[*rest.Error](err); ok && refused.BuildID != "" {
+			return model.Build{}, &UploadError{BuildID: refused.BuildID, Err: err}
+		}
 		return model.Build{}, err
 	}
 	return upload{c, modelID, versionID, started.ID, file, size}.send(ctx, started)
@@ -111,25 +106,23 @@ func (c *Client) uploadState(ctx context.Context, modelID, versionID, buildID st
 }
 
 func (u upload) send(ctx context.Context, s uploadState) (model.Build, error) {
-	if _, err := rest.Endpoint(versionPath(u.modelID, u.versionID, "builds", u.buildID)); err != nil {
-		return model.Build{}, err
-	}
 	for stalls := 0; ; {
 		next, build, err := u.step(ctx, s)
 		if next.Received > s.Received {
 			stalls = 0
 		}
 		s = next
-		if err == nil && build != nil {
-			return *build, nil
-		}
 		if err == nil {
+			if build != nil {
+				return *build, nil
+			}
 			continue
 		}
-		if stalls++; ctx.Err() != nil || !resumable(err) || stalls == maxStalls {
-			return model.Build{}, &UploadError{BuildID: u.buildID, Err: err}
+		stalls++
+		if ctx.Err() == nil && resumable(err) && stalls < maxStalls {
+			err = pause(ctx, err, stalls)
 		}
-		if err := pause(ctx, err); err != nil {
+		if err != nil {
 			return model.Build{}, &UploadError{BuildID: u.buildID, Err: err}
 		}
 		s.ExpiresAt = time.Time{}
@@ -158,35 +151,31 @@ func (u upload) put(ctx context.Context, s uploadState) (uploadState, *model.Bui
 	if !strings.HasPrefix(s.URL, "/") {
 		return s, nil, fmt.Errorf("upload link %q is not a path on the API", s.URL)
 	}
-	end := min(s.Received+max(minChunkSize, (u.size+maxNonFinalChunks-1)/maxNonFinalChunks), u.size)
+	end := min(s.Received+model.ChunkFloor(u.size), u.size)
 	req, err := u.c.link.Request(ctx, http.MethodPut, s.URL, io.NewSectionReader(u.file, s.Received, end-s.Received))
 	if err != nil {
 		return s, nil, err
 	}
 	req.ContentLength = end - s.Received
 	req.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", s.Received, end-1, u.size))
-	res, err := u.c.link.HTTP.Do(req)
+	res, err := u.c.link.Send(req)
 	if err != nil {
 		return s, nil, err
 	}
-	defer func() { _ = res.Body.Close() }()
-	switch res.StatusCode {
-	case http.StatusNoContent:
-		s.Received = end
-		return s, nil, nil
-	case http.StatusCreated:
-		var b model.Build
-		if err := json.NewDecoder(res.Body).Decode(&b); err != nil {
-			return s, nil, fmt.Errorf("decode stored build: %w", err)
+	defer rest.Close(res)
+	if res.StatusCode != http.StatusCreated {
+		received, err := receivedRange(res, s.Received, end)
+		if err != nil {
+			return s, nil, err
 		}
-		return s, &b, nil
+		s.Received = received
+		return s, nil, nil
 	}
-	refused := rest.AnswerError(res)
-	if res.StatusCode != http.StatusServiceUnavailable {
-		return s, nil, refused
+	var b model.Build
+	if err := json.NewDecoder(res.Body).Decode(&b); err != nil {
+		return s, nil, fmt.Errorf("decode stored build: %w", err)
 	}
-	seconds, _ := strconv.Atoi(res.Header.Get("Retry-After"))
-	return s, nil, &busyError{refused, time.Duration(seconds) * time.Second}
+	return s, &b, nil
 }
 
 func (u upload) storedBuild(ctx context.Context) (model.Build, error) {
@@ -201,17 +190,32 @@ func (u upload) storedBuild(ctx context.Context) (model.Build, error) {
 	return v.Builds[i], nil
 }
 
-func resumable(err error) bool {
-	refused, ok := errors.AsType[*rest.Error](err)
-	return !ok || refused.Status >= 500 || refused.Status == http.StatusConflict || refused.Status == http.StatusForbidden
+func receivedRange(res *http.Response, from, to int64) (int64, error) {
+	var last int64
+	_, err := fmt.Sscanf(res.Header.Get("Range"), "bytes=0-%d", &last)
+	if res.StatusCode != http.StatusNoContent || err != nil || last < from || last >= to {
+		return 0, fmt.Errorf("chunk answered %d with Range %q, want 204 with bytes=0-N, N from %d to %d", res.StatusCode, res.Header.Get("Range"), from, to-1)
+	}
+	return last + 1, nil
 }
 
-func pause(ctx context.Context, err error) error {
-	busy, ok := errors.AsType[*busyError](err)
-	if !ok {
-		return nil
+func resumable(err error) bool {
+	if refused, ok := errors.AsType[*rest.Error](err); ok {
+		return refused.Status >= 500 || refused.Status == http.StatusConflict || refused.Status == http.StatusForbidden
 	}
-	timer := time.NewTimer(busy.wait)
+	if request, ok := errors.AsType[*url.Error](err); ok {
+		err = request.Err
+	}
+	_, dropped := errors.AsType[net.Error](err)
+	return dropped || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+func pause(ctx context.Context, err error, stalls int) error {
+	delay := retryDelay << (stalls - 1)
+	if refused, ok := errors.AsType[*rest.Error](err); ok {
+		delay = max(delay, refused.RetryAfter)
+	}
+	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():

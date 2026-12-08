@@ -37,7 +37,7 @@ func sdkTarget(t *testing.T, c *kourou.Client) (model.Model, model.Version) {
 func TestSDKUploadsABuildAndDownloadsItByteForByte(t *testing.T) {
 	c := newSDK(t, newServer(t).URL, newTenant(t).key)
 	m, v := sdkTarget(t, c)
-	archive := bigArchive(t, 12*mib)
+	archive := bigArchive(t, 5*mib+1)
 
 	stored, err := c.UploadBuild(t.Context(), m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {

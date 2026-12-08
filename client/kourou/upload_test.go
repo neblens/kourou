@@ -10,10 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +26,8 @@ const (
 	mib       = 1 << 20
 	buildsURL = "/models/" + id + "/versions/" + id + "/builds"
 )
+
+func init() { retryDelay = time.Millisecond }
 
 type putAnswer func(f *fakeAPI, w http.ResponseWriter, r *http.Request)
 
@@ -111,6 +115,7 @@ func accept(f *fakeAPI, w http.ResponseWriter, r *http.Request) {
 	store(f, r)
 	switch {
 	case int64(len(f.stored)) < f.size:
+		w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", len(f.stored)-1))
 		w.WriteHeader(http.StatusNoContent)
 	case checksum(f.stored) != f.sha256:
 		f.stored = nil
@@ -269,14 +274,88 @@ func TestUploadRefusedByTheAPIFailsAtOnce(t *testing.T) {
 }
 
 func TestBusyAPIIsWaitedForWithinTheContext(t *testing.T) {
-	_, c := newFakeAPI(t, refuse(http.StatusServiceUnavailable, "3600"))
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer cancel()
+	for name, retryAfter := range map[string]string{"in seconds": "3600", "as an HTTP date": time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)} {
+		t.Run(name, func(t *testing.T) {
+			_, c := newFakeAPI(t, refuse(http.StatusServiceUnavailable, retryAfter))
+			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			defer cancel()
+			file := randomFile(t, 3)
+
+			_, err := c.UploadBuild(ctx, id, id, int8Build, bytes.NewReader(file), int64(len(file)))
+
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("err = %v, want the context deadline while waiting Retry-After", err)
+			}
+		})
+	}
+}
+
+func TestFailedAttemptsAreRetriedAfterAGrowingDelay(t *testing.T) {
+	retryDelay = 50 * time.Millisecond
+	t.Cleanup(func() { retryDelay = time.Millisecond })
+	f, c := newFakeAPI(t, refuse(http.StatusInternalServerError, ""), refuse(http.StatusInternalServerError, ""))
+	file := randomFile(t, 3)
+	start := time.Now()
+
+	got, err := uploadFile(t, c, file)
+
+	wantStored(t, f, file, got, err)
+	if elapsed := time.Since(start); elapsed < 3*retryDelay {
+		t.Fatalf("stored after %v, want at least %v of delay between the 3 attempts", elapsed, 3*retryDelay)
+	}
+}
+
+func TestUntrustedCertificateFailsAtOnce(t *testing.T) {
+	var connections atomic.Int32
+	server := httptest.NewUnstartedServer(http.NotFoundHandler())
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	server.StartTLS()
+	t.Cleanup(server.Close)
 	file := randomFile(t, 3)
 
-	_, err := c.UploadBuild(ctx, id, id, int8Build, bytes.NewReader(file), int64(len(file)))
+	_, err := newTestClient(t, server.URL).ResumeUpload(t.Context(), id, id, id, bytes.NewReader(file), int64(len(file)))
 
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want the context deadline while waiting Retry-After", err)
+	if err == nil || connections.Load() != 1 {
+		t.Fatalf("err = %v after %d connections, want an error after one", err, connections.Load())
+	}
+}
+
+func TestChunkAnsweredWithoutTheBytesReceivedFailsAtOnce(t *testing.T) {
+	f, c := newFakeAPI(t, func(_ *fakeAPI, w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+
+	_, err := uploadFile(t, c, randomFile(t, 6*mib))
+
+	var failed *UploadError
+	if !errors.As(err, &failed) || failed.BuildID != id || len(f.puts) != 1 {
+		t.Fatalf("err = %v after %d chunks, want an *UploadError for build %s after one", err, len(f.puts), id)
+	}
+}
+
+func TestFileShorterThanItsSizeIsRefusedBeforeStartingABuild(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { t.Errorf("unexpected %s %s", r.Method, r.URL.Path) }))
+	t.Cleanup(server.Close)
+
+	_, err := newTestClient(t, server.URL).UploadBuild(t.Context(), id, id, int8Build, bytes.NewReader(randomFile(t, 3)), 4)
+
+	if err == nil {
+		t.Fatal("started a build for a file shorter than its size, want it refused")
+	}
+}
+
+func TestBuildStillUploadingHandsBackItsIDToResumeOrCancel(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		answer(w, http.StatusConflict, map[string]string{"error": "exists", "build_id": "unfinished"})
+	}))
+	t.Cleanup(server.Close)
+
+	_, err := uploadFile(t, newTestClient(t, server.URL), randomFile(t, 3))
+
+	var failed *UploadError
+	if !errors.As(err, &failed) || failed.BuildID != "unfinished" {
+		t.Fatalf("err = %v, want an *UploadError for the unfinished build", err)
 	}
 }

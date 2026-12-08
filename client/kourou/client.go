@@ -3,15 +3,12 @@ package kourou
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
-	"slices"
-	"strings"
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
 type Config struct {
@@ -27,38 +24,23 @@ type Client struct {
 	link rest.Client
 }
 
-var (
-	serviceAccountKey = regexp.MustCompile(`^kou_[0-9a-f]{64}$`)
-	loopbackHosts     = []string{"localhost", "127.0.0.1", "::1"}
-)
-
 func New(cfg Config) (*Client, error) {
-	base, err := baseURL(cfg.URL)
+	base, err := rest.BaseURL(cfg.URL, true)
 	if err != nil {
 		return nil, err
 	}
-	if !serviceAccountKey.MatchString(cfg.Key) {
+	if !serviceaccount.ValidKey(cfg.Key) {
 		return nil, errors.New("key is not kou_ followed by 64 lowercase hex characters")
 	}
-	httpClient := &http.Client{}
+	var httpClient http.Client
 	if cfg.HTTP != nil {
-		clone := *cfg.HTTP
-		httpClient = &clone
+		httpClient = *cfg.HTTP
 	}
-	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	httpClient.CheckRedirect = rest.NoRedirect
 	return &Client{
-		api:  rest.Client{URL: base, HTTP: httpClient, Header: http.Header{"Authorization": {"Bearer " + cfg.Key}}},
-		link: rest.Client{URL: base, HTTP: httpClient},
+		api:  rest.Client{URL: base, HTTP: &httpClient, Header: http.Header{"Authorization": {"Bearer " + cfg.Key}}},
+		link: rest.Client{URL: base, HTTP: &httpClient},
 	}, nil
-}
-
-func baseURL(raw string) (string, error) {
-	u, err := url.Parse(raw)
-	secure := err == nil && (u.Scheme == "https" || u.Scheme == "http" && slices.Contains(loopbackHosts, u.Hostname()))
-	if !secure || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return "", fmt.Errorf("URL %q is not https://<host>[/<path>], or http:// to localhost", raw)
-	}
-	return strings.TrimSuffix(u.Scheme+"://"+u.Host+u.EscapedPath(), "/"), nil
 }
 
 func versionPath(modelID, versionID string, more ...string) []string {

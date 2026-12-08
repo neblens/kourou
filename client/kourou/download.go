@@ -31,13 +31,9 @@ func (c *Client) Download(ctx context.Context, modelID, versionID, buildID strin
 	if err != nil {
 		return model.File{}, err
 	}
-	res, err := c.api.HTTP.Do(req)
+	res, err := c.api.Send(req)
 	if err != nil {
 		return model.File{}, err
-	}
-	if res.StatusCode != http.StatusOK {
-		defer func() { _ = res.Body.Close() }()
-		return model.File{}, rest.AnswerError(res)
 	}
 	sum := res.Header.Get("Kourou-Sha256")
 	return model.File{Body: &checkedBody{ReadCloser: res.Body, hash: sha256.New(), size: res.ContentLength, sha256: sum}, Size: res.ContentLength, SHA256: sum}, nil
@@ -50,7 +46,7 @@ func (b *checkedBody) Read(p []byte) (int, error) {
 	if !errors.Is(err, io.EOF) {
 		return n, err
 	}
-	if sum := hex.EncodeToString(b.hash.Sum(nil)); b.read != b.size || sum != b.sha256 {
+	if sum := hex.EncodeToString(b.hash.Sum(nil)); b.size >= 0 && b.read != b.size || sum != b.sha256 {
 		return n, fmt.Errorf("download damaged: %d bytes with SHA-256 %s, want %d bytes with %s", b.read, sum, b.size, b.sha256)
 	}
 	return n, err
