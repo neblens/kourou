@@ -1,15 +1,13 @@
 package admin
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
@@ -99,47 +97,6 @@ func serviceAccounts(orgID string) []string {
 	return []string{"admin", "organisations", orgID, "service-accounts"}
 }
 
-func endpoint(segments []string) (string, error) {
-	var path strings.Builder
-	for _, segment := range segments {
-		if segment == "" || segment == "." || segment == ".." {
-			return "", fmt.Errorf("invalid id %q", segment)
-		}
-		path.WriteString("/" + url.PathEscape(segment))
-	}
-	return path.String(), nil
-}
-
 func (c *Client) do(ctx context.Context, method string, segments []string, body, out any) error {
-	path, err := endpoint(segments)
-	if err != nil {
-		return err
-	}
-	var reader io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return fmt.Errorf("encode %s %s: %w", method, path, err)
-		}
-		reader = bytes.NewReader(encoded)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.url+path, reader)
-	if err != nil {
-		return err
-	}
-	res, err := c.http.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return answerError(res)
-	}
-	if out == nil {
-		return nil
-	}
-	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
-		return fmt.Errorf("decode %s %s answer: %w", method, path, err)
-	}
-	return nil
+	return rest.Client{URL: c.url, HTTP: c.http}.Do(ctx, method, segments, nil, body, out)
 }
