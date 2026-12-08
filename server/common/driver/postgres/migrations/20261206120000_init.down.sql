@@ -1,0 +1,9 @@
+DROP TABLE builds;
+DROP TABLE profiles;
+DROP TABLE jobs;
+DROP TABLE uploads;
+DROP TABLE versions;
+DROP TABLE model_tags;
+DROP TABLE models;
+DROP TABLE service_accounts;
+DROP TABLE organisations;
