@@ -34,6 +34,8 @@
 
 ## Client routes
 
+- Go programs call these routes through the SDK `client/kourou`, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
 | Route | Result |
 | ----- | ------ |
 | `POST /models` | Takes `{"name": "...", "builds": [...]}`, registers a model and answers `201` with `id`, `name`, `created_at`, `tags` as `{}` and `builds`, see Models. |

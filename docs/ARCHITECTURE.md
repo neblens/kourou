@@ -2,7 +2,7 @@
 
 This describes the target the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) sets, and [DEPLOYMENT.md](DEPLOYMENT.md) how to run it.
 
-Built so far: the API and the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model versions that gather the builds the client uploads, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations each binary applies to its own schema.
+Built so far: the API with its Go SDK, the admin process with its `kouadm` CLI and Go library, with organisations, service accounts, model versions that gather the builds the client uploads, model tags with their storage totals and model deletion (routes in [API.md](API.md)), the job queue with its `purge-files` jobs, the S3 and filesystem storage drivers, and the migrations each binary applies to its own schema.
 
 Nothing opens an uploaded file in cycle one: export and the model check, with the worker and the runners they needed, wait for a later cycle.
 
@@ -40,6 +40,15 @@ flowchart LR
 - Drains the `purge-files` jobs.
 - Signs links with `LINK_KEY`, derived into the signing key, so rotating it voids open links.
 - Issues signed upload links valid for one file and one hour, signing the file's canonical path and expiry, and receives the raw file itself, so the storage stays private.
+- The Go SDK `client/kourou` calls every client route with a service account key, sharing its HTTP code with `client/admin` through `client/internal/rest`.
+- It refuses a URL that is not `https`, except `http` to `localhost`, `127.0.0.1` or `::1`, a key that is not `kou_` and 64 hex characters, and never follows a redirect, so the key never reaches another host.
+- It sends the key on every route except the signed upload link.
+- It uploads a build in chunks of the smallest size the API accepts, resuming from the `Range` the API answers, or from `GET .../upload` after a dropped connection, a `5xx`, a `409` or an expired link.
+- It waits 1 s, then 2 s, or `Retry-After` if longer, between attempts, and gives up after 3 attempts with no progress.
+- Any other error, such as an untrusted certificate or a chunk answered without its `Range`, fails at once.
+- It refuses a file holding fewer bytes than its declared size before starting the build.
+- A failed upload returns its build id, so a later run resumes or cancels it, and so does a start refused because the same build is still uploading.
+- A download fails at its end when the bytes do not match `Kourou-Sha256`, or `Content-Length` when the answer carries one.
 - Notifies subscribed service accounts by webhook when an upload completes, retrying for a while before dropping.
 - Every notification carries the model's used storage: each build with its size, and the model's total.
 
