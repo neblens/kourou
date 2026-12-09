@@ -17,7 +17,7 @@
 - `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, an unfinished build when minting a download link, or a tag value carried by no model on its storage route.
 - `409`: a model name already taken in the organisation, a version name already taken in its model, a file already stored, a chunk at the wrong offset naming the next expected byte, cancelling an upload already stored, or a second build with a runtime and quantization its version already has.
 - `410`: an upload cancelled, `{"error": "upload cancelled"}`.
-- `413`: a declared build size over the organisation's cap, or a JSON body over 4 KiB, naming the cap.
+- `413`: a declared build size over the organisation's cap, naming the cap, a declared size that does not fit the organisation's storage limit, `{"error": "not enough storage: storage limit of 1000 bytes, 400 left"}`, or a JSON body over 4 KiB.
 - `416`: a download `Range` out of the file's bounds.
 - `422`: a build whose SHA-256 does not match the one given for it, refused as damaged.
 - `500`: `{"error": "internal error"}`, with no detail.
@@ -45,6 +45,7 @@
 | `DELETE /models/{model_id}` | Deletes the model with its versions, builds, unfinished uploads and tags and answers `204`, see Deletion. |
 | `PUT /models/{model_id}/tags/{key}` | Takes `{"value": "..."}`, sets or replaces the tag and answers `204`, see Tags. |
 | `DELETE /models/{model_id}/tags/{key}` | Removes the tag and answers `204`, also when the model lacks it. |
+| `GET /storage` | The organisation's used storage, storage limit and remaining storage, see Storage. |
 | `GET /tags/{key}/storage` | The used storage of each value of the key, see Tags. |
 | `GET /tags/{key}/{value}/storage` | The used storage of one tag and of each model carrying it, see Tags. |
 | `POST /models/{model_id}/versions` | Takes `{"name": "..."}`, creates a version and answers `201` with `id`, `name` and `created_at`, see Versions. |
@@ -96,6 +97,7 @@
 - An unknown field answers `400`.
 - It answers `201` with `id`, `url`, `expires_at` and `upload_expires_at`.
 - A declared size over the organisation's cap answers `413`, naming the cap.
+- A declared size that, added to the used storage, exceeds the organisation's storage limit answers `413`, see Storage.
 - The cap is `MAX_FILE_SIZE`, which caps a build file, unless the operator sets it for the organisation with `max_file_size`, see Admin routes.
 - The URL is relative to the API, signed, and valid for one hour.
 - The file is sent with `PUT` in chunks to its URL, `.../builds/{build_id}/file`, which carries `expires` and `signature` and needs no `Authorization` header.
@@ -169,8 +171,19 @@
 - `GET /tags/{key}/storage` answers `{"key", "values": [{"value", "used_storage"}], "untagged"}`, with `values` in database collation order and `[]` for an unused key.
 - `untagged` is the used storage of the models without the key, so `values` and `untagged` add up to the organisation's used storage.
 - `GET /tags/{key}/{value}/storage` answers `{"key", "value", "used_storage", "models": [{"id", "name", "used_storage"}]}`, the models in `GET /models` order.
-- A model's used storage is its stored builds plus the bytes received of its unfinished build uploads.
+- A model's used storage is its stored builds plus the declared size of its unfinished build uploads not yet expired, and the bytes an expired one received until the sweep cancels it.
 - Totals are summed per request, never stored.
+
+### Storage
+
+- `GET /storage` answers `200` with `{"used_storage", "storage_limit", "remaining_storage"}` in bytes, always for the caller's organisation.
+- `storage_limit` is `-1` for unlimited, else a number of bytes from 0.
+- `remaining_storage` is `storage_limit` minus `used_storage`, never below 0, and `-1` when the limit is unlimited.
+- Used storage counts stored builds plus the declared size of each unfinished upload not yet expired, and the bytes an expired upload received until the sweep cancels it.
+- `POST .../builds` answers `413` when the used storage plus the declared `size` exceeds the limit, naming the limit and the bytes left, and stores nothing.
+- Two uploads racing for the last free space cannot both start.
+- Lowering a limit below the used storage deletes nothing and refuses the next upload.
+- Cancelling or sweeping an upload and deleting a build, version or model free their space.
 
 ### Deletion
 
@@ -195,7 +208,7 @@
 | ----- | ------ |
 | `POST /admin/organisations` | Takes `{"name": "..."}` and answers `201` with the organisation. |
 | `GET /admin/organisations` | The organisations. |
-| `PATCH /admin/organisations/{org_id}` | Takes `max_file_size` and answers `200` with the organisation. |
+| `PATCH /admin/organisations/{org_id}` | Takes `max_file_size` and `storage_limit` and answers `200` with the organisation. |
 | `POST /admin/organisations/{org_id}/service-accounts` | Takes `{"name": "..."}`, answers `201` with `id`, `name`, `created_at`, `withdrawn_at` and `key`, or `404` for an unknown organisation. |
 | `GET /admin/organisations/{org_id}/service-accounts` | The service accounts, with `withdrawn_at` and never their keys. |
 | `DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}` | Withdraws the service account and answers `204`, its models staying with the organisation. |
@@ -203,5 +216,8 @@
 - `{org_id}` is the organisation's ID.
 - An organisation carries `max_file_size`, its own cap in bytes on a build file, or `null` when the API's `MAX_FILE_SIZE` applies.
 - `max_file_size` is a number from 1 MiB to 9,999 times 5 GiB, else `400`, or `null` to fall back to `MAX_FILE_SIZE`.
+- An organisation carries `storage_limit`, in bytes, `-1` for unlimited, which is where every new organisation and the default one start.
+- `storage_limit` is `-1` or a number of bytes from 0, else `400`, and a non-number, `null` included, answers `400` too.
+- The organisation JSON, from `POST`, `GET` and `PATCH`, is `{"id", "name", "created_at", "max_file_size", "storage_limit", "used_storage"}`, with sizes in bytes and `used_storage` counted as in Storage.
 - A `PATCH` field left out keeps its value.
 - A body with an unknown field or data after the JSON object answers `400`.

@@ -59,6 +59,12 @@ func (c *Client) SetFileCap(ctx context.Context, orgID string, size *int64) (org
 	return o, err
 }
 
+func (c *Client) SetStorageLimit(ctx context.Context, orgID string, limit int64) (organisation.Organisation, error) {
+	var o organisation.Organisation
+	err := c.do(ctx, http.MethodPatch, []string{"admin", "organisations", orgID}, map[string]int64{"storage_limit": limit}, &o)
+	return o, err
+}
+
 func (c *Client) ServiceAccounts(ctx context.Context, orgID string) ([]serviceaccount.ServiceAccount, error) {
 	var list []serviceaccount.ServiceAccount
 	err := c.do(ctx, http.MethodGet, serviceAccounts(orgID), nil, &list)

@@ -38,6 +38,7 @@ func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration) http.H
 	mux.Handle("DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}", requireServiceAccount(cfg.ServiceAccounts, rt.deleteBuild))
 	mux.Handle("PUT /models/{model_id}/tags/{key}", requireServiceAccount(cfg.ServiceAccounts, rt.setTag))
 	mux.Handle("DELETE /models/{model_id}/tags/{key}", requireServiceAccount(cfg.ServiceAccounts, rt.removeTag))
+	mux.Handle("GET /storage", requireServiceAccount(cfg.ServiceAccounts, rt.storage))
 	mux.Handle("GET /tags/{key}/storage", requireServiceAccount(cfg.ServiceAccounts, rt.keyStorage))
 	mux.Handle("GET /tags/{key}/{value}/storage", requireServiceAccount(cfg.ServiceAccounts, rt.tagStorage))
 	return mux

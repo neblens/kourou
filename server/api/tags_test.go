@@ -165,7 +165,7 @@ func TestRemovedTagLeavesTheModelUntagged(t *testing.T) {
 	wantStatus(t, call(t, http.MethodGet, tagStorageURL(server, "project", "acme"), org.key, nil), http.StatusNotFound)
 }
 
-func TestUploadInProgressCountsItsReceivedBytesUntilCancelled(t *testing.T) {
+func TestUploadInProgressCountsItsDeclaredSizeUntilCancelled(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	tg := newTarget(t, server, org)
@@ -185,7 +185,7 @@ func TestUploadInProgressCountsItsReceivedBytesUntilCancelled(t *testing.T) {
 	cancelled := tagStorage(t, server, org.key, "project", "acme").UsedStorage
 
 	kept := sizeOf(stored)
-	if want := kept + 10*mib; uploading != want || cancelled != kept {
+	if want := kept + 2*sizeOf(archive); uploading != want || cancelled != kept {
 		t.Fatalf("used storage = %d uploading then %d cancelled, want %d then %d", uploading, cancelled, want, kept)
 	}
 }

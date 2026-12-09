@@ -97,3 +97,29 @@ func TestOpenMigratedAsksForMigrateOnceItsSchemaIsReverted(t *testing.T) {
 		t.Fatalf("error = %v, want one asking for migrate", err)
 	}
 }
+
+func TestOpenMigratedAsksForThePeerMigrateWhileThePeerSchemaIsOlder(t *testing.T) {
+	tests := []struct {
+		name    string
+		service Service
+		peer    Service
+	}{
+		{"api", API, Admin},
+		{"admin", Admin, API},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			owner, url := migratedDatabase(t)
+			if _, err := owner.Down(ctx, tt.peer); err != nil {
+				t.Fatal(err)
+			}
+
+			_, err := OpenMigrated(ctx, url, tt.service)
+
+			if want := "run " + tt.peer.Schema + " migrate up first"; err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("error = %v, want one containing %q", err, want)
+			}
+		})
+	}
+}

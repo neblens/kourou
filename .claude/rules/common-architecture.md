@@ -13,8 +13,9 @@
 - Never edit a migration the current feature did not create: add a new one, so every install upgrades in place.
 - The API reaches admin data only through `SECURITY DEFINER` functions.
 - The Go code owns the Postgres schema, and each schema has its own migrations in `server/common/driver/postgres/migrations/<schema>`, applied only by its service's binary (`api migrate`, `admin migrate`).
-- No foreign key crosses the schemas, so each service upgrades without the other.
-- `admin.authenticate` is the one contract between them: change it only by adding a new function.
+- No foreign key crosses the schemas, and each binary refuses to start until the other schema holds the contract it calls.
+- `admin.authenticate` is the first contract between them: change it only by adding columns, so the previous API still reads it.
+- `api.used_storage` is the second, the admin process's only way into the `api` schema: change it only by adding a new function.
 
 ## Edition
 

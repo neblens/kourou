@@ -9,11 +9,12 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sha256, f.created_at, coalesce(f.object::text, '')"
 
-func (r models) CreateBuild(ctx context.Context, organisationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload) error {
+func (r models) CreateBuild(ctx context.Context, organisationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload, storageLimit int64) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organisation_id = $1 AND m.id = $2 AND v.id = $3 FOR KEY SHARE OF v",
 			organisationID, f.ModelID, f.VersionID)
@@ -38,6 +39,9 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("find unfinished build: %w", err)
 		}
+		if err := reserveStorage(ctx, tx, organisationID, u.Size, storageLimit); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, "INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at) VALUES ($1, $2, $3, $4, $5, $6)",
 			f.BuildID, f.VersionID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt)
 		if isUniqueViolation(err) {
@@ -48,6 +52,20 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 		}
 		return insertUpload(ctx, tx, f, u)
 	})
+}
+
+func reserveStorage(ctx context.Context, tx pgx.Tx, organisationID string, size, limit int64) error {
+	if limit == organisation.UnlimitedStorage {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", organisationID); err != nil {
+		return fmt.Errorf("lock organisation storage: %w", err)
+	}
+	used, err := sumUsedStorage(ctx, tx, organisationID)
+	if err != nil {
+		return err
+	}
+	return model.CheckStorage(limit, used, size)
 }
 
 func (r models) Build(ctx context.Context, organisationID string, f model.FileRef) (model.Build, error) {

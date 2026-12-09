@@ -75,6 +75,14 @@ func removeTag(ctx context.Context, s session, args []string) error {
 	return s.client.RemoveTag(ctx, args[0], args[1])
 }
 
+func showStorage(ctx context.Context, s session, _ []string) error {
+	storage, err := s.client.Storage(ctx)
+	if err != nil {
+		return err
+	}
+	return s.show(storage, func() error { return writeStorage(s.stdout, storage) })
+}
+
 func tagStorage(ctx context.Context, s session, args []string) error {
 	if len(args) == 1 {
 		storage, err := s.client.KeyStorage(ctx, args[0])

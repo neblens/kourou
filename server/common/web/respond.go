@@ -23,6 +23,7 @@ var statuses = []struct {
 }{
 	{organisation.ErrNotFound, http.StatusNotFound},
 	{organisation.ErrInvalidCap, http.StatusBadRequest},
+	{organisation.ErrInvalidStorageLimit, http.StatusBadRequest},
 	{serviceaccount.ErrNotFound, http.StatusNotFound},
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrAlreadyStored, http.StatusConflict},
@@ -37,6 +38,7 @@ var statuses = []struct {
 	{model.ErrInvalidName, http.StatusBadRequest},
 	{model.ErrInvalidLifetime, http.StatusBadRequest},
 	{model.ErrTooLarge, http.StatusRequestEntityTooLarge},
+	{model.ErrStorageLimit, http.StatusRequestEntityTooLarge},
 	{model.ErrChecksumMismatch, http.StatusUnprocessableEntity},
 	{ErrInvalidRequest, http.StatusBadRequest},
 }

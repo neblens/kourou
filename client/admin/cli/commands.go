@@ -3,7 +3,9 @@ package cli
 import (
 	"context"
 	"fmt"
-	"strconv"
+
+	"github.com/neblens/kourou/client/internal/cmdline"
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 func listOrganisations(ctx context.Context, s session, _ []string) error {
@@ -38,11 +40,34 @@ func parseCap(value string) (*int64, error) {
 	if value == "default" {
 		return nil, nil
 	}
-	size, err := strconv.ParseInt(value, 10, 64)
+	size, err := cmdline.ParseSize(value)
 	if err != nil {
-		return nil, fmt.Errorf("invalid cap %q: want a number of bytes or default", value)
+		return nil, fmt.Errorf("%w, or default", err)
 	}
 	return &size, nil
+}
+
+func setStorageLimit(ctx context.Context, s session, args []string) error {
+	limit, err := parseStorageLimit(args[1])
+	if err != nil {
+		return err
+	}
+	o, err := s.client.SetStorageLimit(ctx, args[0], limit)
+	if err != nil {
+		return err
+	}
+	return s.show(o, func() error { return writeOrganisations(s.stdout, o) })
+}
+
+func parseStorageLimit(value string) (int64, error) {
+	if value == "unlimited" {
+		return organisation.UnlimitedStorage, nil
+	}
+	limit, err := cmdline.ParseSize(value)
+	if err != nil {
+		return 0, fmt.Errorf("%w, or unlimited", err)
+	}
+	return limit, nil
 }
 
 func listServiceAccounts(ctx context.Context, s session, args []string) error {

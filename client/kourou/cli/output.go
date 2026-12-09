@@ -4,7 +4,6 @@ import (
 	"io"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/neblens/kourou/client/internal/cmdline"
@@ -39,7 +38,7 @@ func writeVersions(w io.Writer, list ...model.Version) error {
 func writeBuilds(w io.Writer, list ...model.Build) error {
 	rows := []string{"ID\tRUNTIME\tQUANTIZATION\tSIZE\tSHA256\tCREATED"}
 	for _, b := range list {
-		rows = append(rows, strings.Join([]string{b.ID, b.Runtime, b.Quantization, strconv.FormatInt(b.Size, 10), b.SHA256, cmdline.Timestamp(b.CreatedAt)}, "\t"))
+		rows = append(rows, strings.Join([]string{b.ID, b.Runtime, b.Quantization, cmdline.FormatSize(b.Size), b.SHA256, cmdline.Timestamp(b.CreatedAt)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }
@@ -47,7 +46,7 @@ func writeBuilds(w io.Writer, list ...model.Build) error {
 func writeUploadStatus(w io.Writer, s model.UploadStatus) error {
 	return cmdline.WriteTable(w, []string{
 		"ID\tSTATE\tRECEIVED\tSIZE\tEXPIRES",
-		strings.Join([]string{s.ID, s.State, strconv.FormatInt(s.Received, 10), strconv.FormatInt(s.Size, 10), cmdline.Timestamp(s.UploadExpiresAt)}, "\t"),
+		strings.Join([]string{s.ID, s.State, cmdline.FormatSize(s.Received), cmdline.FormatSize(s.Size), cmdline.Timestamp(s.UploadExpiresAt)}, "\t"),
 	})
 }
 
@@ -58,19 +57,23 @@ func writeLink(w io.Writer, l kourou.Link) error {
 func writeKeyStorage(w io.Writer, s model.KeyStorage) error {
 	rows := []string{"VALUE\tUSED STORAGE"}
 	for _, v := range s.Values {
-		rows = append(rows, v.Value+"\t"+strconv.FormatInt(v.UsedStorage, 10))
+		rows = append(rows, v.Value+"\t"+cmdline.FormatSize(v.UsedStorage))
 	}
-	rows = append(rows, "(untagged)\t"+strconv.FormatInt(s.Untagged, 10))
+	rows = append(rows, "(untagged)\t"+cmdline.FormatSize(s.Untagged))
 	return cmdline.WriteTable(w, rows)
 }
 
 func writeTagStorage(w io.Writer, s model.TagStorage) error {
 	rows := []string{"ID\tNAME\tUSED STORAGE"}
 	for _, m := range s.Models {
-		rows = append(rows, strings.Join([]string{m.ID, m.Name, strconv.FormatInt(m.UsedStorage, 10)}, "\t"))
+		rows = append(rows, strings.Join([]string{m.ID, m.Name, cmdline.FormatSize(m.UsedStorage)}, "\t"))
 	}
-	rows = append(rows, "(total)\t\t"+strconv.FormatInt(s.UsedStorage, 10))
+	rows = append(rows, "(total)\t\t"+cmdline.FormatSize(s.UsedStorage))
 	return cmdline.WriteTable(w, rows)
+}
+
+func writeStorage(w io.Writer, s model.OrganisationStorage) error {
+	return cmdline.WriteTable(w, []string{"USED\tLIMIT\tREMAINING", strings.Join([]string{cmdline.FormatSize(s.UsedStorage), cmdline.FormatLimit(s.StorageLimit), cmdline.FormatLimit(s.RemainingStorage)}, "\t")})
 }
 
 func orDash(value string) string {

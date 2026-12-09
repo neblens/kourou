@@ -98,7 +98,7 @@ func TestUpAppliesEachServiceMigrationsOnceAndLeavesExactlyOneDefaultOrganisatio
 		t.Fatalf("second Up: %v", err)
 	}
 
-	want := []string{"admin/20261209120000_init", "api/20261209120000_init"}
+	want := []string{"admin/20261209120000_init", "admin/20261209140000_storage_limit", "api/20261209120000_init", "api/20261209140000_storage_limit"}
 	if !slices.Equal(applied, want) || len(again) != 0 {
 		t.Fatalf("applied = %v then %v, want %v then none", applied, again, want)
 	}

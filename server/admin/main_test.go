@@ -27,12 +27,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 )
 
 const mib = 1 << 20
 
-var testConfig Config
+var (
+	testConfig Config
+	testModels model.Repository
+)
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
@@ -59,13 +63,20 @@ func setup(ctx context.Context, url string) error {
 		return err
 	}
 	defer owner.Close()
-	if _, err := owner.Up(ctx, postgres.Admin); err != nil {
-		return err
+	for _, svc := range []postgres.Service{postgres.Admin, postgres.API} {
+		if _, err := owner.Up(ctx, svc); err != nil {
+			return err
+		}
 	}
 	db, err := postgres.Open(ctx, url, postgres.Admin.Role)
 	if err != nil {
 		return err
 	}
+	api, err := postgres.Open(ctx, url, postgres.API.Role)
+	if err != nil {
+		return err
+	}
+	testModels = api.Models()
 	testConfig = Config{
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),

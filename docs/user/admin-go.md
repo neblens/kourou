@@ -44,11 +44,14 @@ sa, err := c.CreateServiceAccount(ctx, org.ID, "ci-pipeline")
 - To void every open link at once, rotate `LINK_KEY`, see [DEPLOYMENT.md](../DEPLOYMENT.md#configuration).
 - A withdrawn service account stays listed with its `WithdrawnAt` date.
 
-## Cap build sizes
+## Cap build sizes and limit storage
 
 - `SetFileCap(ctx, orgID, &size)` caps each build file at `size` bytes, from 1 MiB.
 - `SetFileCap(ctx, orgID, nil)` falls back to the install's `MAX_FILE_SIZE`.
-- Storage limits per organisation are not available yet.
+- `SetStorageLimit(ctx, orgID, limit)` limits the organisation's storage to `limit` bytes, and returns the updated organisation.
+- A `limit` of `organisation.UnlimitedStorage`, `-1`, removes it, as every organisation starts.
+- The organisation carries `StorageLimit` and `UsedStorage` in bytes, listed by `Organisations`.
+- Lowering a limit below what is used deletes nothing, and the next upload is refused.
 
 ## Errors
 

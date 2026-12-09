@@ -44,7 +44,7 @@ Give a real install three database users, each handed only to what needs it:
 | User                 | Used by                                  | Can                                        |
 | -------------------- | ---------------------------------------- | ------------------------------------------ |
 | the database owner   | `admin migrate` and `api migrate` only   | create and change the schemas               |
-| `kourou_admin_login` | the admin process                        | read and write the `admin` tables           |
+| `kourou_admin_login` | the admin process                        | read and write the `admin` tables, run `api.used_storage` |
 | `kourou_api_login`   | the API                                  | read and write the `api` tables, run `admin.authenticate` |
 
 1. Apply each service's migrations as the database owner, which needs `CREATEROLE` unless the `kourou_api` and `kourou_admin` roles already exist: `admin migrate up` and `api migrate up`, in any order.
@@ -63,9 +63,10 @@ Give a real install three database users, each handed only to what needs it:
 
 ## Upgrades
 
-- Each binary migrates only its own schema, so the API and the admin process upgrade without each other.
-- Run `<binary> migrate up` as the database owner before starting the new version, since each process refuses to start while one of its own migrations is pending.
-- The API authenticates nobody until `admin migrate up` has run once, since `admin.authenticate` comes with it.
+- Each binary migrates only its own schema.
+- Run `admin migrate up` and `api migrate up` as the database owner, in any order, before starting either new version.
+- Each process refuses to start while one of its own migrations is pending, or while the other schema lacks a function it calls, naming the `migrate up` to run.
+- A running previous version keeps working once both migrations are applied, so start the new binaries afterwards.
 
 ## Admin certificates
 

@@ -19,7 +19,7 @@ func newHandler(cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("POST /admin/organisations", requireCert(rt.createOrganisation))
 	mux.Handle("GET /admin/organisations", requireCert(rt.listOrganisations))
-	mux.Handle("PATCH /admin/organisations/{org_id}", requireCert(rt.setCap))
+	mux.Handle("PATCH /admin/organisations/{org_id}", requireCert(rt.patchOrganisation))
 	mux.Handle("POST /admin/organisations/{org_id}/service-accounts", requireCert(rt.registerServiceAccount))
 	mux.Handle("GET /admin/organisations/{org_id}/service-accounts", requireCert(rt.listServiceAccounts))
 	mux.Handle("DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}", requireCert(rt.withdrawServiceAccount))
@@ -102,30 +102,31 @@ func (a routes) withdrawServiceAccount(w http.ResponseWriter, r *http.Request) e
 	return nil
 }
 
-type capRequest struct {
-	MaxFileSize json.RawMessage `json:"max_file_size"`
+type organisationPatch struct {
+	MaxFileSize  json.RawMessage `json:"max_file_size"`
+	StorageLimit json.RawMessage `json:"storage_limit"`
 }
 
-func (a routes) setCap(w http.ResponseWriter, r *http.Request) error {
-	var req capRequest
+func (a routes) patchOrganisation(w http.ResponseWriter, r *http.Request) error {
+	var req organisationPatch
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	var size *int64
-	if req.MaxFileSize != nil {
-		var err error
-		if size, err = parseCap(req.MaxFileSize); err != nil {
+	p := organisation.Patch{SetsMaxFileSize: req.MaxFileSize != nil}
+	var err error
+	if p.SetsMaxFileSize {
+		if p.MaxFileSize, err = parseCap(req.MaxFileSize); err != nil {
 			return err
 		}
 	}
-	o, err := organisation.Find(r.Context(), a.Organisations, r.PathValue("org_id"))
+	if req.StorageLimit != nil {
+		if p.StorageLimit, err = parseStorageLimit(req.StorageLimit); err != nil {
+			return err
+		}
+	}
+	o, err := organisation.Update(r.Context(), a.Organisations, r.PathValue("org_id"), p)
 	if err != nil {
 		return err
-	}
-	if req.MaxFileSize != nil {
-		if o, err = a.Organisations.SetCap(r.Context(), o.ID, size); err != nil {
-			return err
-		}
 	}
 	web.WriteJSON(w, http.StatusOK, o)
 	return nil
@@ -143,4 +144,15 @@ func parseCap(patch json.RawMessage) (*int64, error) {
 		return nil, fmt.Errorf("max_file_size: %w", err)
 	}
 	return size, nil
+}
+
+func parseStorageLimit(patch json.RawMessage) (*int64, error) {
+	var limit *int64
+	if err := json.Unmarshal(patch, &limit); err != nil || limit == nil {
+		return nil, fmt.Errorf("%w: storage_limit must be a number of bytes, or -1 for unlimited", web.ErrInvalidRequest)
+	}
+	if err := organisation.ValidStorageLimit(*limit); err != nil {
+		return nil, fmt.Errorf("storage_limit: %w", err)
+	}
+	return limit, nil
 }

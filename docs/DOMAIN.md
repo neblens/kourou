@@ -31,7 +31,8 @@ erDiagram
 - A request without a valid key is refused, learning nothing about what exists.
 - An install starts with one default organisation, so a single company needs no setup.
 - Only the admin API creates organisations, sets their storage limits and registers or withdraws service accounts.
-- An organisation's used storage counts its builds and the received parts of their unfinished uploads.
+- An organisation's used storage counts its builds, the declared size of each unfinished upload not yet expired, and the bytes an expired upload received until the sweep cancels it.
+- An organisation's remaining storage is its limit minus its used storage, never below 0.
 - An upload that would push an organisation past its storage limit is refused, naming the limit.
 - A storage limit of `-1` means unlimited storage, and the default organisation starts at `-1`.
 - Every upload notification carries the model's used storage, per build and in total.

@@ -39,7 +39,7 @@ func (b Build) validate() error {
 	return oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
 }
 
-func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, lifetimeSeconds int64) (UploadStatus, error) {
+func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64) (UploadStatus, error) {
 	if !f.validVersion() {
 		return UploadStatus{}, ErrNotFound
 	}
@@ -66,6 +66,9 @@ func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, org
 	if !declares(builds, b.Runtime, b.Quantization) {
 		return UploadStatus{}, fmt.Errorf("%w: model does not declare %s with %s", ErrInvalidUpload, b.Runtime, b.Quantization)
 	}
+	if err := checkFreeStorage(ctx, repo, organisationID, storageLimit, b.Size); err != nil {
+		return UploadStatus{}, err
+	}
 	b.ID, b.SHA256 = uuid.NewV7().String(), sha256
 	f.BuildID = b.ID
 	object := uuid.NewV7().String()
@@ -75,7 +78,7 @@ func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, org
 		return UploadStatus{}, err
 	}
 	expiresAt := time.Now().Add(time.Duration(lifetimeSeconds) * time.Second).Truncate(time.Second).UTC()
-	if err := repo.CreateBuild(ctx, organisationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}); err != nil {
+	if err := repo.CreateBuild(ctx, organisationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}, storageLimit); err != nil {
 		abort(ctx, storage, key, uploadID)
 		return UploadStatus{}, err
 	}

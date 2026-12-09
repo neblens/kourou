@@ -75,8 +75,19 @@ kourou tags storage team
 - A model carries one value per tag key, at most 20 tags.
 - `tags storage <key>` shows the storage used per value, and `tags storage <key> <value>` per model carrying that tag.
 
+## Storage
+
+```bash
+kourou storage
+```
+
+- It prints a `USED LIMIT REMAINING` table, such as `0 B  10 GiB  10 GiB`, or `unlimited` when your operator set no limit.
+- `--json` gives the sizes in bytes, with `-1` for unlimited.
+- Used storage counts stored builds plus the declared size of each unfinished upload not yet expired, and the bytes an expired upload received until the sweep cancels it.
+- An upload that would pass the limit is refused with the bytes left, and nothing is stored.
+
 ## Output and errors
 
-- Commands print tables, or JSON with `--json`.
+- Commands print tables, with sizes in binary units such as `900 B` or `1.5 GiB`, or JSON in bytes with `--json`.
 - A refused request prints the API's reason and exits with code 1.
 - `kourou help` lists every command.

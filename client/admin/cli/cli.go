@@ -38,10 +38,11 @@ func Run(ctx context.Context, args []string, home string, stdout, stderr io.Writ
 
 func newRoot(s *session) *cobra.Command {
 	return cmdline.Root(app, "Manage a Kourou install's organisations and service accounts through its admin API", profilesHelp, &s.profile, &s.json,
-		online(s, cmdline.Group("organisations", "List, create and cap organisations",
+		online(s, cmdline.Group("organisations", "List, create, cap and limit organisations",
 			leaf(s, "list", "List every organisation", listOrganisations, cmdline.ExactArgs()),
 			leaf(s, "create <name>", "Create an organisation", createOrganisation, cmdline.ExactArgs("name")),
-			leaf(s, "set-cap <org_id> <bytes|default>", "Set an organisation's build file size cap in bytes, or reset it to the install default", setCap, cmdline.ExactArgs("org_id", "bytes|default")),
+			leaf(s, "set-cap <org_id> <size|default>", "Set an organisation's build file size cap, as bytes or a size such as 2GiB, or reset it to the install default", setCap, cmdline.ExactArgs("org_id", "size|default")),
+			leaf(s, "set-limit <org_id> <size|unlimited>", "Set an organisation's storage limit, as bytes or a size such as 10GB, or lift it", setStorageLimit, cmdline.ExactArgs("org_id", "size|unlimited")),
 		)),
 		online(s, cmdline.Group("service-accounts", "List, create and withdraw an organisation's service accounts",
 			leaf(s, "list <org_id>", "List an organisation's service accounts", listServiceAccounts, cmdline.ExactArgs("org_id")),
