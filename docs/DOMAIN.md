@@ -23,7 +23,7 @@ erDiagram
 | Tag          | A key with one value set on a model, to group and report on models                                          | `project=acme`                                       |
 | Upload       | A build's file sent in byte ranges, resumable until it completes, is cancelled or its lifetime ends, so it is uploading, stored or cancelled | A 4 GB build cut halfway and resumed                 |
 | Subscription | A service account's request to be notified of upload events                                               | The platform's webhook endpoint                      |
-| Signed link | A link the API signs for one file and a short time, to upload a build's file                  | A link to upload a build, valid an hour    |
+| Signed link | A link the API signs for one file and a short time, to upload or download a build's file      | A link a device downloads a build with, valid an hour |
 
 ## Rules
 
@@ -60,5 +60,8 @@ erDiagram
 - Deleting a build removes it at once, and its file in the background.
 - An unfinished upload is cancelled when the lifetime chosen as it starts ends, and its parts are removed.
 - A build file over its organisation's size cap is refused, naming the cap.
-- A signed link is checked when the upload starts, so a long transfer finishes after the link expires.
+- A signed link is checked when the upload or download starts, so a long transfer finishes after the link expires.
 - A signed link opens only the file it names.
+- A download link lasts the lifetime its caller chooses, from one minute to a day, an hour by default.
+- An upload link never downloads and a download link never uploads.
+- A signed link keeps working until it expires, even after its service account is withdrawn.

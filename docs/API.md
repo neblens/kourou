@@ -2,7 +2,7 @@
 
 ## Authentication
 
-- Every client request except `GET /healthz` and a signed upload link sends `Authorization: Bearer <key>`, the `Bearer` scheme in any case.
+- Every client request except `GET /healthz`, a signed upload link and a signed download link sends `Authorization: Bearer <key>`, the `Bearer` scheme in any case.
 - Client routes take a service account key, which is `kou_` followed by 64 hex characters and shown once, when the service account is registered.
 - Admin routes (`/admin/...`) are served only by the admin process, over mutual TLS with a client certificate, and take no key, see Admin routes.
 - The API answers `404` on `/admin/...`.
@@ -11,13 +11,14 @@
 ## Errors
 
 - An error body is `{"error": "<reason>"}`.
-- `400`: an invalid name, version name, body, declared builds, size, lifetime, checksum, runtime, quantization, build pair the model does not declare, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
+- `400`: an invalid name, version name, body, declared builds, size, lifetime (including a download link's, `{"error": "invalid lifetime: link lifetime must be 60 to 86400 seconds"}`), checksum, runtime, quantization, build pair the model does not declare, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
 - `401`: a refused key, with an empty body.
-- `403`: an upload link that is wrong, expired or for another file, `{"error": "invalid or expired link"}`.
-- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, or a tag value carried by no model on its storage route.
+- `403`: an upload or download link that is wrong, expired, for another file or organisation, or of the other kind, `{"error": "invalid or expired link"}`.
+- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, an unfinished build when minting a download link, or a tag value carried by no model on its storage route.
 - `409`: a model name already taken in the organisation, a version name already taken in its model, a file already stored, a chunk at the wrong offset naming the next expected byte, cancelling an upload already stored, or a second build with a runtime and quantization its version already has.
 - `410`: an upload cancelled, `{"error": "upload cancelled"}`.
 - `413`: a declared build size over the organisation's cap, or a JSON body over 4 KiB, naming the cap.
+- `416`: a download `Range` out of the file's bounds.
 - `422`: a build whose SHA-256 does not match the one given for it, refused as damaged.
 - `500`: `{"error": "internal error"}`, with no detail.
 - `503`: too many uploads in progress, with `Retry-After` in seconds.
@@ -54,8 +55,9 @@
 | `PUT /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | Sends one chunk of the build through a signed upload link, with no key, see Builds. |
 | `GET /models/{model_id}/versions/{version_id}/builds/{build_id}/upload` | The build upload's state and progress, with a fresh link, see Builds. |
 | `DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}/upload` | Cancels the build upload and answers `204`, see Builds. |
-| `GET /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | Streams the build, with `Content-Length` and `Kourou-Sha256`. |
-| `HEAD /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | The same headers, with no body. |
+| `POST /models/{model_id}/versions/{version_id}/builds/{build_id}/links` | Takes an optional `{"lifetime": <seconds>}` and answers `201` with a signed download link, see Download. |
+| `GET /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | Streams the build, with a key or a signed download link, with `Content-Length` and `Kourou-Sha256`, see Download. |
+| `HEAD /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | The same headers, with no body, with a key or a signed download link. |
 | `DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}` | Answers `204`, the build answers `404` afterwards, and its file leaves the storage in the background. |
 
 ### Models
@@ -116,6 +118,25 @@
 - An upload not finished at `upload_expires_at` answers `410` from then on, and a sweep every 10 minutes cancels it, its chunks then leaving the storage in the background.
 - A build is fetchable once its file is stored.
 - A signed link signs the file's path and its expiry, so it opens only the file it names, and another build's answers `403`.
+
+### Download
+
+- `POST .../builds/{build_id}/links` takes an optional `{"lifetime": <seconds>}`, from 60 to 86400 and `3600` by default.
+- A lifetime out of bounds answers `400` with `{"error": "invalid lifetime: link lifetime must be 60 to 86400 seconds"}`.
+- It answers `201` with `{"url", "expires_at"}`, the URL being relative to the API.
+- It answers `404` for a build that is missing, still uploading or another organisation's.
+- The URL is `.../builds/{build_id}/file` with `org`, `expires` and `signature` in its query, and `GET` or `HEAD` on it needs no `Authorization` header.
+- A site relay uses the same link as a device.
+- A download link signs the file's path, the organisation and the expiry, so it opens only that build.
+- A link that is expired, altered, for another build or organisation, or an upload link answers `403`, and a download link never opens an upload.
+- A link is checked when the request starts, so a long download finishes after it expires.
+- A key and a link both accept `Range: bytes=start-end` and answer `206` with `Content-Range`, or `416` out of bounds.
+- A request for several ranges gets the whole file with `200`.
+- Every answer carries `Accept-Ranges: bytes`, a strong `ETag: "<sha256>"`, `Last-Modified`, `Kourou-Sha256` and `Content-Type: application/octet-stream`.
+- A device resumes a dropped download on the same link with `Range` from the bytes it holds.
+- A download that accepts no bytes for a minute is cut, and the device resumes it with `Range`.
+- A link keeps working until it expires, even after the service account that created it is withdrawn.
+- Rotating `LINK_KEY` voids every open link at once.
 
 ### Builds
 

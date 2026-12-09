@@ -66,6 +66,17 @@ _, err = io.Copy(dst, file.Body)
 - `file.Size` and `file.SHA256` describe the build before you read it.
 - Reading `file.Body` to its end fails when the bytes do not match the build's SHA-256, so check the error of the last read.
 
+## Give a device a download link
+
+```go
+l, err := c.DownloadLink(ctx, modelID, versionID, buildID, time.Hour)
+```
+
+- `l.URL` is absolute and `l.ExpiresAt` is when it stops starting downloads, and the device needs no key.
+- A lifetime of 0 means the server default, 1 hour, and otherwise it runs from 1 minute to 24 hours in whole seconds.
+- The link opens only that build, and a download that started before it expires finishes.
+- A device resumes a dropped download on the same link with a `Range` header.
+
 ## Models, versions and tags
 
 - `Models(ctx, nil)` lists every model, and `Models(ctx, &model.Tag{Key: "team", Value: "vision"})` only those carrying that tag.

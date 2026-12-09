@@ -40,6 +40,8 @@ sa, err := c.CreateServiceAccount(ctx, org.ID, "ci-pipeline")
 ## Withdraw access
 
 - `WithdrawServiceAccount(ctx, orgID, serviceAccountID)` refuses the key from then on, and the models it stored stay with the organisation.
+- Links the account already created keep working until they expire, up to a day for a download link.
+- To void every open link at once, rotate `LINK_KEY`, see [DEPLOYMENT.md](../DEPLOYMENT.md#configuration).
 - A withdrawn service account stays listed with its `WithdrawnAt` date.
 
 ## Cap build sizes

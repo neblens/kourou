@@ -34,6 +34,9 @@ flowchart LR
 - Sweeps unfinished build uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the uploads another one is cancelling.
 - Drains the `purge-files` jobs.
 - Signs each upload link's canonical file path and expiry with a key derived from `LINK_KEY`, so rotating it voids open links.
+- Signs each download link's file path, organisation and expiry with a second key derived from `LINK_KEY`, so an upload link never opens a download.
+- Streams a download from the storage by byte range, for a key or a link, so a device resumes without rereading the file.
+- Cuts a download that accepts no bytes for a minute, so a vanished device frees its connection and its storage reader.
 - Receives the raw file itself, so the storage stays private.
 - Will notify subscribed service accounts by webhook when an upload completes, retrying for a while before dropping, not built yet.
 
@@ -105,5 +108,5 @@ flowchart LR
 
 ## Open questions
 
+- Whether withdrawing a service account must void the links it created at once, rather than letting them run until they expire, an hour for an upload and up to a day for a download.
 - How a later cycle checks and exports hostile models safely (runner isolation, see [ADR 0003](adr/0003-runner-jobs-volume.md)).
-- Fixed limits: download link lifetime.
