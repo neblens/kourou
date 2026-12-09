@@ -199,7 +199,7 @@ func receivedRange(res *http.Response, from, to int64) (int64, error) {
 
 func resumable(err error) bool {
 	if refused, ok := errors.AsType[*rest.Error](err); ok {
-		return refused.Status >= 500 || refused.Status == http.StatusConflict || refused.Status == http.StatusForbidden
+		return refused.Status >= 500 || slices.Contains([]int{http.StatusConflict, http.StatusForbidden, http.StatusTooManyRequests}, refused.Status)
 	}
 	if request, ok := errors.AsType[*url.Error](err); ok {
 		err = request.Err
@@ -213,12 +213,5 @@ func pause(ctx context.Context, err error, stalls int) error {
 	if refused, ok := errors.AsType[*rest.Error](err); ok {
 		delay = max(delay, refused.RetryAfter)
 	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return rest.Wait(ctx, delay)
 }

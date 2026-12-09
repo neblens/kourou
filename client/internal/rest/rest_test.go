@@ -1,0 +1,109 @@
+package rest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"testing"
+	"time"
+)
+
+func init() { rateLimitDelay = time.Millisecond }
+
+type limitedAPI struct {
+	limited    int
+	retryAfter string
+	status     int
+	bodies     []string
+}
+
+func (a *limitedAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	a.bodies = append(a.bodies, string(body))
+	if len(a.bodies) <= a.limited {
+		if a.retryAfter != "" {
+			w.Header().Set("Retry-After", a.retryAfter)
+		}
+		w.WriteHeader(a.status)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "too many requests, retry later"})
+		return
+	}
+	_, _ = w.Write(body)
+}
+
+func newLimitedClient(t *testing.T, a *limitedAPI) Client {
+	t.Helper()
+	server := httptest.NewServer(a)
+	t.Cleanup(server.Close)
+	return Client{URL: server.URL, HTTP: server.Client()}
+}
+
+type echo struct {
+	Name string `json:"name"`
+}
+
+func TestRateLimitedRequestIsResentWithItsBodyAfterRetryAfter(t *testing.T) {
+	a := &limitedAPI{limited: 1, retryAfter: "0", status: http.StatusTooManyRequests}
+	c := newLimitedClient(t, a)
+	var got echo
+
+	err := c.Do(t.Context(), http.MethodPost, []string{"models"}, nil, echo{"vision"}, &got)
+
+	if err != nil || got != (echo{"vision"}) || len(a.bodies) != 2 || a.bodies[0] != a.bodies[1] {
+		t.Fatalf("got %+v (%v) after bodies %q, want the model echoed after the same body sent twice", got, err, a.bodies)
+	}
+}
+
+func TestRequestStillRateLimitedAfterThreeRetriesReturnsTheRefusal(t *testing.T) {
+	a := &limitedAPI{limited: 10, retryAfter: "0", status: http.StatusTooManyRequests}
+	c := newLimitedClient(t, a)
+
+	err := c.Do(t.Context(), http.MethodGet, []string{"models"}, nil, nil, nil)
+
+	var refused *Error
+	want := Error{Status: http.StatusTooManyRequests, Message: "too many requests, retry later"}
+	if !errors.As(err, &refused) || !reflect.DeepEqual(*refused, want) || len(a.bodies) != 4 {
+		t.Fatalf("err = %v after %d requests, want %+v after 4", err, len(a.bodies), want)
+	}
+}
+
+func TestRateLimitedRequestStopsWaitingWhenItsContextEnds(t *testing.T) {
+	c := newLimitedClient(t, &limitedAPI{limited: 1, retryAfter: "3600", status: http.StatusTooManyRequests})
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+
+	err := c.Do(ctx, http.MethodGet, []string{"models"}, nil, nil, nil)
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the context deadline while waiting Retry-After", err)
+	}
+}
+
+func TestRateLimitedRequestWithoutRetryAfterWaitsTheDefaultDelay(t *testing.T) {
+	rateLimitDelay = 50 * time.Millisecond
+	t.Cleanup(func() { rateLimitDelay = time.Millisecond })
+	c := newLimitedClient(t, &limitedAPI{limited: 1, status: http.StatusTooManyRequests})
+	start := time.Now()
+
+	err := c.Do(t.Context(), http.MethodGet, []string{"models"}, nil, nil, nil)
+
+	if elapsed := time.Since(start); err != nil || elapsed < rateLimitDelay {
+		t.Fatalf("answered %v after %v, want success after at least %v", err, elapsed, rateLimitDelay)
+	}
+}
+
+func TestOnlyRateLimitedRequestsAreRetried(t *testing.T) {
+	a := &limitedAPI{limited: 1, retryAfter: "0", status: http.StatusServiceUnavailable}
+	c := newLimitedClient(t, a)
+
+	err := c.Do(t.Context(), http.MethodGet, []string{"models"}, nil, nil, nil)
+
+	var refused *Error
+	if !errors.As(err, &refused) || refused.Status != http.StatusServiceUnavailable || len(a.bodies) != 1 {
+		t.Fatalf("err = %v after %d requests, want status 503 after one", err, len(a.bodies))
+	}
+}

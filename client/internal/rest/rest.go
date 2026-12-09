@@ -17,7 +17,12 @@ import (
 	"time"
 )
 
-const drainLimit = 4 << 10
+const (
+	drainLimit       = 4 << 10
+	rateLimitRetries = 3
+)
+
+var rateLimitDelay = time.Second
 
 var (
 	ErrInvalidID  = errors.New("invalid id")
@@ -125,12 +130,27 @@ func (c Client) Do(ctx context.Context, method string, segments []string, query 
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
-	var reader io.Reader
+	var encoded []byte
 	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
+		if encoded, err = json.Marshal(body); err != nil {
 			return fmt.Errorf("encode %s %s: %w", method, path, err)
 		}
+	}
+	for retries := 0; ; retries++ {
+		err := c.attempt(ctx, method, path, encoded, out)
+		limited, ok := errors.AsType[*Error](err)
+		if !ok || limited.Status != http.StatusTooManyRequests || retries == rateLimitRetries {
+			return err
+		}
+		if err := Wait(ctx, cmp.Or(limited.RetryAfter, rateLimitDelay)); err != nil {
+			return err
+		}
+	}
+}
+
+func (c Client) attempt(ctx context.Context, method, path string, encoded []byte, out any) error {
+	var reader io.Reader
+	if encoded != nil {
 		reader = bytes.NewReader(encoded)
 	}
 	req, err := c.Request(ctx, method, path, reader)
@@ -149,4 +169,15 @@ func (c Client) Do(ctx context.Context, method string, segments []string, query 
 		return fmt.Errorf("decode %s %s answer: %w", method, path, err)
 	}
 	return nil
+}
+
+func Wait(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
