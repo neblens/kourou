@@ -30,12 +30,30 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 | `LINK_KEY`             | The API's key for signing links, at least 32 characters, so rotating it voids open links |
 | `PORT`                 | The API port, `3100` by default              |
 | `MAX_FILE_SIZE`        | The default cap in bytes on each build file, `2147483648` by default, read by the API only |
+| `TRUSTED_PROXIES`      | The proxies in front of the API, comma-separated IPs or CIDRs, empty by default, read by the API only |
+| `RATE_LIMIT_IP`        | The API's requests per client IP, `1200/m` by default, read by the API only |
+| `RATE_LIMIT_READ`      | The API's read requests per service account, `600/m` by default, read by the API only |
+| `RATE_LIMIT_WRITE`     | The API's write requests per service account, `120/m` by default, read by the API only |
+| `RATE_LIMIT_TRANSFER`  | The API's upload starts and keyed downloads per service account, `60/m` by default, read by the API only |
+| `RATE_LIMIT_LINK`      | The API's download link requests per service account, `300/m` by default, read by the API only |
 | `ADMIN_PORT`           | The admin process's port, `3101` by default  |
+| `ADMIN_RATE_LIMIT_READ` | The admin API's read requests per client certificate, `300/m` by default, read by the admin process only |
+| `ADMIN_RATE_LIMIT_WRITE` | The admin API's write requests per client certificate, `60/m` by default, read by the admin process only |
 | `ADMIN_TLS_CERT`       | The admin process's server certificate, with an ML-DSA key |
 | `ADMIN_TLS_KEY`        | The admin process's server key, PKCS#8 seed-only |
 | `ADMIN_CLIENT_CA`      | The admin process's PEM bundle of trusted client CAs or certificates, each with an ML-DSA key |
 | `KOUADM_HOME`          | The `kouadm` CLI's folder of profile folders, `kouadm` in the user config directory by default, read by the CLI only |
 | `KOUROU_HOME`          | The `kourou` CLI's folder of profile folders, `kourou` in the user config directory by default, read by the CLI only |
+
+## Rate limits
+
+- A rate is `<count>/[<n>]<s|m|h>`, such as `600/m` or `600/5m`, or `off` to disable it, and an invalid value stops the process from starting, naming the variable.
+- A rate `N/P` allows a burst of N requests, then one more every P/N, so `600/5m` allows the same pace as `120/m` with a larger burst.
+- Limits live in memory per instance, so N instances allow up to N times the budget.
+- Behind a proxy, list it in `TRUSTED_PROXIES`, or every client shares the proxy's address and its budget.
+- From a listed proxy the API takes the client IP as the rightmost `X-Forwarded-For` hop not in the list, and ignores the header from any other peer.
+- A hop the API cannot read falls back to the proxy's address.
+- Clients of one IPv6 /64 share a budget.
 
 ## Database users
 
