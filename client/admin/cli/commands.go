@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/neblens/kourou/client/internal/cmdline"
-	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 func listOrganisations(ctx context.Context, s session, _ []string) error {
@@ -48,7 +47,7 @@ func parseCap(value string) (*int64, error) {
 }
 
 func setStorageLimit(ctx context.Context, s session, args []string) error {
-	limit, err := parseStorageLimit(args[1])
+	limit, err := cmdline.ParseLimit(args[1])
 	if err != nil {
 		return err
 	}
@@ -57,17 +56,6 @@ func setStorageLimit(ctx context.Context, s session, args []string) error {
 		return err
 	}
 	return s.show(o, func() error { return writeOrganisations(s.stdout, o) })
-}
-
-func parseStorageLimit(value string) (int64, error) {
-	if value == "unlimited" {
-		return organisation.UnlimitedStorage, nil
-	}
-	limit, err := cmdline.ParseSize(value)
-	if err != nil {
-		return 0, fmt.Errorf("%w, or unlimited", err)
-	}
-	return limit, nil
 }
 
 func listServiceAccounts(ctx context.Context, s session, args []string) error {

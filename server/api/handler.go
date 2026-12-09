@@ -41,5 +41,6 @@ func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration) http.H
 	mux.Handle("GET /storage", requireServiceAccount(cfg.ServiceAccounts, rt.storage))
 	mux.Handle("GET /tags/{key}/storage", requireServiceAccount(cfg.ServiceAccounts, rt.keyStorage))
 	mux.Handle("GET /tags/{key}/{value}/storage", requireServiceAccount(cfg.ServiceAccounts, rt.tagStorage))
+	mux.Handle("PUT /tags/{key}/{value}/storage-limit", requireServiceAccount(cfg.ServiceAccounts, rt.setTagLimit))
 	return mux
 }

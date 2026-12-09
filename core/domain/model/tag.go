@@ -7,16 +7,20 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 const (
 	maxTags           = 20
+	maxTagLimits      = 1000
 	maxTagValueLength = 255
 )
 
 var (
-	ErrInvalidTag  = errors.New("invalid tag")
-	ErrTooManyTags = fmt.Errorf("%w: a model carries at most %d tags", ErrInvalidTag, maxTags)
+	ErrInvalidTag       = errors.New("invalid tag")
+	ErrTooManyTags      = fmt.Errorf("%w: a model carries at most %d tags", ErrInvalidTag, maxTags)
+	ErrTooManyTagLimits = fmt.Errorf("%w: an organisation limits at most %d tags", ErrInvalidTag, maxTagLimits)
 
 	errInvalidTagKey   = fmt.Errorf("%w: key must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit", ErrInvalidTag)
 	errInvalidTagValue = fmt.Errorf("%w: value must be 1 to %d characters other than '.' or '..', with no control character, bidi control, zero-width space or surrounding space", ErrInvalidTag, maxTagValueLength)
@@ -29,8 +33,9 @@ type Tag struct {
 }
 
 type TagUsage struct {
-	Value       string `json:"value"`
-	UsedStorage int64  `json:"used_storage"`
+	Value        string `json:"value"`
+	UsedStorage  int64  `json:"used_storage"`
+	StorageLimit int64  `json:"storage_limit"`
 }
 
 type KeyStorage struct {
@@ -46,10 +51,12 @@ type ModelUsage struct {
 }
 
 type TagStorage struct {
-	Key         string       `json:"key"`
-	Value       string       `json:"value"`
-	UsedStorage int64        `json:"used_storage"`
-	Models      []ModelUsage `json:"models"`
+	Key              string       `json:"key"`
+	Value            string       `json:"value"`
+	UsedStorage      int64        `json:"used_storage"`
+	StorageLimit     int64        `json:"storage_limit"`
+	RemainingStorage int64        `json:"remaining_storage"`
+	Models           []ModelUsage `json:"models"`
 }
 
 func validKey(key string) error {
@@ -111,16 +118,27 @@ func StorageByTag(ctx context.Context, repo Repository, organisationID string, t
 	if err := t.validate(); err != nil {
 		return TagStorage{}, err
 	}
-	models, err := repo.TaggedModels(ctx, organisationID, t)
+	models, limit, err := repo.TagStorage(ctx, organisationID, t)
 	if err != nil {
 		return TagStorage{}, err
 	}
-	if len(models) == 0 {
+	if len(models) == 0 && limit == organisation.UnlimitedStorage {
 		return TagStorage{}, ErrNotFound
 	}
-	s := TagStorage{Key: t.Key, Value: t.Value, Models: models}
+	s := TagStorage{Key: t.Key, Value: t.Value, StorageLimit: limit, Models: models}
 	for _, m := range models {
 		s.UsedStorage += m.UsedStorage
 	}
+	s.RemainingStorage = remaining(limit, s.UsedStorage)
 	return s, nil
+}
+
+func SetTagLimit(ctx context.Context, repo Repository, organisationID string, t Tag, limit int64) error {
+	if err := t.validate(); err != nil {
+		return err
+	}
+	if err := organisation.ValidStorageLimit(limit); err != nil {
+		return err
+	}
+	return repo.SetTagLimit(ctx, organisationID, t, limit, maxTagLimits)
 }

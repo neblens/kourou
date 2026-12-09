@@ -82,7 +82,10 @@ l, err := c.DownloadLink(ctx, modelID, versionID, buildID, time.Hour)
 - `Models(ctx, nil)` lists every model, and `Models(ctx, &model.Tag{Key: "team", Value: "vision"})` only those carrying that tag.
 - `Model`, `Version` and `Versions` read one model, one version with its builds, or a model's versions.
 - `SetTag` and `RemoveTag` change a model's tags, one value per key and at most 20 tags.
-- `KeyStorage` returns the storage used per value of a tag key, and `TagStorage` per model carrying one tag, see Storage for what counts.
+- `KeyStorage` returns the storage used and `StorageLimit` per value of a tag key, limited values no model carries included, and `TagStorage` per model carrying one tag, see Storage for what counts.
+- `TagStorage` also returns `StorageLimit` and `RemainingStorage`, both `-1` when the tag is unlimited.
+- `SetTagLimit(ctx, model.Tag, limit)` sets a tag's storage limit in bytes, or `-1` for unlimited, and a limit under `-1` or a new limit past the organisation's 1000 fails with a `*kourou.Error` of `Status` 400.
+- An upload that would pass the limit of a tag its model carries fails with a `*kourou.Error` of `Status` 413 naming the tag.
 - `DeleteModel`, `DeleteVersion` and `DeleteBuild` delete at once, and the files leave the storage in the background.
 
 ## Storage

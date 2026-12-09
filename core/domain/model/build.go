@@ -69,6 +69,9 @@ func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, org
 	if err := checkFreeStorage(ctx, repo, organisationID, storageLimit, b.Size); err != nil {
 		return UploadStatus{}, err
 	}
+	if err := repo.CheckTagLimits(ctx, organisationID, f.ModelID, b.Size); err != nil {
+		return UploadStatus{}, err
+	}
 	b.ID, b.SHA256 = uuid.NewV7().String(), sha256
 	f.BuildID = b.ID
 	object := uuid.NewV7().String()

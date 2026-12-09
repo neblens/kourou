@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 const (
@@ -244,21 +245,25 @@ func (r models) RemoveTag(ctx context.Context, organisationID, modelID, key stri
 }
 
 func (r models) KeyStorage(ctx context.Context, organisationID, key string) (model.KeyStorage, error) {
-	rows, err := r.pool.Query(ctx, `SELECT t.value, sum(s.used)::bigint
-		FROM (SELECT m.id, `+modelUsedStorage+` AS used FROM models m WHERE m.organisation_id = $1) s
-		LEFT JOIN model_tags t ON t.model_id = s.id AND t.key = $2
-		GROUP BY t.value ORDER BY t.value`, organisationID, key)
+	rows, err := r.pool.Query(ctx, `WITH usage AS (SELECT t.value, sum(s.used)::bigint AS used
+			FROM (SELECT m.id, `+modelUsedStorage+` AS used FROM models m WHERE m.organisation_id = $1) s
+			LEFT JOIN model_tags t ON t.model_id = s.id AND t.key = $2
+			GROUP BY t.value),
+		limits AS (SELECT value, storage_limit FROM tag_limits WHERE organisation_id = $1 AND key = $2)
+		SELECT coalesce(u.value, l.value), coalesce(u.used, 0), coalesce(l.storage_limit, $3)
+		FROM usage u FULL JOIN limits l ON l.value = u.value
+		ORDER BY 1`, organisationID, key, organisation.UnlimitedStorage)
 	if err != nil {
 		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
 	}
 	s := model.KeyStorage{Key: key, Values: []model.TagUsage{}}
 	var value *string
-	var used int64
-	_, err = pgx.ForEachRow(rows, []any{&value, &used}, func() error {
+	var used, limit int64
+	_, err = pgx.ForEachRow(rows, []any{&value, &used, &limit}, func() error {
 		if value == nil {
 			s.Untagged = used
 		} else {
-			s.Values = append(s.Values, model.TagUsage{Value: *value, UsedStorage: used})
+			s.Values = append(s.Values, model.TagUsage{Value: *value, UsedStorage: used, StorageLimit: limit})
 		}
 		return nil
 	})
@@ -282,18 +287,48 @@ func sumUsedStorage(ctx context.Context, db interface {
 	return used, nil
 }
 
-func (r models) TaggedModels(ctx context.Context, organisationID string, t model.Tag) ([]model.ModelUsage, error) {
-	rows, err := r.pool.Query(ctx, `SELECT m.id, m.name, `+modelUsedStorage+`
-		FROM models m JOIN model_tags t ON t.model_id = m.id AND t.key = $2 AND t.value = $3
-		WHERE m.organisation_id = $1 ORDER BY m.name, m.created_at`, organisationID, t.Key, t.Value)
+func (r models) TagStorage(ctx context.Context, organisationID string, t model.Tag) ([]model.ModelUsage, int64, error) {
+	var list []model.ModelUsage
+	limit := organisation.UnlimitedStorage
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT m.id, m.name, `+modelUsedStorage+`
+			FROM models m JOIN model_tags t ON t.model_id = m.id AND t.key = $2 AND t.value = $3
+			WHERE m.organisation_id = $1 ORDER BY m.name, m.created_at`, organisationID, t.Key, t.Value)
+		if err != nil {
+			return fmt.Errorf("list tagged models: %w", err)
+		}
+		if list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[model.ModelUsage]); err != nil {
+			return fmt.Errorf("list tagged models: %w", err)
+		}
+		err = tx.QueryRow(ctx, "SELECT storage_limit FROM tag_limits WHERE organisation_id = $1 AND key = $2 AND value = $3", organisationID, t.Key, t.Value).Scan(&limit)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("read tag limit: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("list tagged models: %w", err)
+		return nil, 0, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[model.ModelUsage])
+	return list, limit, nil
+}
+
+func (r models) SetTagLimit(ctx context.Context, organisationID string, t model.Tag, limit int64, maxLimits int) error {
+	if limit == organisation.UnlimitedStorage {
+		if _, err := r.pool.Exec(ctx, "DELETE FROM tag_limits WHERE organisation_id = $1 AND key = $2 AND value = $3", organisationID, t.Key, t.Value); err != nil {
+			return fmt.Errorf("lift tag limit: %w", err)
+		}
+		return nil
+	}
+	set, err := r.pool.Exec(ctx, `INSERT INTO tag_limits (organisation_id, key, value, storage_limit) SELECT $1::uuid, $2, $3, $4
+		WHERE (SELECT count(*) FROM tag_limits WHERE organisation_id = $1::uuid AND (key, value) <> ($2, $3)) < $5
+		ON CONFLICT (organisation_id, key, value) DO UPDATE SET storage_limit = EXCLUDED.storage_limit`, organisationID, t.Key, t.Value, limit, maxLimits)
 	if err != nil {
-		return nil, fmt.Errorf("list tagged models: %w", err)
+		return fmt.Errorf("set tag limit: %w", err)
 	}
-	return list, nil
+	if set.RowsAffected() == 0 {
+		return model.ErrTooManyTagLimits
+	}
+	return nil
 }
 
 func isUniqueViolation(err error) bool {

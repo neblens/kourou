@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neblens/kourou/client/internal/cmdline"
 	"github.com/neblens/kourou/core/domain/model"
 )
 
@@ -73,6 +74,14 @@ func setTag(ctx context.Context, s session, args []string) error {
 
 func removeTag(ctx context.Context, s session, args []string) error {
 	return s.client.RemoveTag(ctx, args[0], args[1])
+}
+
+func setTagLimit(ctx context.Context, s session, args []string) error {
+	limit, err := cmdline.ParseLimit(args[2])
+	if err != nil {
+		return err
+	}
+	return s.client.SetTagLimit(ctx, model.Tag{Key: args[0], Value: args[1]}, limit)
 }
 
 func showStorage(ctx context.Context, s session, _ []string) error {

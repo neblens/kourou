@@ -149,9 +149,28 @@ func TestCancelledOrSweptUploadFreesItsReservation(t *testing.T) {
 
 func TestConcurrentStartsForTheLastFreeSpaceLetExactlyOneThrough(t *testing.T) {
 	server := newServer(t)
-	org := newTenant(t)
-	setStorageLimit(t, org, 1000)
-	tg := newTarget(t, server, org)
+	tests := []struct {
+		name  string
+		limit func(t *testing.T, org tenant, tg target)
+	}{
+		{"organisation limit", func(t *testing.T, org tenant, _ target) { setStorageLimit(t, org, 1000) }},
+		{"tag limit", func(t *testing.T, org tenant, tg target) {
+			setTag(t, server, org.key, tg.modelID, "project", "acme")
+			setTagLimit(t, server, org.key, "project", "acme", 1000)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			org := newTenant(t)
+			tg := newTarget(t, server, org)
+			tt.limit(t, org, tg)
+			wantOneStartThrough(t, server, org, tg)
+		})
+	}
+}
+
+func wantOneStartThrough(t *testing.T, server *httptest.Server, org tenant, tg target) {
+	t.Helper()
 	const starts = 5
 	requests := make([]*http.Request, starts)
 	for i := range requests {

@@ -56,6 +56,11 @@ erDiagram
 - A model's used storage counts in full toward each of its tags.
 - A tag key is 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit, a value is 1 to 255 characters other than `.` or `..` with no invisible character, and a model carries at most 20 tags.
 - Another organisation's tag answers like a missing one.
+- A tag has a storage limit of its own, unlimited by default, set by any service account of the organisation.
+- An organisation limits at most 1000 tags.
+- A tag limit outlives the last model carrying the tag, and applies again once a model carries it.
+- An upload is refused when it would exceed the limit of any tag its model carries, as well as the organisation's.
+- Lowering a tag limit below its total deletes nothing and refuses the next upload, and tagging a model is never refused by a limit.
 - A damaged upload, whose SHA-256 differs from the one declared, is refused with a clear reason.
 - Deleting a version removes it and its builds at once, and their files from the storage in the background.
 - Deleting a build removes it at once, and its file in the background.

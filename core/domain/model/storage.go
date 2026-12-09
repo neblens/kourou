@@ -33,10 +33,18 @@ func checkFreeStorage(ctx context.Context, repo Repository, organisationID strin
 }
 
 func CheckStorage(limit, used, size int64) error {
+	return checkLimit("", limit, used, size)
+}
+
+func CheckTagStorage(t Tag, limit, used, size int64) error {
+	return checkLimit("tag "+t.Key+"="+t.Value+" has a ", limit, used, size)
+}
+
+func checkLimit(subject string, limit, used, size int64) error {
 	if limit == organisation.UnlimitedStorage || size <= limit-used {
 		return nil
 	}
-	return fmt.Errorf("%w: storage limit of %d bytes, %d left", ErrStorageLimit, limit, remaining(limit, used))
+	return fmt.Errorf("%w: %sstorage limit of %d bytes, %d left", ErrStorageLimit, subject, limit, remaining(limit, used))
 }
 
 func remaining(limit, used int64) int64 {
