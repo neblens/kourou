@@ -63,9 +63,17 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	server, err := api.New(api.Config{
-		Addr:            ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
-		LinkKey:         os.Getenv("LINK_KEY"),
-		MaxFileSize:     os.Getenv("MAX_FILE_SIZE"),
+		Addr:           ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
+		LinkKey:        os.Getenv("LINK_KEY"),
+		MaxFileSize:    os.Getenv("MAX_FILE_SIZE"),
+		TrustedProxies: os.Getenv("TRUSTED_PROXIES"),
+		RateLimits: api.RateLimits{
+			IP:       os.Getenv("RATE_LIMIT_IP"),
+			Read:     os.Getenv("RATE_LIMIT_READ"),
+			Write:    os.Getenv("RATE_LIMIT_WRITE"),
+			Transfer: os.Getenv("RATE_LIMIT_TRANSFER"),
+			Link:     os.Getenv("RATE_LIMIT_LINK"),
+		},
 		ServiceAccounts: db.Authenticator(),
 		Models:          db.Models(),
 		Storage:         store,

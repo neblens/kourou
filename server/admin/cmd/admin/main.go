@@ -53,6 +53,10 @@ func serve(ctx context.Context) error {
 		ClientCAFile:    os.Getenv("ADMIN_CLIENT_CA"),
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),
+		RateLimits: admin.RateLimits{
+			Read:  os.Getenv("ADMIN_RATE_LIMIT_READ"),
+			Write: os.Getenv("ADMIN_RATE_LIMIT_WRITE"),
+		},
 	})
 	if err != nil {
 		return err

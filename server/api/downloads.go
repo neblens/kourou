@@ -15,7 +15,7 @@ import (
 )
 
 func (m routes) serveFile() http.Handler {
-	byKey := requireServiceAccount(m.ServiceAccounts, func(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	byKey := m.authed(m.limits.transfer, func(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 		return m.fetchFile(w, r, s.OrganisationID)
 	})
 	byLink := requireSignedLink(m.downloadLinks, func(w http.ResponseWriter, r *http.Request) error {

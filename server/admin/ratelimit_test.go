@@ -1,0 +1,108 @@
+package admin
+
+import (
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const bogusID = "00000000-0000-7000-8000-000000000000"
+
+func (p pki) adminAs(t *testing.T, server string, client issued) testAdmin {
+	t.Helper()
+	c := &http.Client{Transport: &http.Transport{TLSClientConfig: p.clientConfig(&client)}}
+	t.Cleanup(c.CloseIdleConnections)
+	return testAdmin{url: server, client: c}
+}
+
+func limitedAdmin(t *testing.T, limits RateLimits) (pki, string) {
+	t.Helper()
+	p := newPKI(t)
+	p.cfg.RateLimits = limits
+	return p, startServer(t, p.cfg).URL
+}
+
+func wantRateLimited(t *testing.T, res response) {
+	t.Helper()
+	wantStatus(t, res, http.StatusTooManyRequests)
+	if got := decode[map[string]string](t, res); !reflect.DeepEqual(got, map[string]string{"error": "too many requests, retry later"}) {
+		t.Fatalf("body = %v, want the rate limit error", got)
+	}
+	if seconds, err := strconv.Atoi(res.header.Get("Retry-After")); err != nil || seconds < 1 {
+		t.Fatalf("Retry-After = %q, want a positive number of seconds", res.header.Get("Retry-After"))
+	}
+}
+
+func TestCertificateOverItsTierBudgetIsRefusedWithRetryAfter(t *testing.T) {
+	p, server := limitedAdmin(t, RateLimits{Read: "1/h"})
+	operator := p.adminAs(t, server, p.client)
+	wantStatus(t, operator.call(t, http.MethodGet, "/admin/organisations", nil), http.StatusOK)
+
+	res := operator.call(t, http.MethodGet, "/admin/organisations", nil)
+
+	wantRateLimited(t, res)
+}
+
+func TestAnotherCertificateKeepsItsOwnBudget(t *testing.T) {
+	p, server := limitedAdmin(t, RateLimits{Read: "1/h"})
+	spender := p.adminAs(t, server, p.client)
+	wantStatus(t, spender.call(t, http.MethodGet, "/admin/organisations", nil), http.StatusOK)
+	wantRateLimited(t, spender.call(t, http.MethodGet, "/admin/organisations", nil))
+
+	res := p.adminAs(t, server, p.ca.issueClient(t, mldsaKey(t))).call(t, http.MethodGet, "/admin/organisations", nil)
+
+	wantStatus(t, res, http.StatusOK)
+}
+
+func TestEachAdminRouteCountsAgainstItsTier(t *testing.T) {
+	org := "/admin/organisations/" + bogusID
+	tests := []struct {
+		name   string
+		limits RateLimits
+		method string
+		path   string
+	}{
+		{"list organisations", RateLimits{Read: "1/h"}, http.MethodGet, "/admin/organisations"},
+		{"list service accounts", RateLimits{Read: "1/h"}, http.MethodGet, org + "/service-accounts"},
+		{"create an organisation", RateLimits{Write: "1/h"}, http.MethodPost, "/admin/organisations"},
+		{"patch an organisation", RateLimits{Write: "1/h"}, http.MethodPatch, org},
+		{"register a service account", RateLimits{Write: "1/h"}, http.MethodPost, org + "/service-accounts"},
+		{"withdraw a service account", RateLimits{Write: "1/h"}, http.MethodDelete, org + "/service-accounts/" + bogusID},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, server := limitedAdmin(t, tt.limits)
+			operator := p.adminAs(t, server, p.client)
+			operator.call(t, tt.method, tt.path, nil)
+
+			res := operator.call(t, tt.method, tt.path, nil)
+
+			wantRateLimited(t, res)
+		})
+	}
+}
+
+func TestAdminRefusesAnInvalidRateLimit(t *testing.T) {
+	tests := []struct {
+		name   string
+		limits RateLimits
+		want   string
+	}{
+		{"zero ADMIN_RATE_LIMIT_READ", RateLimits{Read: "0/m"}, "ADMIN_RATE_LIMIT_READ"},
+		{"ADMIN_RATE_LIMIT_WRITE per day", RateLimits{Write: "5/d"}, "ADMIN_RATE_LIMIT_WRITE"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := newPKI(t).cfg
+			cfg.RateLimits = tt.limits
+
+			_, err := New(cfg)
+
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("New = %v, want an error naming %s", err, tt.want)
+			}
+		})
+	}
+}

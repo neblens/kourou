@@ -84,6 +84,7 @@ func setup(ctx context.Context, url string) error {
 		Storage:         bucket,
 		Jobs:            db.Jobs(),
 		MaxFileSize:     strconv.Itoa(testMaxFileSize),
+		RateLimits:      RateLimits{IP: "off"},
 	}
 	testAPI, err = New(testConfig)
 	return err

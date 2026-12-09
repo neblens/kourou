@@ -126,7 +126,11 @@ func TestACutDownloadResumesWithARangeOnTheSameLink(t *testing.T) {
 
 func TestADownloadWhoseDeviceStopsReadingIsCutAfterTheIdleTimeout(t *testing.T) {
 	const idle = 100 * time.Millisecond
-	server := httptest.NewServer(newHandler(testConfig, testMaxFileSize, idle))
+	limits, err := newLimits(testConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(newHandler(testConfig, testMaxFileSize, idle, limits))
 	t.Cleanup(server.Close)
 	org := newTenant(t)
 	archive := bigArchive(t, 16*mib)

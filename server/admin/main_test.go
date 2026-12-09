@@ -261,6 +261,7 @@ func newAdmin(t *testing.T) testAdmin {
 
 type response struct {
 	status int
+	header http.Header
 	body   []byte
 }
 
@@ -279,7 +280,7 @@ func (a testAdmin) send(t *testing.T, method, path string, body io.Reader) respo
 	if err != nil {
 		t.Fatal(err)
 	}
-	return response{status: res.StatusCode, body: b}
+	return response{status: res.StatusCode, header: res.Header, body: b}
 }
 
 func (a testAdmin) call(t *testing.T, method, path string, body any) response {
