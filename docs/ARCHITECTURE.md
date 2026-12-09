@@ -56,9 +56,10 @@ flowchart LR
 - The Go SDK `client/kourou` and the admin library `client/admin` share their HTTP code in `client/internal/rest`, and the `kourou` and `kouadm` CLIs wrap them with no logic of their own, sharing `client/internal/cmdline`.
 - Both libraries refuse a URL that could leak a credential and never follow a redirect: the SDK takes `https`, or `http` to a loopback address only, and sends the key on every route but the signed upload link.
 - Both refuse an empty, `.` or `..` id before sending, so an id never reaches another route.
-- The SDK uploads in chunks of the smallest size the API accepts, resuming from the `Range` the API answers, or from `GET .../upload` after a dropped connection, a `5xx`, a `409`, a `429` or an expired link.
+- The SDK uploads in chunks of the smallest size the API accepts, resuming from the `Range` the API answers, or from `GET .../upload` after a dropped connection, a `5xx`, a `409` or an expired link.
 - It waits 1 s, then 2 s, or `Retry-After` if longer, gives up after 3 attempts with no progress, and fails at once on any other error, such as an untrusted certificate or a chunk answered without its `Range`.
-- Both libraries wait `Retry-After`, 1 s when missing, and retry a `429` up to 3 times before returning it, and cancelling the context stops the wait.
+- Both libraries wait `Retry-After`, 1 s when missing, and retry a `429` up to 3 times before returning it, chunks and downloads included, and cancelling the context stops the wait.
+- A `429` asking to wait over a minute is returned at once, so a CLI call never hangs silently.
 - The admin library enforces the admin TLS policy from `core/pqtls`, verifying the server against the profile's CA, and retries nothing else.
 - Each CLI reads its profile folders alone, and `_default` names the default profile, so it is never a profile name.
 - End users' guides are [user/api-cli.md](user/api-cli.md), [user/api-go.md](user/api-go.md), [user/admin-cli.md](user/admin-cli.md) and [user/admin-go.md](user/admin-go.md).

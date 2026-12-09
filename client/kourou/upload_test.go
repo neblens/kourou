@@ -297,7 +297,7 @@ func TestRateLimitedChunkIsResentAfterRetryAfter(t *testing.T) {
 	got, err := uploadFile(t, c, file)
 
 	wantStored(t, f, file, got, err)
-	wantPuts(t, f, put(0, 2, 3, "first"), put(0, 2, 3, "fresh"))
+	wantPuts(t, f, put(0, 2, 3, "first"), put(0, 2, 3, "first"))
 }
 
 func TestFailedAttemptsAreRetriedAfterAGrowingDelay(t *testing.T) {

@@ -72,7 +72,7 @@ func TestRequestStillRateLimitedAfterThreeRetriesReturnsTheRefusal(t *testing.T)
 }
 
 func TestRateLimitedRequestStopsWaitingWhenItsContextEnds(t *testing.T) {
-	c := newLimitedClient(t, &limitedAPI{limited: 1, retryAfter: "3600", status: http.StatusTooManyRequests})
+	c := newLimitedClient(t, &limitedAPI{limited: 1, retryAfter: "1", status: http.StatusTooManyRequests})
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 
@@ -105,5 +105,18 @@ func TestOnlyRateLimitedRequestsAreRetried(t *testing.T) {
 	var refused *Error
 	if !errors.As(err, &refused) || refused.Status != http.StatusServiceUnavailable || len(a.bodies) != 1 {
 		t.Fatalf("err = %v after %d requests, want status 503 after one", err, len(a.bodies))
+	}
+}
+
+func TestRateLimitedRequestAskedToWaitOverAMinuteReturnsTheRefusalAtOnce(t *testing.T) {
+	a := &limitedAPI{limited: 1, retryAfter: "3600", status: http.StatusTooManyRequests}
+	c := newLimitedClient(t, a)
+
+	err := c.Do(t.Context(), http.MethodGet, []string{"models"}, nil, nil, nil)
+
+	var refused *Error
+	want := Error{Status: http.StatusTooManyRequests, Message: "too many requests, retry later", RetryAfter: time.Hour}
+	if !errors.As(err, &refused) || !reflect.DeepEqual(*refused, want) || len(a.bodies) != 1 {
+		t.Fatalf("err = %v after %d requests, want %+v after one", err, len(a.bodies), want)
 	}
 }

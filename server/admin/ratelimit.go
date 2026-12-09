@@ -13,15 +13,15 @@ type limits struct {
 }
 
 func newLimits(cfg RateLimits) (limits, error) {
-	read, err := web.ParseRateSetting("ADMIN_RATE_LIMIT_READ", cfg.Read, "300/m")
+	read, err := web.ParseTier("read", "ADMIN_RATE_LIMIT_READ", cfg.Read, "300/m")
 	if err != nil {
 		return limits{}, err
 	}
-	write, err := web.ParseRateSetting("ADMIN_RATE_LIMIT_WRITE", cfg.Write, "60/m")
+	write, err := web.ParseTier("write", "ADMIN_RATE_LIMIT_WRITE", cfg.Write, "60/m")
 	if err != nil {
 		return limits{}, err
 	}
-	return limits{web.Tier{Name: "read", Rate: read}, web.Tier{Name: "write", Rate: write}, web.NewLimiter()}, nil
+	return limits{read, write, web.NewLimiter()}, nil
 }
 
 func fingerprint(certificate []byte) string {

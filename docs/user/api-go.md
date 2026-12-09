@@ -44,6 +44,7 @@ b, err := c.UploadBuild(ctx, m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime",
 
 - When the API answers `429`, every call waits `Retry-After`, 1 second when missing, and retries up to 3 times.
 - After the last retry the call returns the `429` as a `*kourou.Error`.
+- A `429` asking to wait over a minute is returned at once, with its wait in `RetryAfter`.
 - Cancel `ctx` to stop the wait.
 
 ## Uploads that get cut

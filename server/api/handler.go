@@ -17,10 +17,6 @@ type routes struct {
 
 func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration, limits limits) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-
 	rt := routes{cfg, maxFileSize, make(chan struct{}, maxConcurrentUploads), newLinks(cfg.LinkKey, uploadPurpose), newLinks(cfg.LinkKey, downloadPurpose), idleTimeout, limits}
 	mux.Handle("POST /models", rt.authed(rt.limits.write, rt.createModel))
 	mux.Handle("GET /models", rt.authed(rt.limits.read, rt.listModels))
@@ -43,5 +39,10 @@ func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration, limits
 	mux.Handle("GET /tags/{key}/storage", rt.authed(rt.limits.read, rt.keyStorage))
 	mux.Handle("GET /tags/{key}/{value}/storage", rt.authed(rt.limits.read, rt.tagStorage))
 	mux.Handle("PUT /tags/{key}/{value}/storage-limit", rt.authed(rt.limits.write, rt.setTagLimit))
-	return limits.byIP(mux)
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	root.Handle("/", limits.byIP(mux))
+	return root
 }

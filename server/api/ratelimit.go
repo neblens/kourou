@@ -30,18 +30,16 @@ func newLimits(cfg Config) (limits, error) {
 		{&l.transfer, "transfer", "RATE_LIMIT_TRANSFER", cfg.RateLimits.Transfer, "60/m"},
 		{&l.link, "link", "RATE_LIMIT_LINK", cfg.RateLimits.Link, "300/m"},
 	} {
-		rate, err := web.ParseRateSetting(t.setting, t.value, t.fallback)
-		if err != nil {
+		if *t.tier, err = web.ParseTier(t.name, t.setting, t.value, t.fallback); err != nil {
 			return limits{}, err
 		}
-		*t.tier = web.Tier{Name: t.name, Rate: rate}
 	}
 	return l, nil
 }
 
 func (l limits) byIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/healthz" && l.ips.Refuse(w, r, l.ip, web.ClientIP(r, l.trustedProxies).String()) {
+		if l.ips.Refuse(w, r, l.ip, web.ClientIP(r, l.trustedProxies).String()) {
 			return
 		}
 		next.ServeHTTP(w, r)

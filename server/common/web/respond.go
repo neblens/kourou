@@ -41,7 +41,7 @@ var statuses = []struct {
 	{model.ErrStorageLimit, http.StatusRequestEntityTooLarge},
 	{model.ErrChecksumMismatch, http.StatusUnprocessableEntity},
 	{ErrInvalidRequest, http.StatusBadRequest},
-	{ErrRateLimited, http.StatusTooManyRequests},
+	{errRateLimited, http.StatusTooManyRequests},
 }
 
 func Fail(w http.ResponseWriter, r *http.Request, err error) {

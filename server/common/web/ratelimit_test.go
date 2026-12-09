@@ -1,23 +1,18 @@
 package web
 
 import (
-	"context"
 	"testing"
 	"time"
 )
 
 func allow(t *testing.T, l *Limiter, rate Rate, now time.Time) time.Duration {
 	t.Helper()
-	retryAfter, err := l.Allow(context.Background(), "key", rate, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return retryAfter
+	return l.Allow("key", rate, now)
 }
 
-func parseRate(t *testing.T, s string) Rate {
+func mustRate(t *testing.T, s string) Rate {
 	t.Helper()
-	rate, err := ParseRate(s)
+	rate, err := parseRate(s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +21,7 @@ func parseRate(t *testing.T, s string) Rate {
 
 func TestLimiterRefillsAfterTheWindow(t *testing.T) {
 	l := NewLimiter()
-	rate := parseRate(t, "2/m")
+	rate := mustRate(t, "2/m")
 	start := time.Now()
 	allow(t, l, rate, start)
 	allow(t, l, rate, start)
@@ -41,11 +36,11 @@ func TestLimiterRefillsAfterTheWindow(t *testing.T) {
 
 func TestSweepKeepsABudgetStillRefilling(t *testing.T) {
 	l := NewLimiter()
-	rate := parseRate(t, "1/h")
+	rate := mustRate(t, "1/h")
 	start := time.Now()
 	allow(t, l, rate, start)
 
-	l.Sweep(start.Add(time.Minute))
+	l.sweep(start.Add(time.Minute))
 
 	if got := allow(t, l, rate, start.Add(time.Minute)); got == 0 {
 		t.Fatal("retry after = 0, want the spent budget kept across a sweep")
@@ -54,11 +49,24 @@ func TestSweepKeepsABudgetStillRefilling(t *testing.T) {
 
 func TestOffRateAlwaysAllows(t *testing.T) {
 	l := NewLimiter()
-	rate := parseRate(t, "off")
+	rate := mustRate(t, "off")
 	now := time.Now()
 	for range 1000 {
 		if got := allow(t, l, rate, now); got != 0 {
 			t.Fatalf("retry after = %v, want 0 with the tier off", got)
 		}
+	}
+}
+
+func TestRateOverSeveralUnitsAllowsItsBurstThenSpacesRequests(t *testing.T) {
+	l := NewLimiter()
+	rate := mustRate(t, "3/2m")
+	start := time.Now()
+	for range 3 {
+		allow(t, l, rate, start)
+	}
+
+	if got := allow(t, l, rate, start); got != 40*time.Second {
+		t.Fatalf("retry after = %v, want 40s, two minutes spread over 3 requests", got)
 	}
 }

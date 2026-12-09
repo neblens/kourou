@@ -150,10 +150,15 @@ func (u upload) put(ctx context.Context, s uploadState) (uploadState, *model.Bui
 		return s, nil, err
 	}
 	end := min(s.Received+model.ChunkFloor(u.size), u.size)
-	req, err := u.c.link.Request(ctx, http.MethodPut, s.URL, io.NewSectionReader(u.file, s.Received, end-s.Received))
+	chunk := func() (io.ReadCloser, error) {
+		return io.NopCloser(io.NewSectionReader(u.file, s.Received, end-s.Received)), nil
+	}
+	body, _ := chunk()
+	req, err := u.c.link.Request(ctx, http.MethodPut, s.URL, body)
 	if err != nil {
 		return s, nil, err
 	}
+	req.GetBody = chunk
 	req.ContentLength = end - s.Received
 	req.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", s.Received, end-1, u.size))
 	res, err := u.c.link.Send(req)
@@ -199,7 +204,7 @@ func receivedRange(res *http.Response, from, to int64) (int64, error) {
 
 func resumable(err error) bool {
 	if refused, ok := errors.AsType[*rest.Error](err); ok {
-		return refused.Status >= 500 || slices.Contains([]int{http.StatusConflict, http.StatusForbidden, http.StatusTooManyRequests}, refused.Status)
+		return refused.Status >= 500 || refused.Status == http.StatusConflict || refused.Status == http.StatusForbidden
 	}
 	if request, ok := errors.AsType[*url.Error](err); ok {
 		err = request.Err

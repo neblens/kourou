@@ -41,7 +41,6 @@ type RateLimits struct {
 type Server struct {
 	cfg     Config
 	handler http.Handler
-	limits  limits
 }
 
 func New(cfg Config) (*Server, error) {
@@ -53,7 +52,7 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, idleTimeout, limits), limits: limits}, nil
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, idleTimeout, limits)}, nil
 }
 
 func preflight(cfg Config) (int64, error) {
@@ -82,7 +81,6 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	handlers := jobHandlers(s.cfg.Storage)
 	sweeper.Go(func() { job.Run(sweepCtx, s.cfg.Jobs, jobInterval, jobLease, handlers) })
-	sweeper.Go(func() { web.SweepLimiters(sweepCtx, s.limits.ips, s.limits.endpoints) })
 
 	server := &http.Server{Addr: s.cfg.Addr, Handler: s.handler}
 	return web.Serve(ctx, "api", server, server.ListenAndServe)

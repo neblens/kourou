@@ -20,6 +20,7 @@ import (
 const (
 	drainLimit       = 4 << 10
 	rateLimitRetries = 3
+	maxRateLimitWait = time.Minute
 )
 
 var rateLimitDelay = time.Second
@@ -111,15 +112,28 @@ func (c Client) Request(ctx context.Context, method, path string, body io.Reader
 }
 
 func (c Client) Send(req *http.Request) (*http.Response, error) {
-	res, err := c.HTTP.Do(req)
-	if err != nil {
-		return nil, err
+	for retries := 0; ; retries++ {
+		res, err := c.HTTP.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode >= 200 && res.StatusCode <= 299 {
+			return res, nil
+		}
+		refused := AnswerError(res)
+		Close(res)
+		if refused.Status != http.StatusTooManyRequests || retries == rateLimitRetries || refused.RetryAfter > maxRateLimitWait || req.Body != nil && req.GetBody == nil {
+			return nil, refused
+		}
+		if err := Wait(req.Context(), cmp.Or(refused.RetryAfter, rateLimitDelay)); err != nil {
+			return nil, err
+		}
+		if req.GetBody != nil {
+			if req.Body, err = req.GetBody(); err != nil {
+				return nil, err
+			}
+		}
 	}
-	if res.StatusCode < 200 || res.StatusCode > 299 {
-		defer Close(res)
-		return nil, AnswerError(res)
-	}
-	return res, nil
 }
 
 func (c Client) Do(ctx context.Context, method string, segments []string, query url.Values, body, out any) error {
@@ -130,27 +144,12 @@ func (c Client) Do(ctx context.Context, method string, segments []string, query 
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
-	var encoded []byte
+	var reader io.Reader
 	if body != nil {
-		if encoded, err = json.Marshal(body); err != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
 			return fmt.Errorf("encode %s %s: %w", method, path, err)
 		}
-	}
-	for retries := 0; ; retries++ {
-		err := c.attempt(ctx, method, path, encoded, out)
-		limited, ok := errors.AsType[*Error](err)
-		if !ok || limited.Status != http.StatusTooManyRequests || retries == rateLimitRetries {
-			return err
-		}
-		if err := Wait(ctx, cmp.Or(limited.RetryAfter, rateLimitDelay)); err != nil {
-			return err
-		}
-	}
-}
-
-func (c Client) attempt(ctx context.Context, method, path string, encoded []byte, out any) error {
-	var reader io.Reader
-	if encoded != nil {
 		reader = bytes.NewReader(encoded)
 	}
 	req, err := c.Request(ctx, method, path, reader)

@@ -25,6 +25,8 @@ func TestServerRefusesToStart(t *testing.T) {
 		{"RATE_LIMIT_WRITE per day", Config{LinkKey: linkKey, RateLimits: RateLimits{Write: "5/d"}}, "RATE_LIMIT_WRITE"},
 		{"RATE_LIMIT_TRANSFER not a rate", Config{LinkKey: linkKey, RateLimits: RateLimits{Transfer: "abc"}}, "RATE_LIMIT_TRANSFER"},
 		{"RATE_LIMIT_LINK without a period", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5"}}, "RATE_LIMIT_LINK"},
+		{"RATE_LIMIT_LINK over zero minutes", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5/0m"}}, "RATE_LIMIT_LINK"},
+		{"RATE_LIMIT_IP finer than a nanosecond", Config{LinkKey: linkKey, RateLimits: RateLimits{IP: "2000000000/s"}}, "RATE_LIMIT_IP"},
 		{"TRUSTED_PROXIES not an address", Config{LinkKey: linkKey, TrustedProxies: "10.0.0.0/8, proxy"}, "TRUSTED_PROXIES"},
 	}
 	for _, tt := range tests {
