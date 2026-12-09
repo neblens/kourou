@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 const (
@@ -52,4 +53,15 @@ func DecodeName(w http.ResponseWriter, r *http.Request) (string, error) {
 		return "", err
 	}
 	return req.Name, ValidName(req.Name)
+}
+
+func ParseStorageLimit(raw json.RawMessage) (int64, error) {
+	var limit *int64
+	if err := json.Unmarshal(raw, &limit); err != nil || limit == nil {
+		return 0, fmt.Errorf("%w: storage_limit must be a number of bytes, or -1 for unlimited", ErrInvalidRequest)
+	}
+	if err := organisation.ValidStorageLimit(*limit); err != nil {
+		return 0, fmt.Errorf("storage_limit: %w", err)
+	}
+	return *limit, nil
 }

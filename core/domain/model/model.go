@@ -58,7 +58,9 @@ type Repository interface {
 	SetTag(ctx context.Context, organisationID, modelID string, t Tag, limit int) error
 	RemoveTag(ctx context.Context, organisationID, modelID, key string) error
 	KeyStorage(ctx context.Context, organisationID, key string) (KeyStorage, error)
-	TaggedModels(ctx context.Context, organisationID string, t Tag) ([]ModelUsage, error)
+	TagStorage(ctx context.Context, organisationID string, t Tag) ([]ModelUsage, int64, error)
+	SetTagLimit(ctx context.Context, organisationID string, t Tag, limit int64, maxLimits int) error
+	CheckTagLimits(ctx context.Context, organisationID, modelID string, size int64) error
 	UsedStorage(ctx context.Context, organisationID string) (int64, error)
 	ListVersions(ctx context.Context, organisationID, modelID string) ([]Version, error)
 	Version(ctx context.Context, organisationID, modelID, versionID string) (VersionDetail, error)

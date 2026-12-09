@@ -303,6 +303,7 @@ func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 		{"empty tag", []string{"models", "list", "--tag", ""}, "--tag"},
 		{"sub-second upload lifetime", []string{"builds", "upload", "m", "v", "onnxruntime", "file", "--upload-lifetime", "500ms"}, "--upload-lifetime"},
 		{"negative upload lifetime", []string{"builds", "upload", "m", "v", "onnxruntime", "file", "--upload-lifetime", "-1h"}, "--upload-lifetime"},
+		{"tag limit neither a size nor unlimited", []string{"tags", "set-limit", "project", "acme", "lots"}, "unlimited"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -332,5 +333,16 @@ func TestCLIStorageShowsUsedLimitAndRemainingAsATableOrJSON(t *testing.T) {
 	}
 	if want := map[string]any{"used_storage": float64(30 << 20), "storage_limit": float64(100 << 20), "remaining_storage": float64(70 << 20)}; !reflect.DeepEqual(asJSON, want) {
 		t.Fatalf("json = %v, want %v", asJSON, want)
+	}
+}
+
+func TestCLITagsSetLimitIsShownWithTheTagsStorage(t *testing.T) {
+	u := newCLIUser(t)
+
+	u.succeed(t, "tags", "set-limit", "project", "acme", "100MiB")
+	rows := tableRows(u.succeed(t, "tags", "storage", "project", "acme").stdout)
+
+	if want := [][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "100", "MiB"}, {"(remaining)", "100", "MiB"}}; !reflect.DeepEqual(rows, want) {
+		t.Fatalf("table = %v, want %v", rows, want)
 	}
 }

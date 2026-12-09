@@ -15,6 +15,7 @@ import (
 	"uuid"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 func tagURL(server *httptest.Server, modelID, key string) string {
@@ -74,8 +75,8 @@ func TestTagStorageFollowsEachStoredBuild(t *testing.T) {
 	storeBuild(t, server, org, modelID, second)
 	after := keyStorage(t, server, org.key, "project")
 
-	wantKeyStorage(t, before, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first)}}})
-	wantKeyStorage(t, after, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first) + sizeOf(second)}}})
+	wantKeyStorage(t, before, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first), StorageLimit: organisation.UnlimitedStorage}}})
+	wantKeyStorage(t, after, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first) + sizeOf(second), StorageLimit: organisation.UnlimitedStorage}}})
 }
 
 func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
@@ -91,7 +92,7 @@ func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
 
 	project, unused := keyStorage(t, server, org.key, "project"), keyStorage(t, server, org.key, "site")
 
-	wantKeyStorage(t, project, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(va)}, {Value: "beta", UsedStorage: sizeOf(vb)}}, Untagged: sizeOf(vc)})
+	wantKeyStorage(t, project, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(va), StorageLimit: organisation.UnlimitedStorage}, {Value: "beta", UsedStorage: sizeOf(vb), StorageLimit: organisation.UnlimitedStorage}}, Untagged: sizeOf(vc)})
 	wantKeyStorage(t, unused, model.KeyStorage{Key: "site", Values: []model.TagUsage{}, Untagged: sizeOf(va) + sizeOf(vb) + sizeOf(vc)})
 }
 
@@ -106,7 +107,7 @@ func TestTagStorageListsEachTaggedModelWithItsShare(t *testing.T) {
 
 	got := tagStorage(t, server, org.key, "project", "acme")
 
-	want := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(va), Models: []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(va)}, {ID: b, Name: "b", UsedStorage: 0}}}
+	want := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(va), StorageLimit: -1, RemainingStorage: -1, Models: []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(va)}, {ID: b, Name: "b", UsedStorage: 0}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("tag storage = %+v, want %+v", got, want)
 	}
@@ -124,8 +125,8 @@ func TestModelUnderTwoKeysCountsInFullUnderEach(t *testing.T) {
 	project, site := tagStorage(t, server, org.key, "project", "acme"), tagStorage(t, server, org.key, "site", "lyon")
 
 	models := []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(va)}}
-	wantProject := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(va), Models: models}
-	wantSite := model.TagStorage{Key: "site", Value: "lyon", UsedStorage: sizeOf(va), Models: models}
+	wantProject := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(va), StorageLimit: -1, RemainingStorage: -1, Models: models}
+	wantSite := model.TagStorage{Key: "site", Value: "lyon", UsedStorage: sizeOf(va), StorageLimit: -1, RemainingStorage: -1, Models: models}
 	if !reflect.DeepEqual(project, wantProject) || !reflect.DeepEqual(site, wantSite) {
 		t.Fatalf("tag storages = %+v and %+v, want %+v and %+v", project, site, wantProject, wantSite)
 	}
@@ -365,7 +366,7 @@ func TestTagValueWithReservedCharactersRoundTrips(t *testing.T) {
 	if models := modelsTagged(t, server, org.key, "project="+value); !reflect.DeepEqual(models, []model.Model{a}) {
 		t.Fatalf("models tagged = %+v, want [%+v]", models, a)
 	}
-	want := model.TagStorage{Key: "project", Value: value, Models: []model.ModelUsage{{ID: a.ID, Name: "a"}}}
+	want := model.TagStorage{Key: "project", Value: value, StorageLimit: -1, RemainingStorage: -1, Models: []model.ModelUsage{{ID: a.ID, Name: "a"}}}
 	if got := tagStorage(t, server, org.key, "project", value); !reflect.DeepEqual(got, want) {
 		t.Fatalf("tag storage = %+v, want %+v", got, want)
 	}

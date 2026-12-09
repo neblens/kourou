@@ -55,11 +55,11 @@ func writeLink(w io.Writer, l kourou.Link) error {
 }
 
 func writeKeyStorage(w io.Writer, s model.KeyStorage) error {
-	rows := []string{"VALUE\tUSED STORAGE"}
+	rows := []string{"VALUE\tUSED STORAGE\tLIMIT"}
 	for _, v := range s.Values {
-		rows = append(rows, v.Value+"\t"+cmdline.FormatSize(v.UsedStorage))
+		rows = append(rows, v.Value+"\t"+cmdline.FormatSize(v.UsedStorage)+"\t"+cmdline.FormatLimit(v.StorageLimit))
 	}
-	rows = append(rows, "(untagged)\t"+cmdline.FormatSize(s.Untagged))
+	rows = append(rows, "(untagged)\t"+cmdline.FormatSize(s.Untagged)+"\t")
 	return cmdline.WriteTable(w, rows)
 }
 
@@ -68,7 +68,7 @@ func writeTagStorage(w io.Writer, s model.TagStorage) error {
 	for _, m := range s.Models {
 		rows = append(rows, strings.Join([]string{m.ID, m.Name, cmdline.FormatSize(m.UsedStorage)}, "\t"))
 	}
-	rows = append(rows, "(total)\t\t"+cmdline.FormatSize(s.UsedStorage))
+	rows = append(rows, "(total)\t\t"+cmdline.FormatSize(s.UsedStorage), "(limit)\t\t"+cmdline.FormatLimit(s.StorageLimit), "(remaining)\t\t"+cmdline.FormatLimit(s.RemainingStorage))
 	return cmdline.WriteTable(w, rows)
 }
 

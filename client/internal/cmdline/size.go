@@ -39,6 +39,17 @@ func ParseSize(value string) (int64, error) {
 	return size.Num().Int64(), nil
 }
 
+func ParseLimit(value string) (int64, error) {
+	if value == "unlimited" {
+		return organisation.UnlimitedStorage, nil
+	}
+	limit, err := ParseSize(value)
+	if err != nil {
+		return 0, fmt.Errorf("%w, or unlimited", err)
+	}
+	return limit, nil
+}
+
 func FormatLimit(limit int64) string {
 	if limit == organisation.UnlimitedStorage {
 		return "unlimited"

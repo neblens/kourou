@@ -147,12 +147,9 @@ func parseCap(patch json.RawMessage) (*int64, error) {
 }
 
 func parseStorageLimit(patch json.RawMessage) (*int64, error) {
-	var limit *int64
-	if err := json.Unmarshal(patch, &limit); err != nil || limit == nil {
-		return nil, fmt.Errorf("%w: storage_limit must be a number of bytes, or -1 for unlimited", web.ErrInvalidRequest)
+	limit, err := web.ParseStorageLimit(patch)
+	if err != nil {
+		return nil, err
 	}
-	if err := organisation.ValidStorageLimit(*limit); err != nil {
-		return nil, fmt.Errorf("storage_limit: %w", err)
-	}
-	return limit, nil
+	return &limit, nil
 }

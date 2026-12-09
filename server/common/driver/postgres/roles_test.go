@@ -111,9 +111,7 @@ func TestOpenMigratedAsksForThePeerMigrateWhileThePeerSchemaIsOlder(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			owner, url := migratedDatabase(t)
-			if _, err := owner.Down(ctx, tt.peer); err != nil {
-				t.Fatal(err)
-			}
+			downTo(t, owner, tt.peer, "20261209140000_storage_limit")
 
 			_, err := OpenMigrated(ctx, url, tt.service)
 

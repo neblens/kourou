@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"uuid"
@@ -69,28 +71,26 @@ func TestUpAppliesEachServiceMigrationsOnceAndLeavesExactlyOneDefaultOrganisatio
 	db := emptyDatabase(t)
 
 	var wg sync.WaitGroup
-	results := make(chan string, 4)
+	var mu sync.Mutex
+	var applied []string
 	errs := make(chan error, 4)
 	for _, svc := range []Service{Admin, Admin, API, API} {
 		wg.Go(func() {
-			applied, err := db.Up(ctx, svc)
-			for _, name := range applied {
-				results <- svc.Schema + "/" + name
+			names, err := db.Up(ctx, svc)
+			mu.Lock()
+			for _, name := range names {
+				applied = append(applied, svc.Schema+"/"+name)
 			}
+			mu.Unlock()
 			errs <- err
 		})
 	}
 	wg.Wait()
-	close(results)
 	close(errs)
 	for err := range errs {
 		if err != nil {
 			t.Fatalf("concurrent Up: %v", err)
 		}
-	}
-	var applied []string
-	for r := range results {
-		applied = append(applied, r)
 	}
 	slices.Sort(applied)
 	again, err := db.Up(ctx, Admin)
@@ -98,7 +98,14 @@ func TestUpAppliesEachServiceMigrationsOnceAndLeavesExactlyOneDefaultOrganisatio
 		t.Fatalf("second Up: %v", err)
 	}
 
-	want := []string{"admin/20261209120000_init", "admin/20261209140000_storage_limit", "api/20261209120000_init", "api/20261209140000_storage_limit"}
+	files, err := fs.Glob(migrations, "migrations/*/*.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, f := range files {
+		want = append(want, strings.TrimSuffix(strings.TrimPrefix(f, "migrations/"), ".up.sql"))
+	}
 	if !slices.Equal(applied, want) || len(again) != 0 {
 		t.Fatalf("applied = %v then %v, want %v then none", applied, again, want)
 	}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,6 +13,10 @@ import (
 
 type tagRequest struct {
 	Value string `json:"value"`
+}
+
+type tagLimitRequest struct {
+	StorageLimit json.RawMessage `json:"storage_limit"`
 }
 
 func tagFilter(r *http.Request) (model.Tag, error) {
@@ -40,6 +45,22 @@ func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.
 
 func (m routes) removeTag(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	if err := model.RemoveTag(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("key")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (m routes) setTagLimit(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	var req tagLimitRequest
+	if err := web.DecodeJSON(w, r, &req); err != nil {
+		return err
+	}
+	limit, err := web.ParseStorageLimit(req.StorageLimit)
+	if err != nil {
+		return err
+	}
+	if err := model.SetTagLimit(r.Context(), m.Models, s.OrganisationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")}, limit); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

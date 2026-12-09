@@ -99,6 +99,10 @@ func (c *Client) TagStorage(ctx context.Context, tag model.Tag) (model.TagStorag
 	return s, err
 }
 
+func (c *Client) SetTagLimit(ctx context.Context, tag model.Tag, limit int64) error {
+	return c.api.Do(ctx, http.MethodPut, []string{"tags", tag.Key, tag.Value, "storage-limit"}, nil, map[string]int64{"storage_limit": limit}, nil)
+}
+
 func (c *Client) CreateVersion(ctx context.Context, modelID, name string) (model.Version, error) {
 	var v model.Version
 	err := c.api.Do(ctx, http.MethodPost, []string{"models", modelID, "versions"}, nil, map[string]string{"name": name}, &v)
