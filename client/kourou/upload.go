@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
@@ -44,8 +43,7 @@ func (e *UploadError) Unwrap() error { return e.Err }
 
 type uploadState struct {
 	model.UploadStatus
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expires_at"`
+	Link
 }
 
 type startBuild struct {
@@ -148,8 +146,8 @@ func (u upload) step(ctx context.Context, s uploadState) (uploadState, *model.Bu
 }
 
 func (u upload) put(ctx context.Context, s uploadState) (uploadState, *model.Build, error) {
-	if !strings.HasPrefix(s.URL, "/") {
-		return s, nil, fmt.Errorf("upload link %q is not a path on the API", s.URL)
+	if err := apiPath("upload", s.URL); err != nil {
+		return s, nil, err
 	}
 	end := min(s.Received+model.ChunkFloor(u.size), u.size)
 	req, err := u.c.link.Request(ctx, http.MethodPut, s.URL, io.NewSectionReader(u.file, s.Received, end-s.Received))

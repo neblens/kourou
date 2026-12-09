@@ -1,7 +1,9 @@
 package api
 
 import (
+	"errors"
 	"net/http"
+	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -27,6 +29,23 @@ func (m routes) startBuildUpload(w http.ResponseWriter, r *http.Request, s servi
 		return err
 	}
 	m.writeStarted(w, started)
+	return nil
+}
+
+type downloadLinkRequest struct {
+	Lifetime int64 `json:"lifetime"`
+}
+
+func (m routes) createDownloadLink(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	req := downloadLinkRequest{Lifetime: model.DefaultLinkLifetime}
+	if err := web.DecodeJSON(w, r, &req); err != nil && !errors.Is(err, web.ErrEmptyBody) {
+		return err
+	}
+	f := fileRef(r)
+	if err := model.CheckDownloadLink(r.Context(), m.Models, s.OrganisationID, f, req.Lifetime); err != nil {
+		return err
+	}
+	web.WriteJSON(w, http.StatusCreated, m.downloadLinks.fresh(s.OrganisationID, f, time.Duration(req.Lifetime)*time.Second))
 	return nil
 }
 

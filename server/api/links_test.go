@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,28 +21,13 @@ func TestPutWithAnInvalidLinkIsRefused(t *testing.T) {
 	links, otherBuild := builds.start(t, org.key, archive), builds.start(t, org.key, archive)
 	sibling := buildTarget(server, org, modelID, createVersion(t, server, org.key, modelID, "v2").ID).start(t, org.key, archive)
 	elsewhere := buildTarget(server, org, otherModelID, createVersion(t, server, org.key, otherModelID, "v1").ID).start(t, org.key, archive)
-	withQueryOf := func(link, signed string) string {
-		path, _, _ := strings.Cut(link, "?")
-		_, query, _ := strings.Cut(signed, "?")
-		return path + "?" + query
-	}
-	withParam := func(key, value string) string {
-		tampered, err := url.Parse(links.URL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		query := tampered.Query()
-		query.Set(key, value)
-		tampered.RawQuery = query.Encode()
-		return tampered.String()
-	}
 	tests := []struct {
 		name string
 		link string
 	}{
-		{"tampered signature", withParam("signature", strings.Repeat("0", 64))},
-		{"changed expiry", withParam("expires", strconv.FormatInt(time.Now().Add(24*time.Hour).Unix(), 10))},
-		{"past expiry", newUploadLinks(testLinkKey).url(model.FileRef{ModelID: modelID, VersionID: builds.versionID, BuildID: links.ID}, time.Now().Add(-time.Minute))},
+		{"tampered signature", withParam(t, links.URL, "signature", strings.Repeat("0", 64))},
+		{"changed expiry", withParam(t, links.URL, "expires", strconv.FormatInt(time.Now().Add(24*time.Hour).Unix(), 10))},
+		{"past expiry", newLinks(testLinkKey, uploadPurpose).url("", model.FileRef{ModelID: modelID, VersionID: builds.versionID, BuildID: links.ID}, time.Now().Add(-time.Minute))},
 		{"signed for another version", withQueryOf(sibling.URL, links.URL)},
 		{"signed for another model", withQueryOf(elsewhere.URL, links.URL)},
 		{"signed for another build", withQueryOf(otherBuild.URL, links.URL)},
@@ -64,15 +48,15 @@ func TestPutWithAnInvalidLinkIsRefused(t *testing.T) {
 }
 
 func TestUploadOverTheConcurrencyCapIsAskedToRetry(t *testing.T) {
-	full := routes{uploads: make(chan struct{}), links: newUploadLinks(testLinkKey)}
+	full := routes{uploads: make(chan struct{}), uploadLinks: newLinks(testLinkKey, uploadPurpose)}
 	f := model.FileRef{ModelID: uuid.NewV7().String(), VersionID: uuid.NewV7().String(), BuildID: uuid.NewV7().String()}
-	req := httptest.NewRequest(http.MethodPut, full.links.url(f, time.Now().Add(time.Hour)), nil)
+	req := httptest.NewRequest(http.MethodPut, full.uploadLinks.url("", f, time.Now().Add(time.Hour)), nil)
 	req.SetPathValue("model_id", f.ModelID)
 	req.SetPathValue("version_id", f.VersionID)
 	req.SetPathValue("build_id", f.BuildID)
 	res := httptest.NewRecorder()
 
-	requireSignedLink(full.links, full.receiveChunk).ServeHTTP(res, req)
+	requireSignedLink(full.uploadLinks, full.receiveChunk).ServeHTTP(res, req)
 
 	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Retry-After") != "10" || res.Body.String() != `{"error":"too many uploads in progress, retry later"}`+"\n" {
 		t.Fatalf("answer = %d (Retry-After %q) %q, want 503 (Retry-After 10) with the busy reason", res.Code, res.Header().Get("Retry-After"), res.Body.String())

@@ -12,7 +12,10 @@ import (
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
-var ErrInvalidRequest = errors.New("invalid request")
+var (
+	ErrInvalidRequest = errors.New("invalid request")
+	ErrEmptyBody      = fmt.Errorf("%w: expected a JSON object", ErrInvalidRequest)
+)
 
 var statuses = []struct {
 	err    error
@@ -32,6 +35,7 @@ var statuses = []struct {
 	{model.ErrInvalidTag, http.StatusBadRequest},
 	{model.ErrInvalidBuilds, http.StatusBadRequest},
 	{model.ErrInvalidName, http.StatusBadRequest},
+	{model.ErrInvalidLifetime, http.StatusBadRequest},
 	{model.ErrTooLarge, http.StatusRequestEntityTooLarge},
 	{model.ErrChecksumMismatch, http.StatusUnprocessableEntity},
 	{ErrInvalidRequest, http.StatusBadRequest},

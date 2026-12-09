@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -18,7 +17,7 @@ import (
 
 const (
 	maxConcurrentUploads = 8
-	uploadIdleTimeout    = time.Minute
+	idleTimeout          = time.Minute
 	uploadRetryAfter     = "10"
 )
 
@@ -28,11 +27,12 @@ var contentRange = regexp.MustCompile(`^bytes (\d+)-(\d+)/(\d+)$`)
 
 type idleTimeoutBody struct {
 	io.ReadCloser
-	conn *http.ResponseController
+	conn    *http.ResponseController
+	timeout time.Duration
 }
 
 func (b idleTimeoutBody) Read(p []byte) (int, error) {
-	if err := b.conn.SetReadDeadline(time.Now().Add(uploadIdleTimeout)); err != nil {
+	if err := b.conn.SetReadDeadline(time.Now().Add(b.timeout)); err != nil {
 		return 0, err
 	}
 	n, err := b.ReadCloser.Read(p)
@@ -144,7 +144,7 @@ func (m routes) writeStarted(w http.ResponseWriter, started model.UploadStatus) 
 		ID string `json:"id"`
 		signedLink
 		UploadExpiresAt time.Time `json:"upload_expires_at"`
-	}{started.ID, m.links.fresh(started.File), started.UploadExpiresAt})
+	}{started.ID, m.uploadLinks.fresh("", started.File, uploadLinkLifetime), started.UploadExpiresAt})
 }
 
 func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
@@ -156,7 +156,7 @@ func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceac
 	web.WriteJSON(w, http.StatusOK, struct {
 		model.UploadStatus
 		signedLink
-	}{status, m.links.fresh(f)})
+	}{status, m.uploadLinks.fresh("", f, uploadLinkLifetime)})
 	return nil
 }
 
@@ -180,7 +180,7 @@ func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	body := http.MaxBytesReader(w, idleTimeoutBody{r.Body, http.NewResponseController(w)}, chunk.Len())
+	body := http.MaxBytesReader(w, idleTimeoutBody{r.Body, http.NewResponseController(w), m.idleTimeout}, chunk.Len())
 	receipt, err := model.ReceiveRange(r.Context(), m.Models, m.Storage, fileRef(r), chunk, body)
 	if err != nil {
 		return err
@@ -215,26 +215,4 @@ func parseContentRange(r *http.Request) (model.Range, error) {
 		return model.Range{}, fmt.Errorf("%w: Content-Length must equal the range length", web.ErrInvalidRequest)
 	}
 	return chunk, nil
-}
-
-func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	f, err := model.Open(r.Context(), m.Models, m.Storage, s.OrganisationID, fileRef(r))
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := f.Body.Close(); err != nil {
-			slog.Error("close file", "path", r.URL.Path, "error", err)
-		}
-	}()
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Length", strconv.FormatInt(f.Size, 10))
-	w.Header().Set("Kourou-Sha256", f.SHA256)
-	if r.Method == http.MethodHead {
-		return nil
-	}
-	if _, err := io.Copy(w, f.Body); err != nil {
-		slog.Error("stream file", "path", r.URL.Path, "error", err)
-	}
-	return nil
 }

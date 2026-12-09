@@ -9,10 +9,21 @@ import (
 	"hash"
 	"io"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/model"
 )
+
+type Link struct {
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type downloadLinkRequest struct {
+	Lifetime int64 `json:"lifetime,omitempty"`
+}
 
 type checkedBody struct {
 	io.ReadCloser
@@ -37,6 +48,29 @@ func (c *Client) Download(ctx context.Context, modelID, versionID, buildID strin
 	}
 	sum := res.Header.Get("Kourou-Sha256")
 	return model.File{Body: &checkedBody{ReadCloser: res.Body, hash: sha256.New(), size: res.ContentLength, sha256: sum}, Size: res.ContentLength, SHA256: sum}, nil
+}
+
+func (c *Client) DownloadLink(ctx context.Context, modelID, versionID, buildID string, lifetime time.Duration) (Link, error) {
+	if lifetime%time.Second != 0 {
+		return Link{}, fmt.Errorf("link lifetime %s is not a whole number of seconds", lifetime)
+	}
+	var l Link
+	req := downloadLinkRequest{int64(lifetime / time.Second)}
+	if err := c.api.Do(ctx, http.MethodPost, versionPath(modelID, versionID, "builds", buildID, "links"), nil, req, &l); err != nil {
+		return Link{}, err
+	}
+	if err := apiPath("download", l.URL); err != nil {
+		return Link{}, err
+	}
+	l.URL = c.api.URL + l.URL
+	return l, nil
+}
+
+func apiPath(kind, link string) error {
+	if !strings.HasPrefix(link, "/") {
+		return fmt.Errorf("%s link %q is not a path on the API", kind, link)
+	}
+	return nil
 }
 
 func (b *checkedBody) Read(p []byte) (int, error) {

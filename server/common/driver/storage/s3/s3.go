@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
@@ -131,8 +132,12 @@ func (b *Bucket) AbortUpload(ctx context.Context, key, uploadID string) error {
 	return nil
 }
 
-func (b *Bucket) Get(ctx context.Context, key string) (io.ReadCloser, error) {
-	out, err := b.client.GetObject(ctx, &awss3.GetObjectInput{Bucket: aws.String(b.name), Key: aws.String(key)})
+func (b *Bucket) Get(ctx context.Context, key string, offset int64) (io.ReadCloser, error) {
+	input := &awss3.GetObjectInput{Bucket: aws.String(b.name), Key: aws.String(key)}
+	if offset > 0 {
+		input.Range = aws.String("bytes=" + strconv.FormatInt(offset, 10) + "-")
+	}
+	out, err := b.client.GetObject(ctx, input)
 	if _, ok := errors.AsType[*types.NoSuchKey](err); ok {
 		return nil, model.ErrNotFound
 	}

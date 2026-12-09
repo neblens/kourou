@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -157,6 +158,27 @@ func TestCLIUploadsABuildAndDownloadsItByteForByte(t *testing.T) {
 	if err != nil || !bytes.Equal(got, archive) {
 		t.Fatalf("downloaded %d bytes (err %v), want the %d uploaded byte for byte", len(got), err, len(archive))
 	}
+}
+
+func TestCLIBuildsLinkPrintsAURLThatDownloadsTheBuildForItsLifetime(t *testing.T) {
+	u := newCLIUser(t)
+	c := newSDK(t, u.url, u.key)
+	m, v := sdkTarget(t, c)
+	archive := newArchive()
+	b, err := c.UploadBuild(t.Context(), m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now().Truncate(time.Second)
+
+	link := stdoutAs[kourou.Link](t, u.succeed(t, "--json", "builds", "link", m.ID, v.ID, b.ID, "--lifetime", "2m"))
+	res := call(t, http.MethodGet, link.URL, "", nil)
+
+	wantStatus(t, res, http.StatusOK)
+	if !bytes.Equal(res.body, archive) {
+		t.Fatalf("GET %s = %d bytes, want the %d uploaded", link.URL, len(res.body), len(archive))
+	}
+	wantExpiry(t, link.ExpiresAt, before, 2*time.Minute)
 }
 
 func TestCLIUploadOfAnUndeclaredBuildFailsWithTheAPIReason(t *testing.T) {

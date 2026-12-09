@@ -137,3 +137,11 @@ func save(path string, body io.Reader) error {
 	}
 	return nil
 }
+
+func downloadLink(ctx context.Context, s session, args []string) error {
+	link, err := s.client.DownloadLink(ctx, args[0], args[1], args[2], s.linkLifetime)
+	if err != nil {
+		return err
+	}
+	return s.show(link, func() error { return writeLink(s.stdout, link) })
+}
