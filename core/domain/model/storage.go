@@ -1,0 +1,47 @@
+package model
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/neblens/kourou/core/domain/organisation"
+)
+
+type OrganisationStorage struct {
+	UsedStorage      int64 `json:"used_storage"`
+	StorageLimit     int64 `json:"storage_limit"`
+	RemainingStorage int64 `json:"remaining_storage"`
+}
+
+func ReadStorage(ctx context.Context, repo Repository, organisationID string, limit int64) (OrganisationStorage, error) {
+	used, err := repo.UsedStorage(ctx, organisationID)
+	if err != nil {
+		return OrganisationStorage{}, err
+	}
+	return OrganisationStorage{UsedStorage: used, StorageLimit: limit, RemainingStorage: remaining(limit, used)}, nil
+}
+
+func checkFreeStorage(ctx context.Context, repo Repository, organisationID string, limit, size int64) error {
+	if limit == organisation.UnlimitedStorage {
+		return nil
+	}
+	used, err := repo.UsedStorage(ctx, organisationID)
+	if err != nil {
+		return err
+	}
+	return CheckStorage(limit, used, size)
+}
+
+func CheckStorage(limit, used, size int64) error {
+	if limit == organisation.UnlimitedStorage || size <= limit-used {
+		return nil
+	}
+	return fmt.Errorf("%w: storage limit of %d bytes, %d left", ErrStorageLimit, limit, remaining(limit, used))
+}
+
+func remaining(limit, used int64) int64 {
+	if limit == organisation.UnlimitedStorage {
+		return limit
+	}
+	return max(limit-used, 0)
+}

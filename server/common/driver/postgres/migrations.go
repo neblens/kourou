@@ -16,15 +16,17 @@ import (
 //go:embed migrations/admin/*.sql migrations/api/*.sql
 var migrations embed.FS
 
-// Service is one process's schema, migrated and tracked on its own so each service upgrades without the other.
+// Service is one process's schema, migrated and tracked on its own.
 type Service struct {
 	Schema string
 	Role   string
+	peer   string
+	needs  string
 }
 
 var (
-	Admin = Service{Schema: "admin", Role: "kourou_admin"}
-	API   = Service{Schema: "api", Role: "kourou_api"}
+	Admin = Service{Schema: "admin", Role: "kourou_admin", peer: "api", needs: "SELECT api.used_storage(NULL)"}
+	API   = Service{Schema: "api", Role: "kourou_api", peer: "admin", needs: "SELECT storage_limit FROM admin.authenticate(NULL)"}
 )
 
 const (
@@ -242,6 +244,9 @@ func (db *DB) checkReady(ctx context.Context, s Service) error {
 	}
 	if pending {
 		return errors.New("migrations are pending: run migrate first")
+	}
+	if _, err := db.pool.Exec(ctx, s.needs); err != nil {
+		return fmt.Errorf("the %s schema is older than this binary: run %s migrate up first: %w", s.peer, s.peer, err)
 	}
 	return nil
 }

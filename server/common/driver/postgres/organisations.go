@@ -11,19 +11,18 @@ import (
 	"github.com/neblens/kourou/core/domain/organisation"
 )
 
-const organisationColumns = "id, name, created_at, max_file_size"
+const organisationColumns = "id, name, created_at, max_file_size, storage_limit, api.used_storage(id)"
 
 type organisations struct {
 	pool *pgxpool.Pool
 }
 
 func (r organisations) Create(ctx context.Context, name string) (organisation.Organisation, error) {
-	o := organisation.Organisation{Name: name}
-	err := r.pool.QueryRow(ctx, "INSERT INTO organisations (id, name) VALUES ($1, $2) RETURNING id, created_at", uuid.NewV7().String(), name).Scan(&o.ID, &o.CreatedAt)
+	rows, err := r.pool.Query(ctx, "INSERT INTO organisations (id, name) VALUES ($1, $2) RETURNING "+organisationColumns, uuid.NewV7().String(), name)
 	if err != nil {
 		return organisation.Organisation{}, fmt.Errorf("create organisation: %w", err)
 	}
-	return o, nil
+	return one[organisation.Organisation](rows, organisation.ErrNotFound)
 }
 
 func (r organisations) List(ctx context.Context) ([]organisation.Organisation, error) {
@@ -46,10 +45,13 @@ func (r organisations) ByID(ctx context.Context, id string) (organisation.Organi
 	return one[organisation.Organisation](rows, organisation.ErrNotFound)
 }
 
-func (r organisations) SetCap(ctx context.Context, id string, maxFileSize *int64) (organisation.Organisation, error) {
-	rows, err := r.pool.Query(ctx, "UPDATE organisations SET max_file_size = $2 WHERE id = $1 RETURNING "+organisationColumns, id, maxFileSize)
+func (r organisations) Update(ctx context.Context, id string, p organisation.Patch) (organisation.Organisation, error) {
+	rows, err := r.pool.Query(ctx, `UPDATE organisations SET
+			max_file_size = CASE WHEN $2::boolean THEN $3::bigint ELSE max_file_size END,
+			storage_limit = coalesce($4::bigint, storage_limit)
+		WHERE id = $1 RETURNING `+organisationColumns, id, p.SetsMaxFileSize, p.MaxFileSize, p.StorageLimit)
 	if err != nil {
-		return organisation.Organisation{}, fmt.Errorf("set cap of organisation %s: %w", id, err)
+		return organisation.Organisation{}, fmt.Errorf("update organisation %s: %w", id, err)
 	}
 	return one[organisation.Organisation](rows, organisation.ErrNotFound)
 }

@@ -9,20 +9,17 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
-func TestCreatedOrganisationIsListedWithNoCapOfItsOwn(t *testing.T) {
-	admin := newAdmin(t)
-	org := admin.newTenant(t)
-
+func wantListed(t *testing.T, admin testAdmin, want organisation.Organisation) {
+	t.Helper()
 	res := admin.call(t, http.MethodGet, "/admin/organisations", nil)
-
 	wantStatus(t, res, http.StatusOK)
-	want := organisation.Organisation{ID: org.id, Name: org.name}
 	for _, got := range decode[[]organisation.Organisation](t, res) {
-		if got.ID == org.id {
+		if got.ID == want.ID {
 			want.CreatedAt = got.CreatedAt
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("organisation = %+v, want %+v", got, want)
@@ -30,7 +27,35 @@ func TestCreatedOrganisationIsListedWithNoCapOfItsOwn(t *testing.T) {
 			return
 		}
 	}
-	t.Fatalf("organisations %s: want %s listed", res.body, org.id)
+	t.Fatalf("organisations %s: want %s listed", res.body, want.ID)
+}
+
+func declareUpload(t *testing.T, orgID string, size int64) {
+	t.Helper()
+	ctx := t.Context()
+	m, err := testModels.CreateModel(ctx, orgID, "detector", "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := testModels.CreateVersion(ctx, orgID, m.ID, model.Version{ID: uuid.NewV7().String(), Name: "v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
+	f := model.FileRef{ModelID: m.ID, VersionID: v.ID, BuildID: b.ID}
+	u := model.Upload{Size: size, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
+	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organisation.UnlimitedStorage); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListedOrganisationShowsItsStorageLimitAndUsedStorage(t *testing.T) {
+	admin := newAdmin(t)
+	org := admin.newTenant(t)
+	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organisations/"+org.id, map[string]any{"storage_limit": 10 << 30}), http.StatusOK)
+	declareUpload(t, org.id, 1234)
+
+	wantListed(t, admin, organisation.Organisation{ID: org.id, Name: org.name, StorageLimit: 10 << 30, UsedStorage: 1234})
 }
 
 func TestFreeTextNamesAreAccepted(t *testing.T) {
@@ -183,20 +208,23 @@ func TestRegisteringAServiceAccountInAnUnknownOrganisationIsNotFound(t *testing.
 	}
 }
 
-func TestPatchedCapAppliesToTheOrganisationUntilReset(t *testing.T) {
+func TestPatchedSettingsApplyToTheOrganisationUntilReset(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
-	capped := func(size int64) organisation.Organisation {
-		return organisation.Organisation{ID: org.id, Name: org.name, MaxFileSize: &size}
+	raised := int64(64 * mib)
+	want := func(maxFileSize *int64, limit int64) organisation.Organisation {
+		return organisation.Organisation{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit}
 	}
 	tests := []struct {
 		name  string
 		patch map[string]any
 		want  organisation.Organisation
 	}{
-		{"raised", map[string]any{"max_file_size": 64 * mib}, capped(64 * mib)},
-		{"left out", map[string]any{}, capped(64 * mib)},
-		{"reset to the install default", map[string]any{"max_file_size": nil}, organisation.Organisation{ID: org.id, Name: org.name}},
+		{"cap raised", map[string]any{"max_file_size": raised}, want(&raised, organisation.UnlimitedStorage)},
+		{"storage limit set", map[string]any{"storage_limit": 10 << 30}, want(&raised, 10<<30)},
+		{"left out", map[string]any{}, want(&raised, 10<<30)},
+		{"cap reset to the install default and storage limit at zero", map[string]any{"max_file_size": nil, "storage_limit": 0}, want(nil, 0)},
+		{"storage limit reset to unlimited", map[string]any{"storage_limit": -1}, want(nil, organisation.UnlimitedStorage)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -212,7 +240,7 @@ func TestPatchedCapAppliesToTheOrganisationUntilReset(t *testing.T) {
 	}
 }
 
-func TestInvalidCapPatchesAreRefused(t *testing.T) {
+func TestInvalidOrganisationPatchesAreRefused(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 	tests := []struct {
@@ -220,8 +248,10 @@ func TestInvalidCapPatchesAreRefused(t *testing.T) {
 		patch  map[string]any
 		reason string
 	}{
-		{"under 1 MiB", map[string]any{"max_file_size": mib - 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
-		{"over 9,999 × 5 GiB", map[string]any{"max_file_size": 9_999*(5<<30) + 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"cap under 1 MiB", map[string]any{"max_file_size": mib - 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"cap over 9,999 × 5 GiB", map[string]any{"max_file_size": 9_999*(5<<30) + 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"storage limit below unlimited", map[string]any{"storage_limit": -2}, "storage_limit: invalid storage limit: must be -1 for unlimited or at least 0 bytes"},
+		{"storage limit not a number", map[string]any{"storage_limit": "10GB"}, "invalid request: storage_limit must be a number of bytes, or -1 for unlimited"},
 		{"unknown field", map[string]any{"x": 1}, "invalid request: expected a JSON object with only the documented fields"},
 	}
 	for _, tt := range tests {

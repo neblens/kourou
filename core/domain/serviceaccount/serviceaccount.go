@@ -36,7 +36,8 @@ type Registered struct {
 
 type Authenticated struct {
 	ServiceAccount
-	MaxFileSize *int64
+	MaxFileSize  *int64
+	StorageLimit int64
 }
 
 type Authenticator interface {

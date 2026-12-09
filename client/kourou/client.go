@@ -87,6 +87,12 @@ func (c *Client) KeyStorage(ctx context.Context, key string) (model.KeyStorage, 
 	return s, err
 }
 
+func (c *Client) Storage(ctx context.Context) (model.OrganisationStorage, error) {
+	var s model.OrganisationStorage
+	err := c.api.Do(ctx, http.MethodGet, []string{"storage"}, nil, nil, &s)
+	return s, err
+}
+
 func (c *Client) TagStorage(ctx context.Context, tag model.Tag) (model.TagStorage, error) {
 	var s model.TagStorage
 	err := c.api.Do(ctx, http.MethodGet, []string{"tags", tag.Key, tag.Value, "storage"}, nil, nil, &s)

@@ -63,3 +63,12 @@ func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 	web.WriteJSON(w, http.StatusOK, storage)
 	return nil
 }
+
+func (m routes) storage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	storage, err := model.ReadStorage(r.Context(), m.Models, s.OrganisationID, s.StorageLimit)
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, http.StatusOK, storage)
+	return nil
+}

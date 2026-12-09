@@ -2,7 +2,6 @@ package cli
 
 import (
 	"io"
-	"strconv"
 	"strings"
 
 	"github.com/neblens/kourou/client/internal/cmdline"
@@ -15,13 +14,13 @@ func (s session) show(value any, table func() error) error {
 }
 
 func writeOrganisations(w io.Writer, list ...organisation.Organisation) error {
-	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE"}
+	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tUSED"}
 	for _, o := range list {
 		size := "default"
 		if o.MaxFileSize != nil {
-			size = strconv.FormatInt(*o.MaxFileSize, 10)
+			size = cmdline.FormatSize(*o.MaxFileSize)
 		}
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), size}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), size, cmdline.FormatLimit(o.StorageLimit), cmdline.FormatSize(o.UsedStorage)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

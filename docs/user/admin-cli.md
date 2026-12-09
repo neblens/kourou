@@ -38,18 +38,24 @@ kouadm service-accounts withdraw <org_id> <service_account_id>
 - To void every open link at once, rotate `LINK_KEY`, see [DEPLOYMENT.md](../DEPLOYMENT.md#configuration).
 - A withdrawn service account stays listed with its withdrawal date.
 
-## Cap build sizes
+## Cap build sizes and limit storage
 
 ```bash
-kouadm organisations set-cap <org_id> 4294967296
+kouadm organisations set-cap <org_id> 4GiB
 kouadm organisations set-cap <org_id> default
+kouadm organisations set-limit <org_id> 500GB
+kouadm organisations set-limit <org_id> unlimited
 ```
 
-- The cap is in bytes, from 1 MiB, and `default` falls back to the install's `MAX_FILE_SIZE`.
-- Storage limits per organisation are not available yet.
+- The cap is at least 1 MiB, and `default` falls back to the install's `MAX_FILE_SIZE`.
+- The limit is the most storage the organisation's builds and unfinished uploads may use together, and `unlimited` removes it, as every organisation starts.
+- A size is plain bytes, or a number, decimals allowed, followed by `B`, `KB`, `MB`, `GB` or `TB` (powers of 1000), or `KiB`, `MiB`, `GiB` or `TiB` (powers of 1024), in any case.
+- A negative size, an unknown unit, an overflow or part of a byte is refused.
+- Lowering a limit below what is used deletes nothing, and the next upload is refused.
+- `kouadm organisations list` shows each organisation's `MAX FILE SIZE`, `STORAGE LIMIT` and `USED`.
 
 ## Output and errors
 
-- Commands print tables, or JSON with `--json`.
+- Commands print tables, with sizes in binary units such as `900 B` or `1.5 GiB`, or JSON in bytes with `--json`.
 - A refused request prints the reason and exits with code 1.
 - `kouadm help` lists every command.

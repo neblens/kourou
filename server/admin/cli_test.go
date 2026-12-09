@@ -20,7 +20,7 @@ import (
 )
 
 var (
-	organisationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE"}
+	organisationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "USED"}
 	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN"}
 )
 
@@ -127,18 +127,22 @@ func wantEqual(t *testing.T, got, want any) {
 	}
 }
 
+func orgJSON(id, name, created string, maxFileSize any, storageLimit float64) map[string]any {
+	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": maxFileSize, "storage_limit": storageLimit, "used_storage": float64(0)}
+}
+
 func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
 	op := newOperator(t)
 	name := newOrgName()
 
 	org := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name))
 	orgID, orgCreated := serverFields(t, org)
-	wantEqual(t, org, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_file_size": nil})
+	wantEqual(t, org, orgJSON(orgID, name, orgCreated, nil, -1))
 
 	capped := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-cap", orgID, fmt.Sprint(mib)))
-	wantEqual(t, capped, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_file_size": float64(mib)})
+	wantEqual(t, capped, orgJSON(orgID, name, orgCreated, float64(mib), -1))
 	reset := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-cap", orgID, "default"))
-	wantEqual(t, reset, map[string]any{"id": orgID, "name": name, "created_at": orgCreated, "max_file_size": nil})
+	wantEqual(t, reset, orgJSON(orgID, name, orgCreated, nil, -1))
 
 	created := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "service-accounts", "create", orgID, "pipeline"))
 	id, accountCreated := serverFields(t, created)
@@ -166,20 +170,34 @@ func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
 	wantEqual(t, rows, [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, accountCreated), tableTime(t, withdrawn)}})
 }
 
-func TestOrganisationsTableShowsTheCapInBytesOrDefault(t *testing.T) {
+func TestOperatorSetsAStorageLimitAsASizeOrUnlimited(t *testing.T) {
+	op := newOperator(t)
+	name := newOrgName()
+	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+
+	limited := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-limit", id, "10GB"))
+	unlimited := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-limit", id, "unlimited"))
+
+	wantEqual(t, limited, orgJSON(id, name, created, nil, 10_000_000_000))
+	wantEqual(t, unlimited, orgJSON(id, name, created, nil, -1))
+}
+
+func TestOrganisationsTableShowsSizesInBinaryUnitsOrDefaultAndUnlimited(t *testing.T) {
 	op := newOperator(t)
 	name := newOrgName()
 	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
 
 	listed := table(op.succeed(t, "organisations", "list").stdout)
-	capped := table(op.succeed(t, "organisations", "set-cap", id, fmt.Sprint(mib)).stdout)
+	capped := table(op.succeed(t, "organisations", "set-cap", id, "2GiB").stdout)
+	limited := table(op.succeed(t, "organisations", "set-limit", id, "10GB").stdout)
 
 	wantEqual(t, listed[0], organisationsHeader)
-	row := []string{id, name, tableTime(t, created), "default"}
+	row := []string{id, name, tableTime(t, created), "default", "unlimited", "0", "B"}
 	if !slices.ContainsFunc(listed[1:], func(r []string) bool { return slices.Equal(r, row) }) {
 		t.Fatalf("organisations %v, want the row %v", listed, row)
 	}
-	wantEqual(t, capped, [][]string{organisationsHeader, {id, name, tableTime(t, created), fmt.Sprint(mib)}})
+	wantEqual(t, capped, [][]string{organisationsHeader, {id, name, tableTime(t, created), "2", "GiB", "unlimited", "0", "B"}})
+	wantEqual(t, limited, [][]string{organisationsHeader, {id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "0", "B"}})
 }
 
 func TestServiceAccountCreatedAsATableEndsWithItsKeyAloneAndNotesItOnStderr(t *testing.T) {

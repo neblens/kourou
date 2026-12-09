@@ -55,7 +55,7 @@ func (r serviceAccounts) Withdraw(ctx context.Context, organisationID, id string
 
 func (r serviceAccounts) ActiveByKeyHash(ctx context.Context, keyHash []byte) (serviceaccount.Authenticated, error) {
 	var s serviceaccount.Authenticated
-	err := r.pool.QueryRow(ctx, "SELECT id, organisation_id, name, created_at, max_file_size FROM admin.authenticate($1)", keyHash).Scan(&s.ID, &s.OrganisationID, &s.Name, &s.CreatedAt, &s.MaxFileSize)
+	err := r.pool.QueryRow(ctx, "SELECT id, organisation_id, name, created_at, max_file_size, storage_limit FROM admin.authenticate($1)", keyHash).Scan(&s.ID, &s.OrganisationID, &s.Name, &s.CreatedAt, &s.MaxFileSize, &s.StorageLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return serviceaccount.Authenticated{}, serviceaccount.ErrNotFound
 	}

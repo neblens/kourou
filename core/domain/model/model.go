@@ -22,6 +22,7 @@ var (
 	ErrModelNameTaken   = errors.New("a model with this name, ignoring case, spaces, '_' and '-', already exists")
 	ErrVersionNameTaken = errors.New("a version with this name, ignoring case, already exists in this model")
 	ErrInvalidLifetime  = errors.New("invalid lifetime")
+	ErrStorageLimit     = errors.New("not enough storage")
 )
 
 type Model struct {
@@ -58,10 +59,11 @@ type Repository interface {
 	RemoveTag(ctx context.Context, organisationID, modelID, key string) error
 	KeyStorage(ctx context.Context, organisationID, key string) (KeyStorage, error)
 	TaggedModels(ctx context.Context, organisationID string, t Tag) ([]ModelUsage, error)
+	UsedStorage(ctx context.Context, organisationID string) (int64, error)
 	ListVersions(ctx context.Context, organisationID, modelID string) ([]Version, error)
 	Version(ctx context.Context, organisationID, modelID, versionID string) (VersionDetail, error)
 	CreateVersion(ctx context.Context, organisationID, modelID string, v Version) (Version, error)
-	CreateBuild(ctx context.Context, organisationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload) error
+	CreateBuild(ctx context.Context, organisationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload, storageLimit int64) error
 	Build(ctx context.Context, organisationID string, f FileRef) (Build, error)
 	PendingFile(ctx context.Context, f FileRef) (PendingFile, error)
 	Upload(ctx context.Context, f FileRef) (Upload, error)

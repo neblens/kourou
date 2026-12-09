@@ -28,6 +28,9 @@ func Online(profile *string, open func() error, group *cobra.Command) *cobra.Com
 	for _, leaf := range group.Commands() {
 		leaf.PreRunE = preRun
 	}
+	if !group.HasSubCommands() {
+		group.PreRunE = preRun
+	}
 	return group
 }
 

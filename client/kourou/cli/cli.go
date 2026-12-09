@@ -67,6 +67,7 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "remove <model_id> <key>", "Remove a tag from a model", removeTag, cmdline.ExactArgs("model_id", "key")),
 			leaf(s, "storage <key> [<value>]", "Show the storage used per value of a tag key, or per model carrying a tag", tagStorage, cobra.MatchAll(cobra.RangeArgs(1, 2), cmdline.NonEmpty("key", "value"))),
 		)),
+		online(s, leaf(s, "storage", "Show the organisation's used storage, storage limit and remaining storage", showStorage, cmdline.ExactArgs())),
 		online(s, cmdline.Group("versions", "List, create, show and delete a model's versions",
 			leaf(s, "list <model_id>", "List a model's versions", listVersions, cmdline.ExactArgs("model_id")),
 			leaf(s, "create <model_id> <name>", "Create a version of a model", createVersion, cmdline.ExactArgs("model_id", "name")),

@@ -82,6 +82,7 @@ A card is a shaped pitch for a whole feature a user notices end to end: a proble
 - Follow `common-writing-style.md`: bullets, one sentence each, no em dashes.
 - The pitch is never rewritten after the bet: what was built goes in Progress, and the pitch stays as shaped.
 - Progress is added once the feature passes its commit gate, with one item per Solution bullet, How to test case and rabbit hole.
+- Recording progress moves the card to Done in the same edit, or to To be fixed while a shipped item fails its check.
 - An item is checked only once it shipped and was verified.
 - An unchecked item names the card it moved to, or why it was dropped.
 
@@ -92,5 +93,5 @@ A card is a shaped pitch for a whole feature a user notices end to end: a proble
 - Create: `notion-create-pages` with parent `data_source_id`, the title in `Name`, the fields as properties and the body as content.
 - Set `Target` with `date:Target:start`, `date:Target:end` and `date:Target:is_datetime` set to 0.
 - Edit fields with `notion-update-page` `update_properties`, and the body with `update_content`.
-- Record progress: append `## Progress` to the body with `update_content`, keeping the pitch unchanged.
+- Record progress: append `## Progress` to the body with `update_content`, keeping the pitch unchanged, and set `Status` with `update_properties`.
 - Merge: rewrite the surviving card, move the others' `Depends on` and `Blocks` links to it, then move them to the Notion trash with `notion-delete-pages`, which keeps them restorable.

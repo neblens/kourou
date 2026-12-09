@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 func defaultOrganisation(t *testing.T, db *DB) string {
@@ -53,7 +54,7 @@ func pendingBuild(t *testing.T, repo model.Repository, orgID, modelID string, up
 	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 	file := model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
-	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file); err != nil {
+	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file, organisation.UnlimitedStorage); err != nil {
 		t.Fatal(err)
 	}
 	return f, file
@@ -75,6 +76,22 @@ func TestUploadPastItsLifetimeIsCancelledBeforeTheSweep(t *testing.T) {
 	}
 }
 
+func TestUploadPastItsLifetimeHoldsOnlyItsReceivedBytesUntilTheSweep(t *testing.T) {
+	ctx := context.Background()
+	db, repo, orgID, modelID := modelSchema(t)
+	expired, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
+	if _, err := db.pool.Exec(ctx, "UPDATE api.uploads SET received = 4 WHERE id = $1", expired.BuildID); err != nil {
+		t.Fatal(err)
+	}
+	_, live := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+
+	used, err := repo.UsedStorage(ctx, orgID)
+
+	if want := live.Size + 4; err != nil || used != want {
+		t.Fatalf("used storage = %d (%v), want %d", used, err, want)
+	}
+}
+
 func TestBuildPastItsLifetimeFreesItsRuntimeAndQuantizationAtOnce(t *testing.T) {
 	ctx := context.Background()
 	db, repo, orgID, modelID := modelSchema(t)
@@ -82,7 +99,7 @@ func TestBuildPastItsLifetimeFreesItsRuntimeAndQuantizationAtOnce(t *testing.T) 
 	again := model.FileRef{ModelID: modelID, VersionID: expired.VersionID, BuildID: uuid.NewV7().String()}
 	b := model.Build{ID: again.BuildID, Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 
-	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"})
+	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organisation.UnlimitedStorage)
 
 	if err != nil {
 		t.Fatalf("CreateBuild = %v, want the expired build's pair free", err)

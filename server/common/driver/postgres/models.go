@@ -29,7 +29,8 @@ const (
 			WHERE coalesce(u.object, b.object) IS NOT NULL
 		) f WHERE `
 	modelColumns     = "m.id, m.name, m.created_at, coalesce((SELECT jsonb_object_agg(t.key, t.value) FROM model_tags t WHERE t.model_id = m.id), '{}'), m.builds"
-	modelUsedStorage = `coalesce((SELECT sum(coalesce(b.size, u.received)) FROM builds b JOIN versions v ON v.id = b.version_id LEFT JOIN uploads u ON u.id = b.id WHERE v.model_id = m.id), 0)::bigint`
+	usedStorage      = "SELECT api.used_storage($1)"
+	modelUsedStorage = `coalesce((SELECT sum(s.used) FROM build_usage s JOIN versions v ON v.id = s.version_id WHERE v.model_id = m.id), 0)::bigint`
 )
 
 type models struct {
@@ -265,6 +266,20 @@ func (r models) KeyStorage(ctx context.Context, organisationID, key string) (mod
 		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
 	}
 	return s, nil
+}
+
+func (r models) UsedStorage(ctx context.Context, organisationID string) (int64, error) {
+	return sumUsedStorage(ctx, r.pool, organisationID)
+}
+
+func sumUsedStorage(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, organisationID string) (int64, error) {
+	var used int64
+	if err := db.QueryRow(ctx, usedStorage, organisationID).Scan(&used); err != nil {
+		return 0, fmt.Errorf("sum used storage: %w", err)
+	}
+	return used, nil
 }
 
 func (r models) TaggedModels(ctx context.Context, organisationID string, t model.Tag) ([]model.ModelUsage, error) {

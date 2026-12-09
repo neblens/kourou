@@ -53,7 +53,12 @@ func writeKourouProfile(t *testing.T, home, name, url, key string) {
 
 func newCLIUser(t *testing.T) cliUser {
 	t.Helper()
-	u := cliUser{home: t.TempDir(), url: newServer(t).URL, key: newTenant(t).key}
+	return newCLIUserOf(t, newTenant(t))
+}
+
+func newCLIUserOf(t *testing.T, org tenant) cliUser {
+	t.Helper()
+	u := cliUser{home: t.TempDir(), url: newServer(t).URL, key: org.key}
 	writeKourouProfile(t, u.home, "main", u.url, u.key)
 	if err := os.WriteFile(filepath.Join(u.home, "_default"), []byte("main\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -310,5 +315,22 @@ func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 	}
 	if models, err := newSDK(t, u.url, u.key).Models(t.Context(), nil); err != nil || len(models) != 0 {
 		t.Fatalf("models = %+v (err %v), want none created", models, err)
+	}
+}
+
+func TestCLIStorageShowsUsedLimitAndRemainingAsATableOrJSON(t *testing.T) {
+	org := newTenant(t)
+	setStorageLimit(t, org, 100<<20)
+	wantStatus(t, startSized(t, newTarget(t, newServer(t), org), org.key, 30<<20), http.StatusCreated)
+	u := newCLIUserOf(t, org)
+
+	rows := tableRows(u.succeed(t, "storage").stdout)
+	asJSON := stdoutAs[map[string]any](t, u.succeed(t, "--json", "storage"))
+
+	if want := [][]string{{"USED", "LIMIT", "REMAINING"}, {"30", "MiB", "100", "MiB", "70", "MiB"}}; !reflect.DeepEqual(rows, want) {
+		t.Fatalf("table = %v, want %v", rows, want)
+	}
+	if want := map[string]any{"used_storage": float64(30 << 20), "storage_limit": float64(100 << 20), "remaining_storage": float64(70 << 20)}; !reflect.DeepEqual(asJSON, want) {
+		t.Fatalf("json = %v, want %v", asJSON, want)
 	}
 }

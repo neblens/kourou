@@ -29,7 +29,7 @@ flowchart LR
 - `api` serves the client routes in [API.md](API.md) over the domain interfaces, and `main` reads the environment variables, opens the drivers and passes them in.
 - Answers `404` on `/admin/`, which only the admin process serves.
 - Domain packages declare the `Repository` and `Storage` interfaces they need, and the drivers implement them, see [ADR 0001](adr/0001-database-and-storage-drivers.md).
-- Authenticates through `admin.authenticate`, which returns the account and its organisation's cap, and holds no privilege on the `admin` tables.
+- Authenticates through `admin.authenticate`, which returns the account and its organisation's cap and storage limit, and holds no privilege on the `admin` tables.
 - Streams every byte between clients and the storage, never loading a whole file in memory.
 - Sweeps unfinished build uploads every 10 minutes, cancelling those past their lifetime, each instance skipping the uploads another one is cancelling.
 - Drains the `purge-files` jobs.
@@ -45,7 +45,7 @@ flowchart LR
 - Go, `server/admin/cmd/admin`, serves the admin API under `/admin/` on `ADMIN_PORT`, `3101` by default.
 - Terminates strict post-quantum mutual TLS itself, with no classical fallback, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
 - Reads only the database, build file size cap and TLS settings, so it holds no storage credentials and no link key.
-- Reads only the `admin` schema.
+- Reads only the `admin` schema, plus each organisation's used storage through `api.used_storage`.
 - Refuses to start without an ML-DSA key on every certificate, or with an empty client bundle, a missing file or a pending migration.
 - Has no `/healthz` and no CRL, and reads certificates at startup only, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
@@ -85,8 +85,12 @@ flowchart LR
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
 - No foreign key crosses the schemas: `api` tables keep the `organisation_id` that `admin.authenticate` returned, and organisations are never deleted.
 - The admin `init` migration creates the admin tables, seeds the `default` organisation in SQL with `uuidv7()`, and creates `admin.authenticate(key_hash)`.
-- `admin.authenticate` is a `SECURITY DEFINER` function returning an active account with its organisation's cap, and the only thing `kourou_api` may run in `admin`.
-- It is the one contract between the two services: change it only by adding a new function, so neither side waits for the other.
+- The admin `storage_limit` migration adds each organisation's storage limit and recreates `admin.authenticate` to return it too.
+- `admin.authenticate` is a `SECURITY DEFINER` function returning an active account with its organisation's cap and storage limit, and the only thing `kourou_api` may run in `admin`.
+- It is the first of two contracts between the services: change it only by adding columns, so the previous API still reads it.
+- The second is `api.used_storage(organisation_id)`, a `SECURITY DEFINER` function over the view `api.build_usage`, which holds the one rule counting used storage.
+- It is the only thing `kourou_admin` may run in `api`: change it only by adding a new function.
+- Each serve command refuses to start until the other schema holds the contract it calls, `admin.authenticate` returning `storage_limit` for the API and `api.used_storage` for the admin process.
 - Each `init` creates the `NOLOGIN` role it grants to if missing (`kourou_admin` and `kourou_api` for admin, `kourou_api` for api), with DML on its own schema's tables and `SELECT` on its `schema_migrations` only.
 - Each `init` revokes the owner's default `EXECUTE` on new functions from `PUBLIC`, so a function runs only for the roles a migration grants it to.
 - Down migrations keep the roles and the schemas, which hold `schema_migrations`.
