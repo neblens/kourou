@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/neblens/kourou/client/internal/cmdline"
+	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
 )
 
@@ -48,6 +49,10 @@ func writeUploadStatus(w io.Writer, s model.UploadStatus) error {
 		"ID\tSTATE\tRECEIVED\tSIZE\tEXPIRES",
 		strings.Join([]string{s.ID, s.State, strconv.FormatInt(s.Received, 10), strconv.FormatInt(s.Size, 10), cmdline.Timestamp(s.UploadExpiresAt)}, "\t"),
 	})
+}
+
+func writeLink(w io.Writer, l kourou.Link) error {
+	return cmdline.WriteTable(w, []string{"URL\tEXPIRES", l.URL + "\t" + cmdline.Timestamp(l.ExpiresAt)})
 }
 
 func writeKeyStorage(w io.Writer, s model.KeyStorage) error {

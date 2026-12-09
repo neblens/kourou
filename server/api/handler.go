@@ -2,22 +2,25 @@ package api
 
 import (
 	"net/http"
+	"time"
 )
 
 type routes struct {
 	Config
-	maxFileSize int64
-	uploads     chan struct{}
-	links       uploadLinks
+	maxFileSize   int64
+	uploads       chan struct{}
+	uploadLinks   links
+	downloadLinks links
+	idleTimeout   time.Duration
 }
 
-func newHandler(cfg Config, maxFileSize int64) http.Handler {
+func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	rt := routes{cfg, maxFileSize, make(chan struct{}, maxConcurrentUploads), newUploadLinks(cfg.LinkKey)}
+	rt := routes{cfg, maxFileSize, make(chan struct{}, maxConcurrentUploads), newLinks(cfg.LinkKey, uploadPurpose), newLinks(cfg.LinkKey, downloadPurpose), idleTimeout}
 	mux.Handle("POST /models", requireServiceAccount(cfg.ServiceAccounts, rt.createModel))
 	mux.Handle("GET /models", requireServiceAccount(cfg.ServiceAccounts, rt.listModels))
 	mux.Handle("GET /models/{model_id}", requireServiceAccount(cfg.ServiceAccounts, rt.getModel))
@@ -29,8 +32,9 @@ func newHandler(cfg Config, maxFileSize int64) http.Handler {
 	mux.Handle("POST /models/{model_id}/versions/{version_id}/builds", requireServiceAccount(cfg.ServiceAccounts, rt.startBuildUpload))
 	mux.Handle("GET /models/{model_id}/versions/{version_id}/builds/{build_id}/upload", requireServiceAccount(cfg.ServiceAccounts, rt.uploadStatus))
 	mux.Handle("DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}/upload", requireServiceAccount(cfg.ServiceAccounts, rt.cancelUpload))
-	mux.Handle("PUT /models/{model_id}/versions/{version_id}/builds/{build_id}/file", requireSignedLink(rt.links, rt.receiveChunk))
-	mux.Handle("GET /models/{model_id}/versions/{version_id}/builds/{build_id}/file", requireServiceAccount(cfg.ServiceAccounts, rt.fetchFile))
+	mux.Handle("PUT /models/{model_id}/versions/{version_id}/builds/{build_id}/file", requireSignedLink(rt.uploadLinks, rt.receiveChunk))
+	mux.Handle("GET /models/{model_id}/versions/{version_id}/builds/{build_id}/file", rt.serveFile())
+	mux.Handle("POST /models/{model_id}/versions/{version_id}/builds/{build_id}/links", requireServiceAccount(cfg.ServiceAccounts, rt.createDownloadLink))
 	mux.Handle("DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}", requireServiceAccount(cfg.ServiceAccounts, rt.deleteBuild))
 	mux.Handle("PUT /models/{model_id}/tags/{key}", requireServiceAccount(cfg.ServiceAccounts, rt.setTag))
 	mux.Handle("DELETE /models/{model_id}/tags/{key}", requireServiceAccount(cfg.ServiceAccounts, rt.removeTag))

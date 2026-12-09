@@ -42,7 +42,7 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize)}, nil
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, idleTimeout)}, nil
 }
 
 func preflight(cfg Config) (int64, error) {

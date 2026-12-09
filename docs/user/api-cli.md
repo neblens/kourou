@@ -54,6 +54,16 @@ kourou builds download <model_id> <version_id> <build_id> - | other-tool
 - The CLI refuses to overwrite an existing file, and writes the file only once its size and SHA-256 match.
 - To stdout, a mismatch fails at the end, so check the exit code.
 
+## Give a device a download link
+
+```bash
+kourou builds link <model_id> <version_id> <build_id> --lifetime 1h
+```
+
+- It prints a `URL EXPIRES` table, or JSON with `--json`, and the device needs no key.
+- `--lifetime` runs from 1 minute to 24 hours and is 1 hour by default.
+- The link opens only that build, and a device resumes a dropped download on it with a `Range` header.
+
 ## Tags
 
 ```bash

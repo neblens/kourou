@@ -21,6 +21,7 @@ var (
 	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
 	ErrModelNameTaken   = errors.New("a model with this name, ignoring case, spaces, '_' and '-', already exists")
 	ErrVersionNameTaken = errors.New("a version with this name, ignoring case, already exists in this model")
+	ErrInvalidLifetime  = errors.New("invalid lifetime")
 )
 
 type Model struct {
@@ -79,7 +80,7 @@ type Storage interface {
 	PutPart(ctx context.Context, key, uploadID string, part int, r io.Reader, size int64) (string, error)
 	CompleteUpload(ctx context.Context, key, uploadID string, etags []string) error
 	AbortUpload(ctx context.Context, key, uploadID string) error
-	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	Get(ctx context.Context, key string, offset int64) (io.ReadCloser, error)
 	Delete(ctx context.Context, keys ...string) error
 }
 
@@ -132,19 +133,4 @@ func DeleteVersion(ctx context.Context, repo Repository, organisationID string, 
 		return ErrNotFound
 	}
 	return repo.DeleteVersion(ctx, organisationID, f.ModelID, f.VersionID)
-}
-
-func Open(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef) (File, error) {
-	if !f.valid() {
-		return File{}, ErrNotFound
-	}
-	b, err := repo.Build(ctx, organisationID, f)
-	if err != nil {
-		return File{}, err
-	}
-	body, err := storage.Get(ctx, f.objectKey(organisationID, b.Object))
-	if err != nil {
-		return File{}, err
-	}
-	return File{Body: body, Size: b.Size, SHA256: b.SHA256}, nil
 }

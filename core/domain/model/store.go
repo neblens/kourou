@@ -13,6 +13,9 @@ const (
 	DefaultUploadLifetime = int64(24 * time.Hour / time.Second)
 	minUploadLifetime     = int64(time.Hour / time.Second)
 	maxUploadLifetime     = int64(30 * 24 * time.Hour / time.Second)
+	DefaultLinkLifetime   = int64(time.Hour / time.Second)
+	minLinkLifetime       = int64(time.Minute / time.Second)
+	maxLinkLifetime       = int64(24 * time.Hour / time.Second)
 )
 
 func abort(ctx context.Context, storage Storage, key, uploadID string) {

@@ -51,7 +51,7 @@ func TestATwoPartUploadRoundTrips(t *testing.T) {
 	if err := dir.CompleteUpload(ctx, key, id, etags); err != nil {
 		t.Fatalf("complete upload: %v", err)
 	}
-	body, err := dir.Get(ctx, key)
+	body, err := dir.Get(ctx, key, 0)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -62,6 +62,26 @@ func TestATwoPartUploadRoundTrips(t *testing.T) {
 	}
 	if want := append(first, second...); !bytes.Equal(got, want) {
 		t.Fatalf("body = %q, want %q", got, want)
+	}
+}
+
+func TestGettingFromAnOffsetReadsTheObjectsTail(t *testing.T) {
+	ctx := context.Background()
+	dir := openDir(t, t.TempDir())
+	id := createUpload(t, dir)
+	if err := dir.CompleteUpload(ctx, key, id, []string{putPart(t, dir, id, 1, []byte("head tail"))}); err != nil {
+		t.Fatalf("complete upload: %v", err)
+	}
+
+	body, err := dir.Get(ctx, key, 5)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	defer func() { _ = body.Close() }()
+	got, err := io.ReadAll(body)
+
+	if err != nil || string(got) != "tail" {
+		t.Fatalf("body = %q (err %v), want %q", got, err, "tail")
 	}
 }
 
@@ -108,7 +128,7 @@ func TestAnAbortedUploadIsGone(t *testing.T) {
 }
 
 func TestGettingAMissingKeyIsNotFound(t *testing.T) {
-	_, err := openDir(t, t.TempDir()).Get(context.Background(), key)
+	_, err := openDir(t, t.TempDir()).Get(context.Background(), key, 0)
 
 	if !errors.Is(err, model.ErrNotFound) {
 		t.Fatalf("error = %v, want %v", err, model.ErrNotFound)

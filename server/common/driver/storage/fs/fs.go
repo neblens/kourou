@@ -115,7 +115,7 @@ func (d *Dir) AbortUpload(_ context.Context, _, uploadID string) error {
 	return nil
 }
 
-func (d *Dir) Get(_ context.Context, key string) (io.ReadCloser, error) {
+func (d *Dir) Get(_ context.Context, key string, offset int64) (io.ReadCloser, error) {
 	object, err := inside(objectsDir, key)
 	if err != nil {
 		return nil, fmt.Errorf("get object: %w", err)
@@ -126,6 +126,9 @@ func (d *Dir) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get object: %w", err)
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return nil, errors.Join(fmt.Errorf("get object: %w", err), f.Close())
 	}
 	return f, nil
 }

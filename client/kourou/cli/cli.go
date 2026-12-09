@@ -27,6 +27,7 @@ type session struct {
 	builds         []string
 	quantization   string
 	uploadLifetime time.Duration
+	linkLifetime   time.Duration
 	client         *kourou.Client
 	stdin          io.Reader
 	stdout         io.Writer
@@ -51,6 +52,8 @@ func newRoot(s *session) *cobra.Command {
 	upload := leaf(s, "upload <model_id> <version_id> <runtime> <file>", "Upload a file as a build of a version", uploadBuild, cmdline.ExactArgs("model_id", "version_id", "runtime", "file"))
 	upload.Flags().StringVar(&s.quantization, "quantization", model.DefaultQuantization, "The build's quantization")
 	upload.Flags().Func("upload-lifetime", "How long the upload stays resumable, as a duration of at least 1s, the server default if unset", parseLifetime(s))
+	link := leaf(s, "link <model_id> <version_id> <build_id>", "Mint a signed link a device downloads the build with, no key needed", downloadLink, cmdline.ExactArgs("model_id", "version_id", "build_id"))
+	link.Flags().DurationVar(&s.linkLifetime, "lifetime", 0, "How long the link works, from 1m to 24h, the server default if unset")
 
 	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.json,
 		online(s, cmdline.Group("models", "List, create, show and delete models",
@@ -70,13 +73,14 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "get <model_id> <version_id>", "Show a version and its builds", getVersion, cmdline.ExactArgs("model_id", "version_id")),
 			leaf(s, "delete <model_id> <version_id>", "Delete a version and its builds", deleteVersion, cmdline.ExactArgs("model_id", "version_id")),
 		)),
-		online(s, cmdline.Group("builds", "Upload, download and delete a version's builds",
+		online(s, cmdline.Group("builds", "Upload, download, link and delete a version's builds",
 			upload,
 			leaf(s, "resume <model_id> <version_id> <build_id> <file>", "Resume a cut upload with the same file", resumeBuild, cmdline.ExactArgs("model_id", "version_id", "build_id", "file")),
 			leaf(s, "status <model_id> <version_id> <build_id>", "Show how far an upload got", uploadStatus, cmdline.ExactArgs("model_id", "version_id", "build_id")),
 			leaf(s, "cancel <model_id> <version_id> <build_id>", "Cancel an upload", cancelUpload, cmdline.ExactArgs("model_id", "version_id", "build_id")),
 			leaf(s, "delete <model_id> <version_id> <build_id>", "Delete a build", deleteBuild, cmdline.ExactArgs("model_id", "version_id", "build_id")),
 			leaf(s, "download <model_id> <version_id> <build_id> <path|->", "Download a build to a path, or to stdout with -", download, cmdline.ExactArgs("model_id", "version_id", "build_id", "path")),
+			link,
 		)),
 		cmdline.Group("profiles", "Add a profile and pick the default one",
 			leaf(s, "add <name> <url>", "Add a profile reaching <url> with the service account key read from stdin", addProfile, cmdline.ExactArgs("name", "url")),

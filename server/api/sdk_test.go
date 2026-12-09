@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
@@ -85,5 +86,42 @@ func TestSDKClientOfAnOrganisationListsOnlyItsModels(t *testing.T) {
 
 	if !reflect.DeepEqual(firstList, []model.Model{own}) || !reflect.DeepEqual(secondList, []model.Model{other}) {
 		t.Fatalf("lists = %+v and %+v, want only %+v and %+v", firstList, secondList, own, other)
+	}
+}
+
+func TestSDKDownloadLinkDownloadsTheBuildWithAPlainGet(t *testing.T) {
+	c := newSDK(t, newServer(t).URL, newTenant(t).key)
+	m, v := sdkTarget(t, c)
+	archive := newArchive()
+	stored, err := c.UploadBuild(t.Context(), m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	link, err := c.DownloadLink(t.Context(), m.ID, v.ID, stored.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := call(t, http.MethodGet, link.URL, "", nil)
+
+	wantStatus(t, res, http.StatusOK)
+	if !bytes.Equal(res.body, archive) {
+		t.Fatalf("GET %s = %d bytes, want the %d uploaded", link.URL, len(res.body), len(archive))
+	}
+}
+
+func TestSDKDownloadLinkRefusesALifetimeOfPartSeconds(t *testing.T) {
+	c := newSDK(t, newServer(t).URL, newTenant(t).key)
+	m, v := sdkTarget(t, c)
+	archive := newArchive()
+	stored, err := c.UploadBuild(t.Context(), m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = c.DownloadLink(t.Context(), m.ID, v.ID, stored.ID, 500*time.Millisecond)
+
+	if want := "link lifetime 500ms is not a whole number of seconds"; err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 }

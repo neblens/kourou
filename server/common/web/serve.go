@@ -11,10 +11,12 @@ import (
 const (
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
+	idleTimeout       = time.Minute
 )
 
 func Serve(ctx context.Context, name string, server *http.Server, listen func() error) error {
 	server.ReadHeaderTimeout = readHeaderTimeout
+	server.IdleTimeout = idleTimeout
 	errs := make(chan error, 1)
 	go func() {
 		slog.Info(name+" listening", "addr", server.Addr)
