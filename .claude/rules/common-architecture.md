@@ -10,6 +10,7 @@
 - A new storage driver is built only when a customer asks for it.
 - Admin tables live in schema `admin` and API tables in `api`.
 - A migration creating a table or a function names its schema and grants it to the role using it, since new functions grant `PUBLIC` nothing.
+- Never edit a migration the current feature did not create: add a new one, so every install upgrades in place.
 - The API reaches admin data only through `SECURITY DEFINER` functions.
 - The Go code owns the Postgres schema, and each schema has its own migrations in `server/common/driver/postgres/migrations/<schema>`, applied only by its service's binary (`api migrate`, `admin migrate`).
 - No foreign key crosses the schemas, so each service upgrades without the other.
