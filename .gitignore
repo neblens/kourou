@@ -5,7 +5,6 @@
 **/*.pdf
 
 .claude/settings.local.json
-.mcp.json
 
 /bin/
 /.certs/
