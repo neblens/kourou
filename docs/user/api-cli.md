@@ -70,10 +70,16 @@ kourou builds link <model_id> <version_id> <build_id> --lifetime 1h
 kourou tags set <model_id> team vision
 kourou models list --tag team=vision
 kourou tags storage team
+kourou tags set-limit team vision 10GB
 ```
 
 - A model carries one value per tag key, at most 20 tags.
-- `tags storage <key>` shows the storage used per value, and `tags storage <key> <value>` per model carrying that tag.
+- `tags storage <key>` shows the storage used and the limit per value, limited values no model carries included, and `tags storage <key> <value>` per model carrying that tag, with `(total)`, `(limit)` and `(remaining)` rows.
+- `tags set-limit <key> <value> <size|unlimited>` limits the storage of a tag, as bytes or a size such as `10GB`, and `unlimited` lifts it.
+- A tag is unlimited by default, and an organisation limits at most 1000 tags.
+- A limit stays after the last model drops the tag, and applies again once a model carries it.
+- An upload that would pass the limit of a tag its model carries is refused naming the tag, and nothing is stored.
+- Lowering a limit below the tag's total deletes nothing and refuses the next upload.
 
 ## Storage
 

@@ -11,13 +11,13 @@
 ## Errors
 
 - An error body is `{"error": "<reason>"}`.
-- `400`: an invalid name, version name, body, declared builds, size, lifetime (including a download link's, `{"error": "invalid lifetime: link lifetime must be 60 to 86400 seconds"}`), checksum, runtime, quantization, build pair the model does not declare, tag key, tag value, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
+- `400`: an invalid name, version name, body, declared builds, size, lifetime (including a download link's, `{"error": "invalid lifetime: link lifetime must be 60 to 86400 seconds"}`), checksum, runtime, quantization, build pair the model does not declare, tag key, tag value, tag storage limit, a 1001st tag limit in an organisation, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
 - `401`: a refused key, with an empty body.
 - `403`: an upload or download link that is wrong, expired, for another file or organisation, or of the other kind, `{"error": "invalid or expired link"}`.
-- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, an unfinished build when minting a download link, or a tag value carried by no model on its storage route.
+- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, an unfinished build when minting a download link, or an unlimited tag value carried by no model on its storage route.
 - `409`: a model name already taken in the organisation, a version name already taken in its model, a file already stored, a chunk at the wrong offset naming the next expected byte, cancelling an upload already stored, or a second build with a runtime and quantization its version already has.
 - `410`: an upload cancelled, `{"error": "upload cancelled"}`.
-- `413`: a declared build size over the organisation's cap, naming the cap, a declared size that does not fit the organisation's storage limit, `{"error": "not enough storage: storage limit of 1000 bytes, 400 left"}`, or a JSON body over 4 KiB.
+- `413`: a declared build size over the organisation's cap, naming the cap, a declared size that does not fit the organisation's storage limit, `{"error": "not enough storage: storage limit of 1000 bytes, 400 left"}`, a declared size that does not fit the storage limit of a tag the model carries, naming the tag, or a JSON body over 4 KiB.
 - `416`: a download `Range` out of the file's bounds.
 - `422`: a build whose SHA-256 does not match the one given for it, refused as damaged.
 - `500`: `{"error": "internal error"}`, with no detail.
@@ -46,8 +46,9 @@
 | `PUT /models/{model_id}/tags/{key}` | Takes `{"value": "..."}`, sets or replaces the tag and answers `204`, see Tags. |
 | `DELETE /models/{model_id}/tags/{key}` | Removes the tag and answers `204`, also when the model lacks it. |
 | `GET /storage` | The organisation's used storage, storage limit and remaining storage, see Storage. |
-| `GET /tags/{key}/storage` | The used storage of each value of the key, see Tags. |
-| `GET /tags/{key}/{value}/storage` | The used storage of one tag and of each model carrying it, see Tags. |
+| `GET /tags/{key}/storage` | The used storage and storage limit of each value of the key, see Tags. |
+| `GET /tags/{key}/{value}/storage` | The used storage, storage limit and remaining storage of one tag and the used storage of each model carrying it, see Tags. |
+| `PUT /tags/{key}/{value}/storage-limit` | Takes `{"storage_limit": n}` in bytes, or `-1` for unlimited, sets the tag's limit and answers `204`, see Tags. |
 | `POST /models/{model_id}/versions` | Takes `{"name": "..."}`, creates a version and answers `201` with `id`, `name` and `created_at`, see Versions. |
 | `GET /models/{model_id}/versions` | Each version's `id`, `name` and `created_at`, newest first and without builds, or `[]` for a model with none. |
 | `GET /models/{model_id}/versions/{version_id}` | The version's `id`, `name`, `created_at` and `builds`, or `404`, see Versions. |
@@ -98,6 +99,7 @@
 - It answers `201` with `id`, `url`, `expires_at` and `upload_expires_at`.
 - A declared size over the organisation's cap answers `413`, naming the cap.
 - A declared size that, added to the used storage, exceeds the organisation's storage limit answers `413`, see Storage.
+- A declared size that exceeds the remaining storage of a tag the model carries answers `413` too, see Tags.
 - The cap is `MAX_FILE_SIZE`, which caps a build file, unless the operator sets it for the organisation with `max_file_size`, see Admin routes.
 - The URL is relative to the API, signed, and valid for one hour.
 - The file is sent with `PUT` in chunks to its URL, `.../builds/{build_id}/file`, which carries `expires` and `signature` and needs no `Authorization` header.
@@ -168,9 +170,22 @@
 - A value holding `/` is percent-encoded in the path.
 - `GET /models?tag=<key>=<value>` splits on the first `=` and lists the models with that exact tag in the same order, or `[]`.
 - A `tag` with no `=`, or of only `=`, answers `400`, and only the first `tag` parameter is used.
-- `GET /tags/{key}/storage` answers `{"key", "values": [{"value", "used_storage"}], "untagged"}`, with `values` in database collation order and `[]` for an unused key.
+- `GET /tags/{key}/storage` answers `{"key", "values": [{"value", "used_storage", "storage_limit"}], "untagged"}`, with `values` in database collation order and `[]` for an unused key.
+- `values` also lists each limited value no model carries, with `used_storage` 0, since a limit outlives the tag and applies again once a model carries it.
 - `untagged` is the used storage of the models without the key, so `values` and `untagged` add up to the organisation's used storage.
-- `GET /tags/{key}/{value}/storage` answers `{"key", "value", "used_storage", "models": [{"id", "name", "used_storage"}]}`, the models in `GET /models` order.
+- `GET /tags/{key}/{value}/storage` answers `{"key", "value", "used_storage", "storage_limit", "remaining_storage", "models": [{"id", "name", "used_storage"}]}`, the models in `GET /models` order.
+- `storage_limit` and `remaining_storage` follow the rules of Storage, `-1` when the tag is unlimited.
+- A limited tag carried by no model answers `200` with `used_storage` 0 and `models` as `[]`, and an unlimited one still answers `404`.
+- `PUT /tags/{key}/{value}/storage-limit` takes `{"storage_limit": n}`, a number of bytes from 0 or `-1` for unlimited, and answers `204`.
+- A tag is unlimited by default, and any service account of the organisation can set its limit.
+- An invalid key or value, or a limit under `-1`, answers `400`, as in `{"error": "storage_limit: invalid storage limit: must be -1 for unlimited or at least 0 bytes"}`.
+- An organisation limits at most 1000 tags, so a new limit past that answers `400`, while changing or lifting an existing one always works.
+- A missing, `null` or non-number `storage_limit` answers `400` with `{"error": "invalid request: storage_limit must be a number of bytes, or -1 for unlimited"}`.
+- `POST .../builds` answers `413` before any byte is sent when the declared `size` exceeds the remaining storage of any tag the model carries, naming the tag, as in `{"error": "not enough storage: tag site=lyon has a storage limit of 1000 bytes, 1000 left"}`.
+- The organisation's storage limit still applies, and another organisation's tag limit never does.
+- Lowering a tag limit below its total deletes nothing and refuses the next upload, and `-1` lifts it.
+- Tagging a model is never refused by a limit.
+- Two uploads racing for the last free space of a tag cannot both start.
 - A model's used storage is its stored builds plus the declared size of its unfinished build uploads not yet expired, and the bytes an expired one received until the sweep cancels it.
 - Totals are summed per request, never stored.
 

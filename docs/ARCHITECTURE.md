@@ -79,7 +79,7 @@ flowchart LR
 - A model's name is unique per organisation through a stored slug, and a version's name per model through a unique index on its lowercased name.
 - Root tables (service accounts, models, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
-- Two schemas, so a compromised API cannot touch credentials or caps and a compromised admin process cannot touch models: `admin` holds `organisations` and `service_accounts`, and `api` holds `models`, `model_tags`, `versions`, `uploads`, `builds` and `jobs`.
+- Two schemas, so a compromised API cannot touch credentials or caps and a compromised admin process cannot touch models: `admin` holds `organisations` and `service_accounts`, and `api` holds `models`, `model_tags`, `tag_limits`, `versions`, `uploads`, `builds` and `jobs`.
 - Each schema has its own migrations, embedded SQL files in `server/common/driver/postgres/migrations/<schema>`, so the API and the admin process upgrade without each other.
 - Each binary applies only its own with `migrate up|down|reset --yes` (`api migrate`, `admin migrate`), tracked in `<schema>.schema_migrations`, and its serve command refuses to start while one of its own is pending.
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.
