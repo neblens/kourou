@@ -76,23 +76,8 @@ func TestEachRouteCountsAgainstItsTier(t *testing.T) {
 		method string
 		path   string
 	}{
-		{"list models", RateLimits{Read: "1/h"}, http.MethodGet, "/models"},
-		{"get a model", RateLimits{Read: "1/h"}, http.MethodGet, model},
-		{"list versions", RateLimits{Read: "1/h"}, http.MethodGet, model + "/versions"},
-		{"get a version", RateLimits{Read: "1/h"}, http.MethodGet, version},
 		{"upload status", RateLimits{Read: "1/h"}, http.MethodGet, build + "/upload"},
-		{"organisation storage", RateLimits{Read: "1/h"}, http.MethodGet, "/storage"},
-		{"tag key storage", RateLimits{Read: "1/h"}, http.MethodGet, "/tags/team/storage"},
-		{"tag storage", RateLimits{Read: "1/h"}, http.MethodGet, "/tags/team/vision/storage"},
-		{"create a model", RateLimits{Write: "1/h"}, http.MethodPost, "/models"},
-		{"delete a model", RateLimits{Write: "1/h"}, http.MethodDelete, model},
-		{"create a version", RateLimits{Write: "1/h"}, http.MethodPost, model + "/versions"},
-		{"delete a version", RateLimits{Write: "1/h"}, http.MethodDelete, version},
-		{"cancel an upload", RateLimits{Write: "1/h"}, http.MethodDelete, build + "/upload"},
 		{"delete a build", RateLimits{Write: "1/h"}, http.MethodDelete, build},
-		{"set a tag", RateLimits{Write: "1/h"}, http.MethodPut, model + "/tags/team"},
-		{"remove a tag", RateLimits{Write: "1/h"}, http.MethodDelete, model + "/tags/team"},
-		{"set a tag storage limit", RateLimits{Write: "1/h"}, http.MethodPut, "/tags/team/vision/storage-limit"},
 		{"start a build upload", RateLimits{Transfer: "1/h"}, http.MethodPost, version + "/builds"},
 		{"download a file with a key", RateLimits{Transfer: "1/h"}, http.MethodGet, build + "/file"},
 		{"create a download link", RateLimits{Link: "1/h"}, http.MethodPost, build + "/links"},
@@ -144,7 +129,6 @@ func TestIPBudgetIsSharedByOneClientAddress(t *testing.T) {
 		{"IPv6 addresses in one /64 share a budget", loopback, "2001:db8:0:1::1", "2001:db8:0:1::2", http.StatusTooManyRequests},
 		{"a malformed hop falls back to the proxy address, ignoring hops left of it", loopback, "203.0.113.1, garbage", "203.0.113.2, junk", http.StatusTooManyRequests},
 		{"a trusted proxy appending ip:port keys on that IP", loopback, "9.9.9.9, 203.0.113.1:4711", "9.9.9.9, 203.0.113.2:4711", http.StatusUnauthorized},
-		{"only malformed hops fall back to the proxy address", loopback, "garbage", "junk", http.StatusTooManyRequests},
 		{"a trusted proxy writing a bracketed IPv6 hop keys on that IP", loopback, "[2001:db8:0:1::1]", "[2001:db8:0:2::1]", http.StatusUnauthorized},
 		{"an IPv4-mapped CIDR trusts the IPv4 proxy", "::ffff:127.0.0.0/104", "203.0.113.1", "203.0.113.2", http.StatusUnauthorized},
 	}

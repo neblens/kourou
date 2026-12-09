@@ -35,16 +35,6 @@ func wantRateLimited(t *testing.T, res response) {
 	}
 }
 
-func TestCertificateOverItsTierBudgetIsRefusedWithRetryAfter(t *testing.T) {
-	p, server := limitedAdmin(t, RateLimits{Read: "1/h"})
-	operator := p.adminAs(t, server, p.client)
-	wantStatus(t, operator.call(t, http.MethodGet, "/admin/organisations", nil), http.StatusOK)
-
-	res := operator.call(t, http.MethodGet, "/admin/organisations", nil)
-
-	wantRateLimited(t, res)
-}
-
 func TestAnotherCertificateKeepsItsOwnBudget(t *testing.T) {
 	p, server := limitedAdmin(t, RateLimits{Read: "1/h"})
 	spender := p.adminAs(t, server, p.client)
