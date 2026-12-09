@@ -1,8 +1,6 @@
 services:
   devcontainer:
-    build:
-      context: .
-      dockerfile: dockerfile
+    image: ghcr.io/neblens/devcontainers/go:1-1.27
     volumes:
       - ..:/workspaces/kourou:cached
     environment:
@@ -71,3 +69,5 @@ services:
 volumes:
   postgres:
   seaweedfs:
+  devcontainers-shared-claude:
+    name: devcontainers-shared-claude

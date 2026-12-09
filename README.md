@@ -13,18 +13,20 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 
 ## Start the API in the dev container
 
-The dev container brings Go, golangci-lint, two Postgres servers (dev and test) and SeaweedFS as S3 storage.
+The dev container starts from the [neblens `go` image](https://github.com/neblens/devcontainers/blob/main/images/go/readme.md) and brings Go, golangci-lint, Claude Code, the GitHub CLI, two Postgres servers (dev and test) and SeaweedFS as S3 storage.
 
 1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
-2. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
-3. In the container terminal, create the schema, then start the API:
+2. Export `CONTEXT7_API_KEY` in your host shell profile, since VS Code passes it to the container's Context7 MCP server at launch.
+3. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
+4. The first time the container starts, log in to GitHub with `gh auth login`.
+5. In the container terminal, create the schema, then start the API:
 
    ```bash
    make migrate-up
    make dev
    ```
 
-4. Check it answers: `curl -i http://localhost:3100/healthz`.
+6. Check it answers: `curl -i http://localhost:3100/healthz`.
 
 - After a change to `.devcontainer/`, run **Dev Containers: Rebuild Container** to pick it up.
 - `make dev` and `make admin` connect as `kourou_api_login` and `kourou_admin_login`, which [postgres-init.sql](.devcontainer/postgres-init.sql) creates, while `make migrate-*` connects as the owner.
