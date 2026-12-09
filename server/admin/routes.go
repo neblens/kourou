@@ -12,24 +12,28 @@ import (
 
 type routes struct {
 	Config
+	limits limits
 }
 
-func newHandler(cfg Config) http.Handler {
-	rt := routes{cfg}
+func newHandler(cfg Config, limits limits) http.Handler {
+	rt := routes{cfg, limits}
 	mux := http.NewServeMux()
-	mux.Handle("POST /admin/organisations", requireCert(rt.createOrganisation))
-	mux.Handle("GET /admin/organisations", requireCert(rt.listOrganisations))
-	mux.Handle("PATCH /admin/organisations/{org_id}", requireCert(rt.patchOrganisation))
-	mux.Handle("POST /admin/organisations/{org_id}/service-accounts", requireCert(rt.registerServiceAccount))
-	mux.Handle("GET /admin/organisations/{org_id}/service-accounts", requireCert(rt.listServiceAccounts))
-	mux.Handle("DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}", requireCert(rt.withdrawServiceAccount))
+	mux.Handle("POST /admin/organisations", rt.requireCert(rt.limits.write, rt.createOrganisation))
+	mux.Handle("GET /admin/organisations", rt.requireCert(rt.limits.read, rt.listOrganisations))
+	mux.Handle("PATCH /admin/organisations/{org_id}", rt.requireCert(rt.limits.write, rt.patchOrganisation))
+	mux.Handle("POST /admin/organisations/{org_id}/service-accounts", rt.requireCert(rt.limits.write, rt.registerServiceAccount))
+	mux.Handle("GET /admin/organisations/{org_id}/service-accounts", rt.requireCert(rt.limits.read, rt.listServiceAccounts))
+	mux.Handle("DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}", rt.requireCert(rt.limits.write, rt.withdrawServiceAccount))
 	return mux
 }
 
-func requireCert(next func(w http.ResponseWriter, r *http.Request) error) http.Handler {
+func (a routes) requireCert(tier web.Tier, next func(w http.ResponseWriter, r *http.Request) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if a.limits.certificates.Refuse(w, r, tier, fingerprint(r.TLS.PeerCertificates[0].Raw)) {
 			return
 		}
 		if err := next(w, r); err != nil {

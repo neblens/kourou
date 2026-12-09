@@ -20,8 +20,27 @@
 - `413`: a declared build size over the organisation's cap, naming the cap, a declared size that does not fit the organisation's storage limit, `{"error": "not enough storage: storage limit of 1000 bytes, 400 left"}`, a declared size that does not fit the storage limit of a tag the model carries, naming the tag, or a JSON body over 4 KiB.
 - `416`: a download `Range` out of the file's bounds.
 - `422`: a build whose SHA-256 does not match the one given for it, refused as damaged.
+- `429`: a client over its rate limit, `{"error": "too many requests, retry later"}`, with `Retry-After` in seconds, see Rate limits.
 - `500`: `{"error": "internal error"}`, with no detail.
 - `503`: too many uploads in progress, with `Retry-After` in seconds.
+
+## Rate limits
+
+- The API limits each client IP before authentication on every route but `GET /healthz`, to `RATE_LIMIT_IP` (`1200/m` by default), which is the only limit on a signed chunk upload and a signed download.
+- It then limits each service account by endpoint tier, each account and tier having its own budget, and answers `429` once one is spent.
+- Tiers and their defaults:
+
+| Tier | Default | Routes |
+| ---- | ------- | ------ |
+| `read` | `600/m` | `GET` models, versions, upload status and the storage routes |
+| `write` | `120/m` | `POST`, `PUT` and `DELETE` models, versions, tags and tag storage limits, cancelling an upload and deleting a build |
+| `transfer` | `60/m` | `POST .../builds` and `GET .../file` with a key |
+| `link` | `300/m` | `POST .../links` |
+
+- A rate `N/P` allows a burst of N requests, then one more every P/N, see [DEPLOYMENT.md](DEPLOYMENT.md#configuration).
+- `Retry-After` is the seconds to wait, at least 1.
+- IPv6 clients in one /64 share a budget.
+- Limits live in memory per instance, so several instances allow that many times the budget.
 
 ## Names
 
@@ -217,6 +236,8 @@
 - A connection with no peer certificate that reaches a handler answers `401` with an empty body.
 - Clients must be Go 1.27 or later for now, since OpenSSL clients such as curl never present an ML-DSA certificate.
 - The admin port has no `/healthz`.
+- A client certificate over its budget answers `429` with `Retry-After`, as in Errors, each certificate having its own budget per tier.
+- `ADMIN_RATE_LIMIT_READ` (`300/m` by default) covers listing organisations and service accounts, and `ADMIN_RATE_LIMIT_WRITE` (`60/m`) covers creating and patching an organisation and registering and withdrawing a service account.
 - The `kouadm` CLI and the Go library `client/admin` call these routes, see [user/admin-cli.md](user/admin-cli.md) and [user/admin-go.md](user/admin-go.md).
 
 | Route | Result |

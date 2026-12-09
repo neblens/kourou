@@ -290,6 +290,16 @@ func TestBusyAPIIsWaitedForWithinTheContext(t *testing.T) {
 	}
 }
 
+func TestRateLimitedChunkIsResentAfterRetryAfter(t *testing.T) {
+	f, c := newFakeAPI(t, refuse(http.StatusTooManyRequests, "0"))
+	file := randomFile(t, 3)
+
+	got, err := uploadFile(t, c, file)
+
+	wantStored(t, f, file, got, err)
+	wantPuts(t, f, put(0, 2, 3, "first"), put(0, 2, 3, "first"))
+}
+
 func TestFailedAttemptsAreRetriedAfterAGrowingDelay(t *testing.T) {
 	retryDelay = 50 * time.Millisecond
 	t.Cleanup(func() { retryDelay = time.Millisecond })

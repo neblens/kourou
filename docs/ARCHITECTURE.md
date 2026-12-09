@@ -38,6 +38,7 @@ flowchart LR
 - Streams a download from the storage by byte range, for a key or a link, so a device resumes without rereading the file.
 - Cuts a download that accepts no bytes for a minute, so a vanished device frees its connection and its storage reader.
 - Receives the raw file itself, so the storage stays private.
+- Limits request rates in memory, per instance: an IP limiter before authentication, and an endpoint limiter per service account after it, answering `429` with `Retry-After`, see [API.md](API.md#rate-limits).
 - Will notify subscribed service accounts by webhook when an upload completes, retrying for a while before dropping, not built yet.
 
 ### Admin process
@@ -46,6 +47,7 @@ flowchart LR
 - Terminates strict post-quantum mutual TLS itself, with no classical fallback, see [ADR 0004](adr/0004-admin-process-post-quantum-mtls.md).
 - Reads only the database, build file size cap and TLS settings, so it holds no storage credentials and no link key.
 - Reads only the `admin` schema, plus each organisation's used storage through `api.used_storage`.
+- Limits request rates in memory per client certificate, after the certificate check.
 - Refuses to start without an ML-DSA key on every certificate, or with an empty client bundle, a missing file or a pending migration.
 - Has no `/healthz` and no CRL, and reads certificates at startup only, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
@@ -56,7 +58,9 @@ flowchart LR
 - Both refuse an empty, `.` or `..` id before sending, so an id never reaches another route.
 - The SDK uploads in chunks of the smallest size the API accepts, resuming from the `Range` the API answers, or from `GET .../upload` after a dropped connection, a `5xx`, a `409` or an expired link.
 - It waits 1 s, then 2 s, or `Retry-After` if longer, gives up after 3 attempts with no progress, and fails at once on any other error, such as an untrusted certificate or a chunk answered without its `Range`.
-- The admin library enforces the admin TLS policy from `core/pqtls`, verifying the server against the profile's CA, and never retries.
+- Both libraries wait `Retry-After`, 1 s when missing, and retry a `429` up to 3 times before returning it, chunks and downloads included, and cancelling the context stops the wait.
+- A `429` asking to wait over a minute is returned at once, so a CLI call never hangs silently.
+- The admin library enforces the admin TLS policy from `core/pqtls`, verifying the server against the profile's CA, and retries nothing else.
 - Each CLI reads its profile folders alone, and `_default` names the default profile, so it is never a profile name.
 - End users' guides are [user/api-cli.md](user/api-cli.md), [user/api-go.md](user/api-go.md), [user/admin-cli.md](user/admin-cli.md) and [user/admin-go.md](user/admin-go.md).
 

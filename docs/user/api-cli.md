@@ -36,6 +36,11 @@ kourou builds upload <model_id> <version_id> onnxruntime model.onnx --quantizati
 - A version holds at most one build per runtime and quantization.
 - Kourou never opens your file: it stores it as is and checks its SHA-256 on arrival.
 
+## Rate limits
+
+- The CLI waits `Retry-After` and retries a `429` up to 3 times, then fails with the `429`.
+- A `429` asking to wait over a minute fails at once.
+
 ## Uploads that get cut
 
 - The CLI retries a dropped connection or a busy server on its own, picking up from the last byte received.

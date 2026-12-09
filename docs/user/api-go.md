@@ -40,6 +40,13 @@ b, err := c.UploadBuild(ctx, m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime",
 - `UploadBuild` computes the SHA-256 when `NewBuild.SHA256` is empty, reading the file once before sending it.
 - `NewBuild.UploadLifetime` sets how long the upload stays resumable, 24 hours by default, from 1 hour to 30 days.
 
+## Rate limits
+
+- When the API answers `429`, every call waits `Retry-After`, 1 second when missing, and retries up to 3 times.
+- After the last retry the call returns the `429` as a `*kourou.Error`.
+- A `429` asking to wait over a minute is returned at once, with its wait in `RetryAfter`.
+- Cancel `ctx` to stop the wait.
+
 ## Uploads that get cut
 
 - `UploadBuild` retries a dropped connection or a busy server on its own, picking up from the last byte received.

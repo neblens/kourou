@@ -150,10 +150,15 @@ func (u upload) put(ctx context.Context, s uploadState) (uploadState, *model.Bui
 		return s, nil, err
 	}
 	end := min(s.Received+model.ChunkFloor(u.size), u.size)
-	req, err := u.c.link.Request(ctx, http.MethodPut, s.URL, io.NewSectionReader(u.file, s.Received, end-s.Received))
+	chunk := func() (io.ReadCloser, error) {
+		return io.NopCloser(io.NewSectionReader(u.file, s.Received, end-s.Received)), nil
+	}
+	body, _ := chunk()
+	req, err := u.c.link.Request(ctx, http.MethodPut, s.URL, body)
 	if err != nil {
 		return s, nil, err
 	}
+	req.GetBody = chunk
 	req.ContentLength = end - s.Received
 	req.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", s.Received, end-1, u.size))
 	res, err := u.c.link.Send(req)
@@ -213,12 +218,5 @@ func pause(ctx context.Context, err error, stalls int) error {
 	if refused, ok := errors.AsType[*rest.Error](err); ok {
 		delay = max(delay, refused.RetryAfter)
 	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return rest.Wait(ctx, delay)
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/neblens/kourou/core/domain/serviceaccount"
+	"github.com/neblens/kourou/server/common/web"
 )
 
 type serviceAccountHandler func(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error
@@ -18,20 +19,23 @@ func bearer(r *http.Request) string {
 	return key
 }
 
-func requireServiceAccount(serviceAccounts serviceaccount.Authenticator, next serviceAccountHandler) http.Handler {
+func (m routes) authed(tier web.Tier, next serviceAccountHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := bearer(r)
 		if key == "" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		s, err := serviceaccount.Authenticate(r.Context(), serviceAccounts, key)
+		s, err := serviceaccount.Authenticate(r.Context(), m.ServiceAccounts, key)
 		if errors.Is(err, serviceaccount.ErrUnauthenticated) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		if err != nil {
 			fail(w, r, err)
+			return
+		}
+		if m.limits.endpoints.Refuse(w, r, tier, s.ID) {
 			return
 		}
 		if err := next(w, r, s); err != nil {

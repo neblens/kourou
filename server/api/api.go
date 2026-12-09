@@ -26,10 +26,16 @@ type Config struct {
 	Addr            string
 	LinkKey         string
 	MaxFileSize     string
+	TrustedProxies  string
+	RateLimits      RateLimits
 	ServiceAccounts serviceaccount.Authenticator
 	Models          model.Repository
 	Storage         model.Storage
 	Jobs            job.Queue
+}
+
+type RateLimits struct {
+	IP, Read, Write, Transfer, Link string
 }
 
 type Server struct {
@@ -42,7 +48,11 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, idleTimeout)}, nil
+	limits, err := newLimits(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, idleTimeout, limits)}, nil
 }
 
 func preflight(cfg Config) (int64, error) {

@@ -16,6 +16,11 @@ type Config struct {
 	ClientCAFile    string
 	Organisations   organisation.Repository
 	ServiceAccounts serviceaccount.Repository
+	RateLimits      RateLimits
+}
+
+type RateLimits struct {
+	Read, Write string
 }
 
 type Server struct {
@@ -27,9 +32,13 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	limits, err := newLimits(cfg.RateLimits)
+	if err != nil {
+		return nil, err
+	}
 	return &Server{&http.Server{
 		Addr:      cfg.Addr,
-		Handler:   newHandler(cfg),
+		Handler:   newHandler(cfg, limits),
 		TLSConfig: tlsCfg,
 	}}, nil
 }

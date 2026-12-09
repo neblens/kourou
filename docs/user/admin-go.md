@@ -56,4 +56,6 @@ sa, err := c.CreateServiceAccount(ctx, org.ID, "ci-pipeline")
 ## Errors
 
 - A request the admin API refuses returns a `*admin.Error` carrying the HTTP `Status` and the reason in `Message`.
-- The library never retries, so a failed call is safe to inspect before running it again.
+- When the admin API answers `429`, the library waits `Retry-After`, 1 second when missing, and retries up to 3 times, then returns the `429` as an `*admin.Error`, and cancelling `ctx` stops the wait.
+- A `429` asking to wait over a minute is returned at once.
+- The library retries nothing else, so a failed call is safe to inspect before running it again.

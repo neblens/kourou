@@ -17,7 +17,13 @@ import (
 	"time"
 )
 
-const drainLimit = 4 << 10
+const (
+	drainLimit       = 4 << 10
+	rateLimitRetries = 3
+	maxRateLimitWait = time.Minute
+)
+
+var rateLimitDelay = time.Second
 
 var (
 	ErrInvalidID  = errors.New("invalid id")
@@ -106,15 +112,28 @@ func (c Client) Request(ctx context.Context, method, path string, body io.Reader
 }
 
 func (c Client) Send(req *http.Request) (*http.Response, error) {
-	res, err := c.HTTP.Do(req)
-	if err != nil {
-		return nil, err
+	for retries := 0; ; retries++ {
+		res, err := c.HTTP.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode >= 200 && res.StatusCode <= 299 {
+			return res, nil
+		}
+		refused := AnswerError(res)
+		Close(res)
+		if refused.Status != http.StatusTooManyRequests || retries == rateLimitRetries || refused.RetryAfter > maxRateLimitWait || req.Body != nil && req.GetBody == nil {
+			return nil, refused
+		}
+		if err := Wait(req.Context(), cmp.Or(refused.RetryAfter, rateLimitDelay)); err != nil {
+			return nil, err
+		}
+		if req.GetBody != nil {
+			if req.Body, err = req.GetBody(); err != nil {
+				return nil, err
+			}
+		}
 	}
-	if res.StatusCode < 200 || res.StatusCode > 299 {
-		defer Close(res)
-		return nil, AnswerError(res)
-	}
-	return res, nil
 }
 
 func (c Client) Do(ctx context.Context, method string, segments []string, query url.Values, body, out any) error {
@@ -149,4 +168,15 @@ func (c Client) Do(ctx context.Context, method string, segments []string, query 
 		return fmt.Errorf("decode %s %s answer: %w", method, path, err)
 	}
 	return nil
+}
+
+func Wait(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
