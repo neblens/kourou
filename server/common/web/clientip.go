@@ -8,7 +8,10 @@ import (
 	"strings"
 )
 
-const ipv6ClientBits = 64
+const (
+	ipv6ClientBits = 64
+	ipv4MappedBits = 96
+)
 
 func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
 	var trusted []netip.Prefix
@@ -27,15 +30,19 @@ func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
 }
 
 func parsePrefix(s string) (netip.Prefix, error) {
-	if strings.Contains(s, "/") {
-		prefix, err := netip.ParsePrefix(s)
-		return prefix.Masked(), err
+	prefix, err := netip.ParsePrefix(s)
+	if !strings.Contains(s, "/") {
+		var addr netip.Addr
+		addr, err = netip.ParseAddr(s)
+		prefix = netip.PrefixFrom(addr, addr.BitLen())
 	}
-	addr, err := netip.ParseAddr(s)
 	if err != nil {
 		return netip.Prefix{}, err
 	}
-	return netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()), nil
+	if prefix.Addr().Is4In6() && prefix.Bits() >= ipv4MappedBits {
+		prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-ipv4MappedBits)
+	}
+	return prefix.Masked(), nil
 }
 
 func ClientIP(r *http.Request, trusted []netip.Prefix) netip.Prefix {
@@ -54,15 +61,28 @@ func ClientIP(r *http.Request, trusted []netip.Prefix) netip.Prefix {
 func forwardedClient(headers []string, trusted []netip.Prefix, peer netip.Addr) netip.Addr {
 	hops := strings.Split(strings.Join(headers, ","), ",")
 	for _, hop := range slices.Backward(hops) {
-		addr, err := netip.ParseAddr(strings.TrimSpace(hop))
-		if err != nil {
-			continue
+		addr, ok := parseHop(strings.TrimSpace(hop))
+		if !ok {
+			return peer
 		}
 		if addr = addr.Unmap(); !isTrusted(addr, trusted) {
 			return addr
 		}
 	}
 	return peer
+}
+
+func parseHop(hop string) (netip.Addr, bool) {
+	if addrPort, err := netip.ParseAddrPort(hop); err == nil {
+		return addrPort.Addr(), true
+	}
+	if bracketed, ok := strings.CutPrefix(hop, "["); ok {
+		if hop, ok = strings.CutSuffix(bracketed, "]"); !ok {
+			return netip.Addr{}, false
+		}
+	}
+	addr, err := netip.ParseAddr(hop)
+	return addr, err == nil
 }
 
 func isTrusted(addr netip.Addr, trusted []netip.Prefix) bool {

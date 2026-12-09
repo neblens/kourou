@@ -142,8 +142,11 @@ func TestIPBudgetIsSharedByOneClientAddress(t *testing.T) {
 		{"a hop the client wrote before the proxy's is ignored", loopback, "198.51.100.1, 203.0.113.1", "198.51.100.2, 203.0.113.1", http.StatusTooManyRequests},
 		{"trusted hops are skipped to reach the client", loopback + ", 192.0.2.0/24", "203.0.113.1, 192.0.2.7", "203.0.113.2, 192.0.2.7", http.StatusUnauthorized},
 		{"IPv6 addresses in one /64 share a budget", loopback, "2001:db8:0:1::1", "2001:db8:0:1::2", http.StatusTooManyRequests},
-		{"malformed hops are skipped", loopback, "203.0.113.1, garbage", "203.0.113.2, junk", http.StatusUnauthorized},
+		{"a malformed hop falls back to the proxy address, ignoring hops left of it", loopback, "203.0.113.1, garbage", "203.0.113.2, junk", http.StatusTooManyRequests},
+		{"a trusted proxy appending ip:port keys on that IP", loopback, "9.9.9.9, 203.0.113.1:4711", "9.9.9.9, 203.0.113.2:4711", http.StatusUnauthorized},
 		{"only malformed hops fall back to the proxy address", loopback, "garbage", "junk", http.StatusTooManyRequests},
+		{"a trusted proxy writing a bracketed IPv6 hop keys on that IP", loopback, "[2001:db8:0:1::1]", "[2001:db8:0:2::1]", http.StatusUnauthorized},
+		{"an IPv4-mapped CIDR trusts the IPv4 proxy", "::ffff:127.0.0.0/104", "203.0.113.1", "203.0.113.2", http.StatusUnauthorized},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
