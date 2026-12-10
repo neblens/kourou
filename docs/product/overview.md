@@ -22,7 +22,7 @@ The people behind those clients are ML and MLOps engineers, who reach Kourou thr
 
 Devices never hold a key. They only download builds, over short-lived signed links that a trusted client hands them.
 
-Operators run the install. They create organisations, set their storage limits and register service accounts through the admin API, usually with the `kouadm` CLI.
+Operators run the install. They create organisations, set their storage and monthly download limits, read their usage and register service accounts through the admin API, usually with the `kouadm` CLI.
 
 ## Scope
 
