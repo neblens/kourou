@@ -9,7 +9,7 @@ paths:
 
 - Every behavior a client or a cross-package caller depends on: untested behavior does not ship.
 - The unit is the behavior, not the function, so a private helper is covered through its caller.
-- Take cases from the spec (the card's How to test, the domain rules, `CLAUDE.md`), never from reading the implementation, which freezes its bugs as rules.
+- Take cases from the spec (the card's acceptance cases, the domain rules, `CLAUDE.md`), never from reading the implementation, which freezes its bugs as rules.
 - Assert behavior and outputs, never internals.
 - Cover the happy path and the errors the spec says it must reject.
 

@@ -21,7 +21,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 
 ## Solution
 
-Features are shaped as pitches in the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532), grouped by epic.
+Features are grouped by epic.
 
 | Epic          | Features                                                                                                       |
 | ------------- | -------------------------------------------------------------------------------------------------------------- |

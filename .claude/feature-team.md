@@ -103,9 +103,9 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 
 ### 8. Summary
 
-- Record the card's Progress and move its Status, per the `shape-up-cards` skill, before writing the summary.
 - The size and chain you ran.
 - What shipped: tests added, ADRs, docs.
 - The commits added (`git log --oneline $BASE..`), on the branch you were handed.
 - Follow-ups, pushing and squashing being theirs.
+- The card's progress and status, which the user records by hand.
 - The `tasks/` dir vanishes at session end, while the commits persist.

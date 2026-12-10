@@ -1,0 +1,26 @@
+name: Bug
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: input
+    attributes:
+      label: Version
+      description: The release or commit you run.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Actual
+      description: What happened instead, with the error and logs, never a key or a password.
+    validations:
+      required: true

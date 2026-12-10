@@ -6,7 +6,6 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - Read [docs/DOMAIN.md](docs/DOMAIN.md) for the concepts and their rules.
 - Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the components and open technical choices.
 - Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for how to run a real install: configuration, database users, upgrades and certificates.
-- Features are pitches with Component `Kourou` in the Notion [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532), see the `shape-up-cards` skill.
 - Go API, admin process, and the `kourou` and `kouadm` CLIs.
 - Cycle one has no worker and no runners: export and the model check wait for a later cycle.
 - Clients are software calling with a service account, never people: there is no UI.
