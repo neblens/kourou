@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -21,8 +22,13 @@ func newQueue(t *testing.T) (*DB, job.Queue) {
 
 func enqueueJob(t *testing.T, db *DB, kind string) job.Job {
 	t.Helper()
+	return enqueueJobOf(t, db, kind, defaultOrganisation(t, db))
+}
+
+func enqueueJobOf(t *testing.T, db *DB, kind, organisationID string) job.Job {
+	t.Helper()
 	ctx := context.Background()
-	j := job.Job{ID: uuid.NewV7().String(), OrganisationID: defaultOrganisation(t, db), Kind: kind, Payload: json.RawMessage(`{}`)}
+	j := job.Job{ID: uuid.NewV7().String(), OrganisationID: organisationID, Kind: kind, Payload: json.RawMessage(`{}`)}
 	if err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return enqueue(ctx, tx, j) }); err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +62,35 @@ func TestConcurrentClaimsNeverReturnTheSameJob(t *testing.T) {
 
 	if n := len(claimed); n != 1 {
 		t.Fatalf("claims returning the job = %d, want 1", n)
+	}
+}
+
+func TestAnOrganisationRunsAtMostItsLimitOfJobsAtOnceLeavingTheRestToOthers(t *testing.T) {
+	db, queue := newQueue(t)
+	busy, other := defaultOrganisation(t, db), uuid.NewV7().String()
+	for range job.MaxRunningPerOrganisation + 1 {
+		enqueueJobOf(t, db, "notify-upload", busy)
+	}
+	enqueueJobOf(t, db, "notify-upload", other)
+
+	var wg sync.WaitGroup
+	claimed := make(chan job.Job, 5)
+	for range 5 {
+		wg.Go(func() {
+			if j, ok := claim(t, queue, "notify-upload", time.Minute); ok {
+				claimed <- j
+			}
+		})
+	}
+	wg.Wait()
+	close(claimed)
+
+	running := map[string]int{}
+	for j := range claimed {
+		running[j.OrganisationID]++
+	}
+	if want := map[string]int{busy: job.MaxRunningPerOrganisation, other: 1}; !reflect.DeepEqual(running, want) {
+		t.Fatalf("running jobs per organisation = %v, want %v", running, want)
 	}
 }
 

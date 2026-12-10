@@ -15,6 +15,7 @@ import (
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/client/kourou/cli"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 var modelsHeader = []string{"ID", "NAME", "CREATED", "BUILDS", "TAGS"}
@@ -344,5 +345,19 @@ func TestCLITagsSetLimitIsShownWithTheTagsStorage(t *testing.T) {
 
 	if want := [][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "100", "MiB"}, {"(remaining)", "100", "MiB"}}; !reflect.DeepEqual(rows, want) {
 		t.Fatalf("table = %v, want %v", rows, want)
+	}
+}
+
+func TestCLISubscriptionsCreateListAndDelete(t *testing.T) {
+	u := newCLIUser(t)
+
+	created := stdoutAs[subscription.Subscription](t, u.succeed(t, "--json", "subscriptions", "create", "https://hooks.example/kourou"))
+	rows := tableRows(u.succeed(t, "subscriptions", "list").stdout)
+	u.succeed(t, "subscriptions", "delete", created.ID)
+	left := stdoutAs[[]subscription.Subscription](t, u.succeed(t, "--json", "subscriptions", "list"))
+
+	want := [][]string{{"ID", "URL", "CREATED"}, {created.ID, created.URL, created.CreatedAt.UTC().Format(time.RFC3339)}}
+	if created.Secret == "" || !reflect.DeepEqual(rows, want) || len(left) != 0 {
+		t.Fatalf("created %+v, table %v, then %+v, want a secret, %v, then none", created, rows, left, want)
 	}
 }

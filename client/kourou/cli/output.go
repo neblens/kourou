@@ -9,6 +9,7 @@ import (
 	"github.com/neblens/kourou/client/internal/cmdline"
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 func writeModels(w io.Writer, list ...model.Model) error {
@@ -81,4 +82,16 @@ func orDash(value string) string {
 		return "-"
 	}
 	return value
+}
+
+func writeSubscriptions(w io.Writer, list ...subscription.Subscription) error {
+	rows := []string{"ID\tURL\tCREATED"}
+	for _, s := range list {
+		rows = append(rows, strings.Join([]string{s.ID, s.URL, cmdline.Timestamp(s.CreatedAt)}, "\t"))
+	}
+	return cmdline.WriteTable(w, rows)
+}
+
+func writeNewSubscription(w io.Writer, s subscription.Subscription) error {
+	return cmdline.WriteTable(w, []string{"ID\tURL\tSECRET\tCREATED", strings.Join([]string{s.ID, s.URL, s.Secret, cmdline.Timestamp(s.CreatedAt)}, "\t")})
 }

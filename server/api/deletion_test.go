@@ -23,7 +23,12 @@ func modelURL(server *httptest.Server, modelID string) string {
 
 func drain(t *testing.T) {
 	t.Helper()
-	if err := job.Drain(context.Background(), testConfig.Jobs, time.Minute, jobHandlers(testConfig.Storage)); err != nil {
+	drainWith(t, testConfig.Jobs, jobHandlers(testConfig, testWebhooks, time.Now))
+}
+
+func drainWith(t *testing.T, queue job.Queue, handlers map[string]job.Handler) {
+	t.Helper()
+	if err := job.Drain(context.Background(), queue, time.Minute, handlers); err != nil {
 		t.Fatalf("drain = %v", err)
 	}
 }
@@ -132,9 +137,9 @@ func TestFailedFileRemovalIsRetriedUntilTheBucketIsEmpty(t *testing.T) {
 	queue := &retryAtOnce{Queue: testConfig.Jobs}
 	wantStatus(t, call(t, http.MethodDelete, modelURL(server, tg.modelID), org.key, nil), http.StatusNoContent)
 
-	if err := job.Drain(context.Background(), queue, time.Minute, jobHandlers(storage)); err != nil {
-		t.Fatalf("drain = %v", err)
-	}
+	cfg := testConfig
+	cfg.Storage = storage
+	drainWith(t, queue, jobHandlers(cfg, testWebhooks, time.Now))
 
 	if storage.failed != 1 || queue.retried != 1 {
 		t.Fatalf("failed removals = %d, retries = %d, want 1 and 1", storage.failed, queue.retried)

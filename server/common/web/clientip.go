@@ -13,8 +13,8 @@ const (
 	ipv4MappedBits = 96
 )
 
-func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
-	var trusted []netip.Prefix
+func ParsePrefixes(s string) ([]netip.Prefix, error) {
+	var prefixes []netip.Prefix
 	for entry := range strings.SplitSeq(s, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
@@ -22,11 +22,11 @@ func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
 		}
 		prefix, err := parsePrefix(entry)
 		if err != nil {
-			return nil, fmt.Errorf("invalid proxy %q: want an IP address or a CIDR", entry)
+			return nil, fmt.Errorf("invalid address %q: want an IP address or a CIDR", entry)
 		}
-		trusted = append(trusted, prefix)
+		prefixes = append(prefixes, prefix)
 	}
-	return trusted, nil
+	return prefixes, nil
 }
 
 func parsePrefix(s string) (netip.Prefix, error) {

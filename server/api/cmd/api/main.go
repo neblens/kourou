@@ -63,10 +63,11 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	server, err := api.New(api.Config{
-		Addr:           ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
-		LinkKey:        os.Getenv("LINK_KEY"),
-		MaxFileSize:    os.Getenv("MAX_FILE_SIZE"),
-		TrustedProxies: os.Getenv("TRUSTED_PROXIES"),
+		Addr:                ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
+		LinkKey:             os.Getenv("LINK_KEY"),
+		MaxFileSize:         os.Getenv("MAX_FILE_SIZE"),
+		TrustedProxies:      os.Getenv("TRUSTED_PROXIES"),
+		WebhookAllowedCIDRs: os.Getenv("WEBHOOK_ALLOWED_CIDRS"),
 		RateLimits: api.RateLimits{
 			IP:       os.Getenv("RATE_LIMIT_IP"),
 			Read:     os.Getenv("RATE_LIMIT_READ"),
@@ -78,6 +79,7 @@ func serve(ctx context.Context) error {
 		Models:          db.Models(),
 		Storage:         store,
 		Jobs:            db.Jobs(),
+		Subscriptions:   db.Subscriptions(),
 	})
 	if err != nil {
 		return err

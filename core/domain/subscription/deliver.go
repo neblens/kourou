@@ -1,0 +1,98 @@
+package subscription
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/neblens/kourou/core/domain/job"
+)
+
+const (
+	eventLifetime    = 24 * time.Hour
+	lastRetry        = 14
+	maxResponseBytes = 4 << 10
+)
+
+func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Handler {
+	return func(ctx context.Context, j job.Job) error {
+		var n Notification
+		if err := json.Unmarshal(j.Payload, &n); err != nil {
+			return fmt.Errorf("decode notification: %w", err)
+		}
+		var event struct {
+			ID        string    `json:"id"`
+			CreatedAt time.Time `json:"created_at"`
+		}
+		if err := json.Unmarshal(n.Event, &event); err != nil {
+			return fmt.Errorf("decode event: %w", err)
+		}
+		if err := notify(ctx, repo, client, j.OrganisationID, n, event.ID, now()); err != nil {
+			return retryOrDrop(err, event.CreatedAt, j.Attempts, now())
+		}
+		return nil
+	}
+}
+
+func notify(ctx context.Context, repo Repository, client *http.Client, organisationID string, n Notification, eventID string, at time.Time) error {
+	s, err := repo.Get(ctx, organisationID, n.SubscriptionID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return post(ctx, client, s, eventID, n.Event, at)
+}
+
+// the n-th retry runs 24h / 2^(14-n) after the event, so the last one runs a day after it
+func retryOrDrop(err error, eventAt time.Time, attempts int, now time.Time) error {
+	if attempts > lastRetry {
+		return job.GiveUp(err)
+	}
+	next := eventAt.Add(eventLifetime >> (lastRetry - attempts))
+	return &job.RetryLater{Err: err, After: max(next.Sub(now), 0)}
+}
+
+func post(ctx context.Context, client *http.Client, s Subscription, eventID string, body []byte, at time.Time) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.URL, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("notify subscriber: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Kourou-Event-Id", eventID)
+	req.Header.Set("Kourou-Signature", signature(s.Secret, at, body))
+	res, err := client.Do(req)
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		err = urlErr.Err
+	}
+	if err != nil {
+		return fmt.Errorf("notify subscriber: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if _, err := io.Copy(io.Discard, io.LimitReader(res.Body, maxResponseBytes)); err != nil {
+		return fmt.Errorf("read subscriber answer: %w", err)
+	}
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return fmt.Errorf("subscriber answered %d", res.StatusCode)
+	}
+	return nil
+}
+
+func signature(secret string, at time.Time, body []byte) string {
+	stamp := strconv.FormatInt(at.Unix(), 10)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(stamp + "."))
+	mac.Write(body)
+	return "t=" + stamp + ",v1=" + hex.EncodeToString(mac.Sum(nil))
+}

@@ -3,6 +3,8 @@ package job
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -11,7 +13,9 @@ import (
 
 const (
 	firstRetryDelay = 10 * time.Second
-	maxRetryDelay   = time.Hour
+	maxRetryDelay   = 24 * time.Hour
+
+	MaxRunningPerOrganisation = 2
 )
 
 type Job struct {
@@ -23,6 +27,21 @@ type Job struct {
 }
 
 type Handler func(ctx context.Context, j Job) error
+
+var ErrGaveUp = errors.New("gave up")
+
+type RetryLater struct {
+	Err   error
+	After time.Duration
+}
+
+func (r *RetryLater) Error() string { return r.Err.Error() }
+
+func (r *RetryLater) Unwrap() error { return r.Err }
+
+func GiveUp(err error) error {
+	return fmt.Errorf("%w: %w", ErrGaveUp, err)
+}
 
 type Queue interface {
 	Claim(ctx context.Context, kinds []string, lease time.Duration) (Job, bool, error)
@@ -45,13 +64,25 @@ func Drain(ctx context.Context, queue Queue, lease time.Duration, handlers map[s
 		case ctx.Err() != nil:
 			return queue.Release(context.WithoutCancel(ctx), j.ID)
 		default:
-			slog.Error("job failed", "id", j.ID, "kind", j.Kind, "attempts", j.Attempts, "error", err)
-			err = queue.Retry(context.WithoutCancel(ctx), j.ID, retryDelay(j.Attempts), err.Error())
+			err = fail(context.WithoutCancel(ctx), queue, j, err)
 		}
 		if err != nil {
 			return err
 		}
 	}
+}
+
+func fail(ctx context.Context, queue Queue, j Job, cause error) error {
+	if errors.Is(cause, ErrGaveUp) {
+		slog.Warn("job dropped", "id", j.ID, "kind", j.Kind, "attempts", j.Attempts, "error", cause)
+		return queue.Done(ctx, j.ID)
+	}
+	slog.Error("job failed", "id", j.ID, "kind", j.Kind, "attempts", j.Attempts, "error", cause)
+	delay := retryDelay(j.Attempts)
+	if later, ok := errors.AsType[*RetryLater](cause); ok {
+		delay = later.After
+	}
+	return queue.Retry(ctx, j.ID, delay, cause.Error())
 }
 
 func Run(ctx context.Context, queue Queue, interval, lease time.Duration, handlers map[string]Handler) {
@@ -74,5 +105,5 @@ func Every(ctx context.Context, interval time.Duration, task string, run func(co
 }
 
 func retryDelay(attempts int) time.Duration {
-	return min(firstRetryDelay<<min(max(attempts-1, 0), 9), maxRetryDelay)
+	return min(firstRetryDelay<<min(max(attempts-1, 0), 14), maxRetryDelay)
 }

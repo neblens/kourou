@@ -70,18 +70,31 @@ func lockStored(ctx context.Context, tx pgx.Tx, organisationID string, f model.F
 }
 
 func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, object string) (model.Build, error) {
-	rows, err := r.pool.Query(ctx, `WITH f AS (UPDATE builds AS f SET size = $2, object = $3
-			WHERE f.id = $1 AND f.size IS NULL AND NOT `+fileCancelled+` RETURNING `+buildColumns+`),
-		done AS (DELETE FROM uploads u USING f WHERE u.id = f.id)
-		SELECT * FROM f`, f.BuildID, size, object)
-	if err != nil {
-		return model.Build{}, fmt.Errorf("store file: %w", err)
-	}
-	stored, err := one[model.Build](rows, model.ErrAlreadyStored)
+	var stored model.Build
+	var capped []string
+	var notifyErr error
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `WITH f AS (UPDATE builds AS f SET size = $2, object = $3
+				WHERE f.id = $1 AND f.size IS NULL AND NOT `+fileCancelled+` RETURNING `+buildColumns+`),
+			done AS (DELETE FROM uploads u USING f WHERE u.id = f.id)
+			SELECT * FROM f`, f.BuildID, size, object)
+		if err != nil {
+			return fmt.Errorf("store file: %w", err)
+		}
+		if stored, err = one[model.Build](rows, model.ErrAlreadyStored); err != nil {
+			return err
+		}
+		capped, notifyErr = tryNotifyStored(ctx, tx, f, stored)
+		return nil
+	})
 	if errors.Is(err, model.ErrAlreadyStored) {
-		return stored, r.refusal(ctx, f, err)
+		return model.Build{}, r.refusal(ctx, f, err)
 	}
-	return stored, err
+	if err != nil {
+		return model.Build{}, err
+	}
+	reportNotified(stored.ID, capped, notifyErr)
+	return stored, nil
 }
 
 func (r models) UploadStatus(ctx context.Context, organisationID string, f model.FileRef) (model.UploadStatus, error) {

@@ -10,6 +10,7 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 var (
@@ -40,6 +41,8 @@ var statuses = []struct {
 	{model.ErrTooLarge, http.StatusRequestEntityTooLarge},
 	{model.ErrStorageLimit, http.StatusRequestEntityTooLarge},
 	{model.ErrChecksumMismatch, http.StatusUnprocessableEntity},
+	{subscription.ErrNotFound, http.StatusNotFound},
+	{subscription.ErrInvalidSubscription, http.StatusBadRequest},
 	{ErrInvalidRequest, http.StatusBadRequest},
 	{errRateLimited, http.StatusTooManyRequests},
 }
