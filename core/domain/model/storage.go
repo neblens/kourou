@@ -22,7 +22,7 @@ func ReadStorage(ctx context.Context, repo Repository, organisationID string, li
 }
 
 func checkFreeStorage(ctx context.Context, repo Repository, organisationID string, limit, size int64) error {
-	if limit == organisation.UnlimitedStorage {
+	if limit == organisation.Unlimited {
 		return nil
 	}
 	used, err := repo.UsedStorage(ctx, organisationID)
@@ -41,14 +41,14 @@ func CheckTagStorage(t Tag, limit, used, size int64) error {
 }
 
 func checkLimit(subject string, limit, used, size int64) error {
-	if limit == organisation.UnlimitedStorage || size <= limit-used {
+	if limit == organisation.Unlimited || size <= limit-used {
 		return nil
 	}
 	return fmt.Errorf("%w: %sstorage limit of %d bytes, %d left", ErrStorageLimit, subject, limit, remaining(limit, used))
 }
 
 func remaining(limit, used int64) int64 {
-	if limit == organisation.UnlimitedStorage {
+	if limit == organisation.Unlimited {
 		return limit
 	}
 	return max(limit-used, 0)

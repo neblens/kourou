@@ -15,13 +15,6 @@ import (
 	"github.com/neblens/kourou/core/domain/organisation"
 )
 
-func setStorageLimit(t *testing.T, org tenant, limit int64) {
-	t.Helper()
-	if _, err := testOwner.Organisations().Update(context.Background(), org.id, organisation.Patch{StorageLimit: &limit}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func wantStorage(t *testing.T, server *httptest.Server, key string, want model.OrganisationStorage) {
 	t.Helper()
 	res := call(t, http.MethodGet, server.URL+"/storage", key, nil)
@@ -50,7 +43,7 @@ func wantStorageRefusal(t *testing.T, res response, limit, left int64) {
 func TestBuildUnderTheStorageLimitIsStoredAndCounted(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	setStorageLimit(t, org, mib)
+	patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(mib))})
 	archive := newArchive()
 
 	newTarget(t, server, org).upload(t, server, org.key, archive)
@@ -61,7 +54,7 @@ func TestBuildUnderTheStorageLimitIsStoredAndCounted(t *testing.T) {
 func TestDeclaredSizeOverTheRemainingStorageIsRefusedNamingTheLimit(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	setStorageLimit(t, org, 1000)
+	patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(1000))})
 	tg := newTarget(t, server, org)
 
 	res := startSized(t, tg, org.key, 1001)
@@ -76,7 +69,7 @@ func TestLimitLoweredBelowUsedStorageDeletesNothingAndRefusesTheNextUpload(t *te
 	org := newTenant(t)
 	tg := newTarget(t, server, org)
 	stored := decode[model.Build](t, tg.upload(t, server, org.key, newArchive()))
-	setStorageLimit(t, org, 1)
+	patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(1))})
 
 	res := startSized(t, tg, org.key, 1)
 
@@ -91,7 +84,7 @@ func TestDeletingAVersionBringsTheOrganisationBackUnderItsLimit(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	archive := newArchive()
-	setStorageLimit(t, org, sizeOf(archive))
+	patchOrganisation(t, org, organisation.Patch{StorageLimit: new(sizeOf(archive))})
 	full := newTarget(t, server, org)
 	full.upload(t, server, org.key, archive)
 	next := buildTarget(server, org, full.modelID, createVersion(t, server, org.key, full.modelID, "v2").ID)
@@ -105,8 +98,8 @@ func TestDeletingAVersionBringsTheOrganisationBackUnderItsLimit(t *testing.T) {
 func TestUnlimitedStorageRefusesNothing(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
-	setStorageLimit(t, org, 0)
-	setStorageLimit(t, org, -1)
+	patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(0))})
+	patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(-1))})
 	archive := newArchive()
 
 	newTarget(t, server, org).upload(t, server, org.key, archive)
@@ -132,7 +125,7 @@ func TestCancelledOrSweptUploadFreesItsReservation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			org := newTenant(t)
-			setStorageLimit(t, org, 1000)
+			patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(1000))})
 			tg := newTarget(t, server, org)
 			body := sizedBody(tg, 1000)
 			body["upload_lifetime"] = 3600
@@ -153,7 +146,9 @@ func TestConcurrentStartsForTheLastFreeSpaceLetExactlyOneThrough(t *testing.T) {
 		name  string
 		limit func(t *testing.T, org tenant, tg target)
 	}{
-		{"organisation limit", func(t *testing.T, org tenant, _ target) { setStorageLimit(t, org, 1000) }},
+		{"organisation limit", func(t *testing.T, org tenant, _ target) {
+			patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(1000))})
+		}},
 		{"tag limit", func(t *testing.T, org tenant, tg target) {
 			setTag(t, server, org.key, tg.modelID, "project", "acme")
 			setTagLimit(t, server, org.key, "project", "acme", 1000)

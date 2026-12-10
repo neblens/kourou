@@ -104,13 +104,17 @@ func (l *Limiter) sweep(now time.Time) {
 	l.swept = now
 }
 
+func SetRetryAfter(w http.ResponseWriter, wait time.Duration) {
+	seconds := max(1, (wait+time.Second-1)/time.Second)
+	w.Header().Set("Retry-After", strconv.FormatInt(int64(seconds), 10))
+}
+
 func (l *Limiter) Refuse(w http.ResponseWriter, r *http.Request, tier Tier, id string) bool {
 	retryAfter := l.Allow(tier.Name+":"+id, tier.Rate, time.Now())
 	if retryAfter == 0 {
 		return false
 	}
-	seconds := max(1, (retryAfter+time.Second-1)/time.Second)
-	w.Header().Set("Retry-After", strconv.FormatInt(int64(seconds), 10))
+	SetRetryAfter(w, retryAfter)
 	Fail(w, r, errRateLimited)
 	return true
 }

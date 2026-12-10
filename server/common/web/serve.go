@@ -53,7 +53,7 @@ func Serve(ctx context.Context, logger log.Logger, name string, server *http.Ser
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		return err
+		return errors.Join(err, server.Close())
 	}
 	if err := <-errs; !errors.Is(err, http.ErrServerClosed) {
 		return err

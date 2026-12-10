@@ -18,7 +18,7 @@ import (
 const (
 	maxConcurrentUploads = 8
 	idleTimeout          = time.Minute
-	uploadRetryAfter     = "10"
+	uploadRetryAfter     = 10 * time.Second
 )
 
 var errBusy = errors.New("too many uploads in progress, retry later")
@@ -173,7 +173,7 @@ func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 	case m.uploads <- struct{}{}:
 		defer func() { <-m.uploads }()
 	default:
-		w.Header().Set("Retry-After", uploadRetryAfter)
+		web.SetRetryAfter(w, uploadRetryAfter)
 		return errBusy
 	}
 	chunk, err := parseContentRange(r)

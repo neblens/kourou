@@ -56,7 +56,7 @@ func (m routes) setTagLimit(w http.ResponseWriter, r *http.Request, s serviceacc
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	limit, err := web.ParseStorageLimit(req.StorageLimit)
+	limit, err := web.ParseLimit("storage_limit", req.StorageLimit)
 	if err != nil {
 		return err
 	}

@@ -38,7 +38,7 @@ func TestUploadStartWaitsForATagBeingSetAndCountsItsLimit(t *testing.T) {
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
 	started := make(chan error, 1)
 	go func() {
-		started <- repo.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organisation.UnlimitedStorage)
+		started <- repo.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organisation.Unlimited)
 	}()
 	waitUntilBlockedBy(t, db, holder)
 
@@ -62,7 +62,7 @@ func TestAnOrganisationLimitsAtMostItsCapOfTagsButCanStillChangeOrLiftThem(t *te
 
 	refused := repo.SetTagLimit(ctx, orgID, beta, 5, 1)
 	changed := repo.SetTagLimit(ctx, orgID, acme, 10, 1)
-	lifted := repo.SetTagLimit(ctx, orgID, acme, organisation.UnlimitedStorage, 1)
+	lifted := repo.SetTagLimit(ctx, orgID, acme, organisation.Unlimited, 1)
 	freed := repo.SetTagLimit(ctx, orgID, beta, 5, 1)
 
 	if !errors.Is(refused, model.ErrTooManyTagLimits) || changed != nil || lifted != nil || freed != nil {

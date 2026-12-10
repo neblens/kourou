@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/telemetry"
 	"github.com/neblens/kourou/server/common/web"
@@ -34,7 +35,14 @@ func (m routes) serveFile() http.Handler {
 }
 
 func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, organisationID string) error {
-	d, err := model.Open(r.Context(), m.Models, m.Storage, organisationID, fileRef(r))
+	d, err := model.Open(r.Context(), m.Models, m.Storage, organisationID, fileRef(r), func(b model.Build) error {
+		if r.Method == http.MethodHead || matchesETag(r.Header.Get("If-None-Match"), etag(b.SHA256)) {
+			return nil
+		}
+		now := m.downloads.now()
+		unsaved := m.downloads.unsaved(model.MonthlyDownload{OrganisationID: organisationID, Month: organisation.MonthOf(now)})
+		return model.CheckDownloadLimit(r.Context(), m.Models, organisationID, now, unsaved)
+	})
 	if err != nil {
 		return err
 	}
@@ -49,10 +57,45 @@ func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, organisationID
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Kourou-Sha256", d.SHA256)
-	w.Header().Set("ETag", `"`+d.SHA256+`"`)
-	out := &rangeErrorWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, request: r}
+	w.Header().Set("ETag", etag(d.SHA256))
+	counted := &countedWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, downloads: m.downloads, organisationID: organisationID}
+	out := &rangeErrorWriter{ResponseWriter: counted, request: r}
 	http.ServeContent(out, r, "", d.CreatedAt, loggedBody{d.Body, r.Context(), m.logger, r.URL.Path})
 	return nil
+}
+
+func etag(sha256 string) string {
+	return `"` + sha256 + `"`
+}
+
+func matchesETag(ifNoneMatch, etag string) bool {
+	for candidate := range strings.SplitSeq(ifNoneMatch, ",") {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "*" || strings.TrimPrefix(candidate, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}
+
+type countedWriter struct {
+	http.ResponseWriter
+	downloads      *downloadTally
+	organisationID string
+	status         int
+}
+
+func (w *countedWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *countedWriter) Write(p []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(p)
+	if w.status == http.StatusOK || w.status == http.StatusPartialContent {
+		w.downloads.add(w.organisationID, n)
+	}
+	return n, err
 }
 
 type idleTimeoutWriter struct {

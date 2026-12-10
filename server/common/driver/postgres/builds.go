@@ -61,7 +61,7 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 }
 
 func reserveStorage(ctx context.Context, tx pgx.Tx, organisationID string, size, limit int64) error {
-	if limit == organisation.UnlimitedStorage {
+	if limit == organisation.Unlimited {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", organisationID); err != nil {

@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/organisation"
@@ -53,16 +54,39 @@ func (c *Client) CreateOrganisation(ctx context.Context, name string) (organisat
 	return o, err
 }
 
-func (c *Client) SetFileCap(ctx context.Context, orgID string, size *int64) (organisation.Organisation, error) {
+func (c *Client) SetLimits(ctx context.Context, orgID string, p organisation.Patch) (organisation.Organisation, error) {
+	body := map[string]any{}
+	if p.SetsMaxFileSize {
+		body["max_file_size"] = p.MaxFileSize
+	}
+	if p.StorageLimit != nil {
+		body["storage_limit"] = *p.StorageLimit
+	}
+	if p.DownloadLimit != nil {
+		body["download_limit"] = *p.DownloadLimit
+	}
 	var o organisation.Organisation
-	err := c.do(ctx, http.MethodPatch, []string{"admin", "organisations", orgID}, map[string]*int64{"max_file_size": size}, &o)
+	err := c.do(ctx, http.MethodPatch, []string{"admin", "organisations", orgID}, body, &o)
 	return o, err
 }
 
-func (c *Client) SetStorageLimit(ctx context.Context, orgID string, limit int64) (organisation.Organisation, error) {
-	var o organisation.Organisation
-	err := c.do(ctx, http.MethodPatch, []string{"admin", "organisations", orgID}, map[string]int64{"storage_limit": limit}, &o)
-	return o, err
+func (c *Client) Usage(ctx context.Context, orgID, month string) (organisation.Usage, error) {
+	var u organisation.Usage
+	err := c.rest.Do(ctx, http.MethodGet, []string{"admin", "organisations", orgID, "usage"}, monthQuery(month), nil, &u)
+	return u, err
+}
+
+func (c *Client) AllUsage(ctx context.Context, month string) ([]organisation.Usage, error) {
+	var list []organisation.Usage
+	err := c.rest.Do(ctx, http.MethodGet, []string{"admin", "usage"}, monthQuery(month), nil, &list)
+	return list, err
+}
+
+func monthQuery(month string) url.Values {
+	if month == "" {
+		return nil
+	}
+	return url.Values{"month": {month}}
 }
 
 func (c *Client) ServiceAccounts(ctx context.Context, orgID string) ([]serviceaccount.ServiceAccount, error) {

@@ -12,14 +12,8 @@ func TestAccessRecordNamesTheClientCertificateSubject(t *testing.T) {
 	logs := logtest.NewRecorder()
 	p.cfg.Logs = logs
 	server := startServer(t, p.cfg)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: p.clientConfig(&p.client)}}
-	t.Cleanup(client.CloseIdleConnections)
 
-	res, err := client.Get(server.URL + "/admin/organisations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
+	p.adminAs(t, server.URL, p.client).call(t, http.MethodGet, "/admin/organisations", nil)
 
 	var subjects []string
 	for _, records := range logs.Result() {

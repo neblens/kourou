@@ -17,12 +17,15 @@ import (
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/domain/subscription"
+	"github.com/neblens/kourou/core/telemetry"
 	"github.com/neblens/kourou/server/common/web"
 )
 
 const (
 	scope            = "github.com/neblens/kourou/server/api"
 	sweepInterval    = 10 * time.Minute
+	flushInterval    = 5 * time.Second
+	flushTimeout     = 10 * time.Second
 	jobInterval      = 5 * time.Second
 	jobLease         = time.Minute
 	minLinkKeyLength = 32
@@ -50,9 +53,10 @@ type RateLimits struct {
 }
 
 type Server struct {
-	cfg      Config
-	handler  http.Handler
-	webhooks *http.Client
+	cfg       Config
+	handler   http.Handler
+	webhooks  *http.Client
+	downloads *downloadTally
 }
 
 func New(cfg Config) (*Server, error) {
@@ -68,7 +72,8 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, idleTimeout, limits), webhooks: webhookClient(allowed)}, nil
+	downloads := newDownloadTally(time.Now)
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, idleTimeout, limits, downloads), webhooks: webhookClient(allowed), downloads: downloads}, nil
 }
 
 func preflight(cfg Config) (int64, error) {
@@ -88,18 +93,33 @@ func preflight(cfg Config) (int64, error) {
 func (s *Server) Run(ctx context.Context) error {
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	var sweeper sync.WaitGroup
-	defer sweeper.Wait()
 	defer stopSweep()
 	sweeper.Go(func() {
 		job.Every(sweepCtx, s.cfg.Logs, sweepInterval, "sweep unfinished uploads", func(ctx context.Context) error {
 			return s.cfg.Models.CancelExpired(ctx, time.Now())
 		})
 	})
+	sweeper.Go(func() {
+		job.Every(sweepCtx, s.cfg.Logs, flushInterval, "flush download usage", s.flushDownloads)
+	})
 	handlers := jobHandlers(s.cfg, s.webhooks, time.Now)
 	sweeper.Go(func() { runJobs(sweepCtx, s.cfg.Logs, s.cfg.Jobs, jobInterval, handlers) })
 
 	server := &http.Server{Addr: s.cfg.Addr, Handler: s.handler}
-	return web.Serve(ctx, s.cfg.Logs.Logger(scope), "api", server, server.ListenAndServe)
+	logger := s.cfg.Logs.Logger(scope)
+	err := web.Serve(ctx, logger, "api", server, server.ListenAndServe)
+	stopSweep()
+	sweeper.Wait()
+	if flushErr := s.flushDownloads(ctx); flushErr != nil {
+		telemetry.Error(ctx, logger, "flush download usage", telemetry.ErrorAttr(flushErr))
+	}
+	return err
+}
+
+func (s *Server) flushDownloads(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), flushTimeout)
+	defer cancel()
+	return s.downloads.flush(ctx, s.cfg.Models)
 }
 
 func runJobs(ctx context.Context, logs log.LoggerProvider, queue job.Queue, interval time.Duration, handlers map[string]job.Handler) {

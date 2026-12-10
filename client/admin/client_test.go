@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/neblens/kourou/client/internal/rest"
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
@@ -21,8 +22,11 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 		name string
 		call func(ctx context.Context, id string) error
 	}{
-		{"set cap", func(ctx context.Context, id string) error { _, err := client.SetFileCap(ctx, id, nil); return err }},
-		{"set storage limit", func(ctx context.Context, id string) error { _, err := client.SetStorageLimit(ctx, id, -1); return err }},
+		{"set limits", func(ctx context.Context, id string) error {
+			_, err := client.SetLimits(ctx, id, organisation.Patch{SetsMaxFileSize: true})
+			return err
+		}},
+		{"usage", func(ctx context.Context, id string) error { _, err := client.Usage(ctx, id, ""); return err }},
 		{"list service accounts", func(ctx context.Context, id string) error { _, err := client.ServiceAccounts(ctx, id); return err }},
 		{"create service account", func(ctx context.Context, id string) error {
 			_, err := client.CreateServiceAccount(ctx, id, "pipeline")

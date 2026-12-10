@@ -3,8 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-
-	"github.com/neblens/kourou/client/internal/cmdline"
 )
 
 func listOrganisations(ctx context.Context, s session, _ []string) error {
@@ -23,39 +21,19 @@ func createOrganisation(ctx context.Context, s session, args []string) error {
 	return s.show(o, func() error { return writeOrganisations(s.stdout, o) })
 }
 
-func setCap(ctx context.Context, s session, args []string) error {
-	size, err := parseCap(args[1])
+func showUsage(ctx context.Context, s session, args []string) error {
+	if len(args) == 0 {
+		list, err := s.client.AllUsage(ctx, s.month)
+		if err != nil {
+			return err
+		}
+		return s.show(list, func() error { return writeUsage(s.stdout, list...) })
+	}
+	u, err := s.client.Usage(ctx, args[0], s.month)
 	if err != nil {
 		return err
 	}
-	o, err := s.client.SetFileCap(ctx, args[0], size)
-	if err != nil {
-		return err
-	}
-	return s.show(o, func() error { return writeOrganisations(s.stdout, o) })
-}
-
-func parseCap(value string) (*int64, error) {
-	if value == "default" {
-		return nil, nil
-	}
-	size, err := cmdline.ParseSize(value)
-	if err != nil {
-		return nil, fmt.Errorf("%w, or default", err)
-	}
-	return &size, nil
-}
-
-func setStorageLimit(ctx context.Context, s session, args []string) error {
-	limit, err := cmdline.ParseLimit(args[1])
-	if err != nil {
-		return err
-	}
-	o, err := s.client.SetStorageLimit(ctx, args[0], limit)
-	if err != nil {
-		return err
-	}
-	return s.show(o, func() error { return writeOrganisations(s.stdout, o) })
+	return s.show(u, func() error { return writeUsage(s.stdout, u) })
 }
 
 func listServiceAccounts(ctx context.Context, s session, args []string) error {
