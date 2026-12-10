@@ -1,12 +1,12 @@
-package cli
+package cmd
 
 import (
 	"context"
 	"fmt"
 	"path/filepath"
 
+	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/admin"
-	"github.com/neblens/kourou/client/internal/cmdline"
 )
 
 const (

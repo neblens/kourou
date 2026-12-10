@@ -1,4 +1,4 @@
-package cli
+package cmd
 
 import (
 	"bufio"
@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/neblens/kourou/client/internal/cmdline"
+	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/kourou"
 )
 

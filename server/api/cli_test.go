@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neblens/kourou/cli/kourou/cmd"
 	"github.com/neblens/kourou/client/kourou"
-	"github.com/neblens/kourou/client/kourou/cli"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/subscription"
@@ -36,7 +36,7 @@ type cliUser struct {
 func runKourou(t *testing.T, home, stdin string, args ...string) cliOutput {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	err := cli.Run(t.Context(), args, home, strings.NewReader(stdin), &stdout, &stderr)
+	err := cmd.Run(t.Context(), args, home, strings.NewReader(stdin), &stdout, &stderr)
 	return cliOutput{stdout.String(), stderr.String(), err}
 }
 

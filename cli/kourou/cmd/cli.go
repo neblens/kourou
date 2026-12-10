@@ -1,4 +1,4 @@
-package cli
+package cmd
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/neblens/kourou/client/internal/cmdline"
+	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
 )

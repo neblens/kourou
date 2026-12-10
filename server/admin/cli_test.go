@@ -15,8 +15,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/neblens/kourou/cli/kouadm/cmd"
 	adminclient "github.com/neblens/kourou/client/admin"
-	"github.com/neblens/kourou/client/admin/cli"
 )
 
 var (
@@ -70,7 +70,7 @@ type output struct {
 func runCLI(t *testing.T, home string, args ...string) output {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	err := cli.Run(t.Context(), args, home, &stdout, &stderr)
+	err := cmd.Run(t.Context(), args, home, &stdout, &stderr)
 	return output{stdout.String(), stderr.String(), err}
 }
 
@@ -301,7 +301,7 @@ func TestCreatedServiceAccountKeyReachesStdoutEvenWhenStderrFails(t *testing.T) 
 	orgID := op.newOrganisation(t)
 	var stdout bytes.Buffer
 
-	err := cli.Run(t.Context(), []string{"service-accounts", "create", orgID, "pipeline"}, op.home, &stdout, closedWriter{})
+	err := cmd.Run(t.Context(), []string{"service-accounts", "create", orgID, "pipeline"}, op.home, &stdout, closedWriter{})
 
 	if err != nil {
 		t.Fatalf("error = %v, want none once the key reached stdout", err)

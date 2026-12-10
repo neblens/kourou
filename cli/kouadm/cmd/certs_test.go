@@ -1,4 +1,4 @@
-package cli_test
+package cmd_test
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neblens/kourou/client/admin/cli"
+	"github.com/neblens/kourou/cli/kouadm/cmd"
 )
 
 type install struct {
@@ -30,7 +30,7 @@ func newInstall(t *testing.T) install {
 func (i install) certs(t *testing.T, args ...string) error {
 	t.Helper()
 	var stdout bytes.Buffer
-	err := cli.Run(t.Context(), append([]string{"certs"}, args...), i.home, &stdout, io.Discard)
+	err := cmd.Run(t.Context(), append([]string{"certs"}, args...), i.home, &stdout, io.Discard)
 	if stdout.Len() != 0 {
 		t.Fatalf("stdout = %q, want nothing", stdout.String())
 	}

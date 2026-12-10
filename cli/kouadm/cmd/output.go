@@ -1,10 +1,10 @@
-package cli
+package cmd
 
 import (
 	"io"
 	"strings"
 
-	"github.com/neblens/kourou/client/internal/cmdline"
+	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )

@@ -1,4 +1,4 @@
-package cli_test
+package cmd_test
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/neblens/kourou/client/kourou/cli"
+	"github.com/neblens/kourou/cli/kourou/cmd"
 )
 
 const buildID = "0195f3a1-7c2e-7d4b-9a8e-1f2d3c4b5a69"
@@ -42,7 +42,7 @@ func TestDamagedDownloadFailsAndLeavesNoFile(t *testing.T) {
 	})
 	dir := t.TempDir()
 
-	err := cli.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, filepath.Join(dir, "build.bin")}, home, nil, io.Discard, io.Discard)
+	err := cmd.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, filepath.Join(dir, "build.bin")}, home, nil, io.Discard, io.Discard)
 
 	left, readErr := os.ReadDir(dir)
 	if err == nil || readErr != nil || len(left) != 0 {
@@ -58,7 +58,7 @@ func TestDownloadRefusesAnExistingFileBeforeRequestingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := cli.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, dest}, home, nil, io.Discard, io.Discard)
+	err := cmd.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, dest}, home, nil, io.Discard, io.Discard)
 
 	kept, readErr := os.ReadFile(dest)
 	if !errors.Is(err, os.ErrExist) || string(kept) != "kept" || readErr != nil || requests.Load() != 0 {
@@ -92,7 +92,7 @@ func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			err := cli.Run(t.Context(), append([]string{"--profile", "ci prod"}, tt.args...), home, nil, io.Discard, &stderr)
+			err := cmd.Run(t.Context(), append([]string{"--profile", "ci prod"}, tt.args...), home, nil, io.Discard, &stderr)
 
 			if err == nil || stderr.String() != tt.want {
 				t.Fatalf("err = %v, stderr %q, want an error and stderr %q", err, stderr.String(), tt.want)
@@ -108,7 +108,7 @@ func TestProfilesAddStopsWaitingForTheKeyWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := cli.Run(ctx, []string{"profiles", "add", "ci", "https://kourou.example"}, home, stdin, io.Discard, io.Discard)
+	err := cmd.Run(ctx, []string{"profiles", "add", "ci", "https://kourou.example"}, home, stdin, io.Discard, io.Discard)
 
 	left, readErr := os.ReadDir(home)
 	if !errors.Is(err, context.Canceled) || readErr != nil || len(left) != 0 {
