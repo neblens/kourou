@@ -37,8 +37,8 @@ Both processes check their environment at startup and stop rather than run half-
 You cannot call the admin API with curl: it accepts only post-quantum mutual TLS, and curl and other OpenSSL clients never present an ML-DSA certificate, see [security.md](../architecture/security.md#the-admin-api). Use `kouadm` instead:
 
 ```bash
-go run ./client/cmd/kouadm organisations create acme
-go run ./client/cmd/kouadm service-accounts create <org_id> pipeline
+go run ./cli/kouadm organisations create acme
+go run ./cli/kouadm service-accounts create <org_id> pipeline
 ```
 
 `organisations create` prints the organisation's ID, which `service-accounts create` takes. `service-accounts create` prints the service account's key as the last line of its output, and shows it only once. Try it on the API:

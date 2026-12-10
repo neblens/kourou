@@ -1,4 +1,4 @@
-package cli_test
+package cmd_test
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/neblens/kourou/client/kourou/cli"
+	"github.com/neblens/kourou/cli/kourou/cmd"
 )
 
 const buildID = "0195f3a1-7c2e-7d4b-9a8e-1f2d3c4b5a69"
@@ -42,7 +42,7 @@ func TestDamagedDownloadFailsAndLeavesNoFile(t *testing.T) {
 	})
 	dir := t.TempDir()
 
-	err := cli.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, filepath.Join(dir, "build.bin")}, home, nil, io.Discard, io.Discard)
+	err := cmd.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, filepath.Join(dir, "build.bin")}, home, nil, io.Discard, io.Discard)
 
 	left, readErr := os.ReadDir(dir)
 	if err == nil || readErr != nil || len(left) != 0 {
@@ -58,11 +58,30 @@ func TestDownloadRefusesAnExistingFileBeforeRequestingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := cli.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, dest}, home, nil, io.Discard, io.Discard)
+	err := cmd.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, dest}, home, nil, io.Discard, io.Discard)
 
 	kept, readErr := os.ReadFile(dest)
 	if !errors.Is(err, os.ErrExist) || string(kept) != "kept" || readErr != nil || requests.Load() != 0 {
 		t.Fatalf("err = %v, file %q (err %v), %d requests, want an exists error, the file untouched and no request", err, kept, readErr, requests.Load())
+	}
+}
+
+func TestDownloadNeverReplacesAFileCreatedWhileItRuns(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "build.bin")
+	home := newHome(t, "main", func(w http.ResponseWriter, _ *http.Request) {
+		if err := os.WriteFile(dest, []byte("kept"), 0o600); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Kourou-Sha256", "9a129038d9a00aed0cf6a7ea059ca50a813449061ab87848cf1a13eafdf33b2c")
+		_, _ = io.WriteString(w, "weights")
+	})
+
+	err := cmd.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, dest}, home, nil, io.Discard, io.Discard)
+
+	kept, readErr := os.ReadFile(dest)
+	left, _ := os.ReadDir(filepath.Dir(dest))
+	if !errors.Is(err, os.ErrExist) || string(kept) != "kept" || readErr != nil || len(left) != 1 {
+		t.Fatalf("err = %v, file %q (err %v), folder %v, want an exists error, the file untouched and no temporary file", err, kept, readErr, left)
 	}
 }
 
@@ -76,9 +95,12 @@ func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 		w.WriteHeader(http.StatusGone)
 		_, _ = io.WriteString(w, `{"error":"upload cancelled"}`)
 	})
-	file := filepath.Join(t.TempDir(), "my model.bin")
-	if err := os.WriteFile(file, []byte("weights"), 0o600); err != nil {
-		t.Fatal(err)
+	t.Chdir(t.TempDir())
+	file, _ := filepath.Abs("my model.bin")
+	for _, name := range []string{file, "-model.bin"} {
+		if err := os.WriteFile(name, []byte("weights"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ids := buildID + " " + buildID
 	tests := []struct {
@@ -87,12 +109,13 @@ func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 		want string
 	}{
 		{"underway", []string{"builds", "upload", buildID, buildID, "onnxruntime", file}, "Resume with: kourou --profile 'ci prod' builds resume " + ids + " " + buildID + " '" + file + "'\nCancel with: kourou --profile 'ci prod' builds cancel " + ids + " " + buildID + "\n"},
+		{"file starting with a dash", []string{"builds", "upload", buildID, buildID, "onnxruntime", "--", "-model.bin"}, "Resume with: kourou --profile 'ci prod' builds resume " + ids + " " + buildID + " ./-model.bin\nCancel with: kourou --profile 'ci prod' builds cancel " + ids + " " + buildID + "\n"},
 		{"cancelled", []string{"builds", "resume", buildID, buildID, buildID, file}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			err := cli.Run(t.Context(), append([]string{"--profile", "ci prod"}, tt.args...), home, nil, io.Discard, &stderr)
+			err := cmd.Run(t.Context(), append([]string{"--profile", "ci prod"}, tt.args...), home, nil, io.Discard, &stderr)
 
 			if err == nil || stderr.String() != tt.want {
 				t.Fatalf("err = %v, stderr %q, want an error and stderr %q", err, stderr.String(), tt.want)
@@ -108,10 +131,11 @@ func TestProfilesAddStopsWaitingForTheKeyWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := cli.Run(ctx, []string{"profiles", "add", "ci", "https://kourou.example"}, home, stdin, io.Discard, io.Discard)
+	err := cmd.Run(ctx, []string{"profiles", "add", "ci", "https://kourou.example"}, home, stdin, io.Discard, io.Discard)
 
 	left, readErr := os.ReadDir(home)
-	if !errors.Is(err, context.Canceled) || readErr != nil || len(left) != 0 {
-		t.Fatalf("err = %v, home holds %v (err %v), want context.Canceled and no file", err, left, readErr)
+	_, writeErr := io.WriteString(writer, "kou_late\n")
+	if !errors.Is(err, context.Canceled) || readErr != nil || len(left) != 0 || !errors.Is(writeErr, io.ErrClosedPipe) {
+		t.Fatalf("err = %v, home holds %v (err %v), late write %v, want context.Canceled, no file and stdin no longer read", err, left, readErr, writeErr)
 	}
 }

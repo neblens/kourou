@@ -26,11 +26,12 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, `pqtls/` for the admin TLS policy, and `telemetry/` for the log and trace helpers), a `client/` module (the API SDK in `kourou/`, the admin library in `admin/`, the CLI commands in `kourou/cli/` and `admin/cli/`, their shared HTTP code in `internal/rest/` and shared CLI code in `internal/cmdline/`), and under `server/` one module per service (`api/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `migrate/`, `telemetry/`, `web/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, `pqtls/` for the admin TLS policy, and `telemetry/` for the log and trace helpers), a `client/` module (the API SDK in `kourou/`, the admin library in `admin/`, and their shared HTTP code in `internal/rest/`), a `cli/` module (the `kourou` and `kouadm` binaries in `kourou/main.go` and `kouadm/main.go`, their commands in `kourou/cmd/` and `kouadm/cmd/`, importable only so the server end-to-end tests can call `Run` in-process, and shared CLI code in `internal/cmdline/`), and under `server/` one module per service (`api/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `migrate/`, `telemetry/`, `web/`).
 - All server code lives under `server/`.
 - `core` stays stdlib only, except the OpenTelemetry API modules (ADR 0005), and never imports `server/`, so Go client libraries in this repo can depend on it.
-- `client` imports only the stdlib, `core` (and what it brings) and cobra, never `server/`.
-- Each entrypoint, the `kouadm` CLI included, lives under its module's `cmd/<binary>/`.
+- `client` imports only the stdlib and `core` (and what it brings), so the Go SDKs pull no CLI dependency.
+- `cli` imports only the stdlib, `core`, `client` and cobra, never `server/`.
+- Each binary's `main` package sits in a directory named after the binary, since `go build -o bin/ work` names the binary after it.
 - No service module imports another.
 - Add a new module to `go.work` only: the makefile and CI derive the module list from it.
 

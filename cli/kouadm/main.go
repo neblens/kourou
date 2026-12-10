@@ -7,7 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/neblens/kourou/client/admin/cli"
+	"github.com/neblens/kourou/cli/kouadm/cmd"
 )
 
 func main() {
@@ -20,5 +20,5 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return cli.Run(ctx, os.Args[1:], os.Getenv("KOUADM_HOME"), os.Stdout, os.Stderr)
+	return cmd.Run(ctx, os.Args[1:], os.Getenv("KOUADM_HOME"), os.Stdout, os.Stderr)
 }

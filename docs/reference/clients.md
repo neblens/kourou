@@ -8,11 +8,11 @@ The Go SDK calls the client routes with a service account key, and the Go admin 
 
 Keeping the CLIs logic-free means a behaviour lives in one place: fix it in the library, and both a Go program and a shell script get the fix.
 
-The `client` module never imports server code, so a Go program can depend on it without pulling in the API, see [codebase.md](../development/codebase.md#import-rules).
+The `client` module imports neither server code nor the CLI framework, so a Go program can depend on it alone, see [codebase.md](../development/codebase.md#import-rules).
 
 ## Build
 
-Kourou has no release yet. In the dev container, `make build` puts both CLIs in `bin/`, and `go run ./client/cmd/kourou` or `go run ./client/cmd/kouadm` runs one without building.
+Kourou has no release yet. In the dev container, `make build` puts both CLIs in `bin/`, and `go run ./cli/kourou` or `go run ./cli/kouadm` runs one without building.
 
 ## Behaviour every client shares
 

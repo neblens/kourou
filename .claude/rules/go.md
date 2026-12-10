@@ -14,7 +14,7 @@ paths:
 
 ## Packages
 
-- `cmd/<binary>/main.go` only reads env vars into a config, picks the driver they name (`storage.Open` for the storage driver), then calls `api`, `admin`, a driver or `job.Run`.
+- A binary's `main.go` only reads env vars into a config, picks the driver they name (`storage.Open` for the storage driver), then calls `api`, `admin`, a driver, `job.Run` or a CLI's `cmd.Run`.
 - One package per domain aggregate (`domain/model` holding models and their versions, `domain/organisation`), plus `api` and `admin`, the service modules' entry points, `web` for the HTTP helpers they share, and one package per driver (`driver/postgres`, `driver/storage/s3`, `driver/storage/fs`).
 - `api` exports only its config, constructor and server, keeping routes and request decoding unexported.
 - Only `driver/postgres` queries the database and owns the schema and migrations, and a domain package reaches it through the `Repository` it declares.
@@ -38,4 +38,4 @@ paths:
 
 - Format with `gofmt` (`make fmt-apply`), lint with `golangci-lint` default linters (`make lint-check`).
 - Run a single package's tests with `go test ./<package>/...`.
-- `go.mod` edits apply per module, and `go mod tidy` ignores `go.work`, so each module keeps a `replace` to `core` and `server/common` for those it requires.
+- `go.mod` edits apply per module, and `go mod tidy` ignores `go.work`, so each module keeps a `replace` to every workspace module it requires.

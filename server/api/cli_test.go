@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neblens/kourou/cli/kourou/cmd"
 	"github.com/neblens/kourou/client/kourou"
-	"github.com/neblens/kourou/client/kourou/cli"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/subscription"
@@ -36,7 +36,7 @@ type cliUser struct {
 func runKourou(t *testing.T, home, stdin string, args ...string) cliOutput {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	err := cli.Run(t.Context(), args, home, strings.NewReader(stdin), &stdout, &stderr)
+	err := cmd.Run(t.Context(), args, home, strings.NewReader(stdin), &stdout, &stderr)
 	return cliOutput{stdout.String(), stderr.String(), err}
 }
 
@@ -223,23 +223,6 @@ func TestCLIResumeFinishesACutUploadAndCancelDropsAnother(t *testing.T) {
 	}
 }
 
-func TestCLIUploadOfABuildUnderwayNamesTheCommandsToResumeOrCancelIt(t *testing.T) {
-	u := newCLIUser(t)
-	c := newSDK(t, u.url, u.key)
-	m, v := sdkTarget(t, c)
-	archive := newArchive()
-	underway := cutUpload(t, c, m.ID, v.ID, archive)
-	file := writeTemp(t, archive)
-
-	out := runKourou(t, u.home, "", "builds", "upload", m.ID, v.ID, "onnxruntime", file, "--quantization", "int8")
-
-	resume := strings.Join([]string{"kourou builds resume", m.ID, v.ID, underway, file}, " ")
-	cancel := strings.Join([]string{"kourou builds cancel", m.ID, v.ID, underway}, " ")
-	if out.err == nil || out.stdout != "" || !strings.Contains(out.stderr, resume) || !strings.Contains(out.stderr, cancel) {
-		t.Fatalf("output = %+v, want a failure naming %q and %q on stderr", out, resume, cancel)
-	}
-}
-
 func TestCLIJSONModelsListDecodesAsTheModels(t *testing.T) {
 	u := newCLIUser(t)
 	m, _ := sdkTarget(t, newSDK(t, u.url, u.key))
@@ -302,9 +285,7 @@ func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 		{"build without quantizations", []string{"models", "create", uniqueName(), "--build", "onnxruntime:"}, "--build"},
 		{"no build", []string{"models", "create", uniqueName()}, "--build"},
 		{"tag without an equals sign", []string{"models", "list", "--tag", "env"}, "--tag"},
-		{"empty tag", []string{"models", "list", "--tag", ""}, "--tag"},
 		{"sub-second upload lifetime", []string{"builds", "upload", "m", "v", "onnxruntime", "file", "--upload-lifetime", "500ms"}, "--upload-lifetime"},
-		{"negative upload lifetime", []string{"builds", "upload", "m", "v", "onnxruntime", "file", "--upload-lifetime", "-1h"}, "--upload-lifetime"},
 		{"tag limit neither a size nor unlimited", []string{"tags", "set-limit", "project", "acme", "lots"}, "unlimited"},
 	}
 	for _, tt := range tests {

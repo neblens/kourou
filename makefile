@@ -1,5 +1,5 @@
 MODULES = $(shell go list -f '{{.Dir}}/...' -m)
-KOUADM = go run ./client/cmd/kouadm
+KOUADM = go run ./cli/kouadm
 
 default: help
 

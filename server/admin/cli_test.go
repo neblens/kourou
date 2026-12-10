@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,8 +14,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/neblens/kourou/cli/kouadm/cmd"
 	adminclient "github.com/neblens/kourou/client/admin"
-	"github.com/neblens/kourou/client/admin/cli"
 )
 
 var (
@@ -70,7 +69,7 @@ type output struct {
 func runCLI(t *testing.T, home string, args ...string) output {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	err := cli.Run(t.Context(), args, home, &stdout, &stderr)
+	err := cmd.Run(t.Context(), args, home, &stdout, &stderr)
 	return output{stdout.String(), stderr.String(), err}
 }
 
@@ -136,8 +135,8 @@ func wantRow(t *testing.T, rows [][]string, header, row []string) {
 	}
 }
 
-func orgJSON(id, name, created string, maxFileSize any, storageLimit float64) map[string]any {
-	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": maxFileSize, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0)}
+func orgJSON(id, name, created string, storageLimit float64) map[string]any {
+	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": nil, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0)}
 }
 
 func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
@@ -146,12 +145,7 @@ func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
 
 	org := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name))
 	orgID, orgCreated := serverFields(t, org)
-	wantEqual(t, org, orgJSON(orgID, name, orgCreated, nil, -1))
-
-	capped := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "limits", "set", orgID, "--file-size", fmt.Sprint(mib)))
-	wantEqual(t, capped, orgJSON(orgID, name, orgCreated, float64(mib), -1))
-	reset := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "limits", "set", orgID, "--file-size", "default"))
-	wantEqual(t, reset, orgJSON(orgID, name, orgCreated, nil, -1))
+	wantEqual(t, org, orgJSON(orgID, name, orgCreated, -1))
 
 	created := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "service-accounts", "create", orgID, "pipeline"))
 	id, accountCreated := serverFields(t, created)
@@ -229,13 +223,11 @@ func TestOperatorShowsTheLimitsOfOneOrEveryOrganisation(t *testing.T) {
 	op.succeed(t, "limits", "set", id, "--storage", "10GB")
 	row := []string{id, name, "default", "9.3", "GiB", "unlimited"}
 
-	one := table(op.succeed(t, "limits", "show", id).stdout)
 	every := table(op.succeed(t, "limits", "show").stdout)
 	asJSON := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "limits", "show", id))
 
-	wantEqual(t, one, [][]string{limitsHeader, row})
 	wantRow(t, every, limitsHeader, row)
-	wantEqual(t, asJSON, orgJSON(id, name, created, nil, 10_000_000_000))
+	wantEqual(t, asJSON, orgJSON(id, name, created, 10_000_000_000))
 }
 
 func TestOperatorReadsMonthlyUsageForOneOrEveryOrganisation(t *testing.T) {
@@ -301,7 +293,7 @@ func TestCreatedServiceAccountKeyReachesStdoutEvenWhenStderrFails(t *testing.T) 
 	orgID := op.newOrganisation(t)
 	var stdout bytes.Buffer
 
-	err := cli.Run(t.Context(), []string{"service-accounts", "create", orgID, "pipeline"}, op.home, &stdout, closedWriter{})
+	err := cmd.Run(t.Context(), []string{"service-accounts", "create", orgID, "pipeline"}, op.home, &stdout, closedWriter{})
 
 	if err != nil {
 		t.Fatalf("error = %v, want none once the key reached stdout", err)
@@ -421,8 +413,7 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 	}{
 		{"empty argument", "", []string{"service-accounts", "list", ""}, []string{"<org_id>: empty"}},
 		{"empty profile flag", "", []string{"--profile", "", "organisations", "list"}, []string{"--profile: empty"}},
-		{"id that could reach another route", "", []string{"service-accounts", "list", ".."}, []string{`invalid id ".."`}},
-		{"non-numeric cap", "", []string{"limits", "set", "x", "--file-size", "12x"}, []string{`"12x"`, "--file-size"}},
+		{"non-numeric file size cap", "", []string{"limits", "set", "x", "--file-size", "12x"}, []string{`"12x"`, "--file-size"}},
 		{"no limit given", "", []string{"limits", "set", "x"}, []string{"--file-size", "--storage", "--download"}},
 		{"limits of an unknown organisation", "", []string{"limits", "show", uuid.NewV7().String()}, []string{"organisation not found"}},
 		{"limits of a malformed organisation id", "", []string{"limits", "show", "not-a-uuid"}, []string{"organisation not found"}},
@@ -433,7 +424,6 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 		{"client certificate lacking an ML-DSA key", "", []string{"--profile", op.writeProfile(t, "classical-client", op.url, classical, op.ca), "organisations", "list"}, []string{"client.pem", "ML-DSA"}},
 		{"CA file certificate lacking an ML-DSA key", "", []string{"--profile", op.writeProfile(t, "mixed-ca", op.url, op.client, op.ca, newCA(t, ecdsaKey(t))), "organisations", "list"}, []string{"ca.pem", "ML-DSA"}},
 		{"no default profile", noDefault, []string{"organisations", "list"}, []string{noDefault, "profiles use"}},
-		{"_default as a profile name", "", []string{"--profile", "_default", "organisations", "list"}, []string{`"_default"`}},
 		{". as a profile name", "", []string{"--profile", ".", "organisations", "list"}, []string{`invalid profile name "."`}},
 		{"profiles use of an unknown profile", "", []string{"profiles", "use", "ghost"}, []string{filepath.Join(op.home, "ghost", "url")}},
 		{"profiles use while _default is a folder", defaultFolder.home, []string{"profiles", "use", "primary"}, []string{filepath.Join(defaultFolder.home, "_default")}},

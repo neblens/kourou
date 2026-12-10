@@ -1,4 +1,4 @@
-package cli
+package cmd
 
 import (
 	"bufio"
@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/neblens/kourou/client/internal/cmdline"
+	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/kourou"
 )
 
@@ -67,6 +67,9 @@ func readLine(ctx context.Context, r io.Reader) (string, error) {
 	}()
 	select {
 	case <-ctx.Done():
+		if c, ok := r.(io.Closer); ok {
+			return "", errors.Join(ctx.Err(), c.Close())
+		}
 		return "", ctx.Err()
 	case got := <-done:
 		if got.err != nil && got.line == "" {
