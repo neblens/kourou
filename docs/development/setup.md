@@ -1,0 +1,73 @@
+# Development setup
+
+This page gets a working Kourou running on your machine and explains how the dev container is laid out.
+
+## Start the dev container
+
+The dev container is Kourou's development environment: it brings the toolchain, Postgres and S3 storage, so your machine needs only Docker and VS Code. Its definition in [.devcontainer/](../../.devcontainer/) is the reference for what it contains.
+
+1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
+2. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
+3. The first time the container starts, log in to GitHub with `gh auth login`.
+4. In the container terminal, create the database schema, then start the API:
+
+   ```bash
+   make migrate-up
+   make dev
+   ```
+
+5. Check that it answers:
+
+   ```bash
+   curl -i http://localhost:3100/healthz
+   ```
+
+After a change to `.devcontainer/`, run **Dev Containers: Rebuild Container** to pick it up.
+
+If you use Claude Code, export `CONTEXT7_API_KEY` in your host shell profile before opening the container: `.mcp.json` sends it to the Context7 documentation server, whose lookups fail without it.
+
+### When a process refuses to start
+
+Both processes check their environment at startup and stop rather than run half-configured, naming the cause. The usual one is a pending migration: run `make migrate-up` after pulling new ones.
+
+## Try the admin API
+
+In a second terminal, start the admin process:
+
+```bash
+make admin
+```
+
+The first run issues development ML-DSA certificates into `.certs/` with `kouadm certs`, and writes a `dev` profile for the `kouadm` CLI into `.certs/kouadm/`, which the container's `KOUADM_HOME` points to and which becomes the default profile.
+
+You cannot call the admin API with curl: it accepts only post-quantum mutual TLS, and curl and other OpenSSL clients never present an ML-DSA certificate, see [security.md](../architecture/security.md#the-admin-api). Use `kouadm` instead:
+
+```bash
+go run ./client/cmd/kouadm organisations create acme
+go run ./client/cmd/kouadm service-accounts create <org_id> pipeline
+```
+
+`organisations create` prints the organisation's ID, which `service-accounts create` takes. `service-accounts create` prints the service account's key as the last line of its output, and shows it only once. Try it on the API:
+
+```bash
+curl -H "Authorization: Bearer <key>" http://localhost:3100/models
+```
+
+The [clients page](../reference/clients.md) and the [HTTP API reference](../reference/http-api.md) take it from there.
+
+## How the dev container is laid out
+
+Only the API is forwarded to your host. The admin port, both Postgres servers and SeaweedFS stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set as environment variables in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
+
+The dev database mirrors the three database users recommended for a real install, see [deployment.md](../operations/deployment.md#database-users): `make migrate-*` connects as the owner, while `make dev` and `make admin` connect with the API's and the admin process's own logins, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
+
+Run `make` to list every command, and `go test ./<package>/...` to test one package.
+
+## Pre-commit hook
+
+The dev container enables a pre-commit hook that formats and lints the Go files you stage, so CI rarely fails on style.
+
+## Next steps
+
+- [codebase.md](codebase.md) maps the modules and where new code goes.
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) covers branches, commits and pull requests.

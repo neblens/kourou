@@ -25,4 +25,4 @@ Accepted.
 - `core` and `client` now depend on the OpenTelemetry API modules, the only dependencies `core` takes beyond the stdlib.
 - gRPC is linked transitively by the trace exporter, though never used or configurable.
 - Every log and span a process emits passes through the helpers, which never take a query string, a credential, a body or a subscription URL or secret.
-- An operator points an existing collector at Kourou with the standard `OTEL_*` variables, see [DEPLOYMENT.md](../DEPLOYMENT.md#configuration).
+- An operator points an existing collector at Kourou with the standard `OTEL_*` variables, see [configuration.md](../reference/configuration.md).

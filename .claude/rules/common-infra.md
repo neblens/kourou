@@ -2,7 +2,7 @@
 
 ## Deployment parity
 
-- The Helm chart and the production compose file are not built yet: until the Deployment card lands, a runtime change lands in `.devcontainer/compose.yaml` and the env var table of `docs/DEPLOYMENT.md`.
+- The Helm chart and the production compose file are not built yet: until the Deployment card lands, a runtime change lands in `.devcontainer/compose.yaml` and `docs/reference/configuration.md`.
 - `.devcontainer/compose.yaml` holds only development values, never a production secret.
 - A change to a service's runtime requirements (env var, volume, port, healthcheck, new service) lands in the same change in the Helm chart and in the compose file.
 - Declare secrets and host-specific values as Helm values and as `${VAR}` in compose, and pass a secret as a Kubernetes `Secret`.

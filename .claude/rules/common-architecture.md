@@ -2,7 +2,7 @@
 
 ## Components
 
-- Components as in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): the API and the admin process in Go.
+- Components as in [docs/architecture/overview.md](../../docs/architecture/overview.md): the API and the admin process in Go.
 - The API serves every client request and streams every byte between clients and the storage, and an admin process serves the admin API.
 - Cycle one has no worker and no runners: export and the model check, and the runner isolation they need, return in a later cycle (ADR 0003).
 - Domain code depends on the `Repository` and `Storage` interfaces only, never on one implementation.
