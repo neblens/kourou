@@ -46,14 +46,11 @@ fmt-check:								## Check formatting
 fmt-apply:								## Format files
 	@gofmt -w .
 
-migrate-up:								## Apply the admin then the api pending migrations to MIGRATE_DATABASE_URL
+migrate-up:								## Apply the pending migrations to MIGRATE_DATABASE_URL
 	@go run ./server/admin/cmd/admin migrate up
-	@go run ./server/api/cmd/api migrate up
 
-migrate-down:							## Revert the latest api then the latest admin migration on MIGRATE_DATABASE_URL
-	@go run ./server/api/cmd/api migrate down
-	@go run ./server/admin/cmd/admin migrate down
+migrate-down:							## Revert the latest migration on MIGRATE_DATABASE_URL
+	@go run ./server/admin/cmd/admin migrate down --yes
 
-migrate-reset:							## Revert every admin and api migration on MIGRATE_DATABASE_URL and reapply them
+migrate-reset:							## Revert every migration on MIGRATE_DATABASE_URL and reapply them
 	@go run ./server/admin/cmd/admin migrate reset --yes
-	@go run ./server/api/cmd/api migrate reset --yes

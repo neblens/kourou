@@ -14,16 +14,16 @@ import (
 
 func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 	_, url := migratedDatabase(t)
-	roles := map[string]*DB{API.Role: open(t, url, API.Role), Admin.Role: open(t, url, Admin.Role)}
+	roles := map[string]*DB{APIRole: open(t, url, APIRole), AdminRole: open(t, url, AdminRole)}
 	tests := []struct {
 		name  string
 		role  string
 		query string
 	}{
-		{"api reads service accounts", API.Role, "SELECT 1 FROM service_accounts"},
-		{"api reads organisations", API.Role, "SELECT 1 FROM organisations"},
-		{"admin reads models", Admin.Role, "SELECT 1 FROM api.models"},
-		{"api reads the download limit", API.Role, "SELECT admin.download_limit(NULL)"},
+		{"api reads service accounts", APIRole, "SELECT 1 FROM service_accounts"},
+		{"api reads organisations", APIRole, "SELECT 1 FROM organisations"},
+		{"admin reads models", AdminRole, "SELECT 1 FROM api.models"},
+		{"api reads the download limit", APIRole, "SELECT admin.download_limit(NULL)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -38,7 +38,7 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 
 func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 	_, url := migratedDatabase(t)
-	devices := open(t, url, Devices.Role)
+	devices := open(t, url, DevicesRole)
 	id := "'" + uuid.NewV7().String() + "'"
 	allowed := []struct {
 		name  string
@@ -79,28 +79,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 	}
 }
 
-func TestEachRoleChecksPendingMigrationsEvenWhenPublicGrantsNothing(t *testing.T) {
-	ctx := context.Background()
-	url := emptyDatabaseURL(t)
-	owner := open(t, url, "")
-	if _, err := owner.pool.Exec(ctx, "REVOKE ALL ON SCHEMA public FROM PUBLIC"); err != nil {
-		t.Fatal(err)
-	}
-	for _, svc := range []Service{Admin, API} {
-		if _, err := owner.Up(ctx, svc); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, svc := range []Service{API, Admin} {
-		t.Run(svc.Role, func(t *testing.T) {
-			pending, err := open(t, url, svc.Role).Pending(ctx, svc)
-
-			if err != nil || pending {
-				t.Fatalf("pending = %v (%v), want false", pending, err)
-			}
-		})
-	}
-}
+var everyRole = []string{AdminRole, APIRole, DevicesRole}
 
 func loginURL(t *testing.T, owner *DB, url, role string) string {
 	t.Helper()
@@ -118,11 +97,19 @@ func loginURL(t *testing.T, owner *DB, url, role string) string {
 	return u.String()
 }
 
-func TestOpenMigratedAcceptsALoginOfItsRole(t *testing.T) {
-	owner, url := migratedDatabase(t)
-	for _, svc := range []Service{API, Devices} {
-		t.Run(svc.Role, func(t *testing.T) {
-			db, err := OpenMigrated(context.Background(), loginURL(t, owner, url, svc.Role), svc)
+func TestOpenMigratedAcceptsALoginOfEachRoleEvenWhenPublicGrantsNothing(t *testing.T) {
+	ctx := context.Background()
+	url := emptyDatabaseURL(t)
+	owner := open(t, url, "")
+	if _, err := owner.pool.Exec(ctx, "REVOKE ALL ON SCHEMA public FROM PUBLIC"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range everyRole {
+		t.Run(role, func(t *testing.T) {
+			db, err := OpenMigrated(ctx, loginURL(t, owner, url, role), role)
 
 			if err != nil {
 				t.Fatal(err)
@@ -132,41 +119,18 @@ func TestOpenMigratedAcceptsALoginOfItsRole(t *testing.T) {
 	}
 }
 
-func TestOpenMigratedAsksForMigrateOnceItsSchemaIsReverted(t *testing.T) {
+func TestOpenMigratedAsksEveryRoleForAdminMigrateOnceTheHistoryIsReverted(t *testing.T) {
 	ctx := context.Background()
 	owner, url := migratedDatabase(t)
-	if _, err := owner.Down(ctx, API); err != nil {
+	if _, err := owner.Down(ctx); err != nil {
 		t.Fatal(err)
 	}
+	for _, role := range everyRole {
+		t.Run(role, func(t *testing.T) {
+			_, err := OpenMigrated(ctx, url, role)
 
-	_, err := OpenMigrated(ctx, url, API)
-
-	if err == nil || !strings.Contains(err.Error(), "run migrate first") {
-		t.Fatalf("error = %v, want one asking for migrate", err)
-	}
-}
-
-func TestOpenMigratedAsksForThePeerMigrateWhileThePeerSchemaIsOlder(t *testing.T) {
-	tests := []struct {
-		name    string
-		service Service
-		peer    Service
-	}{
-		{"api", API, Admin},
-		{"admin", Admin, API},
-		{"devices with an older api schema", Devices, API},
-		{"devices with an older admin schema", Devices, Admin},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			owner, url := migratedDatabase(t)
-			downTo(t, owner, tt.peer, "20261209140000_storage_limit")
-
-			_, err := OpenMigrated(ctx, url, tt.service)
-
-			if want := "run " + tt.peer.Schema + " migrate up first"; err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("error = %v, want one containing %q", err, want)
+			if err == nil || !strings.Contains(err.Error(), "admin migrate up") {
+				t.Fatalf("error = %v, want one asking for admin migrate up", err)
 			}
 		})
 	}

@@ -74,19 +74,17 @@ func setup(ctx context.Context) (func() error, error) {
 	if testOwner, err = postgres.Open(ctx, testURL, ""); err != nil {
 		return nil, err
 	}
-	for _, svc := range []postgres.Service{postgres.Admin, postgres.API} {
-		if _, err := testOwner.Up(ctx, svc); err != nil {
-			return nil, err
-		}
+	if _, err := testOwner.Up(ctx); err != nil {
+		return nil, err
 	}
 	if err := kouadm.Run(ctx, []string{"certs", "link-keys", testKeys}, testKeys, io.Discard, io.Discard); err != nil {
 		return nil, err
 	}
-	apiDB, err := postgres.OpenMigrated(ctx, testURL, postgres.API)
+	apiDB, err := postgres.OpenMigrated(ctx, testURL, postgres.APIRole)
 	if err != nil {
 		return nil, err
 	}
-	devicesDB, err := postgres.OpenMigrated(ctx, testURL, postgres.Devices)
+	devicesDB, err := postgres.OpenMigrated(ctx, testURL, postgres.DevicesRole)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +197,7 @@ func startAdmin(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	db, err := postgres.OpenMigrated(t.Context(), testURL, postgres.Admin)
+	db, err := postgres.OpenMigrated(t.Context(), testURL, postgres.AdminRole)
 	if err != nil {
 		t.Fatal(err)
 	}
