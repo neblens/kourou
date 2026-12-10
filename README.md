@@ -101,7 +101,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#layout).
 
 ## Contributing
 
-Issues are welcome and outside pull requests are not: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues are welcome, and only collaborators can open a pull request: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

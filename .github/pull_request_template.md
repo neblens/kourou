@@ -1,5 +1,3 @@
-<!-- Outside pull requests are closed unread: open an issue instead, see CONTRIBUTING.md. -->
-
 ## Changes
 
 ## API changes
