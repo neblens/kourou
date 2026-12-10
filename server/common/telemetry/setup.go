@@ -27,12 +27,13 @@ const (
 )
 
 type Config struct {
-	Service        string
-	LogLevel       string
-	LogsExporter   string
-	TracesExporter string
-	OTLPProtocols  map[string]string
-	Stdout         io.Writer
+	Service         string
+	LogLevelSetting string
+	LogLevel        string
+	LogsExporter    string
+	TracesExporter  string
+	OTLPProtocols   map[string]string
+	Stdout          io.Writer
 }
 
 type Providers struct {
@@ -41,7 +42,7 @@ type Providers struct {
 }
 
 func Setup(ctx context.Context, cfg Config) (Providers, func(context.Context) error, error) {
-	level, err := parseLevel(cfg.LogLevel)
+	level, err := parseLevel(cfg.LogLevelSetting, cfg.LogLevel)
 	if err != nil {
 		return Providers{}, nil, err
 	}

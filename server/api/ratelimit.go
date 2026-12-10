@@ -17,18 +17,18 @@ type limits struct {
 func newLimits(cfg Config) (limits, error) {
 	trusted, err := web.ParsePrefixes(cfg.TrustedProxies)
 	if err != nil {
-		return limits{}, fmt.Errorf("TRUSTED_PROXIES: %w", err)
+		return limits{}, fmt.Errorf("API_TRUSTED_PROXIES: %w", err)
 	}
 	l := limits{trustedProxies: trusted, ips: web.NewLimiter(), endpoints: web.NewLimiter()}
 	for _, t := range []struct {
 		tier                           *web.Tier
 		name, setting, value, fallback string
 	}{
-		{&l.ip, "ip", "RATE_LIMIT_IP", cfg.RateLimits.IP, "1200/m"},
-		{&l.read, "read", "RATE_LIMIT_READ", cfg.RateLimits.Read, "600/m"},
-		{&l.write, "write", "RATE_LIMIT_WRITE", cfg.RateLimits.Write, "120/m"},
-		{&l.transfer, "transfer", "RATE_LIMIT_TRANSFER", cfg.RateLimits.Transfer, "60/m"},
-		{&l.link, "link", "RATE_LIMIT_LINK", cfg.RateLimits.Link, "300/m"},
+		{&l.ip, "ip", "API_RATE_LIMIT_IP", cfg.RateLimits.IP, "1200/m"},
+		{&l.read, "read", "API_RATE_LIMIT_READ", cfg.RateLimits.Read, "600/m"},
+		{&l.write, "write", "API_RATE_LIMIT_WRITE", cfg.RateLimits.Write, "120/m"},
+		{&l.transfer, "transfer", "API_RATE_LIMIT_TRANSFER", cfg.RateLimits.Transfer, "60/m"},
+		{&l.link, "link", "API_RATE_LIMIT_LINK", cfg.RateLimits.Link, "300/m"},
 	} {
 		if *t.tier, err = web.ParseTier(t.name, t.setting, t.value, t.fallback); err != nil {
 			return limits{}, err

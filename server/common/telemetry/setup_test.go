@@ -31,15 +31,16 @@ func TestSetupRefusesAnUnknownSetting(t *testing.T) {
 	for _, tt := range []struct {
 		name string
 		cfg  Config
+		want string
 	}{
-		{"unknown logs exporter", Config{LogsExporter: "console,syslog"}},
-		{"unknown traces exporter", Config{TracesExporter: "jaeger"}},
-		{"unknown log level", Config{LogLevel: "verbose"}},
-		{"OTLP over gRPC", Config{LogsExporter: "otlp", OTLPProtocols: map[string]string{"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "grpc"}}},
+		{"unknown logs exporter", Config{LogsExporter: "console,syslog"}, "OTEL_LOGS_EXPORTER"},
+		{"unknown traces exporter", Config{TracesExporter: "jaeger"}, "OTEL_TRACES_EXPORTER"},
+		{"unknown log level", Config{LogLevelSetting: "ADMIN_LOG_LEVEL", LogLevel: "verbose"}, "ADMIN_LOG_LEVEL"},
+		{"OTLP over gRPC", Config{LogsExporter: "otlp", OTLPProtocols: map[string]string{"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "grpc"}}, "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, _, err := Setup(context.Background(), tt.cfg); err == nil {
-				t.Fatal("setup accepted it, want an error")
+			if _, _, err := Setup(context.Background(), tt.cfg); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("setup = %v, want an error naming %s", err, tt.want)
 			}
 		})
 	}

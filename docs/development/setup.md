@@ -9,7 +9,7 @@ The dev container is Kourou's development environment: it brings the toolchain, 
 1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
 2. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
 3. The first time the container starts, log in to GitHub with `gh auth login`.
-4. In the container terminal, create the database schema, then start the API:
+4. In the container terminal, create the database schema, then start the API and the admin process together:
 
    ```bash
    make migrate-up
@@ -32,13 +32,7 @@ Both processes check their environment at startup and stop rather than run half-
 
 ## Try the admin API
 
-In a second terminal, start the admin process:
-
-```bash
-make admin
-```
-
-The first run issues development ML-DSA certificates into `.certs/` with `kouadm certs`, and writes a `dev` profile for the `kouadm` CLI into `.certs/kouadm/`, which the container's `KOUADM_HOME` points to and which becomes the default profile.
+`make dev` already started the admin process beside the API. The first run issues development ML-DSA certificates into `.certs/` with `kouadm certs`, and writes a `dev` profile for the `kouadm` CLI into `.certs/kouadm/`, which the container's `KOUADM_HOME` points to and which becomes the default profile.
 
 You cannot call the admin API with curl: it accepts only post-quantum mutual TLS, and curl and other OpenSSL clients never present an ML-DSA certificate, see [security.md](../architecture/security.md#the-admin-api). Use `kouadm` instead:
 
@@ -59,7 +53,7 @@ The [clients page](../reference/clients.md) and the [HTTP API reference](../refe
 
 Only the API is forwarded to your host. The admin port, both Postgres servers and SeaweedFS stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set as environment variables in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
 
-The dev database mirrors the three database users recommended for a real install, see [deployment.md](../operations/deployment.md#database-users): `make migrate-*` connects as the owner, while `make dev` and `make admin` connect with the API's and the admin process's own logins, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
+The dev database mirrors the three database users recommended for a real install, see [deployment.md](../operations/deployment.md#database-users): `make migrate-*` connects as the owner, while `make dev` connects with the API's and the admin process's own logins, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
 
 Run `make` to list every command, and `go test ./<package>/...` to test one package.
 

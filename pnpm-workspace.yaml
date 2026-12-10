@@ -2,6 +2,7 @@ storeDir: node_modules/.pnpm-store
 
 catalog:
   "@biomejs/biome": 2.6.9
+  turbo: 2.11.13
 
 catalogMode: strict
 

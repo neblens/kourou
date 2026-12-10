@@ -16,13 +16,13 @@ var levels = map[string]log.Severity{
 	"error": log.SeverityError,
 }
 
-func parseLevel(value string) (log.Severity, error) {
+func parseLevel(setting, value string) (log.Severity, error) {
 	if value == "" {
 		return log.SeverityInfo, nil
 	}
 	level, ok := levels[strings.ToLower(value)]
 	if !ok {
-		return 0, fmt.Errorf("LOG_LEVEL %q is unknown: use debug, info, warn or error", value)
+		return 0, fmt.Errorf("%s %q is unknown: use debug, info, warn or error", setting, value)
 	}
 	return level, nil
 }

@@ -7,7 +7,7 @@ This page describes what a real Kourou install needs and how to run it: the serv
 An install needs one Postgres database (version 18 or later, for `uuidv7()`), one S3 bucket or one directory, a link key and the admin TLS certificates, and nothing else. Keeping the list that short is deliberate: a customer self-hosts Kourou in their own cloud, and every extra service is one more thing they must run and secure.
 
 - Production installs are meant to run on Kubernetes through a Helm chart, or on Docker Compose for small installs, but neither is built yet, see the [roadmap](../product/overview.md#roadmap).
-- The `fs` storage driver suits small single-host installs; the `STORAGE_DIR` directory must belong to the API's user, since the driver writes files readable by their owner only, see [storage](../architecture/overview.md#storage).
+- The `fs` storage driver suits small single-host installs; the `API_STORAGE_DIR` directory must belong to the API's user, since the driver writes files readable by their owner only, see [storage](../architecture/overview.md#storage).
 
 ## Network
 
@@ -16,7 +16,7 @@ Every byte between clients and the storage passes through the API, so the API is
 - Postgres and the storage stay on a private network, never reachable from outside.
 - The admin port's exposure is the operator's choice, and it should stay on a private network too.
 - The admin process has no `/healthz`, so health probes use a TCP check on its port.
-- Behind a proxy, list it in `TRUSTED_PROXIES`, or every client shares its rate-limit budget, see [rate limits](../reference/configuration.md#rate-limits).
+- Behind a proxy, list it in `API_TRUSTED_PROXIES`, or every client shares its rate-limit budget, see [rate limits](../reference/configuration.md#rate-limits).
 
 Why the admin process is locked down this tightly is explained in [security](../architecture/security.md).
 
@@ -32,7 +32,7 @@ Three database users carry the [schema split](../architecture/database.md) throu
 
 To set them up:
 
-1. Apply each service's migrations as the database owner: `admin migrate up` and `api migrate up`, in any order. The owner needs `CREATEROLE` unless the `kourou_api` and `kourou_admin` roles already exist, since the first migrations create them.
+1. Apply each service's migrations as the database owner, by setting `MIGRATE_DATABASE_URL` to the owner's URL and running `admin migrate up` and `api migrate up`, in any order. The owner needs `CREATEROLE` unless the `kourou_api` and `kourou_admin` roles already exist, since the first migrations create them.
 2. As the role that created `kourou_api` and `kourou_admin`, a superuser, or a role granted them `WITH ADMIN OPTION`, create one login role per process:
 
    ```sql
@@ -40,7 +40,7 @@ To set them up:
    CREATE ROLE kourou_admin_login LOGIN PASSWORD '...' IN ROLE kourou_admin;
    ```
 
-3. Give the API a `DATABASE_URL` with `kourou_api_login`, and the admin process one with `kourou_admin_login`.
+3. Set `API_DATABASE_URL` to a URL with `kourou_api_login`, and `ADMIN_DATABASE_URL` to one with `kourou_admin_login`.
 
 Some things to know about these users:
 
@@ -52,7 +52,7 @@ Some things to know about these users:
 
 Each binary migrates only its own schema, so the API and the admin process upgrade independently of each other, and a running previous version keeps working once both migrations are applied.
 
-1. Run `admin migrate up` and `api migrate up` as the database owner, in any order.
+1. Run `admin migrate up` and `api migrate up` as the database owner (`MIGRATE_DATABASE_URL`), in any order.
 2. Start the new binaries afterwards.
 
 Each process refuses to start while one of its own migrations is pending, or while the other schema lacks a function it calls, and names the `migrate up` to run, see [database](../architecture/database.md#the-contracts-between-the-services).
@@ -60,8 +60,8 @@ Each process refuses to start while one of its own migrations is pending, or whi
 ### Release notes
 
 - The notifications release adds a subscriptions table to the `api` schema, which `api migrate up` applies, and needs no other step.
-- Notifications refuse non-public destinations by default, shared address space (`100.64.0.0/10`) included, so list the ranges of any receiver inside your network in `WEBHOOK_ALLOWED_CIDRS`, see [webhooks](../architecture/security.md#webhooks) for the full list.
-- An invalid `WEBHOOK_ALLOWED_CIDRS` entry stops the API from starting, naming the variable.
+- Notifications refuse non-public destinations by default, shared address space (`100.64.0.0/10`) included, so list the ranges of any receiver inside your network in `API_WEBHOOK_ALLOWED_CIDRS`, see [webhooks](../architecture/security.md#webhooks) for the full list.
+- An invalid `API_WEBHOOK_ALLOWED_CIDRS` entry stops the API from starting, naming the variable.
 - A subscription's secret is stored as is, so protect database access and backups as the [security model](../architecture/security.md#webhooks) describes.
 
 ## Admin certificates

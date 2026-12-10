@@ -188,7 +188,7 @@ A delivery is one `POST` of one event to one subscription. A build stored, by it
 - A delivery is made at least once within those 24 hours, so a receiver drops duplicates by `Kourou-Event-Id`, the event `id` being the same for every subscriber.
 - A subscription with 100 deliveries pending, failing or waiting for a retry, gets no notification for new builds until it drains, and other subscriptions are unaffected.
 - An organisation has at most 2 deliveries in progress at once, so a slow receiver delays only its own organisation.
-- A destination on a non-public address is refused when connecting, unless the operator opens its range with `WEBHOOK_ALLOWED_CIDRS`, see [webhooks](../architecture/security.md#webhooks) for the ranges.
+- A destination on a non-public address is refused when connecting, unless the operator opens its range with `API_WEBHOOK_ALLOWED_CIDRS`, see [webhooks](../architecture/security.md#webhooks) for the ranges.
 - How deliveries are queued and retried is in [the job queue](../architecture/overview.md#job-queue).
 
 ## Admin routes

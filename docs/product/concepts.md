@@ -67,7 +67,7 @@ Kourou treats the file as opaque and hostile. It checks the SHA-256 the client d
 - A build is accepted only for a runtime and quantization its model declares.
 - A build is uploaded under an existing version.
 - A build file over its organisation's size cap is refused, naming the cap.
-- The size cap is the install's `MAX_FILE_SIZE`, 2 GiB by default, unless the operator sets one for the organisation with `kouadm organisations set-cap`, see [configuration](../reference/configuration.md) and [clients](../reference/clients.md).
+- The size cap is the install's `API_MAX_FILE_SIZE`, 2 GiB by default, unless the operator sets one for the organisation with `kouadm organisations set-cap`, see [configuration](../reference/configuration.md) and [clients](../reference/clients.md).
 
 ## Uploads
 

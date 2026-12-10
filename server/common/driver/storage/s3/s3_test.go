@@ -9,10 +9,10 @@ import (
 
 func testConfig() Config {
 	return Config{
-		Endpoint:        os.Getenv("S3_ENDPOINT"),
-		Bucket:          os.Getenv("S3_BUCKET"),
-		AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
-		SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
+		Endpoint:        os.Getenv("API_S3_ENDPOINT"),
+		Bucket:          os.Getenv("API_S3_BUCKET"),
+		AccessKeyID:     os.Getenv("API_S3_ACCESS_KEY_ID"),
+		SecretAccessKey: os.Getenv("API_S3_SECRET_ACCESS_KEY"),
 	}
 }
 
