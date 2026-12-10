@@ -66,6 +66,25 @@ func TestDownloadRefusesAnExistingFileBeforeRequestingIt(t *testing.T) {
 	}
 }
 
+func TestDownloadNeverReplacesAFileCreatedWhileItRuns(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "build.bin")
+	home := newHome(t, "main", func(w http.ResponseWriter, _ *http.Request) {
+		if err := os.WriteFile(dest, []byte("kept"), 0o600); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Kourou-Sha256", "9a129038d9a00aed0cf6a7ea059ca50a813449061ab87848cf1a13eafdf33b2c")
+		_, _ = io.WriteString(w, "weights")
+	})
+
+	err := cmd.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, dest}, home, nil, io.Discard, io.Discard)
+
+	kept, readErr := os.ReadFile(dest)
+	left, _ := os.ReadDir(filepath.Dir(dest))
+	if !errors.Is(err, os.ErrExist) || string(kept) != "kept" || readErr != nil || len(left) != 1 {
+		t.Fatalf("err = %v, file %q (err %v), folder %v, want an exists error, the file untouched and no temporary file", err, kept, readErr, left)
+	}
+}
+
 func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 	home := newHome(t, "ci prod", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {

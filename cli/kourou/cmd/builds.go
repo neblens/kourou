@@ -130,12 +130,9 @@ func save(path string, body io.Reader) error {
 	}
 	_, err = io.Copy(tmp, body)
 	if err = errors.Join(err, tmp.Close()); err == nil {
-		err = os.Rename(tmp.Name(), path)
+		err = os.Link(tmp.Name(), path)
 	}
-	if err != nil {
-		return errors.Join(err, os.Remove(tmp.Name()))
-	}
-	return nil
+	return errors.Join(err, os.Remove(tmp.Name()))
 }
 
 func downloadLink(ctx context.Context, s session, args []string) error {
