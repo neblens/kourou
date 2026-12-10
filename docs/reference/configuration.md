@@ -2,7 +2,7 @@
 
 This page covers what the code alone does not say about configuring Kourou: which settings are secrets, and how rate limits are written and applied. The API and the admin process read every setting from environment variables, in `server/api/cmd/api/main.go` and `server/admin/cmd/admin/main.go`, plus the standard `OTEL_*` variables that the OpenTelemetry SDK reads itself. Development values live in `.devcontainer/compose.yaml`, and how to run a real install is in [deployment](../operations/deployment.md).
 
-Each setting is prefixed with its process (`API_`, `ADMIN_`, or `MIGRATE_` for the `migrate` commands), so both processes can share one environment, which is what lets one command start them together in development.
+Each setting is prefixed with its process (`API_`, `ADMIN_`, or `MIGRATE_` for the `migrate` commands), so both processes can share one environment, which is what lets one command start them together in development. The `OTEL_*` variables stay shared and unprefixed, except that each process always reports as `kourou-api` or `kourou-admin`: a service name set through `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES` is ignored, so the two never merge in a collector.
 
 A process checks its configuration at startup and refuses to start on an invalid value, naming the variable, rather than running half configured.
 

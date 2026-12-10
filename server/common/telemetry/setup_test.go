@@ -59,6 +59,19 @@ func TestRecordBelowTheLogLevelIsNotExported(t *testing.T) {
 	}
 }
 
+func TestEnvironmentCannotRenameTheService(t *testing.T) {
+	t.Setenv("OTEL_SERVICE_NAME", "shared")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "service.name=shared,deployment.environment=dev")
+	providers, stdout, shutdown := setup(t, Config{LogsExporter: "console"})
+
+	telemetry.Info(context.Background(), providers.Logs.Logger("test"), "named")
+	shutdown()
+
+	if got := stdout.String(); !strings.Contains(got, `"service.name":"kourou-test"`) || !strings.Contains(got, `"deployment.environment":"dev"`) {
+		t.Fatalf("stdout = %s, want service.name kourou-test and the environment's other attributes", got)
+	}
+}
+
 func TestOTLPAndConsoleBothReceiveEachRecord(t *testing.T) {
 	var mu sync.Mutex
 	var paths []string

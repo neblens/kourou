@@ -107,7 +107,7 @@ func parseExporters(setting, value, fallback string) ([]string, error) {
 }
 
 func serviceResource(ctx context.Context, service string) (*resource.Resource, error) {
-	res, err := resource.New(ctx, resource.WithTelemetrySDK(), resource.WithAttributes(semconv.ServiceName(service)), resource.WithFromEnv())
+	res, err := resource.New(ctx, resource.WithTelemetrySDK(), resource.WithFromEnv(), resource.WithAttributes(semconv.ServiceName(service)))
 	if err != nil {
 		return nil, fmt.Errorf("telemetry resource: %w", err)
 	}
