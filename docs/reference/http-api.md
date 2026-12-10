@@ -38,11 +38,11 @@ An error answers `{"error": "<reason>"}`, a sentence a person can read, except a
 | `413`  | A size limit: the build cap, a storage limit, or a JSON body over 4 KiB.                                     |
 | `416`  | A download range is out of the file's bounds.                                                                |
 | `422`  | The file's SHA-256 does not match the one declared, so it is refused as damaged.                             |
-| `429`  | A rate limit is spent; `Retry-After` gives the seconds to wait.                                              |
+| `429`  | A rate limit or the monthly download limit is spent; `Retry-After` gives the seconds to wait.                |
 | `500`  | An internal failure, answered `{"error": "internal error"}` with no detail.                                  |
 | `503`  | Too many uploads in progress; `Retry-After` gives the seconds to wait.                                       |
 
-Limits are checked when an upload starts, from the size the client declares, so a `413` arrives before a single byte is sent.
+Storage limits are checked when an upload starts, from the size the client declares, so a `413` arrives before a single byte is sent. The monthly download limit is checked when a download starts, see [Downloads](#downloads).
 
 ## Rate limits
 
@@ -125,6 +125,9 @@ Range: bytes=1048576-
 - Every answer carries `Content-Length`, `Accept-Ranges: bytes`, a strong `ETag: "<sha256>"`, `Last-Modified`, `Kourou-Sha256` and `Content-Type: application/octet-stream`, so a client checks the bytes it receives.
 - A device resumes a dropped download on the same link with `Range` from the bytes it holds.
 - A download that accepts no bytes for a minute is cut, and the device resumes it the same way.
+- A request over the organisation's [monthly download limit](../product/concepts.md#download-usage-and-limits), a `Range` resume included, answers `429` with `{"error": "monthly download limit reached: limit of N bytes, M downloaded"}` and `Retry-After` set to the seconds until the next UTC month.
+- The Go SDK does not wait that `429` out, since `Retry-After` exceeds its retry cap, see [clients](clients.md#rate-limits-are-waited-out-briefly).
+- The refusal body states the limit and the month's total, so any holder of a download link can read them, see [security](../architecture/security.md#signed-links).
 
 ## Webhooks
 

@@ -27,6 +27,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -214,6 +215,13 @@ func newTenant(t *testing.T) tenant {
 		t.Fatal(err)
 	}
 	return tenant{id: org.ID, key: key, serviceAccountID: serviceAccount.ID}
+}
+
+func patchOrganisation(t *testing.T, org tenant, p organisation.Patch) {
+	t.Helper()
+	if _, err := testOwner.Organisations().Update(context.Background(), org.id, p); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func newArchive() []byte {

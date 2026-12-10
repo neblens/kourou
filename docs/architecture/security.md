@@ -41,6 +41,7 @@ Devices and site relays never hold a key. A client with a key mints a short-live
 - A download link signs the file's path, the organisation and the expiry, with a second key derived from `API_LINK_KEY`.
 - Two derived keys mean an upload link can never open a download, and the reverse.
 - Rotating `API_LINK_KEY` voids every open link at once.
+- A download refused for the monthly limit answers with the limit and the month's total, which the link holder can read, so a link reveals that organisation's usage figures.
 
 ## The admin API
 

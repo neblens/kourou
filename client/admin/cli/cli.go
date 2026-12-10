@@ -8,6 +8,7 @@ import (
 
 	"github.com/neblens/kourou/client/admin"
 	"github.com/neblens/kourou/client/internal/cmdline"
+	"github.com/neblens/kourou/core/domain/organisation"
 )
 
 const (
@@ -21,6 +22,8 @@ type session struct {
 	home    string
 	profile string
 	json    bool
+	month   string
+	limits  organisation.Patch
 	client  *admin.Client
 	stdout  io.Writer
 	stderr  io.Writer
@@ -37,12 +40,21 @@ func Run(ctx context.Context, args []string, home string, stdout, stderr io.Writ
 }
 
 func newRoot(s *session) *cobra.Command {
+	setLimits := leaf(s, "set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>]", "Set one or more of an organisation's limits together, as bytes or a size such as 10GB", setLimits, cmdline.ExactArgs("org_id"))
+	setLimits.Flags().Func("file-size", "The build file size cap, or default for the install default", parseFileSize(&s.limits))
+	setLimits.Flags().Func("storage", "The storage limit, or unlimited", parseLimit(&s.limits.StorageLimit))
+	setLimits.Flags().Func("download", "The monthly download limit, or unlimited", parseLimit(&s.limits.DownloadLimit))
+	usage := leaf(s, "usage [<org_id>]", "Show the bytes downloaded in a month and the download limit, for one organisation or every one", showUsage, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id")))
+	usage.Flags().StringVar(&s.month, "month", "", "The UTC month to show, as YYYY-MM, the current one if unset")
 	return cmdline.Root(app, "Manage a Kourou install's organisations and service accounts through its admin API", profilesHelp, &s.profile, &s.json,
-		online(s, cmdline.Group("organisations", "List, create, cap and limit organisations",
+		online(s, cmdline.Group("organisations", "List and create organisations, and show their monthly usage",
 			leaf(s, "list", "List every organisation", listOrganisations, cmdline.ExactArgs()),
 			leaf(s, "create <name>", "Create an organisation", createOrganisation, cmdline.ExactArgs("name")),
-			leaf(s, "set-cap <org_id> <size|default>", "Set an organisation's build file size cap, as bytes or a size such as 2GiB, or reset it to the install default", setCap, cmdline.ExactArgs("org_id", "size|default")),
-			leaf(s, "set-limit <org_id> <size|unlimited>", "Set an organisation's storage limit, as bytes or a size such as 10GB, or lift it", setStorageLimit, cmdline.ExactArgs("org_id", "size|unlimited")),
+			usage,
+		)),
+		online(s, cmdline.Group("limits", "Show and set an organisation's build file size cap, storage limit and monthly download limit",
+			leaf(s, "show [<org_id>]", "Show the limits of one organisation or every one", showLimits, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id"))),
+			setLimits,
 		)),
 		online(s, cmdline.Group("service-accounts", "List, create and withdraw an organisation's service accounts",
 			leaf(s, "list <org_id>", "List an organisation's service accounts", listServiceAccounts, cmdline.ExactArgs("org_id")),

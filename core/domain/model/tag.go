@@ -122,7 +122,7 @@ func StorageByTag(ctx context.Context, repo Repository, organisationID string, t
 	if err != nil {
 		return TagStorage{}, err
 	}
-	if len(models) == 0 && limit == organisation.UnlimitedStorage {
+	if len(models) == 0 && limit == organisation.Unlimited {
 		return TagStorage{}, ErrNotFound
 	}
 	s := TagStorage{Key: t.Key, Value: t.Value, StorageLimit: limit, Models: models}
@@ -137,7 +137,7 @@ func SetTagLimit(ctx context.Context, repo Repository, organisationID string, t 
 	if err := t.validate(); err != nil {
 		return err
 	}
-	if err := organisation.ValidStorageLimit(limit); err != nil {
+	if err := organisation.ValidLimit(limit); err != nil {
 		return err
 	}
 	return repo.SetTagLimit(ctx, organisationID, t, limit, maxTagLimits)

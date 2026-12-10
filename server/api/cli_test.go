@@ -15,6 +15,7 @@ import (
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/client/kourou/cli"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
@@ -322,7 +323,7 @@ func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 
 func TestCLIStorageShowsUsedLimitAndRemainingAsATableOrJSON(t *testing.T) {
 	org := newTenant(t)
-	setStorageLimit(t, org, 100<<20)
+	patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(100 << 20))})
 	wantStatus(t, startSized(t, newTarget(t, newServer(t), org), org.key, 30<<20), http.StatusCreated)
 	u := newCLIUserOf(t, org)
 

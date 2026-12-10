@@ -25,8 +25,8 @@ type Service struct {
 }
 
 var (
-	Admin = Service{Schema: "admin", Role: "kourou_admin", peer: "api", needs: "SELECT api.used_storage(NULL)"}
-	API   = Service{Schema: "api", Role: "kourou_api", peer: "admin", needs: "SELECT storage_limit FROM admin.authenticate(NULL)"}
+	Admin = Service{Schema: "admin", Role: "kourou_admin", peer: "api", needs: "SELECT api.downloaded_bytes(NULL, NULL)"}
+	API   = Service{Schema: "api", Role: "kourou_api", peer: "admin", needs: "SELECT admin.download_limit(NULL)"}
 )
 
 const (

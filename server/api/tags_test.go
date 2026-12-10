@@ -75,8 +75,8 @@ func TestTagStorageFollowsEachStoredBuild(t *testing.T) {
 	storeBuild(t, server, org, modelID, second)
 	after := keyStorage(t, server, org.key, "project")
 
-	wantKeyStorage(t, before, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first), StorageLimit: organisation.UnlimitedStorage}}})
-	wantKeyStorage(t, after, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first) + sizeOf(second), StorageLimit: organisation.UnlimitedStorage}}})
+	wantKeyStorage(t, before, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first), StorageLimit: organisation.Unlimited}}})
+	wantKeyStorage(t, after, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first) + sizeOf(second), StorageLimit: organisation.Unlimited}}})
 }
 
 func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
@@ -92,7 +92,7 @@ func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
 
 	project, unused := keyStorage(t, server, org.key, "project"), keyStorage(t, server, org.key, "site")
 
-	wantKeyStorage(t, project, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(va), StorageLimit: organisation.UnlimitedStorage}, {Value: "beta", UsedStorage: sizeOf(vb), StorageLimit: organisation.UnlimitedStorage}}, Untagged: sizeOf(vc)})
+	wantKeyStorage(t, project, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(va), StorageLimit: organisation.Unlimited}, {Value: "beta", UsedStorage: sizeOf(vb), StorageLimit: organisation.Unlimited}}, Untagged: sizeOf(vc)})
 	wantKeyStorage(t, unused, model.KeyStorage{Key: "site", Values: []model.TagUsage{}, Untagged: sizeOf(va) + sizeOf(vb) + sizeOf(vc)})
 }
 

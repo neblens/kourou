@@ -24,12 +24,15 @@ type storedObject struct {
 	at      int64
 }
 
-func Open(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef) (Download, error) {
+func Open(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, allow func(Build) error) (Download, error) {
 	if !f.valid() {
 		return Download{}, ErrNotFound
 	}
 	b, err := repo.Build(ctx, organisationID, f)
 	if err != nil {
+		return Download{}, err
+	}
+	if err := allow(b); err != nil {
 		return Download{}, err
 	}
 	key := f.objectKey(organisationID, b.Object)

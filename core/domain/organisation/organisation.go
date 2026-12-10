@@ -14,22 +14,23 @@ const (
 	MaxFileCap = 9_999 * (5 << 30)
 	defaultCap = 2 << 30
 
-	UnlimitedStorage int64 = -1
+	Unlimited int64 = -1
 )
 
 var (
-	ErrNotFound            = errors.New("organisation not found")
-	ErrInvalidCap          = errors.New("invalid cap")
-	ErrInvalidStorageLimit = fmt.Errorf("invalid storage limit: must be %d for unlimited or at least 0 bytes", UnlimitedStorage)
+	ErrNotFound     = errors.New("organisation not found")
+	ErrInvalidCap   = errors.New("invalid cap")
+	ErrInvalidLimit = fmt.Errorf("invalid limit: must be %d for unlimited or at least 0 bytes", Unlimited)
 )
 
 type Organisation struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	CreatedAt    time.Time `json:"created_at"`
-	MaxFileSize  *int64    `json:"max_file_size"`
-	StorageLimit int64     `json:"storage_limit"`
-	UsedStorage  int64     `json:"used_storage"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	CreatedAt     time.Time `json:"created_at"`
+	MaxFileSize   *int64    `json:"max_file_size"`
+	StorageLimit  int64     `json:"storage_limit"`
+	DownloadLimit int64     `json:"download_limit"`
+	UsedStorage   int64     `json:"used_storage"`
 }
 
 type Repository interface {
@@ -37,12 +38,15 @@ type Repository interface {
 	List(ctx context.Context) ([]Organisation, error)
 	ByID(ctx context.Context, id string) (Organisation, error)
 	Update(ctx context.Context, id string, p Patch) (Organisation, error)
+	Usage(ctx context.Context, month time.Time) ([]Usage, error)
+	UsageByID(ctx context.Context, id string, month time.Time) (Usage, error)
 }
 
 type Patch struct {
 	SetsMaxFileSize bool
 	MaxFileSize     *int64
 	StorageLimit    *int64
+	DownloadLimit   *int64
 }
 
 func Find(ctx context.Context, repo Repository, id string) (Organisation, error) {
@@ -71,9 +75,9 @@ func ValidCap(size int64) error {
 	return nil
 }
 
-func ValidStorageLimit(limit int64) error {
-	if limit < UnlimitedStorage {
-		return ErrInvalidStorageLimit
+func ValidLimit(limit int64) error {
+	if limit < Unlimited {
+		return ErrInvalidLimit
 	}
 	return nil
 }

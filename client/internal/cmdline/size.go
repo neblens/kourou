@@ -41,7 +41,7 @@ func ParseSize(value string) (int64, error) {
 
 func ParseLimit(value string) (int64, error) {
 	if value == "unlimited" {
-		return organisation.UnlimitedStorage, nil
+		return organisation.Unlimited, nil
 	}
 	limit, err := ParseSize(value)
 	if err != nil {
@@ -51,7 +51,7 @@ func ParseLimit(value string) (int64, error) {
 }
 
 func FormatLimit(limit int64) string {
-	if limit == organisation.UnlimitedStorage {
+	if limit == organisation.Unlimited {
 		return "unlimited"
 	}
 	return FormatSize(limit)

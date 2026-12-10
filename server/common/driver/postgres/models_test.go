@@ -56,7 +56,7 @@ func pendingBuild(t *testing.T, repo model.Repository, orgID, modelID string, up
 	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 	file := model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
-	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file, organisation.UnlimitedStorage); err != nil {
+	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file, organisation.Unlimited); err != nil {
 		t.Fatal(err)
 	}
 	return f, file
@@ -101,7 +101,7 @@ func TestBuildPastItsLifetimeFreesItsRuntimeAndQuantizationAtOnce(t *testing.T) 
 	again := model.FileRef{ModelID: modelID, VersionID: expired.VersionID, BuildID: uuid.NewV7().String()}
 	b := model.Build{ID: again.BuildID, Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 
-	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organisation.UnlimitedStorage)
+	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organisation.Unlimited)
 
 	if err != nil {
 		t.Fatalf("CreateBuild = %v, want the expired build's pair free", err)

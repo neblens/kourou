@@ -108,7 +108,7 @@ func TestKeyStorageShowsEachValuesLimitEvenOnceNoModelCarriesIt(t *testing.T) {
 
 	got := keyStorage(t, server, org.key, "project")
 
-	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organisation.UnlimitedStorage}, {Value: "old", StorageLimit: 0}}}
+	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organisation.Unlimited}, {Value: "old", StorageLimit: 0}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("key storage = %+v, want %+v", got, want)
 	}
@@ -139,7 +139,7 @@ func TestInvalidTagLimitRequestsAreRefused(t *testing.T) {
 	}{
 		{"invalid key", "Project", "acme", map[string]int64{"storage_limit": 1}, "invalid tag: key must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit"},
 		{"invalid value", "project", " acme", map[string]int64{"storage_limit": 1}, "invalid tag: value must be 1 to 255 characters other than '.' or '..', with no control character, bidi control, zero-width space or surrounding space"},
-		{"limit under -1", "project", "acme", map[string]int64{"storage_limit": -2}, "storage_limit: invalid storage limit: must be -1 for unlimited or at least 0 bytes"},
+		{"limit under -1", "project", "acme", map[string]int64{"storage_limit": -2}, "storage_limit: invalid limit: must be -1 for unlimited or at least 0 bytes"},
 		{"limit not a number", "project", "acme", map[string]string{"storage_limit": "lots"}, shape},
 		{"null limit", "project", "acme", map[string]any{"storage_limit": nil}, shape},
 		{"missing limit", "project", "acme", map[string]any{}, shape},

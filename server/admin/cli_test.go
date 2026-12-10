@@ -20,7 +20,9 @@ import (
 )
 
 var (
-	organisationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "USED"}
+	organisationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED"}
+	usageHeader           = []string{"ID", "NAME", "MONTH", "DOWNLOADED", "DOWNLOAD", "LIMIT"}
+	limitsHeader          = []string{"ID", "NAME", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}
 	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN"}
 )
 
@@ -127,8 +129,15 @@ func wantEqual(t *testing.T, got, want any) {
 	}
 }
 
+func wantRow(t *testing.T, rows [][]string, header, row []string) {
+	t.Helper()
+	if len(rows) == 0 || !slices.Equal(rows[0], header) || !slices.ContainsFunc(rows[1:], func(r []string) bool { return slices.Equal(r, row) }) {
+		t.Fatalf("table %v, want the header %v and the row %v", rows, header, row)
+	}
+}
+
 func orgJSON(id, name, created string, maxFileSize any, storageLimit float64) map[string]any {
-	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": maxFileSize, "storage_limit": storageLimit, "used_storage": float64(0)}
+	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": maxFileSize, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0)}
 }
 
 func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
@@ -139,9 +148,9 @@ func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
 	orgID, orgCreated := serverFields(t, org)
 	wantEqual(t, org, orgJSON(orgID, name, orgCreated, nil, -1))
 
-	capped := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-cap", orgID, fmt.Sprint(mib)))
+	capped := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "limits", "set", orgID, "--file-size", fmt.Sprint(mib)))
 	wantEqual(t, capped, orgJSON(orgID, name, orgCreated, float64(mib), -1))
-	reset := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-cap", orgID, "default"))
+	reset := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "limits", "set", orgID, "--file-size", "default"))
 	wantEqual(t, reset, orgJSON(orgID, name, orgCreated, nil, -1))
 
 	created := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "service-accounts", "create", orgID, "pipeline"))
@@ -170,16 +179,82 @@ func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
 	wantEqual(t, rows, [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, accountCreated), tableTime(t, withdrawn)}})
 }
 
-func TestOperatorSetsAStorageLimitAsASizeOrUnlimited(t *testing.T) {
+func TestOperatorSetsTheGivenLimitsTogetherAndKeepsTheOthers(t *testing.T) {
+	op := newOperator(t)
+	tests := []struct {
+		name   string
+		before []string
+		flags  []string
+		limits []string
+	}{
+		{"two limits", nil, []string{"--storage", "10GB", "--download", "1GiB"}, []string{"default", "9.3", "GiB", "1", "GiB"}},
+		{"three limits", nil, []string{"--file-size", "2GiB", "--storage", "10GB", "--download", "1GiB"}, []string{"2", "GiB", "9.3", "GiB", "1", "GiB"}},
+		{"omitted limits kept", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--download", "2GiB"}, []string{"default", "9.3", "GiB", "2", "GiB"}},
+		{"file size back to the install default", []string{"--file-size", "2GiB"}, []string{"--file-size", "default"}, []string{"default", "unlimited", "unlimited"}},
+		{"storage and download lifted", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--storage", "unlimited", "--download", "unlimited"}, []string{"default", "unlimited", "unlimited"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			name := newOrgName()
+			id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+			if tt.before != nil {
+				op.succeed(t, append([]string{"limits", "set", id}, tt.before...)...)
+			}
+
+			out := op.succeed(t, append([]string{"limits", "set", id}, tt.flags...)...)
+
+			wantEqual(t, table(out.stdout), [][]string{limitsHeader, append([]string{id, name}, tt.limits...)})
+		})
+	}
+}
+
+func TestABadValueOnOneLimitChangesNone(t *testing.T) {
+	op := newOperator(t)
+	name := newOrgName()
+	id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+	op.succeed(t, "limits", "set", id, "--storage", "10GB")
+
+	out := runCLI(t, op.home, "limits", "set", id, "--storage", "1TB", "--download", "12x")
+
+	if out.err == nil || out.stdout != "" || !strings.Contains(out.err.Error(), "--download") {
+		t.Fatalf("output = %+v, want an error naming --download and no output", out)
+	}
+	wantEqual(t, table(op.succeed(t, "limits", "show", id).stdout), [][]string{limitsHeader, {id, name, "default", "9.3", "GiB", "unlimited"}})
+}
+
+func TestOperatorShowsTheLimitsOfOneOrEveryOrganisation(t *testing.T) {
 	op := newOperator(t)
 	name := newOrgName()
 	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+	op.succeed(t, "limits", "set", id, "--storage", "10GB")
+	row := []string{id, name, "default", "9.3", "GiB", "unlimited"}
 
-	limited := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-limit", id, "10GB"))
-	unlimited := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "set-limit", id, "unlimited"))
+	one := table(op.succeed(t, "limits", "show", id).stdout)
+	every := table(op.succeed(t, "limits", "show").stdout)
+	asJSON := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "limits", "show", id))
 
-	wantEqual(t, limited, orgJSON(id, name, created, nil, 10_000_000_000))
-	wantEqual(t, unlimited, orgJSON(id, name, created, nil, -1))
+	wantEqual(t, one, [][]string{limitsHeader, row})
+	wantRow(t, every, limitsHeader, row)
+	wantEqual(t, asJSON, orgJSON(id, name, created, nil, 10_000_000_000))
+}
+
+func TestOperatorReadsMonthlyUsageForOneOrEveryOrganisation(t *testing.T) {
+	op := newOperator(t)
+	name := newOrgName()
+	id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+	op.succeed(t, "limits", "set", id, "--download", "1GiB")
+	addDownloads(t, id, time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC), 3<<20)
+	row := []string{id, name, "2026-03", "3", "MiB", "1", "GiB"}
+
+	one := table(op.succeed(t, "organisations", "usage", id, "--month", "2026-03").stdout)
+	every := table(op.succeed(t, "organisations", "usage", "--month", "2026-03").stdout)
+	current := table(op.succeed(t, "organisations", "usage", id).stdout)
+	asJSON := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "usage", id, "--month", "2026-03"))
+
+	wantEqual(t, one, [][]string{usageHeader, row})
+	wantRow(t, every, usageHeader, row)
+	wantEqual(t, current, [][]string{usageHeader, {id, name, time.Now().UTC().Format("2006-01"), "0", "B", "1", "GiB"}})
+	wantEqual(t, asJSON, map[string]any{"organisation_id": id, "name": name, "month": "2026-03", "downloaded_bytes": float64(3 << 20), "download_limit": float64(1 << 30)})
 }
 
 func TestOrganisationsTableShowsSizesInBinaryUnitsOrDefaultAndUnlimited(t *testing.T) {
@@ -188,16 +263,11 @@ func TestOrganisationsTableShowsSizesInBinaryUnitsOrDefaultAndUnlimited(t *testi
 	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
 
 	listed := table(op.succeed(t, "organisations", "list").stdout)
-	capped := table(op.succeed(t, "organisations", "set-cap", id, "2GiB").stdout)
-	limited := table(op.succeed(t, "organisations", "set-limit", id, "10GB").stdout)
+	op.succeed(t, "limits", "set", id, "--file-size", "2GiB", "--storage", "10GB")
+	limited := table(op.succeed(t, "organisations", "list").stdout)
 
-	wantEqual(t, listed[0], organisationsHeader)
-	row := []string{id, name, tableTime(t, created), "default", "unlimited", "0", "B"}
-	if !slices.ContainsFunc(listed[1:], func(r []string) bool { return slices.Equal(r, row) }) {
-		t.Fatalf("organisations %v, want the row %v", listed, row)
-	}
-	wantEqual(t, capped, [][]string{organisationsHeader, {id, name, tableTime(t, created), "2", "GiB", "unlimited", "0", "B"}})
-	wantEqual(t, limited, [][]string{organisationsHeader, {id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "0", "B"}})
+	wantRow(t, listed, organisationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B"})
+	wantRow(t, limited, organisationsHeader, []string{id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "unlimited", "0", "B"})
 }
 
 func TestServiceAccountCreatedAsATableEndsWithItsKeyAloneAndNotesItOnStderr(t *testing.T) {
@@ -352,7 +422,10 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 		{"empty argument", "", []string{"service-accounts", "list", ""}, []string{"<org_id>: empty"}},
 		{"empty profile flag", "", []string{"--profile", "", "organisations", "list"}, []string{"--profile: empty"}},
 		{"id that could reach another route", "", []string{"service-accounts", "list", ".."}, []string{`invalid id ".."`}},
-		{"non-numeric cap", "", []string{"organisations", "set-cap", "x", "12x"}, []string{`"12x"`}},
+		{"non-numeric cap", "", []string{"limits", "set", "x", "--file-size", "12x"}, []string{`"12x"`, "--file-size"}},
+		{"no limit given", "", []string{"limits", "set", "x"}, []string{"--file-size", "--storage", "--download"}},
+		{"limits of an unknown organisation", "", []string{"limits", "show", uuid.NewV7().String()}, []string{"organisation not found"}},
+		{"limits of a malformed organisation id", "", []string{"limits", "show", "not-a-uuid"}, []string{"organisation not found"}},
 		{"unknown profile", "", []string{"--profile", "ghost", "organisations", "list"}, []string{filepath.Join(op.home, "ghost", "url")}},
 		{"missing certificate file", "", []string{"--profile", "missing-cert", "organisations", "list"}, []string{"missing-cert", missingCert}},
 		{"URL not https", "", []string{"--profile", op.writeProfile(t, "plain-url", plainURL, op.client, op.ca), "organisations", "list"}, []string{plainURL, "https"}},

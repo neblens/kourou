@@ -92,9 +92,7 @@ func TestOrganisationCapReplacesTheInstallDefault(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			org := newTenant(t)
 			tg := newTarget(t, server, org)
-			if _, err := testOwner.Organisations().Update(context.Background(), org.id, organisation.Patch{SetsMaxFileSize: true, MaxFileSize: &tt.cap}); err != nil {
-				t.Fatal(err)
-			}
+			patchOrganisation(t, org, organisation.Patch{SetsMaxFileSize: true, MaxFileSize: &tt.cap})
 			req := tg.request(newArchive())
 			req["size"] = tt.size
 

@@ -254,7 +254,7 @@ func (r models) KeyStorage(ctx context.Context, organisationID, key string) (mod
 		limits AS (SELECT value, storage_limit FROM tag_limits WHERE organisation_id = $1 AND key = $2)
 		SELECT coalesce(u.value, l.value), coalesce(u.used, 0), coalesce(l.storage_limit, $3)
 		FROM usage u FULL JOIN limits l ON l.value = u.value
-		ORDER BY 1`, organisationID, key, organisation.UnlimitedStorage)
+		ORDER BY 1`, organisationID, key, organisation.Unlimited)
 	if err != nil {
 		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
 	}
@@ -291,7 +291,7 @@ func sumUsedStorage(ctx context.Context, db interface {
 
 func (r models) TagStorage(ctx context.Context, organisationID string, t model.Tag) ([]model.ModelUsage, int64, error) {
 	var list []model.ModelUsage
-	limit := organisation.UnlimitedStorage
+	limit := organisation.Unlimited
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT m.id, m.name, `+modelUsedStorage+`
 			FROM models m JOIN model_tags t ON t.model_id = m.id AND t.key = $2 AND t.value = $3
@@ -315,7 +315,7 @@ func (r models) TagStorage(ctx context.Context, organisationID string, t model.T
 }
 
 func (r models) SetTagLimit(ctx context.Context, organisationID string, t model.Tag, limit int64, maxLimits int) error {
-	if limit == organisation.UnlimitedStorage {
+	if limit == organisation.Unlimited {
 		if _, err := r.pool.Exec(ctx, "DELETE FROM tag_limits WHERE organisation_id = $1 AND key = $2 AND value = $3", organisationID, t.Key, t.Value); err != nil {
 			return fmt.Errorf("lift tag limit: %w", err)
 		}

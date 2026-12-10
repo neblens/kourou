@@ -18,11 +18,12 @@ type routes struct {
 	idleTimeout   time.Duration
 	limits        limits
 	logger        log.Logger
+	downloads     *downloadTally
 }
 
-func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration, limits limits) http.Handler {
+func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration, limits limits, downloads *downloadTally) http.Handler {
 	mux := http.NewServeMux()
-	rt := routes{cfg, maxFileSize, make(chan struct{}, maxConcurrentUploads), newLinks(cfg.LinkKey, uploadPurpose), newLinks(cfg.LinkKey, downloadPurpose), idleTimeout, limits, cfg.Logs.Logger(scope)}
+	rt := routes{cfg, maxFileSize, make(chan struct{}, maxConcurrentUploads), newLinks(cfg.LinkKey, uploadPurpose), newLinks(cfg.LinkKey, downloadPurpose), idleTimeout, limits, cfg.Logs.Logger(scope), downloads}
 	mux.Handle("POST /models", rt.authed(rt.limits.write, rt.createModel))
 	mux.Handle("GET /models", rt.authed(rt.limits.read, rt.listModels))
 	mux.Handle("GET /models/{model_id}", rt.authed(rt.limits.read, rt.getModel))

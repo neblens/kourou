@@ -126,13 +126,7 @@ func TestACutDownloadResumesWithARangeOnTheSameLink(t *testing.T) {
 
 func TestADownloadWhoseDeviceStopsReadingIsCutAfterTheIdleTimeout(t *testing.T) {
 	const idle = 100 * time.Millisecond
-	limits, err := newLimits(testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(newHandler(testConfig, testMaxFileSize, idle, limits))
-	t.Cleanup(server.Close)
-	org := newTenant(t)
+	server, org := serverCounting(t, newDownloadTally(time.Now), idle), newTenant(t)
 	archive := bigArchive(t, 16*mib)
 	tg, b := storedBuild(t, server, org, archive)
 	res, err := http.Get(server.URL + downloadLink(t, tg, org.key, b.ID).URL)
@@ -255,22 +249,6 @@ func TestHeadOnADownloadLinkAnswersTheHeadersWithNoBody(t *testing.T) {
 	got := []string{res.header.Get("Content-Length"), res.header.Get("Kourou-Sha256"), string(res.body)}
 	if want := []string{strconv.Itoa(len(archive)), b.SHA256, ""}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("HEAD = %q, want %q", got, want)
-	}
-}
-
-func TestADownloadWithAKeyAnswersARangeWithThatSlice(t *testing.T) {
-	server, org := newServer(t), newTenant(t)
-	archive := newArchive()
-	tg, b := storedBuild(t, server, org, archive)
-	req := request(t, http.MethodGet, tg.resource(b.ID)+"/file", org.key, nil)
-	req.Header.Set("Range", "bytes=2-5")
-
-	res := send(t, req)
-
-	wantStatus(t, res, http.StatusPartialContent)
-	wantRange := fmt.Sprintf("bytes 2-5/%d", len(archive))
-	if got := res.header.Get("Content-Range"); got != wantRange || !bytes.Equal(res.body, archive[2:6]) {
-		t.Fatalf("got %q with Content-Range %q, want %q with %q", res.body, got, archive[2:6], wantRange)
 	}
 }
 

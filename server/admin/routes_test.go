@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +45,7 @@ func declareUpload(t *testing.T, orgID string, size int64) {
 	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 	f := model.FileRef{ModelID: m.ID, VersionID: v.ID, BuildID: b.ID}
 	u := model.Upload{Size: size, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
-	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organisation.UnlimitedStorage); err != nil {
+	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organisation.Unlimited); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -55,7 +56,7 @@ func TestListedOrganisationShowsItsStorageLimitAndUsedStorage(t *testing.T) {
 	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organisations/"+org.id, map[string]any{"storage_limit": 10 << 30}), http.StatusOK)
 	declareUpload(t, org.id, 1234)
 
-	wantListed(t, admin, organisation.Organisation{ID: org.id, Name: org.name, StorageLimit: 10 << 30, UsedStorage: 1234})
+	wantListed(t, admin, organisation.Organisation{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organisation.Unlimited, UsedStorage: 1234})
 }
 
 func TestFreeTextNamesAreAccepted(t *testing.T) {
@@ -212,19 +213,21 @@ func TestPatchedSettingsApplyToTheOrganisationUntilReset(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 	raised := int64(64 * mib)
-	want := func(maxFileSize *int64, limit int64) organisation.Organisation {
-		return organisation.Organisation{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit}
+	want := func(maxFileSize *int64, limit, downloadLimit int64) organisation.Organisation {
+		return organisation.Organisation{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit}
 	}
+	unlimited := organisation.Unlimited
 	tests := []struct {
 		name  string
 		patch map[string]any
 		want  organisation.Organisation
 	}{
-		{"cap raised", map[string]any{"max_file_size": raised}, want(&raised, organisation.UnlimitedStorage)},
-		{"storage limit set", map[string]any{"storage_limit": 10 << 30}, want(&raised, 10<<30)},
-		{"left out", map[string]any{}, want(&raised, 10<<30)},
-		{"cap reset to the install default and storage limit at zero", map[string]any{"max_file_size": nil, "storage_limit": 0}, want(nil, 0)},
-		{"storage limit reset to unlimited", map[string]any{"storage_limit": -1}, want(nil, organisation.UnlimitedStorage)},
+		{"cap raised", map[string]any{"max_file_size": raised}, want(&raised, unlimited, unlimited)},
+		{"storage limit set", map[string]any{"storage_limit": 10 << 30}, want(&raised, 10<<30, unlimited)},
+		{"download limit set", map[string]any{"download_limit": 5 << 30}, want(&raised, 10<<30, 5<<30)},
+		{"left out", map[string]any{}, want(&raised, 10<<30, 5<<30)},
+		{"cap reset to the install default and limits at zero", map[string]any{"max_file_size": nil, "storage_limit": 0, "download_limit": 0}, want(nil, 0, 0)},
+		{"limits reset to unlimited", map[string]any{"storage_limit": -1, "download_limit": -1}, want(nil, unlimited, unlimited)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -250,8 +253,10 @@ func TestInvalidOrganisationPatchesAreRefused(t *testing.T) {
 	}{
 		{"cap under 1 MiB", map[string]any{"max_file_size": mib - 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
 		{"cap over 9,999 × 5 GiB", map[string]any{"max_file_size": 9_999*(5<<30) + 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
-		{"storage limit below unlimited", map[string]any{"storage_limit": -2}, "storage_limit: invalid storage limit: must be -1 for unlimited or at least 0 bytes"},
+		{"storage limit below unlimited", map[string]any{"storage_limit": -2}, "storage_limit: invalid limit: must be -1 for unlimited or at least 0 bytes"},
 		{"storage limit not a number", map[string]any{"storage_limit": "10GB"}, "invalid request: storage_limit must be a number of bytes, or -1 for unlimited"},
+		{"download limit below unlimited", map[string]any{"download_limit": -2}, "download_limit: invalid limit: must be -1 for unlimited or at least 0 bytes"},
+		{"download limit not a number", map[string]any{"download_limit": "10GB"}, "invalid request: download_limit must be a number of bytes, or -1 for unlimited"},
 		{"unknown field", map[string]any{"x": 1}, "invalid request: expected a JSON object with only the documented fields"},
 	}
 	for _, tt := range tests {
@@ -261,6 +266,112 @@ func TestInvalidOrganisationPatchesAreRefused(t *testing.T) {
 			wantStatus(t, res, http.StatusBadRequest)
 			if reason := decode[struct{ Error string }](t, res).Error; reason != tt.reason {
 				t.Fatalf("reason = %q, want %q", reason, tt.reason)
+			}
+		})
+	}
+}
+
+func addDownloads(t *testing.T, orgID string, month time.Time, n int64) {
+	t.Helper()
+	if err := testModels.AddDownloadedBytes(t.Context(), map[model.MonthlyDownload]int64{{OrganisationID: orgID, Month: month}: n}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func usageOf(t *testing.T, admin testAdmin, path string) organisation.Usage {
+	t.Helper()
+	res := admin.call(t, http.MethodGet, path, nil)
+	wantStatus(t, res, http.StatusOK)
+	return decode[organisation.Usage](t, res)
+}
+
+func TestOrganisationUsageShowsTheMonthDownloadsAndLimit(t *testing.T) {
+	admin := newAdmin(t)
+	org := admin.newTenant(t)
+	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organisations/"+org.id, map[string]any{"download_limit": 5 << 30}), http.StatusOK)
+	month := organisation.MonthOf(time.Now())
+	addDownloads(t, org.id, month, 1234)
+	addDownloads(t, org.id, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC), 4321)
+	tests := []struct {
+		name       string
+		query      string
+		month      string
+		downloaded int64
+	}{
+		{"current month when none is asked", "", month.Format("2006-01"), 1234},
+		{"past month", "?month=2026-01", "2026-01", 4321},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := usageOf(t, admin, "/admin/organisations/"+org.id+"/usage"+tt.query)
+
+			want := organisation.Usage{OrganisationID: org.id, Name: org.name, Month: tt.month, DownloadedBytes: tt.downloaded, DownloadLimit: 5 << 30}
+			if got != want {
+				t.Fatalf("usage = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestEveryOrganisationUsageListsEachWithZerosWithoutActivity(t *testing.T) {
+	admin := newAdmin(t)
+	active, idle := admin.newTenant(t), admin.newTenant(t)
+	addDownloads(t, active.id, time.Date(2026, time.February, 1, 0, 0, 0, 0, time.UTC), 99)
+
+	res := admin.call(t, http.MethodGet, "/admin/usage?month=2026-02", nil)
+
+	wantStatus(t, res, http.StatusOK)
+	var got []organisation.Usage
+	for _, u := range decode[[]organisation.Usage](t, res) {
+		if u.OrganisationID == active.id || u.OrganisationID == idle.id {
+			got = append(got, u)
+		}
+	}
+	want := []organisation.Usage{
+		{OrganisationID: active.id, Name: active.name, Month: "2026-02", DownloadedBytes: 99, DownloadLimit: organisation.Unlimited},
+		{OrganisationID: idle.id, Name: idle.name, Month: "2026-02", DownloadedBytes: 0, DownloadLimit: organisation.Unlimited},
+	}
+	slices.SortFunc(want, func(a, b organisation.Usage) int { return strings.Compare(a.Name, b.Name) })
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("usage = %+v, want %+v", got, want)
+	}
+}
+
+func TestUsageOfAnUnknownOrganisationIsNotFound(t *testing.T) {
+	admin := newAdmin(t)
+	tests := []struct {
+		name           string
+		organisationID string
+	}{
+		{"unknown", uuid.NewV7().String()},
+		{"malformed", "not-a-uuid"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := admin.call(t, http.MethodGet, "/admin/organisations/"+tt.organisationID+"/usage", nil)
+
+			wantStatus(t, res, http.StatusNotFound)
+		})
+	}
+}
+
+func TestMalformedUsageMonthsAreRefused(t *testing.T) {
+	admin := newAdmin(t)
+	org := admin.newTenant(t)
+	tests := []struct {
+		name string
+		path string
+	}{
+		{"not a date", "/admin/organisations/" + org.id + "/usage?month=abc"},
+		{"every organisation", "/admin/usage?month=abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := admin.call(t, http.MethodGet, tt.path, nil)
+
+			wantStatus(t, res, http.StatusBadRequest)
+			if reason := decode[struct{ Error string }](t, res).Error; reason != "invalid month: must be YYYY-MM" {
+				t.Fatalf("reason = %q, want the YYYY-MM format named", reason)
 			}
 		})
 	}

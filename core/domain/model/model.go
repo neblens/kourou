@@ -23,6 +23,8 @@ var (
 	ErrVersionNameTaken = errors.New("a version with this name, ignoring case, already exists in this model")
 	ErrInvalidLifetime  = errors.New("invalid lifetime")
 	ErrStorageLimit     = errors.New("not enough storage")
+	ErrDownloadLimit    = errors.New("monthly download limit reached")
+	ErrNotWritten       = errors.New("not written")
 )
 
 type Model struct {
@@ -77,6 +79,8 @@ type Repository interface {
 	DeleteVersion(ctx context.Context, organisationID, modelID, versionID string) error
 	DeleteBuild(ctx context.Context, organisationID string, f FileRef) error
 	DeleteModel(ctx context.Context, organisationID, modelID string) error
+	DownloadUsage(ctx context.Context, organisationID string, month time.Time) (limit, downloaded int64, err error)
+	AddDownloadedBytes(ctx context.Context, downloaded map[MonthlyDownload]int64) error
 }
 
 type Storage interface {

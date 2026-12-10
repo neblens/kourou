@@ -108,7 +108,7 @@ func tagUsage(ctx context.Context, tx pgx.Tx, organisationID, modelID string) ([
 		JOIN model_tags o ON o.key = t.key AND o.value = t.value
 		JOIN models m ON m.id = o.model_id AND m.organisation_id = $1
 		WHERE t.model_id = $2
-		GROUP BY t.key, t.value, l.storage_limit ORDER BY t.key`, organisationID, modelID, organisation.UnlimitedStorage)
+		GROUP BY t.key, t.value, l.storage_limit ORDER BY t.key`, organisationID, modelID, organisation.Unlimited)
 	if err != nil {
 		return nil, fmt.Errorf("sum tag storage: %w", err)
 	}

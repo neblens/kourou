@@ -15,7 +15,8 @@
 - The Go code owns the Postgres schema, and each schema has its own migrations in `server/common/driver/postgres/migrations/<schema>`, applied only by its service's binary (`api migrate`, `admin migrate`).
 - No foreign key crosses the schemas, and each binary refuses to start until the other schema holds the contract it calls.
 - `admin.authenticate` is the first contract between them: change it only by adding columns, so the previous API still reads it.
-- `api.used_storage` is the second, the admin process's only way into the `api` schema: change it only by adding a new function.
+- `admin.download_limit` is the second, how the API reads an organisation's monthly download limit: change it only by adding a new function.
+- `api.used_storage` and `api.downloaded_bytes` are the admin process's only ways into the `api` schema: change each only by adding a new function.
 
 ## Edition
 

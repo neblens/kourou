@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
@@ -23,7 +24,8 @@ var statuses = []struct {
 }{
 	{organisation.ErrNotFound, http.StatusNotFound},
 	{organisation.ErrInvalidCap, http.StatusBadRequest},
-	{organisation.ErrInvalidStorageLimit, http.StatusBadRequest},
+	{organisation.ErrInvalidLimit, http.StatusBadRequest},
+	{organisation.ErrInvalidMonth, http.StatusBadRequest},
 	{serviceaccount.ErrNotFound, http.StatusNotFound},
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrAlreadyStored, http.StatusConflict},
@@ -39,6 +41,7 @@ var statuses = []struct {
 	{model.ErrInvalidLifetime, http.StatusBadRequest},
 	{model.ErrTooLarge, http.StatusRequestEntityTooLarge},
 	{model.ErrStorageLimit, http.StatusRequestEntityTooLarge},
+	{model.ErrDownloadLimit, http.StatusTooManyRequests},
 	{model.ErrChecksumMismatch, http.StatusUnprocessableEntity},
 	{subscription.ErrNotFound, http.StatusNotFound},
 	{subscription.ErrInvalidSubscription, http.StatusBadRequest},
@@ -54,6 +57,9 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	if unfinished, ok := errors.AsType[*model.UnfinishedBuildError](err); ok {
 		WriteJSON(w, r, http.StatusConflict, map[string]string{"error": err.Error(), "build_id": unfinished.BuildID})
 		return
+	}
+	if limited, ok := errors.AsType[*model.DownloadLimitError](err); ok {
+		SetRetryAfter(w, time.Until(limited.ResetsAt))
 	}
 	for _, s := range statuses {
 		if errors.Is(err, s.err) {

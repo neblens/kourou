@@ -21,6 +21,8 @@ func newHandler(cfg Config, limits limits) http.Handler {
 	mux.Handle("POST /admin/organisations", rt.requireCert(rt.limits.write, rt.createOrganisation))
 	mux.Handle("GET /admin/organisations", rt.requireCert(rt.limits.read, rt.listOrganisations))
 	mux.Handle("PATCH /admin/organisations/{org_id}", rt.requireCert(rt.limits.write, rt.patchOrganisation))
+	mux.Handle("GET /admin/usage", rt.requireCert(rt.limits.read, rt.usage))
+	mux.Handle("GET /admin/organisations/{org_id}/usage", rt.requireCert(rt.limits.read, rt.usage))
 	mux.Handle("POST /admin/organisations/{org_id}/service-accounts", rt.requireCert(rt.limits.write, rt.registerServiceAccount))
 	mux.Handle("GET /admin/organisations/{org_id}/service-accounts", rt.requireCert(rt.limits.read, rt.listServiceAccounts))
 	mux.Handle("DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}", rt.requireCert(rt.limits.write, rt.withdrawServiceAccount))
@@ -109,8 +111,9 @@ func (a routes) withdrawServiceAccount(w http.ResponseWriter, r *http.Request) e
 }
 
 type organisationPatch struct {
-	MaxFileSize  json.RawMessage `json:"max_file_size"`
-	StorageLimit json.RawMessage `json:"storage_limit"`
+	MaxFileSize   json.RawMessage `json:"max_file_size"`
+	StorageLimit  json.RawMessage `json:"storage_limit"`
+	DownloadLimit json.RawMessage `json:"download_limit"`
 }
 
 func (a routes) patchOrganisation(w http.ResponseWriter, r *http.Request) error {
@@ -126,7 +129,12 @@ func (a routes) patchOrganisation(w http.ResponseWriter, r *http.Request) error 
 		}
 	}
 	if req.StorageLimit != nil {
-		if p.StorageLimit, err = parseStorageLimit(req.StorageLimit); err != nil {
+		if p.StorageLimit, err = parseLimit("storage_limit", req.StorageLimit); err != nil {
+			return err
+		}
+	}
+	if req.DownloadLimit != nil {
+		if p.DownloadLimit, err = parseLimit("download_limit", req.DownloadLimit); err != nil {
 			return err
 		}
 	}
@@ -152,8 +160,8 @@ func parseCap(patch json.RawMessage) (*int64, error) {
 	return size, nil
 }
 
-func parseStorageLimit(patch json.RawMessage) (*int64, error) {
-	limit, err := web.ParseStorageLimit(patch)
+func parseLimit(field string, patch json.RawMessage) (*int64, error) {
+	limit, err := web.ParseLimit(field, patch)
 	if err != nil {
 		return nil, err
 	}

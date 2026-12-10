@@ -24,11 +24,11 @@ Why the admin process is locked down this tightly is explained in [security](../
 
 Three database users carry the [schema split](../architecture/database.md) through to the connection, each handed only to what needs it:
 
-| User                 | Used by                                | Can                                                       |
-| -------------------- | -------------------------------------- | --------------------------------------------------------- |
-| the database owner   | `admin migrate` and `api migrate` only | create and change the schemas                             |
-| `kourou_admin_login` | the admin process                      | read and write the `admin` tables, run `api.used_storage` |
-| `kourou_api_login`   | the API                                | read and write the `api` tables, run `admin.authenticate` |
+| User                 | Used by                                | Can                                                                                  |
+| -------------------- | -------------------------------------- | ------------------------------------------------------------------------------------ |
+| the database owner   | `admin migrate` and `api migrate` only | create and change the schemas                                                        |
+| `kourou_admin_login` | the admin process                      | read and write the `admin` tables, run `api.used_storage` and `api.downloaded_bytes` |
+| `kourou_api_login`   | the API                                | read and write the `api` tables, run `admin.authenticate` and `admin.download_limit` |
 
 To set them up:
 
@@ -58,6 +58,11 @@ Each binary migrates only its own schema, so the API and the admin process upgra
 Each process refuses to start while one of its own migrations is pending, or while the other schema lacks a function it calls, and names the `migrate up` to run, see [database](../architecture/database.md#the-contracts-between-the-services).
 
 ### Release notes
+
+- The monthly download limit release adds a limit to the `admin` schema and a usage table to the `api` schema, so run both `admin migrate up` and `api migrate up` before starting either new binary: the API refuses to start until `admin.download_limit` exists, and the admin process until `api.downloaded_bytes` exists.
+- Every organisation starts with an unlimited download limit, so no download changes until an operator sets one.
+- API replicas save their download totals every few seconds and at shutdown, so stop them gracefully to lose nothing.
+- On shutdown the API waits up to 10 seconds for downloads to finish, then closes the connections still open and saves their bytes.
 
 - The notifications release adds a subscriptions table to the `api` schema, which `api migrate up` applies, and needs no other step.
 - Notifications refuse non-public destinations by default, shared address space (`100.64.0.0/10`) included, so list the ranges of any receiver inside your network in `API_WEBHOOK_ALLOWED_CIDRS`, see [webhooks](../architecture/security.md#webhooks) for the full list.

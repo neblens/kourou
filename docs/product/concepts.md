@@ -67,7 +67,7 @@ Kourou treats the file as opaque and hostile. It checks the SHA-256 the client d
 - A build is accepted only for a runtime and quantization its model declares.
 - A build is uploaded under an existing version.
 - A build file over its organisation's size cap is refused, naming the cap.
-- The size cap is the install's `API_MAX_FILE_SIZE`, 2 GiB by default, unless the operator sets one for the organisation with `kouadm organisations set-cap`, see [configuration](../reference/configuration.md) and [clients](../reference/clients.md).
+- The size cap is the install's `API_MAX_FILE_SIZE`, 2 GiB by default, unless the operator sets one for the organisation with `kouadm limits set <org_id> --file-size`, see [configuration](../reference/configuration.md) and [clients](../reference/clients.md).
 
 ## Uploads
 
@@ -124,6 +124,25 @@ Used storage therefore counts space that is promised as well as space that is fi
 - An upload is also refused when it would exceed the limit of any tag its model carries.
 - Lowering a limit below what is used deletes nothing, and refuses the next upload.
 - Cancelling or sweeping an upload, and deleting a build, version or model, free their space at once.
+
+## Download usage and limits
+
+Each organisation can also be given a monthly download limit by the operator, so one organisation cannot consume the bandwidth of the install. Unlike storage, it counts bytes actually sent, and a limit is checked when a download starts.
+
+- An organisation's downloaded bytes are counted per UTC calendar month, and a byte belongs to the month in which it is written.
+- Every body byte written for a build counts, whether the download is a full `200` or a ranged `206`, and whether it uses a key or a signed link.
+- Error bodies, `HEAD`, `304`, `412` and `416` count nothing.
+- A connection cut mid-file counts the bytes the API wrote to it, which can exceed what the device received by what the network buffers held at the cut.
+- A download limit of `-1` means unlimited, `0` refuses every download, and every organisation, the default one included, starts at `-1`.
+- A new download request, a `Range` resume included, is refused when the month's downloaded bytes have reached the limit, before the file is opened.
+- `HEAD`, and a `GET` whose `If-None-Match` matches the build's ETag, are never refused, since they send no body; a `GET` carrying only `If-Modified-Since` is still checked.
+- A download already streaming finishes even past the limit, so the month's total can exceed it.
+- Totals are counted in memory and saved to the database every few seconds, so what an operator reads lags, and a crash loses at most that delay's worth of bytes.
+- The limit check adds the bytes this replica has not saved yet to the saved total, so only downloads started at the same instant, or on another replica within that delay, can overshoot the limit.
+- Several API replicas add to the same total.
+- A save that fails after it may have reached the database drops its bytes and logs them as possibly lost, so a total can undercount but never counts a byte twice.
+- Lowering a limit below what is downloaded refuses the next download, and a new month starts from 0.
+- The refusal is a `429` whose `Retry-After` is the time until the next UTC month, see [errors](../reference/http-api.md#errors).
 
 ## Subscriptions and notifications
 
