@@ -24,11 +24,11 @@ func (m routes) startBuildUpload(w http.ResponseWriter, r *http.Request, s servi
 		return err
 	}
 	b := model.Build{Runtime: req.Runtime, Quantization: req.Quantization, SHA256: req.SHA256, Size: req.Size}
-	started, err := model.StartBuildUpload(r.Context(), m.Models, m.Storage, s.OrganisationID, fileRef(r), b, m.fileCap(s), s.StorageLimit, req.UploadLifetime)
+	started, err := model.StartBuildUpload(r.Context(), m.Logs, m.Models, m.Storage, s.OrganisationID, fileRef(r), b, m.fileCap(s), s.StorageLimit, req.UploadLifetime)
 	if err != nil {
 		return err
 	}
-	m.writeStarted(w, started)
+	m.writeStarted(w, r, started)
 	return nil
 }
 
@@ -45,7 +45,7 @@ func (m routes) createDownloadLink(w http.ResponseWriter, r *http.Request, s ser
 	if err := model.CheckDownloadLink(r.Context(), m.Models, s.OrganisationID, f, req.Lifetime); err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusCreated, m.downloadLinks.fresh(s.OrganisationID, f, time.Duration(req.Lifetime)*time.Second))
+	web.WriteJSON(w, r, http.StatusCreated, m.downloadLinks.fresh(s.OrganisationID, f, time.Duration(req.Lifetime)*time.Second))
 	return nil
 }
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"go.opentelemetry.io/otel/log"
+
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/server/common/driver/storage/fs"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -13,6 +15,7 @@ type Config struct {
 	Driver string
 	S3     s3.Config
 	Dir    string
+	Logs   log.LoggerProvider
 }
 
 func Open(ctx context.Context, cfg Config) (model.Storage, error) {
@@ -24,7 +27,7 @@ func Open(ctx context.Context, cfg Config) (model.Storage, error) {
 		}
 		return bucket, nil
 	case "fs":
-		dir, err := fs.Open(cfg.Dir)
+		dir, err := fs.Open(ctx, cfg.Logs, cfg.Dir)
 		if err != nil {
 			return nil, err
 		}

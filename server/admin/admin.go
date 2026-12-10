@@ -4,10 +4,15 @@ import (
 	"context"
 	"net/http"
 
+	"go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/web"
 )
+
+const scope = "github.com/neblens/kourou/server/admin"
 
 type Config struct {
 	Addr            string
@@ -17,6 +22,8 @@ type Config struct {
 	Organisations   organisation.Repository
 	ServiceAccounts serviceaccount.Repository
 	RateLimits      RateLimits
+	Logs            log.LoggerProvider
+	Traces          trace.TracerProvider
 }
 
 type RateLimits struct {
@@ -25,6 +32,7 @@ type RateLimits struct {
 
 type Server struct {
 	server *http.Server
+	logger log.Logger
 }
 
 func New(cfg Config) (*Server, error) {
@@ -40,9 +48,9 @@ func New(cfg Config) (*Server, error) {
 		Addr:      cfg.Addr,
 		Handler:   newHandler(cfg, limits),
 		TLSConfig: tlsCfg,
-	}}, nil
+	}, cfg.Logs.Logger(scope)}, nil
 }
 
 func (s *Server) Run(ctx context.Context) error {
-	return web.Serve(ctx, "admin", s.server, func() error { return s.server.ListenAndServeTLS("", "") })
+	return web.Serve(ctx, s.logger, "admin", s.server, func() error { return s.server.ListenAndServeTLS("", "") })
 }

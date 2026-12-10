@@ -3,10 +3,13 @@ package api
 import (
 	"strings"
 	"testing"
+
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestServerStartsWithALongLinkKey(t *testing.T) {
-	if _, err := New(Config{LinkKey: strings.Repeat("k", 32)}); err != nil {
+	if _, err := New(Config{LinkKey: strings.Repeat("k", 32), Logs: lognoop.NewLoggerProvider(), Traces: tracenoop.NewTracerProvider()}); err != nil {
 		t.Fatalf("New = %v, want nil", err)
 	}
 }

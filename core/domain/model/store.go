@@ -5,11 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/log"
+
+	"github.com/neblens/kourou/core/telemetry"
 )
 
 const (
+	scope = "github.com/neblens/kourou/core/domain/model"
+
 	DefaultUploadLifetime = int64(24 * time.Hour / time.Second)
 	minUploadLifetime     = int64(time.Hour / time.Second)
 	maxUploadLifetime     = int64(30 * 24 * time.Hour / time.Second)
@@ -18,9 +24,9 @@ const (
 	maxLinkLifetime       = int64(24 * time.Hour / time.Second)
 )
 
-func abort(ctx context.Context, storage Storage, key, uploadID string) {
+func abort(ctx context.Context, logs log.LoggerProvider, storage Storage, key, uploadID string) {
 	if err := storage.AbortUpload(context.WithoutCancel(ctx), key, uploadID); err != nil {
-		slog.Error("abort upload", "key", key, "error", err)
+		telemetry.Error(ctx, logs.Logger(scope), "abort upload", attribute.String("key", key), telemetry.ErrorAttr(err))
 	}
 }
 

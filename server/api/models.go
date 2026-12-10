@@ -62,7 +62,7 @@ func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceacc
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusCreated, created)
+	web.WriteJSON(w, r, http.StatusCreated, created)
 	return nil
 }
 
@@ -71,7 +71,7 @@ func (m routes) getModel(w http.ResponseWriter, r *http.Request, s serviceaccoun
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, found)
+	web.WriteJSON(w, r, http.StatusOK, found)
 	return nil
 }
 
@@ -84,7 +84,7 @@ func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, models)
+	web.WriteJSON(w, r, http.StatusOK, models)
 	return nil
 }
 
@@ -101,7 +101,7 @@ func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceac
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, versions)
+	web.WriteJSON(w, r, http.StatusOK, versions)
 	return nil
 }
 
@@ -114,7 +114,7 @@ func (m routes) createVersion(w http.ResponseWriter, r *http.Request, s servicea
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusCreated, created)
+	web.WriteJSON(w, r, http.StatusCreated, created)
 	return nil
 }
 
@@ -123,7 +123,7 @@ func (m routes) getVersion(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, found)
+	web.WriteJSON(w, r, http.StatusOK, found)
 	return nil
 }
 
@@ -139,8 +139,8 @@ func (m routes) fileCap(s serviceaccount.Authenticated) int64 {
 	return *cmp.Or(s.MaxFileSize, &m.maxFileSize)
 }
 
-func (m routes) writeStarted(w http.ResponseWriter, started model.UploadStatus) {
-	web.WriteJSON(w, http.StatusCreated, struct {
+func (m routes) writeStarted(w http.ResponseWriter, r *http.Request, started model.UploadStatus) {
+	web.WriteJSON(w, r, http.StatusCreated, struct {
 		ID string `json:"id"`
 		signedLink
 		UploadExpiresAt time.Time `json:"upload_expires_at"`
@@ -153,7 +153,7 @@ func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceac
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, struct {
+	web.WriteJSON(w, r, http.StatusOK, struct {
 		model.UploadStatus
 		signedLink
 	}{status, m.uploadLinks.fresh("", f, uploadLinkLifetime)})
@@ -181,7 +181,7 @@ func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	body := http.MaxBytesReader(w, idleTimeoutBody{r.Body, http.NewResponseController(w), m.idleTimeout}, chunk.Len())
-	receipt, err := model.ReceiveRange(r.Context(), m.Models, m.Storage, fileRef(r), chunk, body)
+	receipt, err := model.ReceiveRange(r.Context(), m.Logs, m.Models, m.Storage, fileRef(r), chunk, body)
 	if err != nil {
 		return err
 	}
@@ -190,7 +190,7 @@ func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	web.WriteJSON(w, http.StatusCreated, receipt.Stored)
+	web.WriteJSON(w, r, http.StatusCreated, receipt.Stored)
 	return nil
 }
 

@@ -3,6 +3,10 @@ package api
 import (
 	"net/http"
 	"time"
+
+	"go.opentelemetry.io/otel/log"
+
+	"github.com/neblens/kourou/server/common/web"
 )
 
 type routes struct {
@@ -13,11 +17,12 @@ type routes struct {
 	downloadLinks links
 	idleTimeout   time.Duration
 	limits        limits
+	logger        log.Logger
 }
 
 func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration, limits limits) http.Handler {
 	mux := http.NewServeMux()
-	rt := routes{cfg, maxFileSize, make(chan struct{}, maxConcurrentUploads), newLinks(cfg.LinkKey, uploadPurpose), newLinks(cfg.LinkKey, downloadPurpose), idleTimeout, limits}
+	rt := routes{cfg, maxFileSize, make(chan struct{}, maxConcurrentUploads), newLinks(cfg.LinkKey, uploadPurpose), newLinks(cfg.LinkKey, downloadPurpose), idleTimeout, limits, cfg.Logs.Logger(scope)}
 	mux.Handle("POST /models", rt.authed(rt.limits.write, rt.createModel))
 	mux.Handle("GET /models", rt.authed(rt.limits.read, rt.listModels))
 	mux.Handle("GET /models/{model_id}", rt.authed(rt.limits.read, rt.getModel))
@@ -47,5 +52,5 @@ func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration, limits
 		w.WriteHeader(http.StatusNoContent)
 	})
 	root.Handle("/", limits.byIP(mux))
-	return root
+	return web.Observe(web.Telemetry{Logs: cfg.Logs, Traces: cfg.Traces, TrustedProxies: limits.trustedProxies, PublicEndpoint: true}, root)
 }

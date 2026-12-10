@@ -28,7 +28,7 @@ func drain(t *testing.T) {
 
 func drainWith(t *testing.T, queue job.Queue, handlers map[string]job.Handler) {
 	t.Helper()
-	if err := job.Drain(context.Background(), queue, time.Minute, handlers); err != nil {
+	if err := job.Drain(context.Background(), testConfig.Logs, queue, time.Minute, handlers); err != nil {
 		t.Fatalf("drain = %v", err)
 	}
 }

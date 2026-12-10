@@ -3,7 +3,6 @@ package migrate
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -43,49 +42,49 @@ func Command(s postgres.Service) *cobra.Command {
 	return migrate
 }
 
-func withDB(s postgres.Service, step func(context.Context, *postgres.DB, postgres.Service) error) func(*cobra.Command, []string) error {
+func withDB(s postgres.Service, step func(context.Context, func(string, ...any), *postgres.DB, postgres.Service) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, _ []string) error {
 		db, err := postgres.Open(cmd.Context(), os.Getenv("DATABASE_URL"), "")
 		if err != nil {
 			return err
 		}
 		defer db.Close()
-		return step(cmd.Context(), db, s)
+		return step(cmd.Context(), cmd.Printf, db, s)
 	}
 }
 
-func up(ctx context.Context, db *postgres.DB, s postgres.Service) error {
+func up(ctx context.Context, printf func(string, ...any), db *postgres.DB, s postgres.Service) error {
 	applied, err := db.Up(ctx, s)
-	return logApplied(s, applied, err)
+	return printApplied(printf, s, applied, err)
 }
 
-func resetMigrations(ctx context.Context, db *postgres.DB, s postgres.Service) error {
+func resetMigrations(ctx context.Context, printf func(string, ...any), db *postgres.DB, s postgres.Service) error {
 	applied, err := db.Reset(ctx, s)
-	return logApplied(s, applied, err)
+	return printApplied(printf, s, applied, err)
 }
 
-func logApplied(s postgres.Service, applied []string, err error) error {
+func printApplied(printf func(string, ...any), s postgres.Service, applied []string, err error) error {
 	for _, name := range applied {
-		slog.Info("migration applied", "schema", s.Schema, "migration", name)
+		printf("migration applied: %s %s\n", s.Schema, name)
 	}
 	if err != nil {
 		return err
 	}
 	if len(applied) == 0 {
-		slog.Info("no pending migration")
+		printf("no pending migration\n")
 	}
 	return nil
 }
 
-func down(ctx context.Context, db *postgres.DB, s postgres.Service) error {
+func down(ctx context.Context, printf func(string, ...any), db *postgres.DB, s postgres.Service) error {
 	reverted, err := db.Down(ctx, s)
 	if err != nil {
 		return err
 	}
 	if reverted == "" {
-		slog.Info("no migration to revert")
+		printf("no migration to revert\n")
 		return nil
 	}
-	slog.Info("migration reverted", "schema", s.Schema, "migration", reverted)
+	printf("migration reverted: %s %s\n", s.Schema, reverted)
 	return nil
 }

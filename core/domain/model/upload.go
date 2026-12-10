@@ -10,6 +10,8 @@ import (
 	"io"
 	"slices"
 	"time"
+
+	"go.opentelemetry.io/otel/log"
 )
 
 const (
@@ -64,7 +66,7 @@ type Receipt struct {
 	Stored   *Build
 }
 
-func ReceiveRange(ctx context.Context, repo Repository, storage Storage, f FileRef, chunk Range, body io.Reader) (Receipt, error) {
+func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, f FileRef, chunk Range, body io.Reader) (Receipt, error) {
 	if !f.valid() {
 		return Receipt{}, ErrNotFound
 	}
@@ -91,7 +93,7 @@ func ReceiveRange(ctx context.Context, repo Repository, storage Storage, f FileR
 	key := f.objectKey(pending.OrganisationID, before.Object)
 	after, sum, err := putChunk(ctx, storage, key, before, chunk.Len(), body)
 	if errors.Is(err, ErrUploadGone) {
-		return Receipt{}, restart(ctx, repo, storage, f, key, before, errRestarted)
+		return Receipt{}, restart(ctx, logs, repo, storage, f, key, before, errRestarted)
 	}
 	if err != nil {
 		return Receipt{}, err
@@ -103,9 +105,9 @@ func ReceiveRange(ctx context.Context, repo Repository, storage Storage, f FileR
 		return Receipt{Received: after.Received}, nil
 	}
 	if sum != pending.SHA256 {
-		return Receipt{}, restart(ctx, repo, storage, f, key, before, ErrChecksumMismatch)
+		return Receipt{}, restart(ctx, logs, repo, storage, f, key, before, ErrChecksumMismatch)
 	}
-	return finish(ctx, repo, storage, f, key, before, after)
+	return finish(ctx, logs, repo, storage, f, key, before, after)
 }
 
 func ChunkFloor(total int64) int64 {
@@ -152,13 +154,13 @@ func putChunk(ctx context.Context, storage Storage, key string, before Upload, s
 	return after, hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func finish(ctx context.Context, repo Repository, storage Storage, f FileRef, key string, before, after Upload) (Receipt, error) {
+func finish(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, f FileRef, key string, before, after Upload) (Receipt, error) {
 	err := storage.CompleteUpload(ctx, key, after.StorageUploadID, after.ETags)
 	if errors.Is(err, ErrChecksumMismatch) {
-		return Receipt{}, restart(ctx, repo, storage, f, key, before, ErrChecksumMismatch)
+		return Receipt{}, restart(ctx, logs, repo, storage, f, key, before, ErrChecksumMismatch)
 	}
 	if errors.Is(err, ErrUploadGone) {
-		return Receipt{}, restart(ctx, repo, storage, f, key, before, errRestarted)
+		return Receipt{}, restart(ctx, logs, repo, storage, f, key, before, errRestarted)
 	}
 	if err != nil {
 		return Receipt{}, err
@@ -189,17 +191,17 @@ func saveProgress(ctx context.Context, repo Repository, f FileRef, from int64, u
 	return fmt.Errorf("%w: next expected byte is %d", ErrWrongOffset, current.Received)
 }
 
-func restart(ctx context.Context, repo Repository, storage Storage, f FileRef, key string, current Upload, then error) error {
+func restart(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, f FileRef, key string, current Upload, then error) error {
 	uploadID, err := storage.CreateUpload(ctx, key)
 	if err != nil {
 		return err
 	}
 	fresh := Upload{Size: current.Size, Object: current.Object, StorageUploadID: uploadID}
 	if err := saveProgress(ctx, repo, f, current.Received, fresh); err != nil {
-		abort(ctx, storage, key, uploadID)
+		abort(ctx, logs, storage, key, uploadID)
 		return err
 	}
-	abort(ctx, storage, key, current.StorageUploadID)
+	abort(ctx, logs, storage, key, current.StorageUploadID)
 	return then
 }
 

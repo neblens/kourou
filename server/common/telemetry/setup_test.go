@@ -1,0 +1,94 @@
+package telemetry
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/neblens/kourou/core/telemetry"
+)
+
+func setup(t *testing.T, cfg Config) (Providers, *bytes.Buffer, func()) {
+	t.Helper()
+	stdout := &bytes.Buffer{}
+	cfg.Service, cfg.Stdout = "kourou-test", stdout
+	providers, shutdown, err := Setup(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("setup = %v", err)
+	}
+	return providers, stdout, func() {
+		if err := shutdown(context.Background()); err != nil {
+			t.Fatalf("shutdown = %v", err)
+		}
+	}
+}
+
+func TestSetupRefusesAnUnknownSetting(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		cfg  Config
+	}{
+		{"unknown logs exporter", Config{LogsExporter: "console,syslog"}},
+		{"unknown traces exporter", Config{TracesExporter: "jaeger"}},
+		{"unknown log level", Config{LogLevel: "verbose"}},
+		{"OTLP over gRPC", Config{LogsExporter: "otlp", OTLPProtocols: map[string]string{"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "grpc"}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, _, err := Setup(context.Background(), tt.cfg); err == nil {
+				t.Fatal("setup accepted it, want an error")
+			}
+		})
+	}
+}
+
+func TestRecordBelowTheLogLevelIsNotExported(t *testing.T) {
+	providers, stdout, shutdown := setup(t, Config{LogLevel: "WARN", LogsExporter: "Console"})
+	defer shutdown()
+	logger := providers.Logs.Logger("test")
+
+	telemetry.Info(context.Background(), logger, "below the level")
+	telemetry.Warn(context.Background(), logger, "at the level")
+
+	if got := stdout.String(); strings.Contains(got, "below the level") || !strings.Contains(got, "at the level") {
+		t.Fatalf("stdout = %s, want only the warning", got)
+	}
+}
+
+func TestOTLPAndConsoleBothReceiveEachRecord(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
+	providers, stdout, shutdown := setup(t, Config{LogsExporter: "otlp,console"})
+
+	telemetry.Info(context.Background(), providers.Logs.Logger("test"), "to both")
+	shutdown()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(paths) != 1 || paths[0] != "/v1/logs" || !strings.Contains(stdout.String(), "to both") {
+		t.Fatalf("collector paths = %v, stdout = %s, want the record at /v1/logs and on stdout", paths, stdout)
+	}
+}
+
+func TestNoExporterPrintsNothingYetIssuesTraceIDs(t *testing.T) {
+	providers, stdout, shutdown := setup(t, Config{LogsExporter: "none", TracesExporter: "none"})
+
+	_, span := providers.Traces.Tracer("test").Start(context.Background(), "request")
+	telemetry.Info(context.Background(), providers.Logs.Logger("test"), "silent")
+	span.End()
+	shutdown()
+
+	if !span.SpanContext().TraceID().IsValid() || stdout.Len() != 0 {
+		t.Fatalf("trace ID = %s, stdout = %s, want a trace ID and no output", span.SpanContext().TraceID(), stdout)
+	}
+}

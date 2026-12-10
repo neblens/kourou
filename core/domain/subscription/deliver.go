@@ -37,10 +37,11 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 		if err := json.Unmarshal(n.Event, &event); err != nil {
 			return fmt.Errorf("decode event: %w", err)
 		}
-		if err := notify(ctx, repo, client, j.OrganisationID, n, event.ID, now()); err != nil {
-			return retryOrDrop(err, event.CreatedAt, j.Attempts, now())
+		err := notify(ctx, repo, client, j.OrganisationID, n, event.ID, now())
+		if err == nil {
+			return nil
 		}
-		return nil
+		return retryOrDrop(fmt.Errorf("subscription %s, event %s: %w", n.SubscriptionID, event.ID, err), event.CreatedAt, j.Attempts, now())
 	}
 }
 

@@ -21,7 +21,7 @@ func (m routes) createSubscription(w http.ResponseWriter, r *http.Request, s ser
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusCreated, created)
+	web.WriteJSON(w, r, http.StatusCreated, created)
 	return nil
 }
 
@@ -30,7 +30,7 @@ func (m routes) listSubscriptions(w http.ResponseWriter, r *http.Request, s serv
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, list)
+	web.WriteJSON(w, r, http.StatusOK, list)
 	return nil
 }
 

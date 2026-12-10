@@ -46,16 +46,21 @@ func parsePrefix(s string) (netip.Prefix, error) {
 }
 
 func ClientIP(r *http.Request, trusted []netip.Prefix) netip.Prefix {
-	peer, _ := netip.ParseAddrPort(r.RemoteAddr)
-	client := peer.Addr().Unmap()
-	if isTrusted(client, trusted) {
-		client = forwardedClient(r.Header.Values("X-Forwarded-For"), trusted, client)
-	}
+	client := clientAddr(r, trusted)
 	if client.Is6() {
 		prefix, _ := client.Prefix(ipv6ClientBits)
 		return prefix
 	}
 	return netip.PrefixFrom(client, client.BitLen())
+}
+
+func clientAddr(r *http.Request, trusted []netip.Prefix) netip.Addr {
+	peer, _ := netip.ParseAddrPort(r.RemoteAddr)
+	client := peer.Addr().Unmap()
+	if isTrusted(client, trusted) {
+		client = forwardedClient(r.Header.Values("X-Forwarded-For"), trusted, client)
+	}
+	return client
 }
 
 func forwardedClient(headers []string, trusted []netip.Prefix, peer netip.Addr) netip.Addr {

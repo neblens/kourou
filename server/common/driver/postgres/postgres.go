@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
@@ -41,7 +42,9 @@ func (db *DB) ServiceAccounts() serviceaccount.Repository { return serviceAccoun
 
 func (db *DB) Authenticator() serviceaccount.Authenticator { return serviceAccounts{db.pool} }
 
-func (db *DB) Models() model.Repository { return models{db.pool} }
+func (db *DB) Models(logs log.LoggerProvider) model.Repository {
+	return models{db.pool, logs.Logger("github.com/neblens/kourou/server/common/driver/postgres")}
+}
 
 func (db *DB) Jobs() job.Queue { return jobs{db.pool} }
 

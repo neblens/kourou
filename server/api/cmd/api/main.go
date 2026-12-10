@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,34 +14,45 @@ import (
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
 	"github.com/neblens/kourou/server/common/migrate"
+	otelsetup "github.com/neblens/kourou/server/common/telemetry"
 )
 
 const defaultPort = "3100"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := newRootCommand().ExecuteContext(ctx)
+	code := otelsetup.Run(ctx, otelsetup.Config{
+		Service:        "kourou-api",
+		LogLevel:       os.Getenv("LOG_LEVEL"),
+		LogsExporter:   os.Getenv("OTEL_LOGS_EXPORTER"),
+		TracesExporter: os.Getenv("OTEL_TRACES_EXPORTER"),
+		OTLPProtocols: map[string]string{
+			"OTEL_EXPORTER_OTLP_PROTOCOL":        os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL"),
+			"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL":   os.Getenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL"),
+			"OTEL_EXPORTER_OTLP_TRACES_PROTOCOL": os.Getenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"),
+		},
+		Stdout: os.Stdout,
+	}, func(ctx context.Context, providers otelsetup.Providers) error {
+		return newRootCommand(providers).ExecuteContext(ctx)
+	})
 	stop()
-	if err != nil {
-		slog.Error("api stopped", "error", err)
-		os.Exit(1)
-	}
+	os.Exit(code)
 }
 
-func newRootCommand() *cobra.Command {
+func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "api",
 		Short:         "Serve the API",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context()) },
+		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context(), providers) },
 	}
 	root.AddCommand(migrate.Command(postgres.API))
 	return root
 }
 
-func serve(ctx context.Context) error {
+func serve(ctx context.Context, providers otelsetup.Providers) error {
 	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"), postgres.API)
 	if err != nil {
 		return err
@@ -57,7 +67,8 @@ func serve(ctx context.Context) error {
 			AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
 			SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
 		},
-		Dir: os.Getenv("STORAGE_DIR"),
+		Dir:  os.Getenv("STORAGE_DIR"),
+		Logs: providers.Logs,
 	})
 	if err != nil {
 		return err
@@ -76,10 +87,12 @@ func serve(ctx context.Context) error {
 			Link:     os.Getenv("RATE_LIMIT_LINK"),
 		},
 		ServiceAccounts: db.Authenticator(),
-		Models:          db.Models(),
+		Models:          db.Models(providers.Logs),
 		Storage:         store,
 		Jobs:            db.Jobs(),
 		Subscriptions:   db.Subscriptions(),
+		Logs:            providers.Logs,
+		Traces:          providers.Traces,
 	})
 	if err != nil {
 		return err

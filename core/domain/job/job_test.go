@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/log/noop"
 )
 
 type oneJobQueue struct {
@@ -34,7 +36,7 @@ func (q *oneJobQueue) Release(context.Context, string) error { return nil }
 func drainFailing(t *testing.T, cause error) *oneJobQueue {
 	t.Helper()
 	q := &oneJobQueue{job: Job{ID: "job", Kind: "kind", Attempts: 1}}
-	err := Drain(context.Background(), q, time.Minute, map[string]Handler{"kind": func(context.Context, Job) error { return cause }})
+	err := Drain(context.Background(), noop.NewLoggerProvider(), q, time.Minute, map[string]Handler{"kind": func(context.Context, Job) error { return cause }})
 	if err != nil {
 		t.Fatalf("drain = %v", err)
 	}

@@ -24,7 +24,7 @@ func newHandler(cfg Config, limits limits) http.Handler {
 	mux.Handle("POST /admin/organisations/{org_id}/service-accounts", rt.requireCert(rt.limits.write, rt.registerServiceAccount))
 	mux.Handle("GET /admin/organisations/{org_id}/service-accounts", rt.requireCert(rt.limits.read, rt.listServiceAccounts))
 	mux.Handle("DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}", rt.requireCert(rt.limits.write, rt.withdrawServiceAccount))
-	return mux
+	return web.Observe(web.Telemetry{Logs: cfg.Logs, Traces: cfg.Traces}, mux)
 }
 
 func (a routes) requireCert(tier web.Tier, next func(w http.ResponseWriter, r *http.Request) error) http.Handler {
@@ -33,7 +33,9 @@ func (a routes) requireCert(tier web.Tier, next func(w http.ResponseWriter, r *h
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		if a.limits.certificates.Refuse(w, r, tier, fingerprint(r.TLS.PeerCertificates[0].Raw)) {
+		client := r.TLS.PeerCertificates[0]
+		web.Identify(r.Context(), web.Caller{ClientCert: client.Subject.String()})
+		if a.limits.certificates.Refuse(w, r, tier, fingerprint(client.Raw)) {
 			return
 		}
 		if err := next(w, r); err != nil {
@@ -51,7 +53,7 @@ func (a routes) createOrganisation(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusCreated, o)
+	web.WriteJSON(w, r, http.StatusCreated, o)
 	return nil
 }
 
@@ -60,7 +62,7 @@ func (a routes) listOrganisations(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, organisations)
+	web.WriteJSON(w, r, http.StatusOK, organisations)
 	return nil
 }
 
@@ -77,7 +79,7 @@ func (a routes) registerServiceAccount(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusCreated, serviceaccount.Registered{ServiceAccount: s, Key: key})
+	web.WriteJSON(w, r, http.StatusCreated, serviceaccount.Registered{ServiceAccount: s, Key: key})
 	return nil
 }
 
@@ -90,7 +92,7 @@ func (a routes) listServiceAccounts(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, serviceAccounts)
+	web.WriteJSON(w, r, http.StatusOK, serviceAccounts)
 	return nil
 }
 
@@ -132,7 +134,7 @@ func (a routes) patchOrganisation(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, o)
+	web.WriteJSON(w, r, http.StatusOK, o)
 	return nil
 }
 

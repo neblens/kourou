@@ -7,14 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"uuid"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/log"
+
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/telemetry"
 )
 
 const (
@@ -27,13 +30,15 @@ const (
 )
 
 type Dir struct {
-	root *os.Root
+	root   *os.Root
+	logger log.Logger
 }
 
-func Open(dir string) (*Dir, error) {
+func Open(ctx context.Context, logs log.LoggerProvider, dir string) (*Dir, error) {
 	if dir == "" {
 		return nil, errors.New("storage directory is empty")
 	}
+	logger := logs.Logger("github.com/neblens/kourou/server/common/driver/storage/fs")
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return nil, fmt.Errorf("create storage directory: %w", err)
 	}
@@ -42,12 +47,12 @@ func Open(dir string) (*Dir, error) {
 		return nil, fmt.Errorf("open storage directory: %w", err)
 	}
 	if err := root.RemoveAll(trashDir); err != nil {
-		slog.Warn("empty storage trash", "error", err)
+		telemetry.Warn(ctx, logger, "empty storage trash", telemetry.ErrorAttr(err))
 	}
 	if err := root.MkdirAll(trashDir, dirPerm); err != nil {
 		return nil, fmt.Errorf("create storage trash: %w", err)
 	}
-	return &Dir{root: root}, nil
+	return &Dir{root: root, logger: logger}, nil
 }
 
 func (d *Dir) CreateUpload(_ context.Context, _ string) (string, error) {
@@ -99,7 +104,7 @@ func (d *Dir) CompleteUpload(ctx context.Context, key, uploadID string, etags []
 		return fmt.Errorf("complete upload: %w", err)
 	}
 	if err := d.discard(upload); err != nil {
-		slog.Warn("remove completed upload", "upload", uploadID, "error", err)
+		telemetry.Warn(ctx, d.logger, "remove completed upload", attribute.String("upload", uploadID), telemetry.ErrorAttr(err))
 	}
 	return nil
 }

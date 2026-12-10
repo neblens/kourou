@@ -23,6 +23,8 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -84,12 +86,14 @@ func setup(ctx context.Context, url string) error {
 	testConfig = Config{
 		LinkKey:         testLinkKey,
 		ServiceAccounts: db.Authenticator(),
-		Models:          db.Models(),
+		Models:          db.Models(lognoop.NewLoggerProvider()),
 		Storage:         bucket,
 		Jobs:            db.Jobs(),
 		Subscriptions:   db.Subscriptions(),
 		MaxFileSize:     strconv.Itoa(testMaxFileSize),
 		RateLimits:      RateLimits{IP: "off"},
+		Logs:            lognoop.NewLoggerProvider(),
+		Traces:          tracenoop.NewTracerProvider(),
 	}
 	tlsReceiver := httptest.NewTLSServer(http.NotFoundHandler())
 	testWebhookRoots = x509.NewCertPool()
