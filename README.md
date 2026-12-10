@@ -9,14 +9,13 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - [docs/user/api-cli.md](docs/user/api-cli.md) and [docs/user/api-go.md](docs/user/api-go.md): storing models with the `kourou` CLI or the Go library.
 - [docs/user/admin-cli.md](docs/user/admin-cli.md) and [docs/user/admin-go.md](docs/user/admin-go.md): administering an install with the `kouadm` CLI or the Go admin library.
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): how to run a real install.
-- [Product backlog](https://app.notion.com/p/42be2309ac1c81bcb647e8f7e8593532) (Notion): the features, shaped as pitches.
 
 ## Start the API in the dev container
 
 The dev container starts from the [neblens `go` image](https://github.com/neblens/devcontainers/blob/main/images/go/readme.md) and brings Go, golangci-lint, Claude Code, the GitHub CLI, two Postgres servers (dev and test) and SeaweedFS as S3 storage.
 
 1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
-2. Export `CONTEXT7_API_KEY` in your host shell profile, since VS Code passes it to the container's Context7 MCP server at launch.
+2. If you use Claude Code, export `CONTEXT7_API_KEY` in your host shell profile: `.mcp.json` sends it to the remote Context7 MCP server, whose lookups fail without it.
 3. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
 4. The first time the container starts, log in to GitHub with `gh auth login`.
 5. In the container terminal, create the schema, then start the API:
@@ -99,6 +98,10 @@ Run `make` alone to list every command.
 ## Layout
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#layout).
+
+## Contributing
+
+Issues are welcome, and only collaborators can open a pull request: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

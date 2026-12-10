@@ -7,6 +7,7 @@ Applies to all rules, agents, skills, docs, and prose in this repo.
 - No em dashes.
 - Prefer a list to a paragraph: a rule is a bullet, cheaper to load and harder to half-follow.
 - Never hard-wrap a sentence across lines, however long the bullet; the editor soft-wraps it.
+- Name a backlog card by its title only.
 
 ## Editing a rule, agent, or skill
 

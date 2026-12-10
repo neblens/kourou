@@ -43,10 +43,9 @@ paths:
 
 ## Comments
 
-A comment ships only from the `cleanup-comments` keep table, and every other comment is a defect the `code-quality-reviewer` blocks on.
+A comment ships only as one of the four kinds below, and every other comment is a defect the `code-quality-reviewer` blocks on.
 
-- A changeset adds no comment outside that table.
-- The four that ship: a business rule the code cannot state, a `shortcut:` marker, a temporary TODO or out-of-scope note, a tool directive.
+- The four that ship: a business rule the code cannot state, a `shortcut:` marker, a temporary TODO or out-of-scope note, a tool directive, whose removal changes behavior (e.g. `//nolint`, `//go:build`, `//go:generate`, `//go:embed`).
 - A TODO ships only as temporary, naming the work that deletes it, never as documentation nobody will remove.
 - Everything else goes, a non-obvious why, a library quirk, a workaround's cause and a warning against a future mistake included.
 - One or two lines, for a human, never narration, never the what or the how.
