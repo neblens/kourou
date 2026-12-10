@@ -1,0 +1,9 @@
+{
+	"name": "kourou",
+	"private": true,
+	"packageManager": "pnpm@12.28.0",
+	"devDependencies": {
+		"@biomejs/biome": "catalog:",
+		"turbo": "catalog:"
+	}
+}

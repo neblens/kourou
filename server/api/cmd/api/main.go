@@ -22,10 +22,11 @@ const defaultPort = "3100"
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := otelsetup.Run(ctx, otelsetup.Config{
-		Service:        "kourou-api",
-		LogLevel:       os.Getenv("LOG_LEVEL"),
-		LogsExporter:   os.Getenv("OTEL_LOGS_EXPORTER"),
-		TracesExporter: os.Getenv("OTEL_TRACES_EXPORTER"),
+		Service:         "kourou-api",
+		LogLevelSetting: "API_LOG_LEVEL",
+		LogLevel:        os.Getenv("API_LOG_LEVEL"),
+		LogsExporter:    os.Getenv("OTEL_LOGS_EXPORTER"),
+		TracesExporter:  os.Getenv("OTEL_TRACES_EXPORTER"),
 		OTLPProtocols: map[string]string{
 			"OTEL_EXPORTER_OTLP_PROTOCOL":        os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL"),
 			"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL":   os.Getenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL"),
@@ -53,38 +54,38 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"), postgres.API)
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("API_DATABASE_URL"), postgres.API)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 	store, err := storage.Open(ctx, storage.Config{
-		Driver: os.Getenv("STORAGE_DRIVER"),
+		Driver: os.Getenv("API_STORAGE_DRIVER"),
 		S3: s3.Config{
-			Endpoint:        os.Getenv("S3_ENDPOINT"),
-			Region:          os.Getenv("S3_REGION"),
-			Bucket:          os.Getenv("S3_BUCKET"),
-			AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
-			SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
+			Endpoint:        os.Getenv("API_S3_ENDPOINT"),
+			Region:          os.Getenv("API_S3_REGION"),
+			Bucket:          os.Getenv("API_S3_BUCKET"),
+			AccessKeyID:     os.Getenv("API_S3_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("API_S3_SECRET_ACCESS_KEY"),
 		},
-		Dir:  os.Getenv("STORAGE_DIR"),
+		Dir:  os.Getenv("API_STORAGE_DIR"),
 		Logs: providers.Logs,
 	})
 	if err != nil {
 		return err
 	}
 	server, err := api.New(api.Config{
-		Addr:                ":" + cmp.Or(os.Getenv("PORT"), defaultPort),
-		LinkKey:             os.Getenv("LINK_KEY"),
-		MaxFileSize:         os.Getenv("MAX_FILE_SIZE"),
-		TrustedProxies:      os.Getenv("TRUSTED_PROXIES"),
-		WebhookAllowedCIDRs: os.Getenv("WEBHOOK_ALLOWED_CIDRS"),
+		Addr:                ":" + cmp.Or(os.Getenv("API_PORT"), defaultPort),
+		LinkKey:             os.Getenv("API_LINK_KEY"),
+		MaxFileSize:         os.Getenv("API_MAX_FILE_SIZE"),
+		TrustedProxies:      os.Getenv("API_TRUSTED_PROXIES"),
+		WebhookAllowedCIDRs: os.Getenv("API_WEBHOOK_ALLOWED_CIDRS"),
 		RateLimits: api.RateLimits{
-			IP:       os.Getenv("RATE_LIMIT_IP"),
-			Read:     os.Getenv("RATE_LIMIT_READ"),
-			Write:    os.Getenv("RATE_LIMIT_WRITE"),
-			Transfer: os.Getenv("RATE_LIMIT_TRANSFER"),
-			Link:     os.Getenv("RATE_LIMIT_LINK"),
+			IP:       os.Getenv("API_RATE_LIMIT_IP"),
+			Read:     os.Getenv("API_RATE_LIMIT_READ"),
+			Write:    os.Getenv("API_RATE_LIMIT_WRITE"),
+			Transfer: os.Getenv("API_RATE_LIMIT_TRANSFER"),
+			Link:     os.Getenv("API_RATE_LIMIT_LINK"),
 		},
 		ServiceAccounts: db.Authenticator(),
 		Models:          db.Models(providers.Logs),

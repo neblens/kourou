@@ -21,17 +21,17 @@ func TestServerRefusesToStart(t *testing.T) {
 		cfg  Config
 		want string
 	}{
-		{"link key under 32 characters", Config{LinkKey: strings.Repeat("k", 31)}, "LINK_KEY"},
-		{"invalid MAX_FILE_SIZE", Config{LinkKey: linkKey, MaxFileSize: "1MiB"}, "MAX_FILE_SIZE"},
-		{"zero RATE_LIMIT_IP", Config{LinkKey: linkKey, RateLimits: RateLimits{IP: "0/m"}}, "RATE_LIMIT_IP"},
-		{"negative RATE_LIMIT_READ", Config{LinkKey: linkKey, RateLimits: RateLimits{Read: "-1/m"}}, "RATE_LIMIT_READ"},
-		{"RATE_LIMIT_WRITE per day", Config{LinkKey: linkKey, RateLimits: RateLimits{Write: "5/d"}}, "RATE_LIMIT_WRITE"},
-		{"RATE_LIMIT_TRANSFER not a rate", Config{LinkKey: linkKey, RateLimits: RateLimits{Transfer: "abc"}}, "RATE_LIMIT_TRANSFER"},
-		{"RATE_LIMIT_LINK without a period", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5"}}, "RATE_LIMIT_LINK"},
-		{"RATE_LIMIT_LINK over zero minutes", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5/0m"}}, "RATE_LIMIT_LINK"},
-		{"RATE_LIMIT_IP finer than a nanosecond", Config{LinkKey: linkKey, RateLimits: RateLimits{IP: "2000000000/s"}}, "RATE_LIMIT_IP"},
-		{"TRUSTED_PROXIES not an address", Config{LinkKey: linkKey, TrustedProxies: "10.0.0.0/8, proxy"}, "TRUSTED_PROXIES"},
-		{"WEBHOOK_ALLOWED_CIDRS not a range", Config{LinkKey: linkKey, WebhookAllowedCIDRs: "127.0.0.0/8, internal"}, "WEBHOOK_ALLOWED_CIDRS"},
+		{"link key under 32 characters", Config{LinkKey: strings.Repeat("k", 31)}, "API_LINK_KEY"},
+		{"invalid API_MAX_FILE_SIZE", Config{LinkKey: linkKey, MaxFileSize: "1MiB"}, "API_MAX_FILE_SIZE"},
+		{"zero API_RATE_LIMIT_IP", Config{LinkKey: linkKey, RateLimits: RateLimits{IP: "0/m"}}, "API_RATE_LIMIT_IP"},
+		{"negative API_RATE_LIMIT_READ", Config{LinkKey: linkKey, RateLimits: RateLimits{Read: "-1/m"}}, "API_RATE_LIMIT_READ"},
+		{"API_RATE_LIMIT_WRITE per day", Config{LinkKey: linkKey, RateLimits: RateLimits{Write: "5/d"}}, "API_RATE_LIMIT_WRITE"},
+		{"API_RATE_LIMIT_TRANSFER not a rate", Config{LinkKey: linkKey, RateLimits: RateLimits{Transfer: "abc"}}, "API_RATE_LIMIT_TRANSFER"},
+		{"API_RATE_LIMIT_LINK without a period", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5"}}, "API_RATE_LIMIT_LINK"},
+		{"API_RATE_LIMIT_LINK over zero minutes", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5/0m"}}, "API_RATE_LIMIT_LINK"},
+		{"API_RATE_LIMIT_IP finer than a nanosecond", Config{LinkKey: linkKey, RateLimits: RateLimits{IP: "2000000000/s"}}, "API_RATE_LIMIT_IP"},
+		{"API_TRUSTED_PROXIES not an address", Config{LinkKey: linkKey, TrustedProxies: "10.0.0.0/8, proxy"}, "API_TRUSTED_PROXIES"},
+		{"API_WEBHOOK_ALLOWED_CIDRS not a range", Config{LinkKey: linkKey, WebhookAllowedCIDRs: "127.0.0.0/8, internal"}, "API_WEBHOOK_ALLOWED_CIDRS"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

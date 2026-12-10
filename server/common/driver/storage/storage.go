@@ -33,6 +33,6 @@ func Open(ctx context.Context, cfg Config) (model.Storage, error) {
 		}
 		return dir, nil
 	default:
-		return nil, fmt.Errorf("STORAGE_DRIVER %q is unknown: use s3 or fs", cfg.Driver)
+		return nil, fmt.Errorf("storage driver %q is unknown: use s3 or fs", cfg.Driver)
 	}
 }

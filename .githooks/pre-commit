@@ -3,26 +3,31 @@ set -ef
 IFS='
 '
 
-files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.go')
+files=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(go|[cm]?[jt]sx?|jsonc?|css|scss|graphql|gql|html?|svg|astro|vue|svelte|md|ya?ml)$' || true)
 [ -n "$files" ] || exit 0
-
 unstaged=$(git diff --name-only -- $files)
 if [ -n "$unstaged" ]; then
-	echo "pre-commit: stage or stash the unstaged changes of these Go files first, so fixes never stage them:" >&2
+	echo "pre-commit: stage or stash the unstaged changes of these files first, so fixes never stage them:" >&2
 	echo "$unstaged" >&2
 	exit 1
 fi
 
-index=$(mktemp -d)
-patch=$(mktemp)
-trap 'rm -rf "$index" "$patch"' EXIT
-git checkout-index --all --prefix="$index/"
-git diff --cached -- $files >"$patch"
+gofiles=$(printf '%s\n' "$files" | grep '\.go$' || true)
+if [ -n "$gofiles" ]; then
+	index=$(mktemp -d)
+	patch=$(mktemp)
+	trap 'rm -rf "$index" "$patch"' EXIT
+	git checkout-index --all --prefix="$index/"
+	git diff --cached -- $gofiles >"$patch"
 
-(
-	cd "$index"
-	gofmt -w $files
-	golangci-lint run --fix --new-from-patch="$patch" --whole-files $(for f in $files; do echo "./$(dirname "$f")"; done | sort -u)
-)
-for f in $files; do cp "$index/$f" "$f"; done
+	(
+		cd "$index"
+		gofmt -w $gofiles
+		golangci-lint run --fix --new-from-patch="$patch" --whole-files $(for f in $gofiles; do echo "./$(dirname "$f")"; done | sort -u)
+	)
+	for f in $gofiles; do cp "$index/$f" "$f"; done
+fi
+
+others=$(printf '%s\n' "$files" | grep -v '\.go$' || true)
+[ -z "$others" ] || pnpm exec biome check --write --no-errors-on-unmatched $others
 git add -- $files

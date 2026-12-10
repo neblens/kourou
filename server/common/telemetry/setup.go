@@ -27,12 +27,13 @@ const (
 )
 
 type Config struct {
-	Service        string
-	LogLevel       string
-	LogsExporter   string
-	TracesExporter string
-	OTLPProtocols  map[string]string
-	Stdout         io.Writer
+	Service         string
+	LogLevelSetting string
+	LogLevel        string
+	LogsExporter    string
+	TracesExporter  string
+	OTLPProtocols   map[string]string
+	Stdout          io.Writer
 }
 
 type Providers struct {
@@ -41,7 +42,7 @@ type Providers struct {
 }
 
 func Setup(ctx context.Context, cfg Config) (Providers, func(context.Context) error, error) {
-	level, err := parseLevel(cfg.LogLevel)
+	level, err := parseLevel(cfg.LogLevelSetting, cfg.LogLevel)
 	if err != nil {
 		return Providers{}, nil, err
 	}
@@ -106,7 +107,7 @@ func parseExporters(setting, value, fallback string) ([]string, error) {
 }
 
 func serviceResource(ctx context.Context, service string) (*resource.Resource, error) {
-	res, err := resource.New(ctx, resource.WithTelemetrySDK(), resource.WithAttributes(semconv.ServiceName(service)), resource.WithFromEnv())
+	res, err := resource.New(ctx, resource.WithTelemetrySDK(), resource.WithFromEnv(), resource.WithAttributes(semconv.ServiceName(service)))
 	if err != nil {
 		return nil, fmt.Errorf("telemetry resource: %w", err)
 	}

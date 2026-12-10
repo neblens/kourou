@@ -1,0 +1,13 @@
+{
+	"$schema": "./node_modules/turbo/schema.json",
+	"futureFlags": {
+		"experimentalGoWorkspaces": true
+	},
+	"envMode": "loose",
+	"tasks": {
+		"dev": {
+			"cache": false,
+			"persistent": true
+		}
+	}
+}

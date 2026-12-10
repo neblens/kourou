@@ -19,7 +19,7 @@ const (
 )
 
 var (
-	errPrivateDestination = errors.New("destination address is private and outside WEBHOOK_ALLOWED_CIDRS")
+	errPrivateDestination = errors.New("destination address is private and outside API_WEBHOOK_ALLOWED_CIDRS")
 
 	nonPublicRanges = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/8"),

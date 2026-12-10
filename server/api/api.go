@@ -62,7 +62,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	allowed, err := web.ParsePrefixes(cfg.WebhookAllowedCIDRs)
 	if err != nil {
-		return nil, fmt.Errorf("WEBHOOK_ALLOWED_CIDRS: %w", err)
+		return nil, fmt.Errorf("API_WEBHOOK_ALLOWED_CIDRS: %w", err)
 	}
 	limits, err := newLimits(cfg)
 	if err != nil {
@@ -73,14 +73,14 @@ func New(cfg Config) (*Server, error) {
 
 func preflight(cfg Config) (int64, error) {
 	if cfg.LinkKey == "" {
-		return 0, errors.New("LINK_KEY is not set")
+		return 0, errors.New("API_LINK_KEY is not set")
 	}
 	if len(cfg.LinkKey) < minLinkKeyLength {
-		return 0, fmt.Errorf("LINK_KEY must be at least %d characters", minLinkKeyLength)
+		return 0, fmt.Errorf("API_LINK_KEY must be at least %d characters", minLinkKeyLength)
 	}
 	size, err := organisation.ParseDefaultCap(cfg.MaxFileSize)
 	if err != nil {
-		return 0, fmt.Errorf("MAX_FILE_SIZE: %w", err)
+		return 0, fmt.Errorf("API_MAX_FILE_SIZE: %w", err)
 	}
 	return size, nil
 }

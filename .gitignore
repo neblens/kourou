@@ -9,3 +9,5 @@
 /bin/
 /.certs/
 __pycache__/
+node_modules/
+.turbo/

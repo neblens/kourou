@@ -13,7 +13,7 @@ import (
 )
 
 func TestCommandsRejectedBeforeTouchingTheDatabase(t *testing.T) {
-	t.Setenv("DATABASE_URL", "://unreachable")
+	t.Setenv("MIGRATE_DATABASE_URL", "://unreachable")
 	cases := []struct {
 		name string
 		args []string

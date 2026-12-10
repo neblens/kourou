@@ -20,10 +20,11 @@ const defaultPort = "3101"
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := otelsetup.Run(ctx, otelsetup.Config{
-		Service:        "kourou-admin",
-		LogLevel:       os.Getenv("LOG_LEVEL"),
-		LogsExporter:   os.Getenv("OTEL_LOGS_EXPORTER"),
-		TracesExporter: os.Getenv("OTEL_TRACES_EXPORTER"),
+		Service:         "kourou-admin",
+		LogLevelSetting: "ADMIN_LOG_LEVEL",
+		LogLevel:        os.Getenv("ADMIN_LOG_LEVEL"),
+		LogsExporter:    os.Getenv("OTEL_LOGS_EXPORTER"),
+		TracesExporter:  os.Getenv("OTEL_TRACES_EXPORTER"),
 		OTLPProtocols: map[string]string{
 			"OTEL_EXPORTER_OTLP_PROTOCOL":        os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL"),
 			"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL":   os.Getenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL"),
@@ -51,7 +52,7 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("DATABASE_URL"), postgres.Admin)
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("ADMIN_DATABASE_URL"), postgres.Admin)
 	if err != nil {
 		return err
 	}

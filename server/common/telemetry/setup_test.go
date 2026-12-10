@@ -31,15 +31,16 @@ func TestSetupRefusesAnUnknownSetting(t *testing.T) {
 	for _, tt := range []struct {
 		name string
 		cfg  Config
+		want string
 	}{
-		{"unknown logs exporter", Config{LogsExporter: "console,syslog"}},
-		{"unknown traces exporter", Config{TracesExporter: "jaeger"}},
-		{"unknown log level", Config{LogLevel: "verbose"}},
-		{"OTLP over gRPC", Config{LogsExporter: "otlp", OTLPProtocols: map[string]string{"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "grpc"}}},
+		{"unknown logs exporter", Config{LogsExporter: "console,syslog"}, "OTEL_LOGS_EXPORTER"},
+		{"unknown traces exporter", Config{TracesExporter: "jaeger"}, "OTEL_TRACES_EXPORTER"},
+		{"unknown log level", Config{LogLevelSetting: "ADMIN_LOG_LEVEL", LogLevel: "verbose"}, "ADMIN_LOG_LEVEL"},
+		{"OTLP over gRPC", Config{LogsExporter: "otlp", OTLPProtocols: map[string]string{"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "grpc"}}, "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, _, err := Setup(context.Background(), tt.cfg); err == nil {
-				t.Fatal("setup accepted it, want an error")
+			if _, _, err := Setup(context.Background(), tt.cfg); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("setup = %v, want an error naming %s", err, tt.want)
 			}
 		})
 	}
@@ -55,6 +56,19 @@ func TestRecordBelowTheLogLevelIsNotExported(t *testing.T) {
 
 	if got := stdout.String(); strings.Contains(got, "below the level") || !strings.Contains(got, "at the level") {
 		t.Fatalf("stdout = %s, want only the warning", got)
+	}
+}
+
+func TestEnvironmentCannotRenameTheService(t *testing.T) {
+	t.Setenv("OTEL_SERVICE_NAME", "shared")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "service.name=shared,deployment.environment=dev")
+	providers, stdout, shutdown := setup(t, Config{LogsExporter: "console"})
+
+	telemetry.Info(context.Background(), providers.Logs.Logger("test"), "named")
+	shutdown()
+
+	if got := stdout.String(); !strings.Contains(got, `"service.name":"kourou-test"`) || !strings.Contains(got, `"deployment.environment":"dev"`) {
+		t.Fatalf("stdout = %s, want service.name kourou-test and the environment's other attributes", got)
 	}
 }
 

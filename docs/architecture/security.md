@@ -37,10 +37,10 @@ The API and the admin process run separately, with separate database roles and s
 
 Devices and site relays never hold a key. A client with a key mints a short-lived signed link, and hands it to the device. The link rules (one file, lifetimes, checked when the transfer starts, kept after a withdrawal) are in [signed links](../product/concepts.md#signed-links); this section covers how they are enforced.
 
-- An upload link signs the file's canonical path and its expiry, with one key derived from `LINK_KEY`.
-- A download link signs the file's path, the organisation and the expiry, with a second key derived from `LINK_KEY`.
+- An upload link signs the file's canonical path and its expiry, with one key derived from `API_LINK_KEY`.
+- A download link signs the file's path, the organisation and the expiry, with a second key derived from `API_LINK_KEY`.
 - Two derived keys mean an upload link can never open a download, and the reverse.
-- Rotating `LINK_KEY` voids every open link at once.
+- Rotating `API_LINK_KEY` voids every open link at once.
 
 ## The admin API
 
@@ -55,7 +55,7 @@ Issuing, revoking and loading certificates is covered in [deployment.md](../oper
 
 ## Webhooks
 
-A webhook URL is chosen by a client, so it could point at an internal service or a cloud metadata endpoint (server-side request forgery). The API therefore refuses, at connect time, any destination on a non-public address: private, loopback, link-local, shared, reserved, multicast, unspecified, or a NAT64 or 6to4 address embedding one. Checking at connect time, rather than when the URL is saved, also stops DNS rebinding. An operator opens specific ranges with `WEBHOOK_ALLOWED_CIDRS`, see [configuration.md](../reference/configuration.md).
+A webhook URL is chosen by a client, so it could point at an internal service or a cloud metadata endpoint (server-side request forgery). The API therefore refuses, at connect time, any destination on a non-public address: private, loopback, link-local, shared, reserved, multicast, unspecified, or a NAT64 or 6to4 address embedding one. Checking at connect time, rather than when the URL is saved, also stops DNS rebinding. An operator opens specific ranges with `API_WEBHOOK_ALLOWED_CIDRS`, see [configuration.md](../reference/configuration.md).
 
 Each delivery is further constrained (`https` only, no proxy or redirect, a short timeout, bounded reads) and signed with HMAC-SHA256 and the subscription's secret, so a receiver can check it came from Kourou, see [the delivery rules](../reference/http-api.md#deliveries).
 

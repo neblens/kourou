@@ -14,7 +14,7 @@ import (
 func Command(s postgres.Service) *cobra.Command {
 	migrate := &cobra.Command{
 		Use:   "migrate",
-		Short: "Apply or revert the " + s.Schema + " schema's migrations on DATABASE_URL",
+		Short: "Apply or revert the " + s.Schema + " schema's migrations on MIGRATE_DATABASE_URL",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.PrintErr(cmd.UsageString())
@@ -44,7 +44,7 @@ func Command(s postgres.Service) *cobra.Command {
 
 func withDB(s postgres.Service, step func(context.Context, func(string, ...any), *postgres.DB, postgres.Service) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, _ []string) error {
-		db, err := postgres.Open(cmd.Context(), os.Getenv("DATABASE_URL"), "")
+		db, err := postgres.Open(cmd.Context(), os.Getenv("MIGRATE_DATABASE_URL"), "")
 		if err != nil {
 			return err
 		}
