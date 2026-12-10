@@ -9,6 +9,7 @@ import (
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 type Config struct {
@@ -127,4 +128,20 @@ func (c *Client) DeleteVersion(ctx context.Context, modelID, versionID string) e
 
 func (c *Client) DeleteBuild(ctx context.Context, modelID, versionID, buildID string) error {
 	return c.api.Do(ctx, http.MethodDelete, versionPath(modelID, versionID, "builds", buildID), nil, nil, nil)
+}
+
+func (c *Client) CreateSubscription(ctx context.Context, url string) (subscription.Subscription, error) {
+	var s subscription.Subscription
+	err := c.api.Do(ctx, http.MethodPost, []string{"subscriptions"}, nil, map[string]string{"url": url}, &s)
+	return s, err
+}
+
+func (c *Client) ListSubscriptions(ctx context.Context) ([]subscription.Subscription, error) {
+	var list []subscription.Subscription
+	err := c.api.Do(ctx, http.MethodGet, []string{"subscriptions"}, nil, nil, &list)
+	return list, err
+}
+
+func (c *Client) DeleteSubscription(ctx context.Context, id string) error {
+	return c.api.Do(ctx, http.MethodDelete, []string{"subscriptions", id}, nil, nil, nil)
 }

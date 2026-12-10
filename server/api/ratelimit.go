@@ -15,7 +15,7 @@ type limits struct {
 }
 
 func newLimits(cfg Config) (limits, error) {
-	trusted, err := web.ParseTrustedProxies(cfg.TrustedProxies)
+	trusted, err := web.ParsePrefixes(cfg.TrustedProxies)
 	if err != nil {
 		return limits{}, fmt.Errorf("TRUSTED_PROXIES: %w", err)
 	}

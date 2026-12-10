@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -35,9 +37,11 @@ const (
 )
 
 var (
-	testAPI    *Server
-	testConfig Config
-	testOwner  *postgres.DB
+	testAPI          *Server
+	testConfig       Config
+	testOwner        *postgres.DB
+	testWebhookRoots *x509.CertPool
+	testWebhooks     *http.Client
 )
 
 func TestMain(m *testing.M) {
@@ -83,9 +87,15 @@ func setup(ctx context.Context, url string) error {
 		Models:          db.Models(),
 		Storage:         bucket,
 		Jobs:            db.Jobs(),
+		Subscriptions:   db.Subscriptions(),
 		MaxFileSize:     strconv.Itoa(testMaxFileSize),
 		RateLimits:      RateLimits{IP: "off"},
 	}
+	tlsReceiver := httptest.NewTLSServer(http.NotFoundHandler())
+	testWebhookRoots = x509.NewCertPool()
+	testWebhookRoots.AddCert(tlsReceiver.Certificate())
+	tlsReceiver.Close()
+	testWebhooks = trustingTestReceivers(webhookClient([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}))
 	testAPI, err = New(testConfig)
 	return err
 }
@@ -326,4 +336,9 @@ func unfinishedUploadsUnder(t *testing.T, prefix string) []string {
 		keys = append(keys, aws.ToString(upload.Key))
 	}
 	return keys
+}
+
+func trustingTestReceivers(c *http.Client) *http.Client {
+	c.Transport.(*http.Transport).TLSClientConfig.RootCAs = testWebhookRoots
+	return c
 }

@@ -8,7 +8,7 @@ erDiagram
   VERSION ||--o{ BUILD : has
   MODEL ||--o{ TAG : "is labelled by"
   UPLOAD |o--|| BUILD : "stores"
-  SERVICE_ACCOUNT ||--o{ SUBSCRIPTION : holds
+  ORGANISATION ||--o{ SUBSCRIPTION : holds
 ```
 
 ## Concepts
@@ -22,7 +22,7 @@ erDiagram
 | Build        | The triplet model version, runtime and quantization, a file with its SHA-256 checked on arrival, produced by an export or uploaded by the team, and only uploaded in this cycle | Version `1.2.0` of the detector for `onnxruntime` in `int8` |
 | Tag          | A key with one value set on a model, to group and report on models                                          | `project=acme`                                       |
 | Upload       | A build's file sent in byte ranges, resumable until it completes, is cancelled or its lifetime ends, so it is uploading, stored or cancelled | A 4 GB build cut halfway and resumed                 |
-| Subscription | A service account's request to be notified of upload events                                               | The platform's webhook endpoint                      |
+| Subscription | An organisation's request to be notified by webhook when a build is stored                                | The platform's webhook endpoint                      |
 | Signed link | A link the API signs for one file and a short time, to upload or download a build's file      | A link a device downloads a build with, valid an hour |
 
 ## Rules
@@ -36,6 +36,15 @@ erDiagram
 - An upload that would push an organisation past its storage limit is refused, naming the limit.
 - A storage limit of `-1` means unlimited storage, and the default organisation starts at `-1`.
 - Every upload notification carries the model's used storage, per build and in total.
+- A subscription belongs to an organisation, and every service account of it can create, list and delete its subscriptions.
+- An organisation has at most 10 subscriptions.
+- A subscription's URL is `https` only.
+- A subscription's secret signs its notifications, is shown once when it is created, and changes only by creating the subscription again.
+- Every build stored in an organisation is notified at least once, within 24 hours, to each of its subscriptions not at its cap of pending notifications, so a receiver drops duplicates by event id.
+- A notification is retried 14 times, each retry twice as far from its event as the previous one, the last a day after it, and dropped if that one fails.
+- A build is stored even when its notifications cannot be enqueued, and the API logs the failure.
+- A subscription with 100 notifications pending is paused for new builds until it drains, and other subscriptions are unaffected.
+- Deleting a subscription stops its pending notifications.
 - A model version is a name with no file, and it gathers builds.
 - A build holds one opaque file, with its SHA-256 checked on arrival and its organisation's size cap applied, and Kourou never opens it.
 - A build is labelled with a runtime, `onnxruntime`, `litert` or `executorch`, and a quantization, `fp32` by default, `fp16`, `int8` or `int4`.

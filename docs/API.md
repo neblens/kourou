@@ -11,10 +11,10 @@
 ## Errors
 
 - An error body is `{"error": "<reason>"}`.
-- `400`: an invalid name, version name, body, declared builds, size, lifetime (including a download link's, `{"error": "invalid lifetime: link lifetime must be 60 to 86400 seconds"}`), checksum, runtime, quantization, build pair the model does not declare, tag key, tag value, tag storage limit, a 1001st tag limit in an organisation, `tag` filter or `Content-Range`, a 21st tag on a model, or a chunk cut short or out of bounds.
+- `400`: an invalid name, version name, body, declared builds, size, lifetime (including a download link's, `{"error": "invalid lifetime: link lifetime must be 60 to 86400 seconds"}`), checksum, runtime, quantization, build pair the model does not declare, tag key, tag value, tag storage limit, a 1001st tag limit in an organisation, `tag` filter or `Content-Range`, a 21st tag on a model, an invalid subscription URL, an 11th subscription in an organisation, or a chunk cut short or out of bounds.
 - `401`: a refused key, with an empty body.
 - `403`: an upload or download link that is wrong, expired, for another file or organisation, or of the other kind, `{"error": "invalid or expired link"}`.
-- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, an unfinished build when minting a download link, or an unlimited tag value carried by no model on its storage route.
+- `404`: a missing, malformed, deleted or other organisation's ID, a version of another model, a build of another version or model, a subscription that is missing or another organisation's, an unfinished build when minting a download link, or an unlimited tag value carried by no model on its storage route.
 - `409`: a model name already taken in the organisation, a version name already taken in its model, a file already stored, a chunk at the wrong offset naming the next expected byte, cancelling an upload already stored, or a second build with a runtime and quantization its version already has.
 - `410`: an upload cancelled, `{"error": "upload cancelled"}`.
 - `413`: a declared build size over the organisation's cap, naming the cap, a declared size that does not fit the organisation's storage limit, `{"error": "not enough storage: storage limit of 1000 bytes, 400 left"}`, a declared size that does not fit the storage limit of a tag the model carries, naming the tag, or a JSON body over 4 KiB.
@@ -32,8 +32,8 @@
 
 | Tier | Default | Routes |
 | ---- | ------- | ------ |
-| `read` | `600/m` | `GET` models, versions, upload status and the storage routes |
-| `write` | `120/m` | `POST`, `PUT` and `DELETE` models, versions, tags and tag storage limits, cancelling an upload and deleting a build |
+| `read` | `600/m` | `GET` models, versions, subscriptions, upload status and the storage routes |
+| `write` | `120/m` | `POST`, `PUT` and `DELETE` models, versions, tags, tag storage limits and subscriptions, cancelling an upload and deleting a build |
 | `transfer` | `60/m` | `POST .../builds` and `GET .../file` with a key |
 | `link` | `300/m` | `POST .../links` |
 
@@ -80,6 +80,9 @@
 | `GET /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | Streams the build, with a key or a signed download link, with `Content-Length` and `Kourou-Sha256`, see Download. |
 | `HEAD /models/{model_id}/versions/{version_id}/builds/{build_id}/file` | The same headers, with no body, with a key or a signed download link. |
 | `DELETE /models/{model_id}/versions/{version_id}/builds/{build_id}` | Answers `204`, the build answers `404` afterwards, and its file leaves the storage in the background. |
+| `POST /subscriptions` | Takes `{"url": "..."}`, subscribes the URL for the organisation and answers `201` with `id`, `url`, `secret` and `created_at`, see Subscriptions. |
+| `GET /subscriptions` | The organisation's subscriptions, oldest first, each with `id`, `url` and `created_at` and never the secret. |
+| `DELETE /subscriptions/{subscription_id}` | Answers `204` and stops its pending deliveries, or `404`. |
 
 ### Models
 
@@ -227,6 +230,56 @@
 - A chunk, cancel or upload start on the model during or after its deletion answers `404`.
 - Deletion is final, and a model registered with the same name gets a new ID with no versions or tags.
 - A deleted version frees its name in its model.
+
+### Subscriptions
+
+- A subscription is an `https` URL that Kourou calls with a signed `POST` each time a build is stored in the organisation.
+- The URL is absolute, has no credentials and is at most 2048 characters, else `400` with `{"error": "invalid subscription: ..."}`.
+- An organisation holds at most 10 subscriptions, and an 11th answers `400` with `{"error": "invalid subscription: an organisation has at most 10 subscriptions"}`.
+- `POST /subscriptions` returns `secret`, 64 hex characters, only in its `201` answer, so keep it to verify deliveries.
+- `GET /subscriptions` answers `200` with `[{"id", "url", "created_at"}]`, or `[]`.
+- `DELETE /subscriptions/{subscription_id}` answers `404` for a missing, malformed or other organisation's ID.
+- Creating and deleting count in the `write` tier and listing in the `read` tier.
+- A subscription belongs to the organisation and outlives the service account key that created it.
+- To change a secret, delete the subscription and create it again.
+
+#### Deliveries
+
+- A build stored, by its last chunk or by `GET .../upload` finishing the store, sends one `POST` to each subscription of the organisation under its cap of pending deliveries.
+- The body is the event:
+
+```json
+{
+  "id": "<uuid v7>",
+  "type": "build.stored",
+  "created_at": "...",
+  "model": {"id": "...", "name": "..."},
+  "version": {"id": "...", "name": "..."},
+  "build": {"id": "...", "runtime": "...", "quantization": "...", "size": 0, "sha256": "..."},
+  "storage": {
+    "computed_at": "...",
+    "model_used_storage": 0,
+    "versions": [{"id": "...", "name": "...", "used_storage": 0, "builds": [{"id": "...", "runtime": "...", "quantization": "...", "size": 0}]}],
+    "tags": [{"key": "...", "value": "...", "used_storage": 0, "storage_limit": -1}]
+  }
+}
+```
+
+- `storage.versions` lists the model's versions newest first, and `storage.tags` is `[]` for an untagged model.
+- `storage_limit` is `-1` for an unlimited tag.
+- Storage counts as in Storage, unfinished uploads included at their declared size, so a tag's `used_storage` equals `GET /tags/{key}/{value}/storage` at `computed_at`.
+- The request carries `Content-Type: application/json`, `Kourou-Event-Id` and `Kourou-Signature`.
+- `Kourou-Signature` is `t=<unix seconds>,v1=<hex>`, where `v1` is the HMAC-SHA256 of `<t>.<raw body>` keyed with the secret string exactly as returned.
+- To verify, recompute the HMAC over the raw bytes received, compare it in constant time, and reject a `t` too far from your clock.
+- The signature is made again at each attempt, so `t` changes between retries.
+- Any `2xx` answer is a success, and anything else, a redirect included, is a failure, since redirects are not followed.
+- An attempt times out after 5 seconds, reads at most 4 KiB of answer headers and 4 KiB of answer body, opens a new connection, uses no proxy, and needs HTTP/1.1, TLS 1.2 or later and a publicly trusted certificate.
+- A failed delivery is retried 14 times, the n-th retry 24 h / 2^(14-n) after the event: about 10.5 s, 21 s, 42 s, then doubling to 45 min, 1 h 30, 3 h, 6 h, 12 h and 24 h.
+- A delivery whose 14th retry fails is dropped.
+- A delivery is made at least once within those 24 hours, so a receiver drops duplicates by `Kourou-Event-Id`, the event `id` being the same for every subscriber.
+- A subscription with 100 deliveries pending, failing or waiting for a retry, gets no notification for new builds until it drains, and other subscriptions are unaffected.
+- An organisation has at most 2 deliveries in progress at once, so a slow receiver delays only its own organisation.
+- A destination on a non-public address (private, loopback, link-local, shared, reserved, multicast, unspecified, or a NAT64 or 6to4 address embedding one) is refused when connecting, unless the operator opens its range with `WEBHOOK_ALLOWED_CIDRS`, see [DEPLOYMENT.md](DEPLOYMENT.md#configuration).
 
 ## Admin routes
 

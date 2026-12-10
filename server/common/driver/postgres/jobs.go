@@ -26,9 +26,16 @@ func enqueue(ctx context.Context, tx pgx.Tx, j job.Job) error {
 
 func (q jobs) Claim(ctx context.Context, kinds []string, lease time.Duration) (job.Job, bool, error) {
 	var j job.Job
-	err := q.pool.QueryRow(ctx, `UPDATE jobs SET run_after = now() + $2::interval, attempts = attempts + 1
-		WHERE id = (SELECT id FROM jobs WHERE kind = ANY($1) AND run_after <= now() ORDER BY run_after LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, organisation_id, kind, payload, attempts`, kinds, lease).Scan(&j.ID, &j.OrganisationID, &j.Kind, &j.Payload, &j.Attempts)
+	err := pgx.BeginFunc(ctx, q.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('claim jobs', 0))"); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `UPDATE jobs SET run_after = now() + $2::interval, claimed_until = now() + $2::interval, attempts = attempts + 1
+			WHERE id = (SELECT id FROM jobs c WHERE kind = ANY($1) AND run_after <= now()
+				AND (SELECT count(*) FROM jobs r WHERE r.organisation_id = c.organisation_id AND r.kind = c.kind AND r.claimed_until > now()) < $3
+				ORDER BY run_after LIMIT 1 FOR UPDATE SKIP LOCKED)
+			RETURNING id, organisation_id, kind, payload, attempts`, kinds, lease, job.MaxRunningPerOrganisation).Scan(&j.ID, &j.OrganisationID, &j.Kind, &j.Payload, &j.Attempts)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job.Job{}, false, nil
 	}
@@ -46,7 +53,7 @@ func (q jobs) Done(ctx context.Context, id string) error {
 }
 
 func (q jobs) Retry(ctx context.Context, id string, delay time.Duration, reason string) error {
-	_, err := q.pool.Exec(ctx, "UPDATE jobs SET run_after = now() + $2::interval, last_error = $3 WHERE id = $1", id, delay, reason)
+	_, err := q.pool.Exec(ctx, "UPDATE jobs SET run_after = now() + $2::interval, claimed_until = NULL, last_error = $3 WHERE id = $1", id, delay, reason)
 	if err != nil {
 		return fmt.Errorf("retry job: %w", err)
 	}
@@ -54,7 +61,7 @@ func (q jobs) Retry(ctx context.Context, id string, delay time.Duration, reason 
 }
 
 func (q jobs) Release(ctx context.Context, id string) error {
-	if _, err := q.pool.Exec(ctx, "UPDATE jobs SET run_after = now(), attempts = attempts - 1 WHERE id = $1", id); err != nil {
+	if _, err := q.pool.Exec(ctx, "UPDATE jobs SET run_after = now(), claimed_until = NULL, attempts = attempts - 1 WHERE id = $1", id); err != nil {
 		return fmt.Errorf("release job: %w", err)
 	}
 	return nil

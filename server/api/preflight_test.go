@@ -28,6 +28,7 @@ func TestServerRefusesToStart(t *testing.T) {
 		{"RATE_LIMIT_LINK over zero minutes", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5/0m"}}, "RATE_LIMIT_LINK"},
 		{"RATE_LIMIT_IP finer than a nanosecond", Config{LinkKey: linkKey, RateLimits: RateLimits{IP: "2000000000/s"}}, "RATE_LIMIT_IP"},
 		{"TRUSTED_PROXIES not an address", Config{LinkKey: linkKey, TrustedProxies: "10.0.0.0/8, proxy"}, "TRUSTED_PROXIES"},
+		{"WEBHOOK_ALLOWED_CIDRS not a range", Config{LinkKey: linkKey, WebhookAllowedCIDRs: "127.0.0.0/8, internal"}, "WEBHOOK_ALLOWED_CIDRS"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

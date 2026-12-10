@@ -11,6 +11,7 @@ import (
 
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 func newSDK(t *testing.T, url, key string) *kourou.Client {
@@ -123,5 +124,29 @@ func TestSDKDownloadLinkRefusesALifetimeOfPartSeconds(t *testing.T) {
 
 	if want := "link lifetime 500ms is not a whole number of seconds"; err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
+func TestSDKCreatesListsAndDeletesASubscription(t *testing.T) {
+	c := newSDK(t, newServer(t).URL, newTenant(t).key)
+
+	created, err := c.CreateSubscription(t.Context(), "https://hooks.example/kourou")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := c.ListSubscriptions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteSubscription(t.Context(), created.ID); err != nil {
+		t.Fatal(err)
+	}
+	left, err := c.ListSubscriptions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if created.Secret == "" || !reflect.DeepEqual(listed, []subscription.Subscription{withoutSecret(created)}) || len(left) != 0 {
+		t.Fatalf("created %+v, listed %+v, then %+v, want it listed without its secret then gone", created, listed, left)
 	}
 }

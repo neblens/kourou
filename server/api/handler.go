@@ -39,6 +39,9 @@ func newHandler(cfg Config, maxFileSize int64, idleTimeout time.Duration, limits
 	mux.Handle("GET /tags/{key}/storage", rt.authed(rt.limits.read, rt.keyStorage))
 	mux.Handle("GET /tags/{key}/{value}/storage", rt.authed(rt.limits.read, rt.tagStorage))
 	mux.Handle("PUT /tags/{key}/{value}/storage-limit", rt.authed(rt.limits.write, rt.setTagLimit))
+	mux.Handle("POST /subscriptions", rt.authed(rt.limits.write, rt.createSubscription))
+	mux.Handle("GET /subscriptions", rt.authed(rt.limits.read, rt.listSubscriptions))
+	mux.Handle("DELETE /subscriptions/{subscription_id}", rt.authed(rt.limits.write, rt.deleteSubscription))
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

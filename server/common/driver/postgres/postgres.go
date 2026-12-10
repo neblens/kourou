@@ -10,6 +10,7 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 type DB struct {
@@ -43,3 +44,5 @@ func (db *DB) Authenticator() serviceaccount.Authenticator { return serviceAccou
 func (db *DB) Models() model.Repository { return models{db.pool} }
 
 func (db *DB) Jobs() job.Queue { return jobs{db.pool} }
+
+func (db *DB) Subscriptions() subscription.Repository { return subscriptions{db.pool} }

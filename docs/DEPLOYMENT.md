@@ -31,6 +31,7 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 | `PORT`                 | The API port, `3100` by default              |
 | `MAX_FILE_SIZE`        | The default cap in bytes on each build file, `2147483648` by default, read by the API only |
 | `TRUSTED_PROXIES`      | The proxies in front of the API, comma-separated IPs or CIDRs, empty by default, read by the API only |
+| `WEBHOOK_ALLOWED_CIDRS` | The private ranges the API may send notifications to, comma-separated IPs or CIDRs, empty by default, read by the API only |
 | `RATE_LIMIT_IP`        | The API's requests per client IP, `1200/m` by default, read by the API only |
 | `RATE_LIMIT_READ`      | The API's read requests per service account, `600/m` by default, read by the API only |
 | `RATE_LIMIT_WRITE`     | The API's write requests per service account, `120/m` by default, read by the API only |
@@ -85,6 +86,10 @@ Give a real install three database users, each handed only to what needs it:
 - Run `admin migrate up` and `api migrate up` as the database owner, in any order, before starting either new version.
 - Each process refuses to start while one of its own migrations is pending, or while the other schema lacks a function it calls, naming the `migrate up` to run.
 - A running previous version keeps working once both migrations are applied, so start the new binaries afterwards.
+- The notifications release adds a subscriptions table to the `api` schema, which `api migrate up` applies, and needs no other step.
+- Notifications refuse non-public destinations by default, shared address space (`100.64.0.0/10`) and NAT64 addresses embedding a private one included, so list in `WEBHOOK_ALLOWED_CIDRS` the ranges of any receiver inside your network.
+- An invalid `WEBHOOK_ALLOWED_CIDRS` entry stops the API from starting, naming the variable.
+- A subscription's secret is stored as is, since signing needs it, so protect database access and backups as you do the link key.
 
 ## Admin certificates
 
