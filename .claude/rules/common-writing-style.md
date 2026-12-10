@@ -1,6 +1,6 @@
 # Writing style
 
-Applies to all rules, agents, skills, docs, and prose in this repo.
+Applies to rules, agents, skills, PR descriptions, commit messages and other prose, while `human-docs.md` governs README, CONTRIBUTING, SECURITY and `docs/`.
 
 - Be concise: say it in the fewest words that stay clear.
 - One point is one sentence; split anything longer into separate bullets.
@@ -13,4 +13,5 @@ Applies to all rules, agents, skills, docs, and prose in this repo.
 
 - Add a bullet to the existing list, never a paragraph beside it.
 - Reword the bullet that is wrong rather than adding a second one qualifying it.
+- A rule stating an architecture fact updates the doc page owning it, per `docs/README.md`, in the same change.
 - Re-read your whole diff at the end and cut every word the file already carries.

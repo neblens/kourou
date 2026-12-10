@@ -1,0 +1,57 @@
+# Codebase
+
+This page explains how the repository's Go code is organised: what each module is for, what it may import and why, and where a new piece of code belongs. It assumes you have read the [architecture overview](../architecture/overview.md).
+
+## Modules
+
+The repository is a Go workspace, and `go.work` lists its modules. They are split so that client code can be imported by other projects without pulling in any server code.
+
+- **`core`**: the domain types and rules every other module shares, plus the admin TLS policy that both the admin process and its clients enforce.
+- **`client`**: everything a client program needs, the two Go libraries and the two CLIs, see [clients.md](../reference/clients.md).
+- **`server/api`**: the API service.
+- **`server/admin`**: the admin process.
+- **`server/common`**: what both services share, the database and storage drivers above all.
+
+## Import rules
+
+The code cannot show what a module is forbidden to import, so these rules are written down. They keep the dependency graph pointing one way, from servers and clients towards `core`:
+
+- `core` uses only the standard library and the OpenTelemetry API modules ([ADR 0005](../adr/0005-telemetry-opentelemetry.md)), and never imports `server/`, so any Go program can depend on it.
+- `client` imports only the standard library, `core` and cobra, never `server/`.
+- No service module imports another: `server/api` and `server/admin` share code only through `server/common`, so each can be built, deployed and compromised alone.
+- Domain packages declare the `Repository` and `Storage` interfaces they need, and the drivers implement them; a domain package never imports a driver, so business rules stay independent of the database and the storage, see [ADR 0001](../adr/0001-database-and-storage-drivers.md).
+- Only the Postgres driver talks to the database.
+
+A new module is added to `go.work` only: the makefile and CI derive the module list from it. Because `go mod tidy` ignores `go.work`, each module keeps a `replace` directive to the workspace modules it requires.
+
+## Conventions
+
+These rules are not visible from any one file, but every change is expected to keep them:
+
+- Reach for the standard library first, and add a dependency only with a maintainer's agreement, see [CONTRIBUTING.md](../../CONTRIBUTING.md#dependencies).
+- A binary's `main` only reads environment variables into a config, opens the drivers they name, and calls the service. Nothing deeper reads the environment, except the OpenTelemetry SDK for its own `OTEL_*` variables, so every setting is visible in one place.
+- Domain errors are sentinels, mapped to HTTP statuses in one shared place only, so a status never drifts between routes.
+- A model file is streamed, never read whole into memory, since a build can weigh gigabytes.
+- IDs are UUIDv7, generated in Go rather than by the database, except in migrations.
+
+## Where new code goes
+
+| You are adding...                 | Put it in                                                                          |
+| --------------------------------- | ---------------------------------------------------------------------------------- |
+| A business rule or domain type    | `core`, in the package of its concept, and in [concepts.md](../product/concepts.md) |
+| An API route                      | `server/api`                                                                        |
+| An admin route                    | `server/admin`, with its method in the admin library and its command in `kouadm`     |
+| A query or a migration            | the Postgres driver in `server/common`, see [database.md](../architecture/database.md#migrations) |
+| An SDK method or CLI command      | `client`, in the SDK and then in the `kourou` CLI                                    |
+| An environment variable           | the binary's `main`, and `.devcontainer/compose.yaml` for its development value      |
+
+## Tests
+
+Tests exercise behaviour through the real stack: HTTP endpoints are tested against the real handler, the real Postgres and the real S3 storage from the dev container, never mocks of them, so a test fails the way production would.
+
+- Each test guards one business rule and is named after it, such as `TestUploadWithAWrongChecksumIsRefusedAsDamaged`.
+- Cases that differ only by input collapse into one table-driven test.
+- Each test owns the data it creates, and never relies on another test's rows or files.
+- CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
+
+Run `make test` for everything, or `go test ./<package>/...` for one package.

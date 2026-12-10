@@ -49,7 +49,7 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 | `L`  | new entity, endpoint, migration, auth/authz, or changed contract between components | full chain                                    |
 
 - Add `security-reviewer` at any size when the diff touches an endpoint, auth, secrets, or runner isolation.
-- Add `doc-specialist` only when the ticket changes user-visible behavior or a public contract.
+- Add `doc-specialist` only when the ticket changes something a page in `docs/README.md` owns: behavior, a contract, a component, a migration or an env var.
 - No role walks the e2e tests as a persona, so do it yourself at the gate, whatever the size.
 - Re-size the moment the diff outgrows your criteria (a second package or component, a new entity, endpoint, migration, or auth surface) and run the chain you now owe, the only thing catching a wrong `S` that skipped the BA.
 - The plan's type sets `$TYPE`, and its refinements, edge cases and test suite are the task specs' backbone.
