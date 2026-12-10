@@ -25,10 +25,10 @@
 
 ## Layout
 
-- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, and `pqtls/` for the admin TLS policy), a `client/` module (the API SDK in `kourou/`, the admin library in `admin/`, the CLI commands in `kourou/cli/` and `admin/cli/`, their shared HTTP code in `internal/rest/` and shared CLI code in `internal/cmdline/`), and under `server/` one module per service (`api/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `migrate/`, `web/`).
+- A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, `pqtls/` for the admin TLS policy, and `telemetry/` for the log and trace helpers), a `client/` module (the API SDK in `kourou/`, the admin library in `admin/`, the CLI commands in `kourou/cli/` and `admin/cli/`, their shared HTTP code in `internal/rest/` and shared CLI code in `internal/cmdline/`), and under `server/` one module per service (`api/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `migrate/`, `telemetry/`, `web/`).
 - All server code lives under `server/`.
-- `core` stays stdlib only and never imports `server/`, so Go client libraries in this repo can depend on it.
-- `client` imports only the stdlib, `core` and cobra, never `server/`.
+- `core` stays stdlib only, except the OpenTelemetry API modules (ADR 0005), and never imports `server/`, so Go client libraries in this repo can depend on it.
+- `client` imports only the stdlib, `core` (and what it brings) and cobra, never `server/`.
 - Each entrypoint, the `kouadm` CLI included, lives under its module's `cmd/<binary>/`.
 - No service module imports another.
 - Add a new module to `go.work` only: the makefile and CI derive the module list from it.

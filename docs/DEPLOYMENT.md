@@ -19,6 +19,15 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 
 | Variable               | What it sets                                 |
 | ---------------------- | -------------------------------------------- |
+| `LOG_LEVEL`            | The lowest level logged, `debug`, `info`, `warn` or `error`, `info` by default, read by the API and the admin process |
+| `OTEL_LOGS_EXPORTER`   | Where logs go, a comma-separated list of `console`, `otlp` and `none`, `console` (JSON on standard output) by default, read by the API and the admin process |
+| `OTEL_TRACES_EXPORTER` | Where traces go, the same values, `none` by default, read by the API and the admin process |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | The OTLP protocol, empty or `http/protobuf` only, `grpc` fails at startup, also checked in `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, read by the API and the admin process |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | The collector's OTLP endpoint, read by the API and the admin process |
+| `OTEL_EXPORTER_OTLP_HEADERS` | The headers sent to the collector, often its credentials, so a secret, read by the API and the admin process |
+| `OTEL_SERVICE_NAME`    | The service name in telemetry, `kourou-api` or `kourou-admin` by default |
+| `OTEL_RESOURCE_ATTRIBUTES` | The extra resource attributes in telemetry, comma-separated `key=value`, read by the API and the admin process |
+| `OTEL_TRACES_SAMPLER`  | The trace sampler, read by the API and the admin process |
 | `DATABASE_URL`         | The Postgres database, ideally with one of three users: the owner for `migrate`, a member of `kourou_admin` for the admin process, and a member of `kourou_api` for the API |
 | `STORAGE_DRIVER`       | The storage driver, `s3` by default or `fs`  |
 | `STORAGE_DIR`          | The directory holding every file, required with `fs` |

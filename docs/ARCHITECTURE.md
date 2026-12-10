@@ -71,6 +71,7 @@ flowchart LR
 - The kinds are `purge-files` and `notify-upload`.
 - A `purge-files` job holds at most 100 files of one organisation, enqueued when uploads are cancelled or a version or model is deleted, in the same transaction as the change that needs it.
 - A `notify-upload` job is one delivery of one event to one subscription, enqueued in the same transaction as the build's store but in a savepoint, so a failure to enqueue is logged and never fails the store, retried on its own schedule ending 24 hours after the event, and dropped when that last retry fails or its subscription is deleted.
+- A drop after the last retry is logged as a "job dropped" warning, see Observability.
 - A subscription with 100 `notify-upload` jobs pending gets no new one until it drains, and the API logs a warning naming it.
 - Removing files from the storage happens only in `purge-files` jobs, while the cancel or deletion clears their rows at once so storage totals drop immediately.
 - Delivery is at least once: a claimed job holds a lease, and a consumer that dies lets the lease expire so another one retries the job.
@@ -80,6 +81,19 @@ flowchart LR
 - The API drains `purge-files` jobs every 5 seconds.
 - It drains `notify-upload` jobs with 8 loops apart from the purge loop, so a dead subscriber delays neither purges nor, with the per-organisation limit, other organisations.
 - A job carries its organisation from enqueue to claim, and its consumer processes it as that organisation.
+
+### Observability
+
+- Every process logs and traces through OpenTelemetry, with providers injected, see [ADR 0005](adr/0005-telemetry-opentelemetry.md).
+- Every request but `GET` or `HEAD /healthz` is traced and logged as one `request` record with its method, route template, status, bytes, duration and IP.
+- The API adds the organisation and service account to it, and the admin process the client certificate's subject.
+- A `401` gets a record without caller identity, and a `429` from the IP limiter is still traced and logged, without a route.
+- A `5xx` records its error on the span and in a `request failed` record.
+- Every response carries a `traceresponse` header, whose trace ID a client quotes as its request ID.
+- A notification dropped after its last retry is logged as a "job dropped" warning with its organisation and attempts, and an error naming its subscription and event.
+- Never exported: query strings, the `Authorization` header, bodies, configuration, and a subscription's URL or secret.
+- The API never adopts a client's `traceparent` as the trace's parent, only links it, and the admin process does adopt it.
+- Logs go to standard output by default and traces nowhere, and `OTEL_*` variables send either to a collector, see [DEPLOYMENT.md](DEPLOYMENT.md#configuration).
 
 ### Postgres
 
