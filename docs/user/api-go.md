@@ -101,6 +101,19 @@ l, err := c.DownloadLink(ctx, modelID, versionID, buildID, time.Hour)
 - `StorageLimit` and `RemainingStorage` are `-1` when your operator set no limit.
 - An upload that would pass the limit fails with a `*kourou.Error` of `Status` 413, and nothing is stored.
 
+## Subscriptions
+
+```go
+s, err := c.CreateSubscription(ctx, "https://hooks.example.com/kourou")
+list, err := c.ListSubscriptions(ctx)
+err = c.DeleteSubscription(ctx, s.ID)
+```
+
+- `CreateSubscription` returns a `subscription.Subscription` whose `Secret` signs the deliveries and is set only on this call, so save it.
+- `ListSubscriptions` returns them oldest first, with an empty `Secret`.
+- A URL that is not `https`, or an 11th subscription, fails with a `*kourou.Error` of `Status` 400, and a missing subscription with `Status` 404 on delete.
+- Kourou sends a signed `POST` to each subscribed URL every time a build is stored, see [API.md](../API.md#deliveries) for the body and how to verify it.
+
 ## Errors
 
 - A request the API refuses returns a `*kourou.Error` carrying the HTTP `Status` and the API's `Message`.

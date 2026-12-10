@@ -14,7 +14,7 @@ flowchart LR
   device[Devices, site relays] -- HTTPS, signed link --> api
   api --> pg[(Postgres)]
   api --> s3[(Storage)]
-  api -. webhooks, not built yet .-> client
+  api -- signed webhooks --> client
 ```
 
 ## Layout
@@ -39,7 +39,8 @@ flowchart LR
 - Cuts a download that accepts no bytes for a minute, so a vanished device frees its connection and its storage reader.
 - Receives the raw file itself, so the storage stays private.
 - Limits request rates in memory, per instance: an IP limiter before authentication, and an endpoint limiter per service account after it, answering `429` with `Retry-After`, see [API.md](API.md#rate-limits).
-- Will notify subscribed service accounts by webhook when an upload completes, retrying for a while before dropping, not built yet.
+- Notifies an organisation's subscribers by signed webhook when a build is stored, through `notify-upload` jobs, see Job queue and [API.md](API.md#deliveries).
+- Refuses at connect time a webhook destination on any non-public address, an IPv4 address embedded in NAT64 or 6to4 included, which also stops DNS rebinding and cloud metadata access, unless `WEBHOOK_ALLOWED_CIDRS` opens its range.
 
 ### Admin process
 
@@ -66,14 +67,18 @@ flowchart LR
 
 ### Job queue
 
-- Jobs live in one Postgres `jobs` table, each with a kind, and a consumer claims only the kinds it handles with `FOR UPDATE SKIP LOCKED`, behind the `job.Queue` interface, see [ADR 0002](adr/0002-job-queue.md).
-- The only kind today is `purge-files`, of at most 100 files of one organisation, enqueued when uploads are cancelled or a version or model is deleted, in the same transaction as the change that needs it.
+- Jobs live in one Postgres `jobs` table, each with a kind, and a consumer claims only the kinds it handles with `FOR UPDATE SKIP LOCKED`, at most 2 of one kind and organisation at once, behind the `job.Queue` interface, see [ADR 0002](adr/0002-job-queue.md).
+- The kinds are `purge-files` and `notify-upload`.
+- A `purge-files` job holds at most 100 files of one organisation, enqueued when uploads are cancelled or a version or model is deleted, in the same transaction as the change that needs it.
+- A `notify-upload` job is one delivery of one event to one subscription, enqueued in the same transaction as the build's store but in a savepoint, so a failure to enqueue is logged and never fails the store, retried on its own schedule ending 24 hours after the event, and dropped when that last retry fails or its subscription is deleted.
+- A subscription with 100 `notify-upload` jobs pending gets no new one until it drains, and the API logs a warning naming it.
 - Removing files from the storage happens only in `purge-files` jobs, while the cancel or deletion clears their rows at once so storage totals drop immediately.
 - Delivery is at least once: a claimed job holds a lease, and a consumer that dies lets the lease expire so another one retries the job.
-- A failed job is retried after 10 seconds, doubling up to one hour, with no attempt limit, and keeps its last error.
+- A failed job is retried after 10 seconds, doubling up to one day, with no attempt limit, and keeps its last error, unless its handler names its own delay or gives up, which removes it.
 - A job stopped by its consumer shutting down is released at once, without counting the attempt.
 - Every job is idempotent, so a retry never fails on a file already removed.
 - The API drains `purge-files` jobs every 5 seconds.
+- It drains `notify-upload` jobs with 8 loops apart from the purge loop, so a dead subscriber delays neither purges nor, with the per-organisation limit, other organisations.
 - A job carries its organisation from enqueue to claim, and its consumer processes it as that organisation.
 
 ### Postgres
@@ -83,7 +88,7 @@ flowchart LR
 - A model's name is unique per organisation through a stored slug, and a version's name per model through a unique index on its lowercased name.
 - Root tables (service accounts, models, jobs) carry an `organisation_id`, and child tables reach it through their parent.
 - Reached through pgx (`pgxpool`), only from the `driver/postgres` driver, which holds every SQL query and has no alternative.
-- Two schemas, so a compromised API cannot touch credentials or caps and a compromised admin process cannot touch models: `admin` holds `organisations` and `service_accounts`, and `api` holds `models`, `model_tags`, `tag_limits`, `versions`, `uploads`, `builds` and `jobs`.
+- Two schemas, so a compromised API cannot touch credentials or caps and a compromised admin process cannot touch models: `admin` holds `organisations` and `service_accounts`, and `api` holds `models`, `model_tags`, `tag_limits`, `versions`, `uploads`, `builds`, `subscriptions` and `jobs`.
 - Each schema has its own migrations, embedded SQL files in `server/common/driver/postgres/migrations/<schema>`, so the API and the admin process upgrade without each other.
 - Each binary applies only its own with `migrate up|down|reset --yes` (`api migrate`, `admin migrate`), tracked in `<schema>.schema_migrations`, and its serve command refuses to start while one of its own is pending.
 - A migration is a `YYYYMMDDHHMMSS_name.up.sql` and `.down.sql` pair, applied in name order, each in its own transaction.

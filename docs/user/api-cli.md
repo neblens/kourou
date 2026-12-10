@@ -97,6 +97,21 @@ kourou storage
 - Used storage counts stored builds plus the declared size of each unfinished upload not yet expired, and the bytes an expired upload received until the sweep cancels it.
 - An upload that would pass the limit is refused with the bytes left, and nothing is stored.
 
+## Subscriptions
+
+```bash
+kourou subscriptions create https://hooks.example.com/kourou
+kourou subscriptions list
+kourou subscriptions delete <subscription_id>
+```
+
+- Kourou sends a signed `POST` to each subscribed URL every time a build is stored in your organisation, see [API.md](../API.md#deliveries) for the body and how to verify it.
+- `create` prints an `ID URL SECRET CREATED` table, and the secret is shown only then, so save it.
+- `list` prints `ID URL CREATED`, oldest first, and `--json` works on all three commands.
+- The URL must be `https`, and an organisation has at most 10 subscriptions.
+- To change a secret, delete the subscription and create it again.
+- A delivery that fails is retried for 24 hours, so a receiver drops duplicates by the event id.
+
 ## Output and errors
 
 - Commands print tables, with sizes in binary units such as `900 B` or `1.5 GiB`, or JSON in bytes with `--json`.
