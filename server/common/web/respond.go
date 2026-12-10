@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/neblens/kourou/core/domain/model"
@@ -49,27 +48,32 @@ var statuses = []struct {
 
 func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		WriteJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": fmt.Sprintf("body larger than %d bytes", tooLarge.Limit)})
+		WriteJSON(w, r, http.StatusRequestEntityTooLarge, map[string]string{"error": fmt.Sprintf("body larger than %d bytes", tooLarge.Limit)})
 		return
 	}
 	if unfinished, ok := errors.AsType[*model.UnfinishedBuildError](err); ok {
-		WriteJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "build_id": unfinished.BuildID})
+		WriteJSON(w, r, http.StatusConflict, map[string]string{"error": err.Error(), "build_id": unfinished.BuildID})
 		return
 	}
 	for _, s := range statuses {
 		if errors.Is(err, s.err) {
-			WriteJSON(w, s.status, map[string]string{"error": err.Error()})
+			WriteJSON(w, r, s.status, map[string]string{"error": err.Error()})
 			return
 		}
 	}
-	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-	WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+	if x, ok := r.Context().Value(exchangeKey{}).(*exchange); ok {
+		x.failure = err
+	}
+	WriteJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 }
 
-func WriteJSON(w http.ResponseWriter, status int, body any) {
+func WriteJSON(w http.ResponseWriter, r *http.Request, status int, body any) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		Fail(w, r, fmt.Errorf("encode response: %w", err))
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(body); err != nil {
-		slog.Error("write response", "error", err)
-	}
+	_, _ = w.Write(append(data, '\n'))
 }

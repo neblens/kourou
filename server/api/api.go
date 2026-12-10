@@ -9,6 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
@@ -18,6 +21,7 @@ import (
 )
 
 const (
+	scope            = "github.com/neblens/kourou/server/api"
 	sweepInterval    = 10 * time.Minute
 	jobInterval      = 5 * time.Second
 	jobLease         = time.Minute
@@ -37,6 +41,8 @@ type Config struct {
 	Jobs                job.Queue
 	Subscriptions       subscription.Repository
 	WebhookAllowedCIDRs string
+	Logs                log.LoggerProvider
+	Traces              trace.TracerProvider
 }
 
 type RateLimits struct {
@@ -85,25 +91,25 @@ func (s *Server) Run(ctx context.Context) error {
 	defer sweeper.Wait()
 	defer stopSweep()
 	sweeper.Go(func() {
-		job.Every(sweepCtx, sweepInterval, "sweep unfinished uploads", func(ctx context.Context) error {
+		job.Every(sweepCtx, s.cfg.Logs, sweepInterval, "sweep unfinished uploads", func(ctx context.Context) error {
 			return s.cfg.Models.CancelExpired(ctx, time.Now())
 		})
 	})
 	handlers := jobHandlers(s.cfg, s.webhooks, time.Now)
-	sweeper.Go(func() { runJobs(sweepCtx, s.cfg.Jobs, jobInterval, handlers) })
+	sweeper.Go(func() { runJobs(sweepCtx, s.cfg.Logs, s.cfg.Jobs, jobInterval, handlers) })
 
 	server := &http.Server{Addr: s.cfg.Addr, Handler: s.handler}
-	return web.Serve(ctx, "api", server, server.ListenAndServe)
+	return web.Serve(ctx, s.cfg.Logs.Logger(scope), "api", server, server.ListenAndServe)
 }
 
-func runJobs(ctx context.Context, queue job.Queue, interval time.Duration, handlers map[string]job.Handler) {
+func runJobs(ctx context.Context, logs log.LoggerProvider, queue job.Queue, interval time.Duration, handlers map[string]job.Handler) {
 	var loops sync.WaitGroup
 	defer loops.Wait()
 	loopsPerKind := map[string]int{subscription.KindNotifyUpload: notifyLoops}
 	for kind, handle := range handlers {
 		only := map[string]job.Handler{kind: handle}
 		for range cmp.Or(loopsPerKind[kind], 1) {
-			loops.Go(func() { job.Run(ctx, queue, interval, jobLease, only) })
+			loops.Go(func() { job.Run(ctx, logs, queue, interval, jobLease, only) })
 		}
 	}
 }

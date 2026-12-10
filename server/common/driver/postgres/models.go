@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
@@ -35,7 +36,8 @@ const (
 )
 
 type models struct {
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
+	logger log.Logger
 }
 
 func (r models) CreateModel(ctx context.Context, organisationID, name, slug string, builds []model.DeclaredBuild) (model.Model, error) {

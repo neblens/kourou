@@ -8,7 +8,7 @@ paths:
 
 ## Stdlib first
 
-- Route with `net/http` `ServeMux` method patterns (`"GET /models/{model_id}"`), log with `log/slog`, never a framework.
+- Route with `net/http` `ServeMux` method patterns (`"GET /models/{model_id}"`), log and trace through OpenTelemetry (`core/telemetry` helpers, providers injected, never globals), never `log/slog` or another framework.
 - Reach Postgres with pgx only inside the `driver/postgres` driver, which builds the `*pgxpool.Pool`, never `database/sql`.
 - Any module added to `go.mod` follows `common-dependencies.md`.
 
@@ -21,7 +21,7 @@ paths:
 - A driver (database, storage) always sits behind an interface the domain package declares, even with one implementation.
 - A driver imports domain packages for their types and sentinels, never the reverse.
 - No `util`, `common` or `helpers` package.
-- Read config from env vars in `main`, and pass it down as plain values, never read `os.Getenv` deeper.
+- Read config from env vars in `main`, and pass it down as plain values, never read `os.Getenv` deeper, except the OpenTelemetry SDK, which reads its own `OTEL_*` vars.
 
 ## Code
 

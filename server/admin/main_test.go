@@ -27,6 +27,9 @@ import (
 	"testing"
 	"time"
 
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 )
@@ -76,10 +79,12 @@ func setup(ctx context.Context, url string) error {
 	if err != nil {
 		return err
 	}
-	testModels = api.Models()
+	testModels = api.Models(lognoop.NewLoggerProvider())
 	testConfig = Config{
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),
+		Logs:            lognoop.NewLoggerProvider(),
+		Traces:          tracenoop.NewTracerProvider(),
 	}
 	return nil
 }

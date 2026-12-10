@@ -13,6 +13,8 @@ import (
 	"time"
 	"uuid"
 
+	"go.opentelemetry.io/otel/log/noop"
+
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
 )
@@ -31,7 +33,7 @@ var onnxBuild = []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []
 func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
 	db, _ := migratedDatabase(t)
-	repo, orgID := db.Models(), defaultOrganisation(t, db)
+	repo, orgID := db.Models(noop.NewLoggerProvider()), defaultOrganisation(t, db)
 	m, err := repo.CreateModel(context.Background(), orgID, "detector", "detector", onnxBuild)
 	if err != nil {
 		t.Fatal(err)

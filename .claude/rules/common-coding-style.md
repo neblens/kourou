@@ -11,7 +11,7 @@ paths:
 - DRY: extract on real repetition, not speculation.
 - YAGNI: don't build features before they're needed.
 - DDD: name types and functions after domain concepts (the entities, states and roles the business talks about).
-- Functional: if a caller can observe a call's effects anywhere but its return value, remove the side effect or return the change.
+- Functional: if a caller can observe a call's effects anywhere but its return value, remove the side effect or return the change, except `web.Identify` and `web.Fail`, which record the caller and the failure on the request context for the access log.
 - Composition over inheritance: compose small functions and types, no class hierarchies.
 - Least knowledge: a unit a caller cannot use from its signature alone, or that knows its callers, leaks a detail.
 - Single responsibility: a part of a component or function carrying its own state, logic, or validation moves to its own file.
@@ -38,7 +38,7 @@ paths:
 - Deep nesting (>4 levels): use early returns.
 - Magic numbers: use named constants.
 - Long functions (>50 lines): split into focused pieces.
-- Hidden side effects: return every change.
+- Hidden side effects: return every change, the `web.Identify` and `web.Fail` exception above aside.
 - Code testable only through mocks: the logic is too coupled to its I/O.
 
 ## Comments

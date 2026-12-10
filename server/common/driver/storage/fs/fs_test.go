@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"go.opentelemetry.io/otel/log/noop"
+
 	"github.com/neblens/kourou/core/domain/model"
 )
 
@@ -16,7 +18,7 @@ const key = "orgs/acme/versions/v1/build/object"
 
 func openDir(t *testing.T, path string) *Dir {
 	t.Helper()
-	dir, err := Open(path)
+	dir, err := Open(context.Background(), noop.NewLoggerProvider(), path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

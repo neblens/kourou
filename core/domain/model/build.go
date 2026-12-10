@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 	"uuid"
+
+	"go.opentelemetry.io/otel/log"
 )
 
 const DefaultQuantization = "fp32"
@@ -39,7 +41,7 @@ func (b Build) validate() error {
 	return oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
 }
 
-func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64) (UploadStatus, error) {
+func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64) (UploadStatus, error) {
 	if !f.validVersion() {
 		return UploadStatus{}, ErrNotFound
 	}
@@ -82,7 +84,7 @@ func StartBuildUpload(ctx context.Context, repo Repository, storage Storage, org
 	}
 	expiresAt := time.Now().Add(time.Duration(lifetimeSeconds) * time.Second).Truncate(time.Second).UTC()
 	if err := repo.CreateBuild(ctx, organisationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}, storageLimit); err != nil {
-		abort(ctx, storage, key, uploadID)
+		abort(ctx, logs, storage, key, uploadID)
 		return UploadStatus{}, err
 	}
 	return UploadStatus{ID: f.BuildID, UploadExpiresAt: expiresAt, File: f}, nil

@@ -72,7 +72,7 @@ func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, storage)
+	web.WriteJSON(w, r, http.StatusOK, storage)
 	return nil
 }
 
@@ -81,7 +81,7 @@ func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, storage)
+	web.WriteJSON(w, r, http.StatusOK, storage)
 	return nil
 }
 
@@ -90,6 +90,6 @@ func (m routes) storage(w http.ResponseWriter, r *http.Request, s serviceaccount
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, http.StatusOK, storage)
+	web.WriteJSON(w, r, http.StatusOK, storage)
 	return nil
 }

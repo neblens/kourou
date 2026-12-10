@@ -93,7 +93,7 @@ func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, obj
 	if err != nil {
 		return model.Build{}, err
 	}
-	reportNotified(stored.ID, capped, notifyErr)
+	reportNotified(ctx, r.logger, stored.ID, capped, notifyErr)
 	return stored, nil
 }
 

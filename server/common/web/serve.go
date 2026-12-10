@@ -3,9 +3,15 @@ package web
 import (
 	"context"
 	"errors"
-	"log/slog"
+	stdlog "log"
 	"net/http"
+	"strings"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/log"
+
+	"github.com/neblens/kourou/core/telemetry"
 )
 
 const (
@@ -14,12 +20,27 @@ const (
 	idleTimeout       = time.Minute
 )
 
-func Serve(ctx context.Context, name string, server *http.Server, listen func() error) error {
+type serverErrors struct {
+	logger log.Logger
+}
+
+func (s serverErrors) Write(p []byte) (int, error) {
+	message := strings.TrimSpace(string(p))
+	if strings.HasPrefix(message, "http: panic serving") {
+		telemetry.Error(context.Background(), s.logger, message)
+		return len(p), nil
+	}
+	telemetry.Warn(context.Background(), s.logger, message)
+	return len(p), nil
+}
+
+func Serve(ctx context.Context, logger log.Logger, name string, server *http.Server, listen func() error) error {
 	server.ReadHeaderTimeout = readHeaderTimeout
 	server.IdleTimeout = idleTimeout
+	server.ErrorLog = stdlog.New(serverErrors{logger}, "", 0)
 	errs := make(chan error, 1)
 	go func() {
-		slog.Info(name+" listening", "addr", server.Addr)
+		telemetry.Info(ctx, logger, name+" listening", attribute.String("addr", server.Addr))
 		errs <- listen()
 	}()
 

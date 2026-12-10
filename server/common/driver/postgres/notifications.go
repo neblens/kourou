@@ -4,16 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/subscription"
+	"github.com/neblens/kourou/core/telemetry"
 )
 
 const subscribersUnderCap = `SELECT coalesce(array_agg(s.id::text) FILTER (WHERE p.pending < $2), '{}'),
@@ -31,12 +33,12 @@ func tryNotifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Bu
 	return capped, err
 }
 
-func reportNotified(buildID string, capped []string, err error) {
+func reportNotified(ctx context.Context, logger log.Logger, buildID string, capped []string, err error) {
 	if err != nil {
-		slog.Error("build stored without notifying its subscribers", "build", buildID, "error", err)
+		telemetry.Error(ctx, logger, "build stored without notifying its subscribers", attribute.String("build", buildID), telemetry.ErrorAttr(err))
 	}
 	for _, id := range capped {
-		slog.Warn("notification skipped for a subscription at its cap of pending notifications", "build", buildID, "subscription", id, "pending", subscription.MaxPendingNotifications)
+		telemetry.Warn(ctx, logger, "notification skipped for a subscription at its cap of pending notifications", attribute.String("build", buildID), attribute.String("subscription", id), attribute.Int("pending", subscription.MaxPendingNotifications))
 	}
 }
 

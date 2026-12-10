@@ -41,7 +41,7 @@ erDiagram
 - A subscription's URL is `https` only.
 - A subscription's secret signs its notifications, is shown once when it is created, and changes only by creating the subscription again.
 - Every build stored in an organisation is notified at least once, within 24 hours, to each of its subscriptions not at its cap of pending notifications, so a receiver drops duplicates by event id.
-- A notification is retried 14 times, each retry twice as far from its event as the previous one, the last a day after it, and dropped if that one fails.
+- A notification is retried 14 times, each retry twice as far from its event as the previous one, the last a day after it, and dropped if that one fails, and the drop is logged with its organisation, subscription and event.
 - A build is stored even when its notifications cannot be enqueued, and the API logs the failure.
 - A subscription with 100 notifications pending is paused for new builds until it drains, and other subscriptions are unaffected.
 - Deleting a subscription stops its pending notifications.

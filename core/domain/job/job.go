@@ -5,13 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"slices"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/log"
+
+	"github.com/neblens/kourou/core/telemetry"
 )
 
 const (
+	scope = "github.com/neblens/kourou/core/domain/job"
+
 	firstRetryDelay = 10 * time.Second
 	maxRetryDelay   = 24 * time.Hour
 
@@ -50,7 +56,8 @@ type Queue interface {
 	Release(ctx context.Context, id string) error
 }
 
-func Drain(ctx context.Context, queue Queue, lease time.Duration, handlers map[string]Handler) error {
+func Drain(ctx context.Context, logs log.LoggerProvider, queue Queue, lease time.Duration, handlers map[string]Handler) error {
+	logger := logs.Logger(scope)
 	kinds := slices.Collect(maps.Keys(handlers))
 	for {
 		j, ok, err := queue.Claim(ctx, kinds, lease)
@@ -64,7 +71,7 @@ func Drain(ctx context.Context, queue Queue, lease time.Duration, handlers map[s
 		case ctx.Err() != nil:
 			return queue.Release(context.WithoutCancel(ctx), j.ID)
 		default:
-			err = fail(context.WithoutCancel(ctx), queue, j, err)
+			err = fail(context.WithoutCancel(ctx), logger, queue, j, err)
 		}
 		if err != nil {
 			return err
@@ -72,12 +79,13 @@ func Drain(ctx context.Context, queue Queue, lease time.Duration, handlers map[s
 	}
 }
 
-func fail(ctx context.Context, queue Queue, j Job, cause error) error {
+func fail(ctx context.Context, logger log.Logger, queue Queue, j Job, cause error) error {
+	attrs := []attribute.KeyValue{attribute.String("id", j.ID), attribute.String("kind", j.Kind), attribute.String("organisation", j.OrganisationID), attribute.Int("attempts", j.Attempts), telemetry.ErrorAttr(cause)}
 	if errors.Is(cause, ErrGaveUp) {
-		slog.Warn("job dropped", "id", j.ID, "kind", j.Kind, "attempts", j.Attempts, "error", cause)
+		telemetry.Warn(ctx, logger, "job dropped", attrs...)
 		return queue.Done(ctx, j.ID)
 	}
-	slog.Error("job failed", "id", j.ID, "kind", j.Kind, "attempts", j.Attempts, "error", cause)
+	telemetry.Error(ctx, logger, "job failed", attrs...)
 	delay := retryDelay(j.Attempts)
 	if later, ok := errors.AsType[*RetryLater](cause); ok {
 		delay = later.After
@@ -85,11 +93,12 @@ func fail(ctx context.Context, queue Queue, j Job, cause error) error {
 	return queue.Retry(ctx, j.ID, delay, cause.Error())
 }
 
-func Run(ctx context.Context, queue Queue, interval, lease time.Duration, handlers map[string]Handler) {
-	Every(ctx, interval, "run jobs", func(ctx context.Context) error { return Drain(ctx, queue, lease, handlers) })
+func Run(ctx context.Context, logs log.LoggerProvider, queue Queue, interval, lease time.Duration, handlers map[string]Handler) {
+	Every(ctx, logs, interval, "run jobs", func(ctx context.Context) error { return Drain(ctx, logs, queue, lease, handlers) })
 }
 
-func Every(ctx context.Context, interval time.Duration, task string, run func(context.Context) error) {
+func Every(ctx context.Context, logs log.LoggerProvider, interval time.Duration, task string, run func(context.Context) error) {
+	logger := logs.Logger(scope)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -98,7 +107,7 @@ func Every(ctx context.Context, interval time.Duration, task string, run func(co
 			return
 		case <-ticker.C:
 			if err := run(ctx); err != nil {
-				slog.Error(task, "error", err)
+				telemetry.Error(ctx, logger, task, telemetry.ErrorAttr(err))
 			}
 		}
 	}

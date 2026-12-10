@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/log"
+
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
+	"github.com/neblens/kourou/core/telemetry"
 	"github.com/neblens/kourou/server/common/web"
 )
 
@@ -37,7 +40,7 @@ func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, organisationID
 	}
 	defer func() {
 		if err := d.Body.Close(); err != nil {
-			slog.Error("close file", "path", r.URL.Path, "error", err)
+			telemetry.Error(r.Context(), m.logger, "close file", attribute.String("path", r.URL.Path), telemetry.ErrorAttr(err))
 		}
 	}()
 	// A device resumes from one offset, so a request for several ranges gets the whole file.
@@ -47,8 +50,8 @@ func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, organisationID
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Kourou-Sha256", d.SHA256)
 	w.Header().Set("ETag", `"`+d.SHA256+`"`)
-	out := &rangeErrorWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}}
-	http.ServeContent(out, r, "", d.CreatedAt, loggedBody{d.Body, r.Context(), r.URL.Path})
+	out := &rangeErrorWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, request: r}
+	http.ServeContent(out, r, "", d.CreatedAt, loggedBody{d.Body, r.Context(), m.logger, r.URL.Path})
 	return nil
 }
 
@@ -67,6 +70,7 @@ func (w idleTimeoutWriter) Write(p []byte) (int, error) {
 
 type rangeErrorWriter struct {
 	http.ResponseWriter
+	request *http.Request
 	refused bool
 }
 
@@ -76,7 +80,7 @@ func (w *rangeErrorWriter) WriteHeader(status int) {
 		return
 	}
 	w.refused = true
-	web.WriteJSON(w.ResponseWriter, status, map[string]string{"error": "range not satisfiable"})
+	web.WriteJSON(w.ResponseWriter, w.request, status, map[string]string{"error": "range not satisfiable"})
 }
 
 func (w *rangeErrorWriter) Write(p []byte) (int, error) {
@@ -88,14 +92,15 @@ func (w *rangeErrorWriter) Write(p []byte) (int, error) {
 
 type loggedBody struct {
 	io.ReadSeekCloser
-	ctx  context.Context
-	path string
+	ctx    context.Context
+	logger log.Logger
+	path   string
 }
 
 func (b loggedBody) Read(p []byte) (int, error) {
 	n, err := b.ReadSeekCloser.Read(p)
 	if err != nil && !errors.Is(err, io.EOF) && b.ctx.Err() == nil {
-		slog.Error("stream file", "path", b.path, "error", err)
+		telemetry.Error(b.ctx, b.logger, "stream file", attribute.String("path", b.path), telemetry.ErrorAttr(err))
 	}
 	return n, err
 }

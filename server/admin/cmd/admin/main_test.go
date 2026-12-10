@@ -5,6 +5,11 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
+	otelsetup "github.com/neblens/kourou/server/common/telemetry"
 )
 
 func TestCommandsRejectedBeforeTouchingTheDatabase(t *testing.T) {
@@ -19,7 +24,7 @@ func TestCommandsRejectedBeforeTouchingTheDatabase(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			root := newRootCommand()
+			root := newRootCommand(otelsetup.Providers{Logs: lognoop.NewLoggerProvider(), Traces: tracenoop.NewTracerProvider()})
 			root.SetArgs(c.args)
 			root.SetOut(io.Discard)
 			root.SetErr(io.Discard)
