@@ -5,11 +5,13 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"uuid"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log/logtest"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
 
 func identity(attrs []attribute.KeyValue) map[attribute.Key]string {
@@ -40,7 +42,7 @@ func TestRequestTelemetryCarriesTheCallerIdentityOnlyOnceAuthenticated(t *testin
 			cfg.Logs, cfg.Traces = logs, traces
 			server := newServerWith(t, cfg)
 
-			call(t, http.MethodGet, server.URL+"/models", tt.key, nil)
+			call(t, http.MethodGet, server.URL+"/v1/models", tt.key, nil)
 
 			var requests []map[attribute.Key]string
 			for _, records := range logs.Result() {
@@ -59,5 +61,38 @@ func TestRequestTelemetryCarriesTheCallerIdentityOnlyOnceAuthenticated(t *testin
 				t.Fatalf("access records = %v, spans = %v, want %v", requests, traced, want)
 			}
 		})
+	}
+}
+
+func TestRequestTelemetryNamesTheFullVersionedRoute(t *testing.T) {
+	org := newTenant(t)
+	logs, spans := logtest.NewRecorder(), tracetest.NewSpanRecorder()
+	traces := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans))
+	t.Cleanup(func() { _ = traces.Shutdown(context.Background()) })
+	cfg := testConfig
+	cfg.Logs, cfg.Traces = logs, traces
+	server := newServerWith(t, cfg)
+
+	call(t, http.MethodGet, server.URL+"/v1/models/"+uuid.NewV7().String(), org.key, nil)
+
+	var routes []string
+	for _, records := range logs.Result() {
+		for _, r := range records {
+			for _, kv := range r.Attributes {
+				if r.Body.AsString() == "request" && kv.Key == "route" {
+					routes = append(routes, kv.Value.AsString())
+				}
+			}
+		}
+	}
+	for _, span := range spans.Ended() {
+		for _, kv := range span.Attributes() {
+			if kv.Key == semconv.HTTPRouteKey {
+				routes = append(routes, kv.Value.AsString())
+			}
+		}
+	}
+	if want := []string{"/v1/models/{model_id}", "/v1/models/{model_id}"}; !reflect.DeepEqual(routes, want) {
+		t.Fatalf("logged and traced routes = %v, want %v", routes, want)
 	}
 }

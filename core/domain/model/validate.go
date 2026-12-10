@@ -9,7 +9,7 @@ import (
 	"uuid"
 )
 
-func validID(id string) bool {
+func ValidID(id string) bool {
 	u, err := uuid.Parse(id)
 	return err == nil && u.String() == id
 }

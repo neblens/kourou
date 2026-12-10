@@ -4,23 +4,28 @@ This page describes Kourou's components, how a request travels through them, and
 
 ## The big picture
 
-Kourou is two Go processes in front of one Postgres database and one storage bucket or directory.
+Kourou is three Go processes in front of one Postgres database and one storage bucket or directory.
 
 ```mermaid
 flowchart LR
   operator[Operator, kouadm] -- mutual TLS, ML-DSA certificate --> admin[Admin process]
   admin --> pg
   client[Clients] -- HTTPS, service account key --> api[API]
-  device[Devices, site relays] -- HTTPS, signed link --> api
+  device[Devices, site relays] -- HTTPS, signed link --> devices[Devices API]
   api --> pg[(Postgres)]
+  devices --> pg
   api --> s3[(Storage)]
+  devices -- read only --> s3
   api -- signed webhooks --> client
 ```
 
-- The **API** serves every client and device request, and is the only process that touches the storage.
+- The **API**, also called the services API, serves every client request and mints the signed links. It is the only process that writes to the storage.
+- The **devices API** serves the downloads that signed links open, and nothing else. It reads the storage and verifies links, but cannot mint one, see [ADR 0006](../adr/0006-device-api-and-asymmetric-links.md).
 - The **admin process** serves operators: organisations, limits and service accounts. It never sees a model or a file.
 - **Postgres** holds all metadata and the job queue. It is the only database Kourou supports.
-- The **storage** holds build files. It is never reachable from outside: every byte passes through the API.
+- The **storage** holds build files. It is never reachable from outside: every byte passes through the API or the devices API.
+
+Each surface lives under `/v1` on its own port: the services API on 3100 and the devices API on 3101 in development, with the admin process on 3102. In production only the devices port needs to face devices, see [deployment.md](../operations/deployment.md#network).
 
 Two things are deliberately absent. There is no worker and no runner, because nothing in Kourou opens an uploaded file yet; export and model checks bring them back later, see the [roadmap](../product/overview.md#roadmap). And there is no user interface, since every client is software.
 
@@ -32,6 +37,7 @@ An upload and a download both go through the API, which streams the bytes and ne
 sequenceDiagram
   participant P as Pipeline (key)
   participant A as API
+  participant V as Devices API
   participant S as Storage
   participant F as Fleet platform
   participant D as Device
@@ -46,12 +52,12 @@ sequenceDiagram
   F->>A: POST .../links
   A-->>F: signed download link
   F-->>D: hands over the link
-  D->>A: GET link, Range
-  A->>S: read range
-  A-->>D: bytes
+  D->>V: GET link, Range
+  V->>S: read range
+  V-->>D: bytes
 ```
 
-The client declares size and checksum up front, so limits are checked before any byte is sent. The device never holds a key, only a link that opens one file for a short time.
+The client declares size and checksum up front, so limits are checked before any byte is sent. The device never holds a key, only a link that opens one file for a short time. A service account downloads the same way, by minting a link first.
 
 ## Components
 
@@ -62,12 +68,23 @@ The API's `main` only reads the environment, opens the drivers and hands them to
 What it does beyond serving routes, and why:
 
 - **Authentication.** It checks each key through one database function owned by the admin schema, and holds no other privilege on admin data, see [database.md](database.md#the-contracts-between-the-services).
-- **Streaming.** It streams every byte between clients and the storage, never holding a whole file in memory, so the storage stays private and a multi-gigabyte build costs no more memory than a small one. Downloads are served by byte range, so a device resumes without rereading the file.
-- **Slow clients.** It cuts a transfer that stops moving, so a vanished device frees its connection and its storage reader.
-- **Signed links.** It signs upload and download links with two different keys, see [security.md](security.md#signed-links).
+- **Streaming.** It streams every upload to the storage, never holding a whole file in memory, so the storage stays private and a multi-gigabyte build costs no more memory than a small one.
+- **Slow clients.** It cuts an upload that stops moving, so a vanished client frees its connection.
+- **Signed links.** It signs upload and download links with its private key, see [security.md](security.md#signed-links).
 - **Sweeping.** It periodically cancels unfinished uploads past their lifetime, each instance skipping the uploads another one is cancelling, so several instances can run side by side.
 - **Background jobs.** It drains the job queue, see [Job queue](#job-queue).
 - **Rate limits and webhook safety**, see [security.md](security.md#rate-limits).
+
+### Devices API
+
+The devices API serves a download link and nothing else, so the process facing the most numerous and least trusted callers holds the least. It is kept small on purpose:
+
+- **Streaming.** It streams the file by byte range, never holding it in memory, so a device resumes without rereading the file, and it cuts a transfer that stops moving, so a vanished device frees its storage reader.
+- **Verify only.** It holds the link public key, so it can check a link and never mint one.
+- **Least data.** It holds read-only storage credentials and reaches the database only through a few functions, see [database.md](database.md#the-contracts-between-the-services).
+- **Download usage.** It counts the bytes it serves and flushes them to the database every few seconds and at shutdown, and it checks the monthly limit on each request, adding the bytes it has not yet flushed.
+- **No migrations.** It owns no schema, so it has no `migrate` command and refuses to start until both schemas hold its functions.
+- **Rate limit.** It limits per client IP only, since a link carries no key, see [configuration.md](../reference/configuration.md#rate-limits).
 
 ### Admin process
 
@@ -110,13 +127,13 @@ The two kinds today:
 
 ### Observability
 
-Both processes log and trace through OpenTelemetry, with providers injected rather than read from globals, so big accounts can point their own collector at Kourou while an install still needs no collector, see [ADR 0005](../adr/0005-telemetry-opentelemetry.md).
+Every process (`kourou-api`, `kourou-devices`, `kourou-admin`) logs and traces through OpenTelemetry, with providers injected rather than read from globals, so big accounts can point their own collector at Kourou while an install still needs no collector, see [ADR 0005](../adr/0005-telemetry-opentelemetry.md).
 
 What a contributor must keep true:
 
 - Every request is logged as one `request` record and traced, with the caller's identity when known, and every response carries a `traceresponse` header whose trace ID a client quotes as its request ID.
 - Nothing that could leak a credential is ever exported: no query string (it can carry a signed link), no `Authorization` header, no body, no configuration, and no subscription URL or secret.
-- The API never adopts a client's `traceparent` as the trace's parent, only links it, while the admin process does adopt it.
+- The API and the devices API never adopt a client's `traceparent` as the trace's parent, only link it, while the admin process does adopt it.
 - A dropped notification is logged with enough to find it: its organisation, subscription and event.
 
 ## Decision records

@@ -22,7 +22,9 @@ A service account key or an operator certificate is the only thing standing betw
 
 - They refuse a plain `http` URL, except to a loopback address for local development, and a URL that could carry credentials elsewhere.
 - They never follow a redirect, so a key never reaches another host.
-- The SDK sends no key on the signed upload link, which carries its own signature.
+- The SDK sends no key on a signed link, which carries its own signature.
+- The SDK's base URL is the root of the services surface, such as `https://apis.neblens.com/kourou/services`, and its paths add `/v1` themselves, see [http-api.md](http-api.md#conventions).
+- A download link is returned unchanged, once checked to be `https` (or loopback `http`) with no userinfo or fragment, since the link names the devices surface, not the base URL.
 
 ### An id never reaches another route
 
@@ -36,7 +38,7 @@ When the server answers `429`, the libraries wait for `Retry-After` and retry a 
 
 Builds are large and networks unreliable, so the SDK never restarts an upload from scratch: after a dropped connection, a server error or an expired link, it asks the API where the upload stands and sends only what is missing. It gives up only when several attempts make no progress, then hands back the build's ID so the caller, or the CLI's printed command, can resume or cancel it later.
 
-A download is checked against the build's size and SHA-256 as it is read, and the CLI writes a file only once both match, so a truncated or corrupted transfer never looks like a good build.
+A download mints a link, then fetches it with no key, since only the devices API serves files. It is checked against the build's size and SHA-256 as it is read, and the CLI writes a file only once both match, so a truncated or corrupted transfer never looks like a good build.
 
 ### Credentials stay off the command line
 

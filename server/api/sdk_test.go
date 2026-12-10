@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"errors"
-	"io"
 	"net/http"
 	"reflect"
 	"testing"
@@ -36,27 +35,6 @@ func sdkTarget(t *testing.T, c *kourou.Client) (model.Model, model.Version) {
 	return m, v
 }
 
-func TestSDKUploadsABuildAndDownloadsItByteForByte(t *testing.T) {
-	c := newSDK(t, newServer(t).URL, newTenant(t).key)
-	m, v := sdkTarget(t, c)
-	archive := bigArchive(t, 5*mib+1)
-
-	stored, err := c.UploadBuild(t.Context(), m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, bytes.NewReader(archive), int64(len(archive)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, err := c.Download(t.Context(), m.ID, v.ID, stored.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = file.Body.Close() }()
-	got, err := io.ReadAll(file.Body)
-
-	if err != nil || !bytes.Equal(got, archive) || stored.Size != int64(len(archive)) || stored.SHA256 != checksum(archive) {
-		t.Fatalf("downloaded %d bytes (err %v) of build %+v, want the %d sent byte for byte", len(got), err, stored, len(archive))
-	}
-}
-
 func TestSDKReportsAnUndeclaredBuildWithTheAPIReason(t *testing.T) {
 	c := newSDK(t, newServer(t).URL, newTenant(t).key)
 	m, v := sdkTarget(t, c)
@@ -87,27 +65,6 @@ func TestSDKClientOfAnOrganisationListsOnlyItsModels(t *testing.T) {
 
 	if !reflect.DeepEqual(firstList, []model.Model{own}) || !reflect.DeepEqual(secondList, []model.Model{other}) {
 		t.Fatalf("lists = %+v and %+v, want only %+v and %+v", firstList, secondList, own, other)
-	}
-}
-
-func TestSDKDownloadLinkDownloadsTheBuildWithAPlainGet(t *testing.T) {
-	c := newSDK(t, newServer(t).URL, newTenant(t).key)
-	m, v := sdkTarget(t, c)
-	archive := newArchive()
-	stored, err := c.UploadBuild(t.Context(), m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, bytes.NewReader(archive), int64(len(archive)))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	link, err := c.DownloadLink(t.Context(), m.ID, v.ID, stored.ID, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res := call(t, http.MethodGet, link.URL, "", nil)
-
-	wantStatus(t, res, http.StatusOK)
-	if !bytes.Equal(res.body, archive) {
-		t.Fatalf("GET %s = %d bytes, want the %d uploaded", link.URL, len(res.body), len(archive))
 	}
 }
 

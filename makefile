@@ -6,7 +6,7 @@ default: help
 help:									## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
-dev: admin-certs						## Start the API on port 3100 and the admin process on port 3101 with the dev certificates
+dev: admin-certs link-keys				## Start the services API on port 3100, the devices API on port 3101 and the admin process on port 3102 with the dev certificates and link keys
 	@pnpm exec turbo run dev --continue
 
 admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev ML-DSA admin certificates and the default kouadm profile into .certs/ if missing
@@ -18,8 +18,13 @@ admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev M
 	@$(KOUADM) certs server .certs localhost
 
 .certs/kouadm/dev/client.pem: .certs/ca.pem
-	@KOUADM_HOME=.certs/kouadm $(KOUADM) certs profile .certs dev https://localhost:3101
+	@KOUADM_HOME=.certs/kouadm $(KOUADM) certs profile .certs dev https://localhost:3102
 	@KOUADM_HOME=.certs/kouadm $(KOUADM) profiles use dev
+
+link-keys: .certs/link-signing.key		## Generate the dev ML-DSA link signing key pair into .certs/ if missing
+
+.certs/link-signing.key:
+	@$(KOUADM) certs link-keys .certs
 
 build:									## Build the binaries into bin/
 	@go build -o bin/ work

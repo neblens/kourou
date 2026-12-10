@@ -14,7 +14,7 @@ import (
 
 func getModels(t *testing.T, server *httptest.Server, authorization string) response {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, server.URL+"/models", nil)
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/v1/models", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func getModels(t *testing.T, server *httptest.Server, authorization string) resp
 	return send(t, req)
 }
 
-func TestClientRoutesRefuseMissingWrongAndLinkKeys(t *testing.T) {
+func TestClientRoutesRefuseMissingAndWrongKeys(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	tests := []struct {
@@ -31,7 +31,6 @@ func TestClientRoutesRefuseMissingWrongAndLinkKeys(t *testing.T) {
 	}{
 		{"no key", ""},
 		{"wrong key", "Bearer kou_" + strings.Repeat("0", 64)},
-		{"link key", "Bearer " + testLinkKey},
 		{"key without the Bearer scheme", org.key},
 	}
 	for _, tt := range tests {
@@ -61,7 +60,7 @@ func TestWithdrawnServiceAccountIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res := call(t, http.MethodGet, server.URL+"/models", org.key, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil)
 
 	if res.status != http.StatusUnauthorized || len(res.body) != 0 {
 		t.Fatalf("answer = %d %q, want 401 with an empty body", res.status, res.body)

@@ -4,7 +4,7 @@
 	"service": "devcontainer",
 	"workspaceFolder": "/workspaces/kourou",
 	"postCreateCommand": "git config core.hooksPath .githooks",
-	"forwardPorts": [3100],
+	"forwardPorts": [3100, 3101],
 	"customizations": {
 		"vscode": {
 			"settings": {

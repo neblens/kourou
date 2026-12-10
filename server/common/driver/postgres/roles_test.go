@@ -7,6 +7,7 @@ import (
 	neturl "net/url"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -22,10 +23,54 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api reads service accounts", API.Role, "SELECT 1 FROM service_accounts"},
 		{"api reads organisations", API.Role, "SELECT 1 FROM organisations"},
 		{"admin reads models", Admin.Role, "SELECT 1 FROM api.models"},
+		{"api reads the download limit", API.Role, "SELECT admin.download_limit(NULL)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := roles[tt.role].pool.Exec(context.Background(), tt.query)
+
+			if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != insufficientPrivilege {
+				t.Fatalf("error = %v, want SQLSTATE %s", err, insufficientPrivilege)
+			}
+		})
+	}
+}
+
+func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
+	_, url := migratedDatabase(t)
+	devices := open(t, url, Devices.Role)
+	id := "'" + uuid.NewV7().String() + "'"
+	allowed := []struct {
+		name  string
+		query string
+	}{
+		{"find a downloadable file", "SELECT * FROM api.download_file(" + id + ", " + id + ", " + id + ", " + id + ")"},
+		{"add downloaded bytes", "SELECT api.add_downloaded_bytes(" + id + ", '2026-01-01', 1)"},
+		{"read downloaded bytes", "SELECT api.downloaded_bytes(" + id + ", '2026-01-01')"},
+		{"read the download limit", "SELECT admin.download_limit(" + id + ")"},
+		{"check a service account is active", "SELECT admin.service_account_active(" + id + ")"},
+	}
+	for _, tt := range allowed {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := devices.pool.Exec(context.Background(), tt.query); err != nil {
+				t.Fatalf("error = %v, want none", err)
+			}
+		})
+	}
+	denied := []struct {
+		name  string
+		query string
+	}{
+		{"read builds", "SELECT 1 FROM api.builds"},
+		{"read download usage", "SELECT 1 FROM api.download_usage"},
+		{"read organisations", "SELECT 1 FROM admin.organisations"},
+		{"read service accounts", "SELECT 1 FROM admin.service_accounts"},
+		{"authenticate a key", "SELECT * FROM admin.authenticate('')"},
+		{"read used storage", "SELECT api.used_storage(" + id + ")"},
+	}
+	for _, tt := range denied {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := devices.pool.Exec(context.Background(), tt.query)
 
 			if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != insufficientPrivilege {
 				t.Fatalf("error = %v, want SQLSTATE %s", err, insufficientPrivilege)
@@ -75,13 +120,16 @@ func loginURL(t *testing.T, owner *DB, url, role string) string {
 
 func TestOpenMigratedAcceptsALoginOfItsRole(t *testing.T) {
 	owner, url := migratedDatabase(t)
+	for _, svc := range []Service{API, Devices} {
+		t.Run(svc.Role, func(t *testing.T) {
+			db, err := OpenMigrated(context.Background(), loginURL(t, owner, url, svc.Role), svc)
 
-	db, err := OpenMigrated(context.Background(), loginURL(t, owner, url, API.Role), API)
-
-	if err != nil {
-		t.Fatal(err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			db.Close()
+		})
 	}
-	db.Close()
 }
 
 func TestOpenMigratedAsksForMigrateOnceItsSchemaIsReverted(t *testing.T) {
@@ -106,6 +154,8 @@ func TestOpenMigratedAsksForThePeerMigrateWhileThePeerSchemaIsOlder(t *testing.T
 	}{
 		{"api", API, Admin},
 		{"admin", Admin, API},
+		{"devices with an older api schema", Devices, API},
+		{"devices with an older admin schema", Devices, Admin},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

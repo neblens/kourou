@@ -68,7 +68,7 @@ type Repository interface {
 	Version(ctx context.Context, organisationID, modelID, versionID string) (VersionDetail, error)
 	CreateVersion(ctx context.Context, organisationID, modelID string, v Version) (Version, error)
 	CreateBuild(ctx context.Context, organisationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload, storageLimit int64) error
-	Build(ctx context.Context, organisationID string, f FileRef) (Build, error)
+	BuildReader
 	PendingFile(ctx context.Context, f FileRef) (PendingFile, error)
 	Upload(ctx context.Context, f FileRef) (Upload, error)
 	SaveProgress(ctx context.Context, f FileRef, from int64, u Upload) error
@@ -79,8 +79,6 @@ type Repository interface {
 	DeleteVersion(ctx context.Context, organisationID, modelID, versionID string) error
 	DeleteBuild(ctx context.Context, organisationID string, f FileRef) error
 	DeleteModel(ctx context.Context, organisationID, modelID string) error
-	DownloadUsage(ctx context.Context, organisationID string, month time.Time) (limit, downloaded int64, err error)
-	AddDownloadedBytes(ctx context.Context, downloaded map[MonthlyDownload]int64) error
 }
 
 type Storage interface {
@@ -88,7 +86,7 @@ type Storage interface {
 	PutPart(ctx context.Context, key, uploadID string, part int, r io.Reader, size int64) (string, error)
 	CompleteUpload(ctx context.Context, key, uploadID string, etags []string) error
 	AbortUpload(ctx context.Context, key, uploadID string) error
-	Get(ctx context.Context, key string, offset int64) (io.ReadCloser, error)
+	FileReader
 	Delete(ctx context.Context, keys ...string) error
 }
 
@@ -105,21 +103,21 @@ func CreateModel(ctx context.Context, repo Repository, organisationID, name stri
 }
 
 func GetModel(ctx context.Context, repo Repository, organisationID, modelID string) (Model, error) {
-	if !validID(modelID) {
+	if !ValidID(modelID) {
 		return Model{}, ErrNotFound
 	}
 	return repo.Model(ctx, organisationID, modelID)
 }
 
 func ListVersions(ctx context.Context, repo Repository, organisationID, modelID string) ([]Version, error) {
-	if !validID(modelID) {
+	if !ValidID(modelID) {
 		return nil, ErrNotFound
 	}
 	return repo.ListVersions(ctx, organisationID, modelID)
 }
 
 func CreateVersion(ctx context.Context, repo Repository, organisationID, modelID, name string) (Version, error) {
-	if !validID(modelID) {
+	if !ValidID(modelID) {
 		return Version{}, ErrNotFound
 	}
 	name = strings.TrimSpace(name)

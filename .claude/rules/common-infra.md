@@ -10,5 +10,5 @@
 
 ## Service exposure
 
-- Expose only the API to the public network.
+- Expose only the devices API to the public network: the services API may stay on a private network or behind an address allow-list.
 - Keep Postgres and the S3 storage on a private network and never publish their ports.

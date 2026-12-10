@@ -139,12 +139,12 @@ func (m routes) fileCap(s serviceaccount.Authenticated) int64 {
 	return *cmp.Or(s.MaxFileSize, &m.maxFileSize)
 }
 
-func (m routes) writeStarted(w http.ResponseWriter, r *http.Request, started model.UploadStatus) {
+func (m routes) writeStarted(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated, started model.UploadStatus) {
 	web.WriteJSON(w, r, http.StatusCreated, struct {
 		ID string `json:"id"`
 		signedLink
 		UploadExpiresAt time.Time `json:"upload_expires_at"`
-	}{started.ID, m.uploadLinks.fresh("", started.File, uploadLinkLifetime), started.UploadExpiresAt})
+	}{started.ID, m.uploadLink(s, started.File), started.UploadExpiresAt})
 }
 
 func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
@@ -156,7 +156,7 @@ func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceac
 	web.WriteJSON(w, r, http.StatusOK, struct {
 		model.UploadStatus
 		signedLink
-	}{status, m.uploadLinks.fresh("", f, uploadLinkLifetime)})
+	}{status, m.uploadLink(s, f)})
 	return nil
 }
 

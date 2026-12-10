@@ -18,7 +18,7 @@ import (
 )
 
 func modelURL(server *httptest.Server, modelID string) string {
-	return server.URL + "/models/" + modelID
+	return server.URL + "/v1/models/" + modelID
 }
 
 func drain(t *testing.T) {
@@ -35,7 +35,7 @@ func drainWith(t *testing.T, queue job.Queue, handlers map[string]job.Handler) {
 
 func listModels(t *testing.T, server *httptest.Server, key string) []model.Model {
 	t.Helper()
-	res := call(t, http.MethodGet, server.URL+"/models", key, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/models", key, nil)
 	wantStatus(t, res, http.StatusOK)
 	return decode[[]model.Model](t, res)
 }
@@ -232,7 +232,7 @@ func TestDeletingABuildItsVersionOrItsModelRemovesItsFiles(t *testing.T) {
 			deleted := tt.deleted(tg, stored.ID)
 
 			wantStatus(t, call(t, http.MethodDelete, deleted, org.key, nil), http.StatusNoContent)
-			fetched := call(t, http.MethodGet, tg.fileURL(stored.ID), org.key, nil)
+			fetched := mintLink(t, tg, org.key, stored.ID, nil)
 			again := call(t, http.MethodDelete, deleted, org.key, nil)
 			next := chunk(t, server, links.URL, 5*mib, len(half), half[5*mib:10*mib])
 			drain(t)

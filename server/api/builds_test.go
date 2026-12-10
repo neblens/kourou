@@ -60,7 +60,7 @@ func TestVersionIsReadWithItsStoredBuilds(t *testing.T) {
 	if got, want := decode[model.VersionDetail](t, res), (model.VersionDetail{Version: version, Builds: want}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("version = %+v, want %+v", got, want)
 	}
-	wantStatus(t, call(t, http.MethodGet, tg.fileURL(unfinished.ID), org.key, nil), http.StatusNotFound)
+	wantStatus(t, mintLink(t, tg, org.key, unfinished.ID, nil), http.StatusNotFound)
 }
 
 func TestASecondBuildWithTheSameRuntimeAndQuantizationIsRefused(t *testing.T) {

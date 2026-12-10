@@ -9,8 +9,6 @@ import (
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, errInvalidLink):
-		web.WriteJSON(w, r, http.StatusForbidden, map[string]string{"error": err.Error()})
 	case errors.Is(err, errBusy):
 		web.WriteJSON(w, r, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 	default:

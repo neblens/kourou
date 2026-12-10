@@ -15,7 +15,7 @@ import (
 	otelsetup "github.com/neblens/kourou/server/common/telemetry"
 )
 
-const defaultPort = "3101"
+const defaultPort = "3102"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

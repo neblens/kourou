@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -73,8 +75,19 @@ func (tg target) uploadURL(id string) string {
 	return tg.resource(id) + "/upload"
 }
 
-func (tg target) fileURL(id string) string {
-	return tg.resource(id) + "/file"
+func storedFile(t *testing.T, org tenant, tg target, buildID string) []byte {
+	t.Helper()
+	ctx := context.Background()
+	d, err := model.Open(ctx, testConfig.Models, testConfig.Storage, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: buildID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Body.Close() }()
+	stored, err := io.ReadAll(d.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored
 }
 
 type uploadStatus struct {

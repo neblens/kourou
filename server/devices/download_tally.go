@@ -1,4 +1,4 @@
-package api
+package devices
 
 import (
 	"context"
@@ -38,7 +38,7 @@ func (t *downloadTally) unsaved(d model.MonthlyDownload) int64 {
 	return t.bytes[d]
 }
 
-func (t *downloadTally) flush(ctx context.Context, repo model.Repository) error {
+func (t *downloadTally) flush(ctx context.Context, repo downloads) error {
 	t.mu.Lock()
 	pending := t.bytes
 	t.bytes = map[model.MonthlyDownload]int64{}

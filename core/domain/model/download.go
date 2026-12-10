@@ -12,11 +12,20 @@ type Download struct {
 	Body      io.ReadSeekCloser
 	SHA256    string
 	CreatedAt time.Time
+	object    *storedObject
+}
+
+type BuildReader interface {
+	Build(ctx context.Context, organisationID string, f FileRef) (Build, error)
+}
+
+type FileReader interface {
+	Get(ctx context.Context, key string, offset int64) (io.ReadCloser, error)
 }
 
 type storedObject struct {
 	ctx     context.Context
-	storage Storage
+	storage FileReader
 	key     string
 	size    int64
 	offset  int64
@@ -24,7 +33,7 @@ type storedObject struct {
 	at      int64
 }
 
-func Open(ctx context.Context, repo Repository, storage Storage, organisationID string, f FileRef, allow func(Build) error) (Download, error) {
+func Open(ctx context.Context, repo BuildReader, storage FileReader, organisationID string, f FileRef) (Download, error) {
 	if !f.valid() {
 		return Download{}, ErrNotFound
 	}
@@ -32,16 +41,8 @@ func Open(ctx context.Context, repo Repository, storage Storage, organisationID 
 	if err != nil {
 		return Download{}, err
 	}
-	if err := allow(b); err != nil {
-		return Download{}, err
-	}
-	key := f.objectKey(organisationID, b.Object)
-	body, err := storage.Get(ctx, key, 0)
-	if err != nil {
-		return Download{}, err
-	}
-	object := &storedObject{ctx: ctx, storage: storage, key: key, size: b.Size, body: body}
-	return Download{Body: object, SHA256: b.SHA256, CreatedAt: b.CreatedAt}, nil
+	object := &storedObject{ctx: ctx, storage: storage, key: f.objectKey(organisationID, b.Object), size: b.Size}
+	return Download{Body: object, SHA256: b.SHA256, CreatedAt: b.CreatedAt, object: object}, nil
 }
 
 func CheckDownloadLink(ctx context.Context, repo Repository, organisationID string, f FileRef, lifetimeSeconds int64) error {
@@ -55,16 +56,28 @@ func CheckDownloadLink(ctx context.Context, repo Repository, organisationID stri
 	return err
 }
 
+func (d Download) Open() error {
+	return d.object.open()
+}
+
+func (o *storedObject) open() error {
+	if o.body != nil && o.at == o.offset {
+		return nil
+	}
+	if err := o.Close(); err != nil {
+		return err
+	}
+	body, err := o.storage.Get(o.ctx, o.key, o.offset)
+	if err != nil {
+		return err
+	}
+	o.body, o.at = body, o.offset
+	return nil
+}
+
 func (o *storedObject) Read(p []byte) (int, error) {
-	if o.body == nil || o.at != o.offset {
-		if err := o.Close(); err != nil {
-			return 0, err
-		}
-		body, err := o.storage.Get(o.ctx, o.key, o.offset)
-		if err != nil {
-			return 0, err
-		}
-		o.body, o.at = body, o.offset
+	if err := o.open(); err != nil {
+		return 0, err
 	}
 	n, err := o.body.Read(p)
 	o.offset += int64(n)

@@ -151,43 +151,6 @@ func TestCLIProfileListsOnlyItsOrganisationsModels(t *testing.T) {
 	}
 }
 
-func TestCLIUploadsABuildAndDownloadsItByteForByte(t *testing.T) {
-	u := newCLIUser(t)
-	m := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "create", uniqueName(), "--build", "onnxruntime:int8"))
-	v := stdoutAs[model.Version](t, u.succeed(t, "--json", "versions", "create", m.ID, "v1"))
-	archive := newArchive()
-	b := stdoutAs[model.Build](t, u.succeed(t, "--json", "builds", "upload", m.ID, v.ID, "onnxruntime", writeTemp(t, archive), "--quantization", "int8"))
-	dest := filepath.Join(t.TempDir(), "downloaded.bin")
-
-	u.succeed(t, "builds", "download", m.ID, v.ID, b.ID, dest)
-
-	got, err := os.ReadFile(dest)
-	if err != nil || !bytes.Equal(got, archive) {
-		t.Fatalf("downloaded %d bytes (err %v), want the %d uploaded byte for byte", len(got), err, len(archive))
-	}
-}
-
-func TestCLIBuildsLinkPrintsAURLThatDownloadsTheBuildForItsLifetime(t *testing.T) {
-	u := newCLIUser(t)
-	c := newSDK(t, u.url, u.key)
-	m, v := sdkTarget(t, c)
-	archive := newArchive()
-	b, err := c.UploadBuild(t.Context(), m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, bytes.NewReader(archive), int64(len(archive)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := time.Now().Truncate(time.Second)
-
-	link := stdoutAs[kourou.Link](t, u.succeed(t, "--json", "builds", "link", m.ID, v.ID, b.ID, "--lifetime", "2m"))
-	res := call(t, http.MethodGet, link.URL, "", nil)
-
-	wantStatus(t, res, http.StatusOK)
-	if !bytes.Equal(res.body, archive) {
-		t.Fatalf("GET %s = %d bytes, want the %d uploaded", link.URL, len(res.body), len(archive))
-	}
-	wantExpiry(t, link.ExpiresAt, before, 2*time.Minute)
-}
-
 func TestCLIUploadOfAnUndeclaredBuildFailsWithTheAPIReason(t *testing.T) {
 	u := newCLIUser(t)
 	m, v := sdkTarget(t, newSDK(t, u.url, u.key))

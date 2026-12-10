@@ -59,7 +59,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://kourou:kourou@localhost:5432/kourou_test
       API_S3_ENDPOINT: http://localhost:3900
-      API_S3_BUCKET: kourou
+      TEST_S3_BUCKET: kourou-test
       API_S3_ACCESS_KEY_ID: kourou
       API_S3_SECRET_ACCESS_KEY: kourou
     steps:

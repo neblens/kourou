@@ -3,11 +3,13 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +17,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,10 +34,12 @@ import (
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
+	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
+	"github.com/neblens/kourou/server/common/links"
 )
 
 const (
-	testLinkKey     = "test-link-key-of-at-least-32-characters"
+	testDevicesURL  = "https://apis.example.com/kourou/devices"
 	testMaxFileSize = 32 << 20
 	mib             = 1 << 20
 )
@@ -45,13 +50,17 @@ var (
 	testOwner        *postgres.DB
 	testWebhookRoots *x509.CertPool
 	testWebhooks     *http.Client
+	testSigner       links.Signer
+	testS3           s3.Config
 )
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
+	keyDir, dirErr := os.MkdirTemp("", "kourou-api-test-")
+	err = errors.Join(err, dirErr)
 	if err == nil {
-		if err = setup(ctx, url); err != nil {
+		if err = setup(ctx, url, keyDir); err != nil {
 			err = errors.Join(err, drop())
 		}
 	}
@@ -60,13 +69,13 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	code := m.Run()
-	if err := drop(); err != nil {
+	if err := errors.Join(drop(), os.RemoveAll(keyDir)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(code)
 }
 
-func setup(ctx context.Context, url string) error {
+func setup(ctx context.Context, url, keyDir string) error {
 	var err error
 	if testOwner, err = postgres.Open(ctx, url, ""); err != nil {
 		return err
@@ -80,21 +89,30 @@ func setup(ctx context.Context, url string) error {
 	if err != nil {
 		return err
 	}
-	bucket := s3.New(storageConfig())
+	if testS3, err = s3test.Config(); err != nil {
+		return err
+	}
+	bucket := s3.New(testS3)
 	if err := bucket.EnsureBucket(ctx); err != nil {
 		return err
 	}
+	signingKey, err := newSigningKey(keyDir)
+	if err != nil {
+		return err
+	}
 	testConfig = Config{
-		LinkKey:         testLinkKey,
-		ServiceAccounts: db.Authenticator(),
-		Models:          db.Models(lognoop.NewLoggerProvider()),
-		Storage:         bucket,
-		Jobs:            db.Jobs(),
-		Subscriptions:   db.Subscriptions(),
-		MaxFileSize:     strconv.Itoa(testMaxFileSize),
-		RateLimits:      RateLimits{IP: "off"},
-		Logs:            lognoop.NewLoggerProvider(),
-		Traces:          tracenoop.NewTracerProvider(),
+		LinkSigningKeyFile:    signingKey,
+		DevicesURL:            testDevicesURL,
+		ServiceAccounts:       db.Authenticator(),
+		ActiveServiceAccounts: db.ActiveServiceAccounts(),
+		Models:                db.Models(lognoop.NewLoggerProvider()),
+		Storage:               bucket,
+		Jobs:                  db.Jobs(),
+		Subscriptions:         db.Subscriptions(),
+		MaxFileSize:           strconv.Itoa(testMaxFileSize),
+		RateLimits:            RateLimits{IP: "off"},
+		Logs:                  lognoop.NewLoggerProvider(),
+		Traces:                tracenoop.NewTracerProvider(),
 	}
 	tlsReceiver := httptest.NewTLSServer(http.NotFoundHandler())
 	testWebhookRoots = x509.NewCertPool()
@@ -105,13 +123,18 @@ func setup(ctx context.Context, url string) error {
 	return err
 }
 
-func storageConfig() s3.Config {
-	return s3.Config{
-		Endpoint:        os.Getenv("API_S3_ENDPOINT"),
-		Bucket:          os.Getenv("API_S3_BUCKET"),
-		AccessKeyID:     os.Getenv("API_S3_ACCESS_KEY_ID"),
-		SecretAccessKey: os.Getenv("API_S3_SECRET_ACCESS_KEY"),
+func newSigningKey(dir string) (string, error) {
+	key, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	if err != nil {
+		return "", err
 	}
+	testSigner = links.NewSigner(key)
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "link-signing.key")
+	return path, os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
 }
 
 type response struct {
@@ -210,6 +233,7 @@ func newTenant(t *testing.T) tenant {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s3test.CleanupOrganisation(t, org.ID)
 	serviceAccount, key, err := serviceaccount.Register(ctx, testOwner.ServiceAccounts(), org.ID, "pipeline")
 	if err != nil {
 		t.Fatal(err)
@@ -255,7 +279,7 @@ func everyBuild() []model.DeclaredBuild {
 
 func registerModelDeclaring(t *testing.T, server *httptest.Server, key, name string, builds []model.DeclaredBuild) model.Model {
 	t.Helper()
-	res := call(t, http.MethodPost, server.URL+"/models", key, map[string]any{"name": name, "builds": builds})
+	res := call(t, http.MethodPost, server.URL+"/v1/models", key, map[string]any{"name": name, "builds": builds})
 	wantStatus(t, res, http.StatusCreated)
 	return decode[model.Model](t, res)
 }
@@ -271,7 +295,7 @@ func newModel(t *testing.T, server *httptest.Server, key, name string) string {
 }
 
 func versionsURL(server *httptest.Server, modelID string) string {
-	return server.URL + "/models/" + modelID + "/versions"
+	return server.URL + "/v1/models/" + modelID + "/versions"
 }
 
 func versionURL(server *httptest.Server, modelID, versionID string) string {
@@ -312,21 +336,9 @@ func listVersions(t *testing.T, server *httptest.Server, key, modelID string) []
 	return decode[[]model.Version](t, res)
 }
 
-func bucketClient() *awss3.Client {
-	cfg := storageConfig()
-	return awss3.New(awss3.Options{
-		Region:       "us-east-1",
-		BaseEndpoint: aws.String(cfg.Endpoint),
-		UsePathStyle: true,
-		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
-			return aws.Credentials{AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey}, nil
-		}),
-	})
-}
-
 func objectsUnder(t *testing.T, prefix string) []string {
 	t.Helper()
-	out, err := bucketClient().ListObjectsV2(context.Background(), &awss3.ListObjectsV2Input{Bucket: aws.String(storageConfig().Bucket), Prefix: aws.String(prefix)})
+	out, err := s3test.Client().ListObjectsV2(context.Background(), &awss3.ListObjectsV2Input{Bucket: aws.String(testS3.Bucket), Prefix: aws.String(prefix)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +351,7 @@ func objectsUnder(t *testing.T, prefix string) []string {
 
 func unfinishedUploadsUnder(t *testing.T, prefix string) []string {
 	t.Helper()
-	out, err := bucketClient().ListMultipartUploads(context.Background(), &awss3.ListMultipartUploadsInput{Bucket: aws.String(storageConfig().Bucket), Prefix: aws.String(prefix)})
+	out, err := s3test.Client().ListMultipartUploads(context.Background(), &awss3.ListMultipartUploadsInput{Bucket: aws.String(testS3.Bucket), Prefix: aws.String(prefix)})
 	if err != nil {
 		t.Fatal(err)
 	}
