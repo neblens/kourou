@@ -65,7 +65,7 @@ Run `make` to list every command, and `go test ./<package>/...` to test one pack
 
 ## Pre-commit hook
 
-The dev container enables a pre-commit hook that formats and lints the Go files you stage, so CI rarely fails on style.
+The dev container enables a pre-commit hook that formats and lints the files you stage, so CI rarely fails on style: gofmt and golangci-lint for Go, and Biome for the web formats it supports, such as JSON and Markdown. It refuses a commit when a file it would fix also has unstaged changes, since fixing it would sweep those changes into the commit.
 
 ## Next steps
 

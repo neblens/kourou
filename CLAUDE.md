@@ -25,6 +25,6 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - `make admin`: start the admin process on port 3101 with dev certificates.
 - `make build`: build the binaries into `bin/`.
 - `make test`: run the Go tests (`go test ./<package>/...` for one package).
-- `make lint-apply` / `lint-check`: golangci-lint with/without writing fixes.
+- `make lint-apply` / `lint-check`: golangci-lint and Biome (JSON and Markdown) with/without writing fixes.
 - `make fmt-apply` / `fmt-check`: gofmt with/without writing fixes.
 - `make migrate-up` / `migrate-down` / `migrate-reset`: apply pending migrations, revert the latest, or revert all and reapply, on `DATABASE_URL`, through each binary's `migrate` (admin and api).

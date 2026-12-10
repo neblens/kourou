@@ -18,7 +18,7 @@ If you are a collaborator:
 2. Work on a branch, never on `main`.
 3. Write the failing test first, then the smallest change that makes it pass, see [docs/development/codebase.md](docs/development/codebase.md#tests).
 4. Update the docs page that owns any behaviour you change, using [docs/README.md](docs/README.md) to find it.
-5. Run `make test`; the pre-commit hook already formats and lints staged Go files.
+5. Run `make test`; the pre-commit hook already formats and lints staged files.
 6. Open the pull request from the template.
 
 ### Commits and titles

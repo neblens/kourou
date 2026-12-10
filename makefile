@@ -32,11 +32,13 @@ build:									## Build the binaries into bin/
 test:									## Run the tests
 	@go test work
 
-lint-check:								## Lint without writing fixes
+lint-check:								## Lint the Go code and check the other files with Biome, without writing fixes
 	@golangci-lint run $(MODULES)
+	@pnpm exec biome check
 
-lint-apply:								## Lint and write fixes
+lint-apply:								## Lint the Go code and check the other files with Biome, writing fixes
 	@golangci-lint run --fix $(MODULES)
+	@pnpm exec biome check --write
 
 fmt-check:								## Check formatting
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)

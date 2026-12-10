@@ -1,21 +1,25 @@
 {
-  "editor.formatOnSave": true,
-  "[go]": {
-    "editor.defaultFormatter": "golang.go",
-    "editor.codeActionsOnSave": {
-      "source.organizeImports": "explicit"
-    }
-  },
-  "[json]": {
-    "editor.defaultFormatter": "vscode.json-language-features"
-  },
-  "[jsonc]": {
-    "editor.defaultFormatter": "vscode.json-language-features"
-  },
-  "go.lintTool": "golangci-lint-v2",
-  "files.exclude": {
-    "bin": true,
-    "**/.DS_Store": true
-  },
-  "remote.autoForwardPorts": false
+	"editor.formatOnSave": true,
+	"[go]": {
+		"editor.defaultFormatter": "golang.go",
+		"editor.codeActionsOnSave": {
+			"source.organizeImports": "explicit"
+		}
+	},
+	"[json]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[jsonc]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[markdown]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"go.lintTool": "golangci-lint-v2",
+	"files.exclude": {
+		"bin": true,
+		"node_modules": true,
+		"**/.DS_Store": true
+	},
+	"remote.autoForwardPorts": false
 }
