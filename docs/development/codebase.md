@@ -36,14 +36,14 @@ These rules are not visible from any one file, but every change is expected to k
 
 ## Where new code goes
 
-| You are adding...                 | Put it in                                                                          |
-| --------------------------------- | ---------------------------------------------------------------------------------- |
-| A business rule or domain type    | `core`, in the package of its concept, and in [concepts.md](../product/concepts.md) |
-| An API route                      | `server/api`                                                                        |
-| An admin route                    | `server/admin`, with its method in the admin library and its command in `kouadm`     |
-| A query or a migration            | the Postgres driver in `server/common`, see [database.md](../architecture/database.md#migrations) |
-| An SDK method or CLI command      | `client`, in the SDK and then in the `kourou` CLI                                    |
-| An environment variable           | the binary's `main`, and `.devcontainer/compose.yaml` for its development value      |
+| You are adding...              | Put it in                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| A business rule or domain type | `core`, in the package of its concept, and in [concepts.md](../product/concepts.md)               |
+| An API route                   | `server/api`                                                                                      |
+| An admin route                 | `server/admin`, with its method in the admin library and its command in `kouadm`                  |
+| A query or a migration         | the Postgres driver in `server/common`, see [database.md](../architecture/database.md#migrations) |
+| An SDK method or CLI command   | `client`, in the SDK and then in the `kourou` CLI                                                 |
+| An environment variable        | the binary's `main`, and `.devcontainer/compose.yaml` for its development value                   |
 
 ## Tests
 

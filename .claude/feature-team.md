@@ -42,11 +42,11 @@
 
 Take the size from the approved plan (the BA's, or yours when it was skipped), before spawning anything.
 
-| Size | Criteria                                                                       | Chain                                         |
-| ---- | ------------------------------------------------------------------------------ | --------------------------------------------- |
-| `S`  | one Go package, no new entity/endpoint/migration, no auth surface              | 1 dev task, `code-quality-reviewer` only      |
-| `M`  | several packages, no new contract between components                           | dev task per component, `code-quality-reviewer` |
-| `L`  | new entity, endpoint, migration, auth/authz, or changed contract between components | full chain                                    |
+| Size | Criteria                                                                            | Chain                                           |
+| ---- | ----------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `S`  | one Go package, no new entity/endpoint/migration, no auth surface                   | 1 dev task, `code-quality-reviewer` only        |
+| `M`  | several packages, no new contract between components                                | dev task per component, `code-quality-reviewer` |
+| `L`  | new entity, endpoint, migration, auth/authz, or changed contract between components | full chain                                      |
 
 - Add `security-reviewer` at any size when the diff touches an endpoint, auth, secrets, or runner isolation.
 - Add `doc-specialist` only when the ticket changes something a page in `docs/README.md` owns: behavior, a contract, a component, a migration or an env var.

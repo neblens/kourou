@@ -24,11 +24,11 @@ Why the admin process is locked down this tightly is explained in [security](../
 
 Three database users carry the [schema split](../architecture/database.md) through to the connection, each handed only to what needs it:
 
-| User                 | Used by                                  | Can                                        |
-| -------------------- | ---------------------------------------- | ------------------------------------------ |
-| the database owner   | `admin migrate` and `api migrate` only   | create and change the schemas               |
-| `kourou_admin_login` | the admin process                        | read and write the `admin` tables, run `api.used_storage` |
-| `kourou_api_login`   | the API                                  | read and write the `api` tables, run `admin.authenticate` |
+| User                 | Used by                                | Can                                                       |
+| -------------------- | -------------------------------------- | --------------------------------------------------------- |
+| the database owner   | `admin migrate` and `api migrate` only | create and change the schemas                             |
+| `kourou_admin_login` | the admin process                      | read and write the `admin` tables, run `api.used_storage` |
+| `kourou_api_login`   | the API                                | read and write the `api` tables, run `admin.authenticate` |
 
 To set them up:
 

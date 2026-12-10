@@ -27,20 +27,20 @@ Authorization: Bearer kou_<64 hex characters>
 
 An error answers `{"error": "<reason>"}`, a sentence a person can read, except a `401`, whose body is empty. A resource that is missing, malformed, deleted or another organisation's answers the same `404`, so one organisation never learns what another holds, see [security](../architecture/security.md).
 
-| Status | Meaning |
-| ------ | ------- |
-| `400` | The request breaks a rule: a name, a field, a bound or a count. |
-| `401` | The key is refused. |
-| `403` | A signed link is wrong, expired, for another file or of the other kind. |
-| `404` | The resource does not exist for this organisation. |
-| `409` | The request conflicts with current state: a name taken, a build already stored, a chunk at the wrong offset. |
-| `410` | The upload was cancelled or outlived its lifetime. |
-| `413` | A size limit: the build cap, a storage limit, or a JSON body over 4 KiB. |
-| `416` | A download range is out of the file's bounds. |
-| `422` | The file's SHA-256 does not match the one declared, so it is refused as damaged. |
-| `429` | A rate limit is spent; `Retry-After` gives the seconds to wait. |
-| `500` | An internal failure, answered `{"error": "internal error"}` with no detail. |
-| `503` | Too many uploads in progress; `Retry-After` gives the seconds to wait. |
+| Status | Meaning                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| `400`  | The request breaks a rule: a name, a field, a bound or a count.                                              |
+| `401`  | The key is refused.                                                                                          |
+| `403`  | A signed link is wrong, expired, for another file or of the other kind.                                      |
+| `404`  | The resource does not exist for this organisation.                                                           |
+| `409`  | The request conflicts with current state: a name taken, a build already stored, a chunk at the wrong offset. |
+| `410`  | The upload was cancelled or outlived its lifetime.                                                           |
+| `413`  | A size limit: the build cap, a storage limit, or a JSON body over 4 KiB.                                     |
+| `416`  | A download range is out of the file's bounds.                                                                |
+| `422`  | The file's SHA-256 does not match the one declared, so it is refused as damaged.                             |
+| `429`  | A rate limit is spent; `Retry-After` gives the seconds to wait.                                              |
+| `500`  | An internal failure, answered `{"error": "internal error"}` with no detail.                                  |
+| `503`  | Too many uploads in progress; `Retry-After` gives the seconds to wait.                                       |
 
 Limits are checked when an upload starts, from the size the client declares, so a `413` arrives before a single byte is sent.
 
@@ -67,7 +67,12 @@ Content-Type: application/json
 ```
 
 ```json
-{"id": "...", "url": "/models/.../builds/.../file?expires=...&signature=...", "expires_at": "...", "upload_expires_at": "..."}
+{
+	"id": "...",
+	"url": "/models/.../builds/.../file?expires=...&signature=...",
+	"expires_at": "...",
+	"upload_expires_at": "..."
+}
 ```
 
 ```http
@@ -131,18 +136,35 @@ A delivery is one `POST` of one event to one subscription. A build stored, by it
 
 ```json
 {
-  "id": "<uuid v7>",
-  "type": "build.stored",
-  "created_at": "...",
-  "model": {"id": "...", "name": "..."},
-  "version": {"id": "...", "name": "..."},
-  "build": {"id": "...", "runtime": "...", "quantization": "...", "size": 0, "sha256": "..."},
-  "storage": {
-    "computed_at": "...",
-    "model_used_storage": 0,
-    "versions": [{"id": "...", "name": "...", "used_storage": 0, "builds": [{"id": "...", "runtime": "...", "quantization": "...", "size": 0}]}],
-    "tags": [{"key": "...", "value": "...", "used_storage": 0, "storage_limit": -1}]
-  }
+	"id": "<uuid v7>",
+	"type": "build.stored",
+	"created_at": "...",
+	"model": { "id": "...", "name": "..." },
+	"version": { "id": "...", "name": "..." },
+	"build": {
+		"id": "...",
+		"runtime": "...",
+		"quantization": "...",
+		"size": 0,
+		"sha256": "..."
+	},
+	"storage": {
+		"computed_at": "...",
+		"model_used_storage": 0,
+		"versions": [
+			{
+				"id": "...",
+				"name": "...",
+				"used_storage": 0,
+				"builds": [
+					{ "id": "...", "runtime": "...", "quantization": "...", "size": 0 }
+				]
+			}
+		],
+		"tags": [
+			{ "key": "...", "value": "...", "used_storage": 0, "storage_limit": -1 }
+		]
+	}
 }
 ```
 

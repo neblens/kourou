@@ -15,17 +15,17 @@ erDiagram
 
 ## At a glance
 
-| Concept         | Definition                                                                            | Example                                                         |
-| --------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Organisation    | A company or team using Kourou, owning its service accounts and models                | A machine maker, or one of its divisions                        |
-| Service account | The identity a client calls with, holding its own key                                 | The training pipeline's account                                 |
-| Model           | A named trained model, declaring at creation which builds it accepts                  | A person detector declaring `onnxruntime` in `fp32` and `int8`  |
-| Version         | A trained iteration of a model, a label that gathers its builds                       | The detector's version `1.2.0`                                  |
-| Build           | One file for one version, runtime and quantization                                    | Version `1.2.0` of the detector for `onnxruntime` in `int8`     |
-| Upload          | A build's file sent in byte ranges, resumable until it completes                      | A 4 GB build cut halfway and resumed                            |
-| Signed link     | A short-lived URL opening one build's file, to upload or download it                  | A link a device downloads a build with, valid an hour           |
-| Tag             | A key with one value set on a model, to group models and report on them               | `project=acme`                                                  |
-| Subscription    | An organisation's webhook, called each time a build is stored                         | The fleet platform's webhook endpoint                           |
+| Concept         | Definition                                                              | Example                                                        |
+| --------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Organisation    | A company or team using Kourou, owning its service accounts and models  | A machine maker, or one of its divisions                       |
+| Service account | The identity a client calls with, holding its own key                   | The training pipeline's account                                |
+| Model           | A named trained model, declaring at creation which builds it accepts    | A person detector declaring `onnxruntime` in `fp32` and `int8` |
+| Version         | A trained iteration of a model, a label that gathers its builds         | The detector's version `1.2.0`                                 |
+| Build           | One file for one version, runtime and quantization                      | Version `1.2.0` of the detector for `onnxruntime` in `int8`    |
+| Upload          | A build's file sent in byte ranges, resumable until it completes        | A 4 GB build cut halfway and resumed                           |
+| Signed link     | A short-lived URL opening one build's file, to upload or download it    | A link a device downloads a build with, valid an hour          |
+| Tag             | A key with one value set on a model, to group models and report on them | `project=acme`                                                 |
+| Subscription    | An organisation's webhook, called each time a build is stored           | The fleet platform's webhook endpoint                          |
 
 A typical flow: an operator registers a service account for the training pipeline; the pipeline registers a model once, creates a version for each training run, and uploads one build per runtime and quantization; the fleet platform, notified by webhook, mints a signed link for each device that needs the build.
 
