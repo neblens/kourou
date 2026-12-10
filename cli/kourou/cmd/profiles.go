@@ -67,6 +67,9 @@ func readLine(ctx context.Context, r io.Reader) (string, error) {
 	}()
 	select {
 	case <-ctx.Done():
+		if c, ok := r.(io.Closer); ok {
+			return "", errors.Join(ctx.Err(), c.Close())
+		}
 		return "", ctx.Err()
 	case got := <-done:
 		if got.err != nil && got.line == "" {

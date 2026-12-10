@@ -134,7 +134,8 @@ func TestProfilesAddStopsWaitingForTheKeyWhenCancelled(t *testing.T) {
 	err := cmd.Run(ctx, []string{"profiles", "add", "ci", "https://kourou.example"}, home, stdin, io.Discard, io.Discard)
 
 	left, readErr := os.ReadDir(home)
-	if !errors.Is(err, context.Canceled) || readErr != nil || len(left) != 0 {
-		t.Fatalf("err = %v, home holds %v (err %v), want context.Canceled and no file", err, left, readErr)
+	_, writeErr := io.WriteString(writer, "kou_late\n")
+	if !errors.Is(err, context.Canceled) || readErr != nil || len(left) != 0 || !errors.Is(writeErr, io.ErrClosedPipe) {
+		t.Fatalf("err = %v, home holds %v (err %v), late write %v, want context.Canceled, no file and stdin no longer read", err, left, readErr, writeErr)
 	}
 }
