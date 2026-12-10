@@ -19,7 +19,7 @@ import (
 )
 
 func tagURL(server *httptest.Server, modelID, key string) string {
-	return server.URL + "/models/" + modelID + "/tags/" + url.PathEscape(key)
+	return server.URL + "/v1/models/" + modelID + "/tags/" + url.PathEscape(key)
 }
 
 func setTag(t *testing.T, server *httptest.Server, apiKey, modelID, key, value string) {
@@ -28,12 +28,12 @@ func setTag(t *testing.T, server *httptest.Server, apiKey, modelID, key, value s
 }
 
 func tagStorageURL(server *httptest.Server, key, value string) string {
-	return server.URL + "/tags/" + url.PathEscape(key) + "/" + url.PathEscape(value) + "/storage"
+	return server.URL + "/v1/tags/" + url.PathEscape(key) + "/" + url.PathEscape(value) + "/storage"
 }
 
 func keyStorage(t *testing.T, server *httptest.Server, apiKey, key string) model.KeyStorage {
 	t.Helper()
-	res := call(t, http.MethodGet, server.URL+"/tags/"+url.PathEscape(key)+"/storage", apiKey, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/tags/"+url.PathEscape(key)+"/storage", apiKey, nil)
 	wantStatus(t, res, http.StatusOK)
 	return decode[model.KeyStorage](t, res)
 }
@@ -47,7 +47,7 @@ func tagStorage(t *testing.T, server *httptest.Server, apiKey, key, value string
 
 func modelsTagged(t *testing.T, server *httptest.Server, apiKey, tag string) []model.Model {
 	t.Helper()
-	res := call(t, http.MethodGet, server.URL+"/models?"+url.Values{"tag": {tag}}.Encode(), apiKey, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/models?"+url.Values{"tag": {tag}}.Encode(), apiKey, nil)
 	wantStatus(t, res, http.StatusOK)
 	return decode[[]model.Model](t, res)
 }
@@ -142,7 +142,7 @@ func TestSettingAKeyAgainReplacesItsValue(t *testing.T) {
 	setTag(t, server, org.key, a.ID, "project", "beta")
 
 	a.Tags = map[string]string{"project": "beta"}
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{a}) {
+	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{a}) {
 		t.Fatalf("models = %+v, want [%+v]", models, a)
 	}
 	wantStatus(t, call(t, http.MethodGet, tagStorageURL(server, "project", "acme"), org.key, nil), http.StatusNotFound)
@@ -201,7 +201,7 @@ func TestModelsAreFilteredByTag(t *testing.T) {
 	a.Tags = map[string]string{"project": "acme", "site": "lyon"}
 	b.Tags = map[string]string{"project": "beta"}
 
-	all := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil))
+	all := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil))
 	acme := modelsTagged(t, server, org.key, "project=acme")
 
 	if want := []model.Model{a, b, c}; !reflect.DeepEqual(all, want) {
@@ -279,10 +279,10 @@ func TestInvalidTagRequestsAreRefused(t *testing.T) {
 		setValue("256-character value", strings.Repeat("é", 256)),
 		setValue("dot value", "."),
 		setValue("dot-dot value", ".."),
-		{"filter without an equals sign", http.MethodGet, server.URL + "/models?tag=project", nil, "invalid request: tag must be key=value"},
-		{"filter of only an equals sign", http.MethodGet, server.URL + "/models?tag=%3D", nil, "invalid request: tag must be key=value"},
-		{"filter breaking the key rule", http.MethodGet, server.URL + "/models?tag=-project%3Dacme", nil, keyRule},
-		{"filter breaking the value rule", http.MethodGet, server.URL + "/models?tag=project%3D", nil, valueRule},
+		{"filter without an equals sign", http.MethodGet, server.URL + "/v1/models?tag=project", nil, "invalid request: tag must be key=value"},
+		{"filter of only an equals sign", http.MethodGet, server.URL + "/v1/models?tag=%3D", nil, "invalid request: tag must be key=value"},
+		{"filter breaking the key rule", http.MethodGet, server.URL + "/v1/models?tag=-project%3Dacme", nil, keyRule},
+		{"filter breaking the value rule", http.MethodGet, server.URL + "/v1/models?tag=project%3D", nil, valueRule},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -315,7 +315,7 @@ func TestTwentyFirstTagIsRefusedButReplacingAtTwentySucceeds(t *testing.T) {
 		t.Fatalf("reason = %q, want the 20-tag limit", reason)
 	}
 	a.Tags["k0"] = "replaced"
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{a}) {
+	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{a}) {
 		t.Fatalf("models = %+v, want [%+v]", models, a)
 	}
 }

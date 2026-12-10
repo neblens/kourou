@@ -4,21 +4,24 @@ This page holds the parts of Kourou's HTTP API that the code alone does not expl
 
 ## Conventions
 
+- Kourou serves two HTTP surfaces on separate ports, the services API for clients with a key and the devices API for downloads through links, see [the architecture overview](../architecture/overview.md#the-big-picture).
+- Every route of both surfaces lives under `/v1`, except `GET /healthz`, and a path or a method that matches no route answers `404`.
+- A deployment's proxy maps one prefix to each surface and strips only that prefix, such as `/kourou/services` and `/kourou/devices`, so Kourou itself always serves `/v1`.
 - Request and response bodies are JSON, except a chunk upload and a file download, which carry the raw bytes.
 - Sizes are in bytes, and a storage limit of `-1` means unlimited.
 - A resource is found by its ID, which the route that creates it returns.
-- `GET /healthz` answers without a key, so a load balancer can probe the API.
+- `GET /healthz` answers without a key, so a load balancer can probe either surface.
 
 ### Authentication
 
 A client authenticates every request with its service account key:
 
 ```http
-GET /models
+GET /v1/models
 Authorization: Bearer kou_<64 hex characters>
 ```
 
-- Every request but `GET /healthz` and the signed upload and download links sends `Authorization: Bearer <key>`, the `Bearer` scheme in any case.
+- Every request to the services API but `GET /healthz` and the signed upload links sends `Authorization: Bearer <key>`, the `Bearer` scheme in any case.
 - A key is `kou_` followed by 64 hex characters, shown once, when the operator registers the service account.
 - A missing, wrong or withdrawn key answers `401` with an empty body, so a caller without a valid key learns nothing about what exists.
 - The API answers `404` on `/admin/...`, which only the admin process serves, see [Admin routes](#admin-routes).
@@ -31,7 +34,7 @@ An error answers `{"error": "<reason>"}`, a sentence a person can read, except a
 | ------ | ------------------------------------------------------------------------------------------------------------ |
 | `400`  | The request breaks a rule: a name, a field, a bound or a count.                                              |
 | `401`  | The key is refused.                                                                                          |
-| `403`  | A signed link is wrong, expired, for another file or of the other kind.                                      |
+| `403`  | A signed link is wrong, expired, for another file, of the other kind, or from a withdrawn account.           |
 | `404`  | The resource does not exist for this organisation.                                                           |
 | `409`  | The request conflicts with current state: a name taken, a build already stored, a chunk at the wrong offset. |
 | `410`  | The upload was cancelled or outlived its lifetime.                                                           |
@@ -49,7 +52,7 @@ Storage limits are checked when an upload starts, from the size the client decla
 The API limits requests in two layers, so a flood is cut before it costs a database lookup, and one busy service account cannot starve the others in its organisation.
 
 - First, each client IP is limited before authentication, on every route but `GET /healthz`.
-- That IP limit is the only one on a signed chunk upload or a signed download, since they carry no key.
+- That IP limit is the only one on a signed chunk upload, and on the devices API, since a link carries no key.
 - Then each service account is limited per endpoint tier (read, write, transfer and link), each account and tier with its own budget.
 - Over a limit, the API answers `429` with `Retry-After`, at least 1 second.
 
@@ -60,7 +63,7 @@ Budgets, the rate syntax and how the client IP is found behind a proxy are in [c
 Builds can weigh gigabytes and travel over unstable links, so a client sends the file in ordered chunks to a signed link, and resumes from the last byte the API received rather than starting over. The file goes through the API, never straight to the storage, and Kourou never opens it, so any format is accepted, see [security](../architecture/security.md#hostile-files).
 
 ```http
-POST /models/{model_id}/versions/{version_id}/builds
+POST /v1/models/{model_id}/versions/{version_id}/builds
 Content-Type: application/json
 
 {"runtime": "onnxruntime", "quantization": "int8", "sha256": "<64 hex characters>", "size": 12582912}
@@ -69,14 +72,14 @@ Content-Type: application/json
 ```json
 {
 	"id": "...",
-	"url": "/models/.../builds/.../file?expires=...&signature=...",
+	"url": "/v1/models/.../builds/.../file?org=...&account=...&expires=...&signature=...",
 	"expires_at": "...",
 	"upload_expires_at": "..."
 }
 ```
 
 ```http
-PUT /models/{model_id}/versions/{version_id}/builds/{build_id}/file?expires=...&signature=...
+PUT /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/file?org=...&account=...&expires=...&signature=...
 Content-Range: bytes 0-6291455/12582912
 Content-Length: 6291456
 ```
@@ -86,7 +89,7 @@ The API answers `204` with `Range: bytes=0-6291455`, the client sends the next c
 ### Starting
 
 - The client declares the file's `size` and `sha256` up front, so limits and the checksum are known before any byte arrives.
-- The answer carries a signed `url`, relative to the API, with `expires` and `signature` in its query, and `upload_expires_at`, when the whole upload stops being resumable.
+- The answer carries a signed `url`, relative to the services API, with `org`, `account`, `expires` and `signature` in its query, the link being refused once that service account is withdrawn, and `upload_expires_at`, when the whole upload stops being resumable.
 - If a build with the same runtime and quantization is still uploading, the `409` carries its `build_id`, so a client whose answer to `POST` was lost resumes or cancels that upload instead of starting another.
 
 ### Sending chunks
@@ -111,21 +114,30 @@ The API answers `204` with `Range: bytes=0-6291455`, the client sends the next c
 
 ## Downloads
 
-A device should never hold a permanent key: one leaked device would expose every model. A trusted client mints a [signed link](../product/concepts.md#signed-links) for one build and hands it to the device or site relay, which downloads with no key.
+A device should never hold a permanent key: one leaked device would expose every model. A trusted client mints a [signed link](../product/concepts.md#signed-links) for one build and hands it to the device or site relay, which downloads with no key. Downloads are served only by the devices API, only through links: a client with a key downloads by minting a link too.
 
 ```http
-GET /models/{model_id}/versions/{version_id}/builds/{build_id}/file?org=...&expires=...&signature=...
+POST /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/links
+```
+
+```http
+GET /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/file?org=...&account=...&expires=...&signature=...
 Range: bytes=1048576-
 ```
 
-- A download link carries `org`, `expires` and `signature` in its query, and `GET` or `HEAD` on it needs no `Authorization` header.
-- A client with a key can call the same `GET` and `HEAD` with its key instead.
-- A link that is expired, altered, for another build or organisation, or an upload link answers `403` with `{"error": "invalid or expired link"}`.
+- The services API answers the mint with an absolute link on the devices API, built from its `API_DEVICES_URL`.
+- A download link carries `org`, `account`, `expires` and `signature` in its query, and `GET` or `HEAD` on it needs no `Authorization` header.
+- A download link is 3485 bytes plus the length of that URL, because of its post-quantum signature, so a proxy in front must accept a request line that long.
+- The devices API serves `GET` and `HEAD` on that route and `GET /healthz`, and answers `404` to anything else.
+- A link that is expired, altered, for another build or organisation, from a withdrawn service account, or an upload link answers `403` with `{"error": "invalid or expired link"}`.
+- A request carrying a key and no link answers `403` too, since the devices API never reads a key.
 - `Range: bytes=start-end` answers `206` with `Content-Range`, or `416` out of bounds; a request for several ranges gets the whole file with `200`.
 - Every answer carries `Content-Length`, `Accept-Ranges: bytes`, a strong `ETag: "<sha256>"`, `Last-Modified`, `Kourou-Sha256` and `Content-Type: application/octet-stream`, so a client checks the bytes it receives.
 - A device resumes a dropped download on the same link with `Range` from the bytes it holds.
+- The service account is checked on every request, so a download already running finishes, but its `Range` resume is refused.
 - A download that accepts no bytes for a minute is cut, and the device resumes it the same way.
 - A request over the organisation's [monthly download limit](../product/concepts.md#download-usage-and-limits), a `Range` resume included, answers `429` with `{"error": "monthly download limit reached: limit of N bytes, M downloaded"}` and `Retry-After` set to the seconds until the next UTC month.
+- The limit check counts the bytes the devices process has served but not yet saved, so one process never overshoots between saves.
 - The Go SDK does not wait that `429` out, since `Retry-After` exceeds its retry cap, see [clients](clients.md#rate-limits-are-waited-out-briefly).
 - The refusal body states the limit and the month's total, so any holder of a download link can read them, see [security](../architecture/security.md#signed-links).
 

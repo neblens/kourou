@@ -74,8 +74,8 @@ func TestCutChunkIsResumedFromTheReceivedBytesThroughFreshLinks(t *testing.T) {
 	resumed := int(got.Received)
 	wantStatus(t, chunk(t, server, got.URL, resumed, total, archive[resumed:11*mib]), http.StatusNoContent)
 	wantStatus(t, chunk(t, server, got.URL, 11*mib, total, archive[11*mib:]), http.StatusCreated)
-	if fetched := call(t, http.MethodGet, tg.fileURL(links.ID), org.key, nil); !bytes.Equal(fetched.body, archive) {
-		t.Fatalf("fetched %d bytes, want the %d sent byte for byte", len(fetched.body), total)
+	if fetched := storedFile(t, org, tg, links.ID); !bytes.Equal(fetched, archive) {
+		t.Fatalf("stored %d bytes, want the %d sent byte for byte", len(fetched), total)
 	}
 }
 
@@ -290,8 +290,8 @@ func TestFileWhoseStoringFailedIsStoredWithoutResendingIt(t *testing.T) {
 
 			wantStatus(t, tt.retry(t, links, archive), tt.status)
 
-			if fetched := call(t, http.MethodGet, tg.fileURL(links.ID), org.key, nil); !bytes.Equal(fetched.body, archive) {
-				t.Fatalf("fetched file %q, want %q", fetched.body, archive)
+			if fetched := storedFile(t, org, tg, links.ID); !bytes.Equal(fetched, archive) {
+				t.Fatalf("stored file %q, want %q", fetched, archive)
 			}
 		})
 	}

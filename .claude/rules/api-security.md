@@ -9,7 +9,7 @@ The API is the trust boundary: every client uses a service account, and only the
 
 ## Authentication and authorization
 
-- Authenticate every route but the health check and signed links.
+- Authenticate every services API route but the health check and signed upload links, and never read a key on the devices API.
 - Answer `401` with no detail to a missing, wrong or withdrawn key, so a refused request learns nothing about what exists.
 - Derive the organisation from the authenticated service account, never from the request.
 - Scope every query, and every object key's prefix, by that organisation, or for a signed link by the IDs its signature covers.
@@ -36,7 +36,10 @@ The API is the trust boundary: every client uses a service account, and only the
 
 ## Signed links
 
-- Sign upload and download links with an HMAC over the resource IDs, the file and the expiry, and compare with `hmac.Equal`.
+- Sign upload and download links with ML-DSA-44 over the purpose, the organisation, the service account, the resource IDs and the expiry, so one kind never opens the other.
+- Keep the private key in the API only: the devices process holds the public key and verifies, never signs.
+- Require canonical UUIDs before verifying, and answer every invalid link with the same `403`.
+- Refuse a link once its service account is withdrawn, checked on every request.
 - Check expiry when an upload or download starts, so a long transfer finishes.
 
 ## Secrets and errors

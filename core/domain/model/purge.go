@@ -12,7 +12,7 @@ import (
 const KindPurgeFiles = "purge-files"
 
 func DeleteModel(ctx context.Context, repo Repository, organisationID, modelID string) error {
-	if !validID(modelID) {
+	if !ValidID(modelID) {
 		return ErrNotFound
 	}
 	return repo.DeleteModel(ctx, organisationID, modelID)

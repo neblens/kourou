@@ -11,6 +11,7 @@ import (
 	"github.com/neblens/kourou/core/domain/organisation"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/domain/subscription"
+	"github.com/neblens/kourou/server/common/links"
 )
 
 var (
@@ -46,6 +47,7 @@ var statuses = []struct {
 	{subscription.ErrNotFound, http.StatusNotFound},
 	{subscription.ErrInvalidSubscription, http.StatusBadRequest},
 	{ErrInvalidRequest, http.StatusBadRequest},
+	{links.ErrInvalid, http.StatusForbidden},
 	{errRateLimited, http.StatusTooManyRequests},
 }
 
@@ -71,6 +73,10 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 		x.failure = err
 	}
 	WriteJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+}
+
+func NotFound(w http.ResponseWriter, r *http.Request) {
+	Fail(w, r, model.ErrNotFound)
 }
 
 func WriteJSON(w http.ResponseWriter, r *http.Request, status int, body any) {

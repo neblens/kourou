@@ -20,13 +20,20 @@ var migrations embed.FS
 type Service struct {
 	Schema string
 	Role   string
-	peer   string
-	needs  string
+	needs  []contract
+}
+
+type contract struct {
+	schema, probe string
 }
 
 var (
-	Admin = Service{Schema: "admin", Role: "kourou_admin", peer: "api", needs: "SELECT api.downloaded_bytes(NULL, NULL)"}
-	API   = Service{Schema: "api", Role: "kourou_api", peer: "admin", needs: "SELECT admin.download_limit(NULL)"}
+	Admin   = Service{Schema: "admin", Role: "kourou_admin", needs: []contract{{"api", "SELECT api.downloaded_bytes(NULL, NULL)"}}}
+	API     = Service{Schema: "api", Role: "kourou_api", needs: []contract{{"admin", "SELECT admin.service_account_active(NULL)"}}}
+	Devices = Service{Role: "kourou_devices", needs: []contract{
+		{"api", "SELECT * FROM api.download_file(NULL, NULL, NULL, NULL)"},
+		{"admin", "SELECT admin.service_account_active(NULL)"},
+	}}
 )
 
 const (
@@ -235,6 +242,20 @@ func OpenMigrated(ctx context.Context, url string, s Service) (*DB, error) {
 }
 
 func (db *DB) checkReady(ctx context.Context, s Service) error {
+	if s.Schema != "" {
+		if err := db.checkMigrated(ctx, s); err != nil {
+			return err
+		}
+	}
+	for _, c := range s.needs {
+		if _, err := db.pool.Exec(ctx, c.probe); err != nil {
+			return fmt.Errorf("the %s schema is older than this binary or the login role is not a member of %s: run %s migrate up first: %w", c.schema, s.Role, c.schema, err)
+		}
+	}
+	return nil
+}
+
+func (db *DB) checkMigrated(ctx context.Context, s Service) error {
 	pending, err := db.Pending(ctx, s)
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && (pgErr.Code == invalidParameterValue || pgErr.Code == insufficientPrivilege) {
 		return fmt.Errorf("migrations are pending or the login role is not a member of %s: run migrate first: %w", s.Role, err)
@@ -244,9 +265,6 @@ func (db *DB) checkReady(ctx context.Context, s Service) error {
 	}
 	if pending {
 		return errors.New("migrations are pending: run migrate first")
-	}
-	if _, err := db.pool.Exec(ctx, s.needs); err != nil {
-		return fmt.Errorf("the %s schema is older than this binary: run %s migrate up first: %w", s.peer, s.peer, err)
 	}
 	return nil
 }

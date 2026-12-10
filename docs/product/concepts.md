@@ -84,15 +84,14 @@ An upload is in one of three states: uploading, stored or cancelled.
 
 ## Signed links
 
-A signed link lets something without a key, such as a device or a site relay, transfer exactly one file for a short time. The API signs the file's path and an expiry, so the link cannot be altered or reused for another file. A client with a key mints the link and hands it over; the device never learns the key.
+A signed link lets something without a key, such as a device or a site relay, transfer exactly one file for a short time. The API signs the file's path, the service account that minted it and an expiry, so the link cannot be altered or reused for another file. A client with a key mints the link and hands it over; the device never learns the key. A build is downloaded only through a link, by a device or by a client with a key.
 
 - A signed link opens only the file it names.
+- A signed link is bound to the service account that minted it.
 - An upload link never downloads and a download link never uploads.
 - A download link lasts the lifetime its caller chooses, from one minute to a day, an hour by default.
 - A signed link is checked when the upload or download starts, so a long transfer finishes after the link expires.
-- A signed link keeps working until it expires, even after its service account is withdrawn.
-
-Whether withdrawing a service account should void its links at once is an open question, see [the security model](../architecture/security.md#open-questions).
+- A signed link is refused once its service account is withdrawn, though a transfer already running finishes.
 
 ## Tags
 
@@ -135,7 +134,7 @@ Each organisation can also be given a monthly download limit by the operator, so
 - A connection cut mid-file counts the bytes the API wrote to it, which can exceed what the device received by what the network buffers held at the cut.
 - A download limit of `-1` means unlimited, `0` refuses every download, and every organisation, the default one included, starts at `-1`.
 - A new download request, a `Range` resume included, is refused when the month's downloaded bytes have reached the limit, before the file is opened.
-- `HEAD`, and a `GET` whose `If-None-Match` matches the build's ETag, are never refused, since they send no body; a `GET` carrying only `If-Modified-Since` is still checked.
+- `HEAD`, and any `GET` answered without a body (`304`, `412` or `416`), are never refused; only a request that would send bytes is checked.
 - A download already streaming finishes even past the limit, so the month's total can exceed it.
 - Totals are counted in memory and saved to the database every few seconds, so what an operator reads lags, and a crash loses at most that delay's worth of bytes.
 - The limit check adds the bytes this replica has not saved yet to the saved total, so only downloads started at the same instant, or on another replica within that delay, can overshoot the limit.

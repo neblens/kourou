@@ -12,7 +12,7 @@ Open the repository in VS Code with the [Dev Containers](https://marketplace.vis
 
 ```bash
 make migrate-up                        # create the database schema
-make dev                               # start the API (3100) and the admin process (3101)
+make dev                               # start the services API (3100), the devices API (3101) and the admin process (3102)
 curl -i http://localhost:3100/healthz  # check it answers
 ```
 

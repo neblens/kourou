@@ -12,6 +12,8 @@ import (
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
+const apiVersion = "/v1"
+
 type Config struct {
 	URL  string
 	Key  string
@@ -39,7 +41,7 @@ func New(cfg Config) (*Client, error) {
 	}
 	httpClient.CheckRedirect = rest.NoRedirect
 	return &Client{
-		api:  rest.Client{URL: base, HTTP: &httpClient, Header: http.Header{"Authorization": {"Bearer " + cfg.Key}}},
+		api:  rest.Client{URL: base + apiVersion, HTTP: &httpClient, Header: http.Header{"Authorization": {"Bearer " + cfg.Key}}},
 		link: rest.Client{URL: base, HTTP: &httpClient},
 	}, nil
 }

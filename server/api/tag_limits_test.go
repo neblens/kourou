@@ -13,7 +13,7 @@ import (
 )
 
 func tagLimitURL(server *httptest.Server, key, value string) string {
-	return server.URL + "/tags/" + url.PathEscape(key) + "/" + url.PathEscape(value) + "/storage-limit"
+	return server.URL + "/v1/tags/" + url.PathEscape(key) + "/" + url.PathEscape(value) + "/storage-limit"
 }
 
 func setTagLimit(t *testing.T, server *httptest.Server, apiKey, key, value string, limit int64) {

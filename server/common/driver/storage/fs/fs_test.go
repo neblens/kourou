@@ -216,3 +216,38 @@ func TestAStoredObjectIsReadableOnlyByItsOwner(t *testing.T) {
 		t.Fatalf("walk: %v", err)
 	}
 }
+
+func TestAReadOnlyOpenServesAnUnwritableDirectoryAndLeavesTheTrashAlone(t *testing.T) {
+	ctx := context.Background()
+	path := t.TempDir()
+	writer := openDir(t, path)
+	id := createUpload(t, writer)
+	if err := writer.CompleteUpload(ctx, key, id, []string{putPart(t, writer, id, 1, []byte("weights"))}); err != nil {
+		t.Fatal(err)
+	}
+	leftover := filepath.Join(path, trashDir, "upload-being-discarded")
+	if err := os.WriteFile(leftover, []byte("part"), filePerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, dirPerm) })
+
+	reader, err := OpenReadOnly(noop.NewLoggerProvider(), path)
+	if err != nil {
+		t.Fatalf("open read-only: %v", err)
+	}
+	body, err := reader.Get(ctx, key, 0)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	defer func() { _ = body.Close() }()
+	got, err := io.ReadAll(body)
+	if err != nil || string(got) != "weights" {
+		t.Fatalf("body = %q (%v), want %q", got, err, "weights")
+	}
+	if _, err := os.Stat(leftover); err != nil {
+		t.Fatalf("trash content = %v, want it untouched", err)
+	}
+}

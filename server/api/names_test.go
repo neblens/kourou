@@ -64,7 +64,7 @@ func TestInvalidModelNamesAreRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := call(t, http.MethodPost, server.URL+"/models", org.key, map[string]any{"name": tt.value, "builds": everyBuild()})
+			res := call(t, http.MethodPost, server.URL+"/v1/models", org.key, map[string]any{"name": tt.value, "builds": everyBuild()})
 
 			wantRefusal(t, res, http.StatusBadRequest, invalidModelName)
 		})
@@ -77,7 +77,7 @@ func TestModelNamesSharingASlugCollideInOneOrganisation(t *testing.T) {
 	registerModel(t, server, org.key, "my-model")
 	for _, name := range []string{"My Model", "my_model", "my--model", "_my model-"} {
 		t.Run(name, func(t *testing.T) {
-			res := call(t, http.MethodPost, server.URL+"/models", org.key, map[string]any{"name": name, "builds": everyBuild()})
+			res := call(t, http.MethodPost, server.URL+"/v1/models", org.key, map[string]any{"name": name, "builds": everyBuild()})
 
 			wantRefusal(t, res, http.StatusConflict, model.ErrModelNameTaken.Error())
 		})
@@ -107,7 +107,7 @@ func TestConcurrentCreatesOfCollidingModelNamesStoreOne(t *testing.T) {
 	names := []string{"my model", "my_model", "My-Model", "MY MODEL"}
 	requests := make([]*http.Request, len(names))
 	for i, name := range names {
-		requests[i] = request(t, http.MethodPost, server.URL+"/models", org.key, map[string]any{"name": name, "builds": everyBuild()})
+		requests[i] = request(t, http.MethodPost, server.URL+"/v1/models", org.key, map[string]any{"name": name, "builds": everyBuild()})
 	}
 	statuses := make([]int, len(names))
 	errs := make([]error, len(names))
@@ -132,7 +132,7 @@ func TestConcurrentCreatesOfCollidingModelNamesStoreOne(t *testing.T) {
 	if want := []int{http.StatusCreated, http.StatusConflict, http.StatusConflict, http.StatusConflict}; !slices.Equal(statuses, want) {
 		t.Fatalf("statuses = %v, want %v", statuses, want)
 	}
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil)); len(models) != 1 {
+	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil)); len(models) != 1 {
 		t.Fatalf("models = %+v, want exactly one", models)
 	}
 }

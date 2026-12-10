@@ -64,3 +64,11 @@ func (r serviceAccounts) ActiveByKeyHash(ctx context.Context, keyHash []byte) (s
 	}
 	return s, nil
 }
+
+func (r serviceAccounts) Active(ctx context.Context, serviceAccountID string) (bool, error) {
+	var active bool
+	if err := r.pool.QueryRow(ctx, "SELECT admin.service_account_active($1)", serviceAccountID).Scan(&active); err != nil {
+		return false, fmt.Errorf("check service account: %w", err)
+	}
+	return active, nil
+}

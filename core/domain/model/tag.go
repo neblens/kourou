@@ -88,7 +88,7 @@ func ListModels(ctx context.Context, repo Repository, organisationID string, tag
 }
 
 func SetTag(ctx context.Context, repo Repository, organisationID, modelID string, t Tag) error {
-	if !validID(modelID) {
+	if !ValidID(modelID) {
 		return ErrNotFound
 	}
 	if err := t.validate(); err != nil {
@@ -98,7 +98,7 @@ func SetTag(ctx context.Context, repo Repository, organisationID, modelID string
 }
 
 func RemoveTag(ctx context.Context, repo Repository, organisationID, modelID, key string) error {
-	if !validID(modelID) {
+	if !ValidID(modelID) {
 		return ErrNotFound
 	}
 	if err := validKey(key); err != nil {

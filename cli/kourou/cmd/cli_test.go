@@ -35,11 +35,22 @@ func newHome(t *testing.T, profile string, handler http.HandlerFunc) string {
 	return home
 }
 
+func servingLink(file http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"url":"http://`+r.Host+`/file","expires_at":"2100-01-01T00:00:00Z"}`)
+			return
+		}
+		file(w, r)
+	}
+}
+
 func TestDamagedDownloadFailsAndLeavesNoFile(t *testing.T) {
-	home := newHome(t, "main", func(w http.ResponseWriter, _ *http.Request) {
+	home := newHome(t, "main", servingLink(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Kourou-Sha256", strings.Repeat("0", 64))
 		_, _ = io.WriteString(w, "weights")
-	})
+	}))
 	dir := t.TempDir()
 
 	err := cmd.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, filepath.Join(dir, "build.bin")}, home, nil, io.Discard, io.Discard)
@@ -68,13 +79,13 @@ func TestDownloadRefusesAnExistingFileBeforeRequestingIt(t *testing.T) {
 
 func TestDownloadNeverReplacesAFileCreatedWhileItRuns(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "build.bin")
-	home := newHome(t, "main", func(w http.ResponseWriter, _ *http.Request) {
+	home := newHome(t, "main", servingLink(func(w http.ResponseWriter, _ *http.Request) {
 		if err := os.WriteFile(dest, []byte("kept"), 0o600); err != nil {
 			t.Error(err)
 		}
 		w.Header().Set("Kourou-Sha256", "9a129038d9a00aed0cf6a7ea059ca50a813449061ab87848cf1a13eafdf33b2c")
 		_, _ = io.WriteString(w, "weights")
-	})
+	}))
 
 	err := cmd.Run(t.Context(), []string{"builds", "download", buildID, buildID, buildID, dest}, home, nil, io.Discard, io.Discard)
 

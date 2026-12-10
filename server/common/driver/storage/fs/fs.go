@@ -38,21 +38,31 @@ func Open(ctx context.Context, logs log.LoggerProvider, dir string) (*Dir, error
 	if dir == "" {
 		return nil, errors.New("storage directory is empty")
 	}
-	logger := logs.Logger("github.com/neblens/kourou/server/common/driver/storage/fs")
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return nil, fmt.Errorf("create storage directory: %w", err)
+	}
+	d, err := OpenReadOnly(logs, dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.root.RemoveAll(trashDir); err != nil {
+		telemetry.Warn(ctx, d.logger, "empty storage trash", telemetry.ErrorAttr(err))
+	}
+	if err := d.root.MkdirAll(trashDir, dirPerm); err != nil {
+		return nil, fmt.Errorf("create storage trash: %w", err)
+	}
+	return d, nil
+}
+
+func OpenReadOnly(logs log.LoggerProvider, dir string) (*Dir, error) {
+	if dir == "" {
+		return nil, errors.New("storage directory is empty")
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("open storage directory: %w", err)
 	}
-	if err := root.RemoveAll(trashDir); err != nil {
-		telemetry.Warn(ctx, logger, "empty storage trash", telemetry.ErrorAttr(err))
-	}
-	if err := root.MkdirAll(trashDir, dirPerm); err != nil {
-		return nil, fmt.Errorf("create storage trash: %w", err)
-	}
-	return &Dir{root: root, logger: logger}, nil
+	return &Dir{root: root, logger: logs.Logger("github.com/neblens/kourou/server/common/driver/storage/fs")}, nil
 }
 
 func (d *Dir) CreateUpload(_ context.Context, _ string) (string, error) {

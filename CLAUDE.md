@@ -5,12 +5,12 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 - Read [docs/product/overview.md](docs/product/overview.md) for the problem, users, scope and non-goals.
 - Read [docs/product/concepts.md](docs/product/concepts.md) for the concepts and their rules.
 - Read the page [docs/README.md](docs/README.md) names as the owner of what the task touches.
-- Go API, admin process, and the `kourou` and `kouadm` CLIs.
+- Go services API, devices API, admin process, and the `kourou` and `kouadm` CLIs.
 - Cycle one has no worker and no runners: export and the model check wait for a later cycle.
 - Clients are software calling with a service account, never people: there is no UI.
-- An install needs only a Postgres database, one bucket or directory, a link key and the admin TLS certificates, and serves one or many organisations, starting with a default one.
+- An install needs only a Postgres database, one bucket or directory, a link key pair and the admin TLS certificates, and serves one or many organisations, starting with a default one.
 - Operators manage organisations, their storage limits and service accounts through the admin API, served by the admin process over post-quantum mutual TLS; the `kouadm` CLI wraps it and issues the admin certificates with `kouadm certs`.
-- Every byte passes through the API, and the storage is never reachable from outside.
+- Every byte passes through the services or devices API, and the storage is never reachable from outside.
 - An uploaded file is hostile: nothing in Kourou opens it.
 - One public edition under the MIT license: a hosted offering is a separate app calling the admin API, see [common-architecture.md](.claude/rules/common-architecture.md).
 
@@ -21,7 +21,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 
 ## Commands
 
-- `make dev`: start the API on port 3100 and the admin process on port 3101 with dev certificates.
+- `make dev`: start the services API on port 3100, the devices API on port 3101 and the admin process on port 3102 with dev certificates and link keys.
 - `make build`: build the binaries into `bin/`.
 - `make test`: run the Go tests (`go test ./<package>/...` for one package).
 - `make lint-apply` / `lint-check`: golangci-lint and Biome (JSON and Markdown) with/without writing fixes.

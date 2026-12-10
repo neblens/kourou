@@ -7,4 +7,6 @@ use (
 	./server/admin
 	./server/api
 	./server/common
+	./server/devices
+	./server/e2e
 )

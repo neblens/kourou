@@ -34,9 +34,12 @@ type Bucket struct {
 }
 
 func New(cfg Config) *Bucket {
-	region := cmp.Or(cfg.Region, defaultRegion)
+	return &Bucket{name: cfg.Bucket, region: cmp.Or(cfg.Region, defaultRegion), client: NewClient(cfg)}
+}
+
+func NewClient(cfg Config) *awss3.Client {
 	options := awss3.Options{
-		Region: region,
+		Region: cmp.Or(cfg.Region, defaultRegion),
 		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 			return aws.Credentials{AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey}, nil
 		}),
@@ -45,7 +48,7 @@ func New(cfg Config) *Bucket {
 		options.BaseEndpoint = aws.String(cfg.Endpoint)
 		options.UsePathStyle = true
 	}
-	return &Bucket{name: cfg.Bucket, region: region, client: awss3.New(options)}
+	return awss3.New(options)
 }
 
 func (b *Bucket) EnsureBucket(ctx context.Context) error {

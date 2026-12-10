@@ -39,7 +39,7 @@ func (i install) certs(t *testing.T, args ...string) error {
 
 func (i install) issueAll(t *testing.T) {
 	t.Helper()
-	for _, args := range [][]string{{"ca", i.caDir}, {"server", i.caDir, "localhost", "127.0.0.1"}, {"profile", i.caDir, "primary", "https://localhost:3101"}} {
+	for _, args := range [][]string{{"ca", i.caDir}, {"server", i.caDir, "localhost", "127.0.0.1"}, {"profile", i.caDir, "primary", "https://localhost:3102"}} {
 		if err := i.certs(t, args...); err != nil {
 			t.Fatalf("kouadm certs %s: %v", strings.Join(args, " "), err)
 		}
@@ -111,8 +111,8 @@ func TestIssuedCertificatesChainToTheCAForTheirRole(t *testing.T) {
 		}
 	}
 	url, err := os.ReadFile(filepath.Join(profile, "url"))
-	if err != nil || string(url) != "https://localhost:3101\n" {
-		t.Fatalf("profile url = %q, %v, want https://localhost:3101", url, err)
+	if err != nil || string(url) != "https://localhost:3102\n" {
+		t.Fatalf("profile url = %q, %v, want https://localhost:3102", url, err)
 	}
 	ca, _ := os.ReadFile(filepath.Join(in.caDir, "ca.pem"))
 	if copied, err := os.ReadFile(filepath.Join(profile, "ca.pem")); err != nil || !bytes.Equal(copied, ca) {
@@ -129,7 +129,7 @@ func TestProfileLandsInHomeConfigWhenXDGConfigHomeIsRelative(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := in.certs(t, "profile", in.caDir, "primary", "https://localhost:3101")
+	err := in.certs(t, "profile", in.caDir, "primary", "https://localhost:3102")
 
 	if _, statErr := os.Stat(filepath.Join(userHome, ".config", "kouadm", "primary", "url")); err != nil || statErr != nil {
 		t.Fatalf("profile = %v, stat = %v, want it under $HOME/.config/kouadm", err, statErr)
@@ -149,7 +149,7 @@ func TestRejectedCertsCommandsNameTheProblemAndWriteNothing(t *testing.T) {
 	}{
 		{"ca rerun", []string{"ca", in.caDir}, refused(filepath.Join(in.caDir, "ca.pem"))},
 		{"server rerun", []string{"server", in.caDir, "localhost"}, refused(filepath.Join(in.caDir, "admin-server.pem"))},
-		{"profile rerun", []string{"profile", in.caDir, "primary", "https://localhost:3101"}, refused(filepath.Join(in.home, "primary"))},
+		{"profile rerun", []string{"profile", in.caDir, "primary", "https://localhost:3102"}, refused(filepath.Join(in.home, "primary"))},
 		{"server with no host", []string{"server", in.caDir}, "arg(s)"},
 		{"server with an empty host", []string{"server", in.caDir, "localhost", ""}, "<host>: empty"},
 		{"server from a dir without a CA", []string{"server", empty, "localhost"}, filepath.Join(empty, "ca.pem")},

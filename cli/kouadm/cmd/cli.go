@@ -64,10 +64,11 @@ func newRoot(s *session) *cobra.Command {
 		cmdline.Group("profiles", "Pick the default profile",
 			leaf(s, "use <name>", "Make a profile the default", useProfile, cmdline.ExactArgs("name")),
 		),
-		cmdline.Group("certs", "Issue the admin certificates and operator profiles, offline",
+		cmdline.Group("certs", "Issue the admin certificates, operator profiles and link signing keys, offline",
 			leaf(s, "ca <dir>", "Issue a new CA into <dir> as ca.pem and ca.key", issueCA, cmdline.ExactArgs("dir")),
 			leaf(s, "server <ca_dir> <host>...", "Issue the admin server certificate for DNS names or IP addresses into <ca_dir> as admin-server.pem and admin-server.key", issueServer, cobra.MatchAll(cobra.MinimumNArgs(2), cmdline.NonEmpty("ca_dir", "host"))),
 			leaf(s, "profile <ca_dir> <name> <url>", "Issue an operator's client certificate into a new profile of $KOUADM_HOME", issueProfile, cmdline.ExactArgs("ca_dir", "name", "url")),
+			leaf(s, "link-keys <dir>", "Generate the ML-DSA-44 key pair signing links into <dir> as link-signing.key, for the API, and link-signing.pub, for the devices process", issueLinkKeys, cmdline.ExactArgs("dir")),
 		),
 	)
 }

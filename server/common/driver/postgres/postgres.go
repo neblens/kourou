@@ -42,6 +42,8 @@ func (db *DB) ServiceAccounts() serviceaccount.Repository { return serviceAccoun
 
 func (db *DB) Authenticator() serviceaccount.Authenticator { return serviceAccounts{db.pool} }
 
+func (db *DB) ActiveServiceAccounts() serviceaccount.ActiveChecker { return serviceAccounts{db.pool} }
+
 func (db *DB) Models(logs log.LoggerProvider) model.Repository {
 	return models{db.pool, logs.Logger("github.com/neblens/kourou/server/common/driver/postgres")}
 }

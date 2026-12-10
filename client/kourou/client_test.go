@@ -128,7 +128,7 @@ func TestTagsWithReservedCharactersReachTheAPIIntact(t *testing.T) {
 	var got []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = append(got, r.URL.EscapedPath()+" "+r.URL.Query().Get("tag"))
-		if r.URL.Path == "/models" {
+		if r.URL.Path == "/v1/models" {
 			_, _ = w.Write([]byte(`[]`))
 			return
 		}
@@ -145,7 +145,7 @@ func TestTagsWithReservedCharactersReachTheAPIIntact(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []string{"/tags/team/vision%2Fedge=1&x/storage ", "/models team=vision/edge=1&x"}
+	want := []string{"/v1/tags/team/vision%2Fedge=1&x/storage ", "/v1/models team=vision/edge=1&x"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("requests = %q, want %q", got, want)
 	}

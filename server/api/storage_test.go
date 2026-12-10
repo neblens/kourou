@@ -17,7 +17,7 @@ import (
 
 func wantStorage(t *testing.T, server *httptest.Server, key string, want model.OrganisationStorage) {
 	t.Helper()
-	res := call(t, http.MethodGet, server.URL+"/storage", key, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/storage", key, nil)
 	wantStatus(t, res, http.StatusOK)
 	if got := decode[model.OrganisationStorage](t, res); !reflect.DeepEqual(got, want) {
 		t.Fatalf("storage = %+v, want %+v", got, want)

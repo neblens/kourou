@@ -273,7 +273,7 @@ func TestInvalidOrganisationPatchesAreRefused(t *testing.T) {
 
 func addDownloads(t *testing.T, orgID string, month time.Time, n int64) {
 	t.Helper()
-	if err := testModels.AddDownloadedBytes(t.Context(), map[model.MonthlyDownload]int64{{OrganisationID: orgID, Month: month}: n}); err != nil {
+	if err := testDownloads.AddDownloadedBytes(t.Context(), map[model.MonthlyDownload]int64{{OrganisationID: orgID, Month: month}: n}); err != nil {
 		t.Fatal(err)
 	}
 }

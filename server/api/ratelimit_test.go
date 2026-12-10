@@ -32,10 +32,10 @@ func wantRateLimited(t *testing.T, res response) {
 func TestRequestOverItsTierBudgetIsRefusedWithRetryAfter(t *testing.T) {
 	server := limitedServer(t, RateLimits{Read: "2/h"}, "")
 	owner := newTenant(t)
-	wantStatus(t, call(t, http.MethodGet, server.URL+"/models", owner.key, nil), http.StatusOK)
-	wantStatus(t, call(t, http.MethodGet, server.URL+"/models", owner.key, nil), http.StatusOK)
+	wantStatus(t, call(t, http.MethodGet, server.URL+"/v1/models", owner.key, nil), http.StatusOK)
+	wantStatus(t, call(t, http.MethodGet, server.URL+"/v1/models", owner.key, nil), http.StatusOK)
 
-	res := call(t, http.MethodGet, server.URL+"/models", owner.key, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/models", owner.key, nil)
 
 	wantRateLimited(t, res)
 	if seconds, _ := strconv.Atoi(res.header.Get("Retry-After")); seconds > 1800 {
@@ -46,10 +46,10 @@ func TestRequestOverItsTierBudgetIsRefusedWithRetryAfter(t *testing.T) {
 func TestAnotherServiceAccountKeepsItsOwnBudget(t *testing.T) {
 	server := limitedServer(t, RateLimits{Read: "1/h"}, "")
 	spender := newTenant(t)
-	wantStatus(t, call(t, http.MethodGet, server.URL+"/models", spender.key, nil), http.StatusOK)
-	wantRateLimited(t, call(t, http.MethodGet, server.URL+"/models", spender.key, nil))
+	wantStatus(t, call(t, http.MethodGet, server.URL+"/v1/models", spender.key, nil), http.StatusOK)
+	wantRateLimited(t, call(t, http.MethodGet, server.URL+"/v1/models", spender.key, nil))
 
-	res := call(t, http.MethodGet, server.URL+"/models", newTenant(t).key, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/models", newTenant(t).key, nil)
 
 	wantStatus(t, res, http.StatusOK)
 }
@@ -57,17 +57,17 @@ func TestAnotherServiceAccountKeepsItsOwnBudget(t *testing.T) {
 func TestExhaustingOneTierLeavesAnotherTierOpen(t *testing.T) {
 	server := limitedServer(t, RateLimits{Read: "1/h"}, "")
 	owner := newTenant(t)
-	wantStatus(t, call(t, http.MethodGet, server.URL+"/models", owner.key, nil), http.StatusOK)
-	wantRateLimited(t, call(t, http.MethodGet, server.URL+"/models", owner.key, nil))
+	wantStatus(t, call(t, http.MethodGet, server.URL+"/v1/models", owner.key, nil), http.StatusOK)
+	wantRateLimited(t, call(t, http.MethodGet, server.URL+"/v1/models", owner.key, nil))
 
-	res := call(t, http.MethodPost, server.URL+"/models", owner.key, map[string]any{"name": uniqueName(), "builds": everyBuild()})
+	res := call(t, http.MethodPost, server.URL+"/v1/models", owner.key, map[string]any{"name": uniqueName(), "builds": everyBuild()})
 
 	wantStatus(t, res, http.StatusCreated)
 }
 
 func TestEachRouteCountsAgainstItsTier(t *testing.T) {
 	owner := newTenant(t)
-	model := "/models/" + bogusID
+	model := "/v1/models/" + bogusID
 	version := model + "/versions/" + bogusID
 	build := version + "/builds/" + bogusID
 	tests := []struct {
@@ -79,7 +79,6 @@ func TestEachRouteCountsAgainstItsTier(t *testing.T) {
 		{"upload status", RateLimits{Read: "1/h"}, http.MethodGet, build + "/upload"},
 		{"delete a build", RateLimits{Write: "1/h"}, http.MethodDelete, build},
 		{"start a build upload", RateLimits{Transfer: "1/h"}, http.MethodPost, version + "/builds"},
-		{"download a file with a key", RateLimits{Transfer: "1/h"}, http.MethodGet, build + "/file"},
 		{"create a download link", RateLimits{Link: "1/h"}, http.MethodPost, build + "/links"},
 	}
 	for _, tt := range tests {
@@ -96,9 +95,9 @@ func TestEachRouteCountsAgainstItsTier(t *testing.T) {
 
 func TestClientOverTheIPBudgetIsRefusedBeforeAuthentication(t *testing.T) {
 	server := limitedServer(t, RateLimits{IP: "1/h"}, "")
-	wantStatus(t, call(t, http.MethodGet, server.URL+"/models", "", nil), http.StatusUnauthorized)
+	wantStatus(t, call(t, http.MethodGet, server.URL+"/v1/models", "", nil), http.StatusUnauthorized)
 
-	res := call(t, http.MethodGet, server.URL+"/models", "", nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/models", "", nil)
 
 	wantRateLimited(t, res)
 }
@@ -109,7 +108,7 @@ func TestHealthCheckIsNeverLimited(t *testing.T) {
 		wantStatus(t, call(t, http.MethodGet, server.URL+"/healthz", "", nil), http.StatusNoContent)
 	}
 
-	res := call(t, http.MethodGet, server.URL+"/models", "", nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/models", "", nil)
 
 	wantStatus(t, res, http.StatusUnauthorized)
 }
@@ -135,10 +134,10 @@ func TestIPBudgetIsSharedByOneClientAddress(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			server := limitedServer(t, RateLimits{IP: "1/h"}, tt.trustedProxies)
-			first := request(t, http.MethodGet, server.URL+"/models", "", nil)
+			first := request(t, http.MethodGet, server.URL+"/v1/models", "", nil)
 			first.Header.Set("X-Forwarded-For", tt.first)
 			wantStatus(t, send(t, first), http.StatusUnauthorized)
-			second := request(t, http.MethodGet, server.URL+"/models", "", nil)
+			second := request(t, http.MethodGet, server.URL+"/v1/models", "", nil)
 			second.Header.Set("X-Forwarded-For", tt.second)
 
 			res := send(t, second)

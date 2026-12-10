@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
@@ -146,7 +147,7 @@ func (u upload) step(ctx context.Context, s uploadState) (uploadState, *model.Bu
 }
 
 func (u upload) put(ctx context.Context, s uploadState) (uploadState, *model.Build, error) {
-	if err := apiPath("upload", s.URL); err != nil {
+	if err := apiPath(s.URL); err != nil {
 		return s, nil, err
 	}
 	end := min(s.Received+model.ChunkFloor(u.size), u.size)
@@ -219,4 +220,11 @@ func pause(ctx context.Context, err error, stalls int) error {
 		delay = max(delay, refused.RetryAfter)
 	}
 	return rest.Wait(ctx, delay)
+}
+
+func apiPath(link string) error {
+	if !strings.HasPrefix(link, "/") {
+		return fmt.Errorf("upload link %q is not a path on the API", link)
+	}
+	return nil
 }

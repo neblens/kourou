@@ -76,7 +76,8 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	}
 	server, err := api.New(api.Config{
 		Addr:                ":" + cmp.Or(os.Getenv("API_PORT"), defaultPort),
-		LinkKey:             os.Getenv("API_LINK_KEY"),
+		LinkSigningKeyFile:  os.Getenv("API_LINK_SIGNING_KEY"),
+		DevicesURL:          os.Getenv("API_DEVICES_URL"),
 		MaxFileSize:         os.Getenv("API_MAX_FILE_SIZE"),
 		TrustedProxies:      os.Getenv("API_TRUSTED_PROXIES"),
 		WebhookAllowedCIDRs: os.Getenv("API_WEBHOOK_ALLOWED_CIDRS"),
@@ -87,13 +88,14 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 			Transfer: os.Getenv("API_RATE_LIMIT_TRANSFER"),
 			Link:     os.Getenv("API_RATE_LIMIT_LINK"),
 		},
-		ServiceAccounts: db.Authenticator(),
-		Models:          db.Models(providers.Logs),
-		Storage:         store,
-		Jobs:            db.Jobs(),
-		Subscriptions:   db.Subscriptions(),
-		Logs:            providers.Logs,
-		Traces:          providers.Traces,
+		ServiceAccounts:       db.Authenticator(),
+		ActiveServiceAccounts: db.ActiveServiceAccounts(),
+		Models:                db.Models(providers.Logs),
+		Storage:               store,
+		Jobs:                  db.Jobs(),
+		Subscriptions:         db.Subscriptions(),
+		Logs:                  providers.Logs,
+		Traces:                providers.Traces,
 	})
 	if err != nil {
 		return err

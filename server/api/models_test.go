@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -20,7 +19,7 @@ func TestCreatedModelIsReturnedWithItsBuilds(t *testing.T) {
 	org := newTenant(t)
 	builds := []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}}}
 
-	res := call(t, http.MethodPost, server.URL+"/models", org.key, map[string]any{"name": "detector", "builds": builds})
+	res := call(t, http.MethodPost, server.URL+"/v1/models", org.key, map[string]any{"name": "detector", "builds": builds})
 
 	wantStatus(t, res, http.StatusCreated)
 	created := decode[model.Model](t, res)
@@ -35,7 +34,7 @@ func TestModelIsReadWithItsBuilds(t *testing.T) {
 	org := newTenant(t)
 	created := registerModelDeclaring(t, server, org.key, "detector", []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}})
 
-	res := call(t, http.MethodGet, server.URL+"/models/"+created.ID, org.key, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/models/"+created.ID, org.key, nil)
 
 	wantStatus(t, res, http.StatusOK)
 	if got := decode[model.Model](t, res); !reflect.DeepEqual(got, created) {
@@ -68,7 +67,7 @@ func TestInvalidBuildsAreRefused(t *testing.T) {
 			if tt.builds != nil {
 				body["builds"] = tt.builds
 			}
-			res := call(t, http.MethodPost, server.URL+"/models", org.key, body)
+			res := call(t, http.MethodPost, server.URL+"/v1/models", org.key, body)
 
 			if want := `{"error":"invalid builds: ` + tt.reason + `"}` + "\n"; res.status != http.StatusBadRequest || string(res.body) != want {
 				t.Fatalf("answer = %d %s, want 400 %s", res.status, res.body, want)
@@ -116,7 +115,7 @@ func TestModelsAreListedByName(t *testing.T) {
 	zebra := registerModel(t, server, org.key, "zebra")
 	antelope := registerModel(t, server, org.key, "antelope")
 
-	models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/models", org.key, nil))
+	models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil))
 
 	if want := []model.Model{antelope, zebra}; !reflect.DeepEqual(models, want) {
 		t.Fatalf("models = %+v, want %+v", models, want)
@@ -128,13 +127,13 @@ func TestUploadedFileIsFetchedByteIdenticalWithItsSizeAndChecksum(t *testing.T) 
 	org := newTenant(t)
 	tg := newTarget(t, server, org)
 	archive := newArchive()
-	stored := decode[struct{ ID string }](t, tg.upload(t, server, org.key, archive))
 
-	got := call(t, http.MethodGet, tg.fileURL(stored.ID), org.key, nil)
+	stored := decode[model.Build](t, tg.upload(t, server, org.key, archive))
 
-	wantStatus(t, got, http.StatusOK)
-	if !bytes.Equal(got.body, archive) || got.header.Get("Kourou-Sha256") != checksum(archive) || got.header.Get("Content-Length") != strconv.Itoa(len(archive)) {
-		t.Fatalf("file = %q (sha %s, length %s), want %q (sha %s, length %d)", got.body, got.header.Get("Kourou-Sha256"), got.header.Get("Content-Length"), archive, checksum(archive), len(archive))
+	got := storedFile(t, org, tg, stored.ID)
+
+	if !bytes.Equal(got, archive) || stored.SHA256 != checksum(archive) || stored.Size != sizeOf(archive) {
+		t.Fatalf("file = %q (sha %s, size %d), want %q (sha %s, size %d)", got, stored.SHA256, stored.Size, archive, checksum(archive), len(archive))
 	}
 }
 
@@ -174,8 +173,8 @@ func TestPutOfAStoredFileIsRefused(t *testing.T) {
 	res := put(t, server, links.URL, newArchive())
 
 	wantStatus(t, res, http.StatusConflict)
-	if got := call(t, http.MethodGet, tg.fileURL(links.ID), org.key, nil); !bytes.Equal(got.body, archive) {
-		t.Fatalf("archive = %q, want %q", got.body, archive)
+	if got := storedFile(t, org, tg, links.ID); !bytes.Equal(got, archive) {
+		t.Fatalf("archive = %q, want %q", got, archive)
 	}
 }
 
@@ -217,7 +216,7 @@ func TestInvalidUploadRequestsAreRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
-	versions := "/models/" + modelID + "/versions"
+	versions := "/v1/models/" + modelID + "/versions"
 	builds := versions + "/" + createVersion(t, server, org.key, modelID, "v1").ID + "/builds"
 	with := func(body map[string]any, field string, value any) map[string]any {
 		body[field] = value
@@ -269,13 +268,13 @@ func TestCreatingAVersionOrBuildUnderAMissingParentIsNotFound(t *testing.T) {
 		path string
 		body map[string]any
 	}{
-		{"version on another organisation's model", "/models/" + foreignModel + "/versions", version},
-		{"version on an unknown model", "/models/" + uuid.NewV7().String() + "/versions", version},
-		{"version on a deleted model", "/models/" + deletedModel + "/versions", version},
-		{"version on a malformed model", "/models/not-a-uuid/versions", version},
-		{"build on another model's version", "/models/" + modelID + "/versions/" + otherModelsVersion.ID + "/builds", buildRequest(newArchive())},
-		{"build on another organisation's version", "/models/" + foreignModel + "/versions/" + foreignVersion.ID + "/builds", buildRequest(newArchive())},
-		{"build on a malformed version", "/models/" + modelID + "/versions/not-a-uuid/builds", buildRequest(newArchive())},
+		{"version on another organisation's model", "/v1/models/" + foreignModel + "/versions", version},
+		{"version on an unknown model", "/v1/models/" + uuid.NewV7().String() + "/versions", version},
+		{"version on a deleted model", "/v1/models/" + deletedModel + "/versions", version},
+		{"version on a malformed model", "/v1/models/not-a-uuid/versions", version},
+		{"build on another model's version", "/v1/models/" + modelID + "/versions/" + otherModelsVersion.ID + "/builds", buildRequest(newArchive())},
+		{"build on another organisation's version", "/v1/models/" + foreignModel + "/versions/" + foreignVersion.ID + "/builds", buildRequest(newArchive())},
+		{"build on a malformed version", "/v1/models/" + modelID + "/versions/not-a-uuid/builds", buildRequest(newArchive())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -309,35 +308,35 @@ func TestOtherOrganisationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t
 		path    string
 		missing string
 	}
-	builds, missingBuilds := "/models/"+modelID+"/versions/"+stored.ID+"/builds/", "/models/"+modelID+"/versions/"+stored.ID+"/builds/"+missing
+	builds, missingBuilds := "/v1/models/"+modelID+"/versions/"+stored.ID+"/builds/", "/v1/models/"+modelID+"/versions/"+stored.ID+"/builds/"+missing
 	var buildAnswers []answer
 	for _, route := range []struct{ name, method, id, suffix string }{
-		{"fetch", http.MethodGet, storedBuild.ID, "/file"},
+		{"mint a link to", http.MethodPost, storedBuild.ID, "/links"},
 		{"delete", http.MethodDelete, storedBuild.ID, ""},
 		{"read the upload of", http.MethodGet, pendingBuild.ID, "/upload"},
 		{"cancel the upload of", http.MethodDelete, pendingBuild.ID, "/upload"},
 	} {
 		buildAnswers = append(buildAnswers,
-			answer{route.name + " another organisation's build", other.key, route.method, builds + route.id + route.suffix, "/models/" + missing + "/versions/" + missing + "/builds/" + missing + route.suffix},
-			answer{route.name + " a build under another version", owner.key, route.method, "/models/" + modelID + "/versions/" + sibling.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
-			answer{route.name + " a build under another model", owner.key, route.method, "/models/" + otherModelID + "/versions/" + stored.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
+			answer{route.name + " another organisation's build", other.key, route.method, builds + route.id + route.suffix, "/v1/models/" + missing + "/versions/" + missing + "/builds/" + missing + route.suffix},
+			answer{route.name + " a build under another version", owner.key, route.method, "/v1/models/" + modelID + "/versions/" + sibling.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
+			answer{route.name + " a build under another model", owner.key, route.method, "/v1/models/" + otherModelID + "/versions/" + stored.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
 			answer{route.name + " a malformed build", owner.key, route.method, builds + "not-a-uuid" + route.suffix, missingBuilds + route.suffix},
 		)
 	}
 	tests := append([]answer{
-		{"read another organisation's model", other.key, http.MethodGet, "/models/" + modelID, "/models/" + missing},
-		{"read a malformed model", owner.key, http.MethodGet, "/models/not-a-uuid", "/models/" + missing},
-		{"list another organisation's versions", other.key, http.MethodGet, "/models/" + modelID + "/versions", "/models/" + missing + "/versions"},
-		{"read another organisation's version", other.key, http.MethodGet, "/models/" + modelID + "/versions/" + stored.ID, "/models/" + missing + "/versions/" + missing},
-		{"delete another organisation's version", other.key, http.MethodDelete, "/models/" + modelID + "/versions/" + stored.ID, "/models/" + missing + "/versions/" + missing},
-		{"list the versions of a malformed model", owner.key, http.MethodGet, "/models/not-a-uuid/versions", "/models/" + missing + "/versions"},
-		{"read a malformed version", owner.key, http.MethodGet, "/models/" + modelID + "/versions/not-a-uuid", "/models/" + modelID + "/versions/" + missing},
-		{"delete a malformed version", owner.key, http.MethodDelete, "/models/" + modelID + "/versions/not-a-uuid", "/models/" + modelID + "/versions/" + missing},
-		{"read a version under another model", owner.key, http.MethodGet, "/models/" + otherModelID + "/versions/" + stored.ID, "/models/" + modelID + "/versions/" + missing},
-		{"delete a version under another model", owner.key, http.MethodDelete, "/models/" + otherModelID + "/versions/" + stored.ID, "/models/" + modelID + "/versions/" + missing},
-		{"read a deleted version", owner.key, http.MethodGet, "/models/" + modelID + "/versions/" + deletedVersion.ID, "/models/" + modelID + "/versions/" + missing},
-		{"read a version of a deleted model", owner.key, http.MethodGet, "/models/" + deletedModel + "/versions/" + orphan.ID, "/models/" + missing + "/versions/" + missing},
-		{"delete a version of a deleted model", owner.key, http.MethodDelete, "/models/" + deletedModel + "/versions/" + orphan.ID, "/models/" + missing + "/versions/" + missing},
+		{"read another organisation's model", other.key, http.MethodGet, "/v1/models/" + modelID, "/v1/models/" + missing},
+		{"read a malformed model", owner.key, http.MethodGet, "/v1/models/not-a-uuid", "/v1/models/" + missing},
+		{"list another organisation's versions", other.key, http.MethodGet, "/v1/models/" + modelID + "/versions", "/v1/models/" + missing + "/versions"},
+		{"read another organisation's version", other.key, http.MethodGet, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
+		{"delete another organisation's version", other.key, http.MethodDelete, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
+		{"list the versions of a malformed model", owner.key, http.MethodGet, "/v1/models/not-a-uuid/versions", "/v1/models/" + missing + "/versions"},
+		{"read a malformed version", owner.key, http.MethodGet, "/v1/models/" + modelID + "/versions/not-a-uuid", "/v1/models/" + modelID + "/versions/" + missing},
+		{"delete a malformed version", owner.key, http.MethodDelete, "/v1/models/" + modelID + "/versions/not-a-uuid", "/v1/models/" + modelID + "/versions/" + missing},
+		{"read a version under another model", owner.key, http.MethodGet, "/v1/models/" + otherModelID + "/versions/" + stored.ID, "/v1/models/" + modelID + "/versions/" + missing},
+		{"delete a version under another model", owner.key, http.MethodDelete, "/v1/models/" + otherModelID + "/versions/" + stored.ID, "/v1/models/" + modelID + "/versions/" + missing},
+		{"read a deleted version", owner.key, http.MethodGet, "/v1/models/" + modelID + "/versions/" + deletedVersion.ID, "/v1/models/" + modelID + "/versions/" + missing},
+		{"read a version of a deleted model", owner.key, http.MethodGet, "/v1/models/" + deletedModel + "/versions/" + orphan.ID, "/v1/models/" + missing + "/versions/" + missing},
+		{"delete a version of a deleted model", owner.key, http.MethodDelete, "/v1/models/" + deletedModel + "/versions/" + orphan.ID, "/v1/models/" + missing + "/versions/" + missing},
 	}, buildAnswers...)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -350,6 +349,6 @@ func TestOtherOrganisationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t
 		})
 	}
 	wantStatus(t, call(t, http.MethodGet, versionURL(server, modelID, stored.ID), owner.key, nil), http.StatusOK)
-	wantStatus(t, call(t, http.MethodGet, server.URL+builds+storedBuild.ID+"/file", owner.key, nil), http.StatusOK)
+	wantStatus(t, call(t, http.MethodPost, server.URL+builds+storedBuild.ID+"/links", owner.key, nil), http.StatusCreated)
 	wantStatus(t, call(t, http.MethodGet, server.URL+builds+pendingBuild.ID+"/upload", owner.key, nil), http.StatusOK)
 }

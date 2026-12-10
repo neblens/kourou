@@ -1,4 +1,4 @@
-package api
+package devices
 
 import (
 	"context"
@@ -13,36 +13,17 @@ import (
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organisation"
-	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/telemetry"
+	"github.com/neblens/kourou/server/common/links"
 	"github.com/neblens/kourou/server/common/web"
 )
 
-func (m routes) serveFile() http.Handler {
-	byKey := m.authed(m.limits.transfer, func(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-		return m.fetchFile(w, r, s.OrganisationID)
-	})
-	byLink := requireSignedLink(m.downloadLinks, func(w http.ResponseWriter, r *http.Request) error {
-		return m.fetchFile(w, r, r.URL.Query().Get("org"))
-	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Has("signature") {
-			byLink.ServeHTTP(w, r)
-			return
-		}
-		byKey.ServeHTTP(w, r)
-	})
-}
-
-func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, organisationID string) error {
-	d, err := model.Open(r.Context(), m.Models, m.Storage, organisationID, fileRef(r), func(b model.Build) error {
-		if r.Method == http.MethodHead || matchesETag(r.Header.Get("If-None-Match"), etag(b.SHA256)) {
-			return nil
-		}
-		now := m.downloads.now()
-		unsaved := m.downloads.unsaved(model.MonthlyDownload{OrganisationID: organisationID, Month: organisation.MonthOf(now)})
-		return model.CheckDownloadLimit(r.Context(), m.Models, organisationID, now, unsaved)
-	})
+func (m routes) serveFile(w http.ResponseWriter, r *http.Request) error {
+	l, err := m.verifier.Check(r.Context(), links.Download, fileRef(r), r.URL.Query(), time.Now())
+	if err != nil {
+		return err
+	}
+	d, err := model.Open(r.Context(), m.Downloads, m.Storage, l.OrganisationID, l.File)
 	if err != nil {
 		return err
 	}
@@ -58,9 +39,9 @@ func (m routes) fetchFile(w http.ResponseWriter, r *http.Request, organisationID
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Kourou-Sha256", d.SHA256)
 	w.Header().Set("ETag", etag(d.SHA256))
-	counted := &countedWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, downloads: m.downloads, organisationID: organisationID}
+	counted := &countedWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, request: r, usage: m.Downloads, tally: m.tally, organisationID: l.OrganisationID, open: d.Open}
 	out := &rangeErrorWriter{ResponseWriter: counted, request: r}
-	http.ServeContent(out, r, "", d.CreatedAt, loggedBody{d.Body, r.Context(), m.logger, r.URL.Path})
+	http.ServeContent(out, r, "", d.CreatedAt, unlessRefused{loggedBody{d.Body, r.Context(), m.logger, r.URL.Path}, counted})
 	return nil
 }
 
@@ -68,34 +49,69 @@ func etag(sha256 string) string {
 	return `"` + sha256 + `"`
 }
 
-func matchesETag(ifNoneMatch, etag string) bool {
-	for candidate := range strings.SplitSeq(ifNoneMatch, ",") {
-		candidate = strings.TrimSpace(candidate)
-		if candidate == "*" || strings.TrimPrefix(candidate, "W/") == etag {
-			return true
-		}
-	}
-	return false
-}
+var errRefused = errors.New("download refused before its first byte")
 
 type countedWriter struct {
 	http.ResponseWriter
-	downloads      *downloadTally
+	request        *http.Request
+	usage          model.DownloadUsageReader
+	tally          *downloadTally
 	organisationID string
+	open           func() error
 	status         int
+	refused        bool
 }
 
 func (w *countedWriter) WriteHeader(status int) {
+	if w.sendsBytes(status) {
+		err := w.checkLimit()
+		if err == nil {
+			err = w.open()
+		}
+		if err != nil {
+			w.refused = true
+			for _, name := range []string{"Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag", "Kourou-Sha256"} {
+				w.Header().Del(name)
+			}
+			web.Fail(w.ResponseWriter, w.request, err)
+			return
+		}
+	}
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
 }
 
+func (w *countedWriter) sendsBytes(status int) bool {
+	return w.request.Method != http.MethodHead && (status == http.StatusOK || status == http.StatusPartialContent)
+}
+
+func (w *countedWriter) checkLimit() error {
+	now := w.tally.now()
+	unsaved := w.tally.unsaved(model.MonthlyDownload{OrganisationID: w.organisationID, Month: organisation.MonthOf(now)})
+	return model.CheckDownloadLimit(w.request.Context(), w.usage, w.organisationID, now, unsaved)
+}
+
 func (w *countedWriter) Write(p []byte) (int, error) {
+	if w.refused {
+		return 0, errRefused
+	}
 	n, err := w.ResponseWriter.Write(p)
 	if w.status == http.StatusOK || w.status == http.StatusPartialContent {
-		w.downloads.add(w.organisationID, n)
+		w.tally.add(w.organisationID, n)
 	}
 	return n, err
+}
+
+type unlessRefused struct {
+	io.ReadSeeker
+	w *countedWriter
+}
+
+func (b unlessRefused) Read(p []byte) (int, error) {
+	if b.w.refused {
+		return 0, errRefused
+	}
+	return b.ReadSeeker.Read(p)
 }
 
 type idleTimeoutWriter struct {

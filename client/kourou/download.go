@@ -9,7 +9,7 @@ import (
 	"hash"
 	"io"
 	"net/http"
-	"strings"
+	"net/url"
 	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
@@ -34,15 +34,15 @@ type checkedBody struct {
 }
 
 func (c *Client) Download(ctx context.Context, modelID, versionID, buildID string) (model.File, error) {
-	path, err := rest.Endpoint(versionPath(modelID, versionID, "builds", buildID, "file"))
+	l, err := c.DownloadLink(ctx, modelID, versionID, buildID, 0)
 	if err != nil {
 		return model.File{}, err
 	}
-	req, err := c.api.Request(ctx, http.MethodGet, path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.URL, nil)
 	if err != nil {
 		return model.File{}, err
 	}
-	res, err := c.api.Send(req)
+	res, err := c.link.Send(req)
 	if err != nil {
 		return model.File{}, err
 	}
@@ -59,16 +59,20 @@ func (c *Client) DownloadLink(ctx context.Context, modelID, versionID, buildID s
 	if err := c.api.Do(ctx, http.MethodPost, versionPath(modelID, versionID, "builds", buildID, "links"), nil, req, &l); err != nil {
 		return Link{}, err
 	}
-	if err := apiPath("download", l.URL); err != nil {
+	if err := deviceURL(l.URL); err != nil {
 		return Link{}, err
 	}
-	l.URL = c.api.URL + l.URL
 	return l, nil
 }
 
-func apiPath(kind, link string) error {
-	if !strings.HasPrefix(link, "/") {
-		return fmt.Errorf("%s link %q is not a path on the API", kind, link)
+func deviceURL(link string) error {
+	u, err := url.Parse(link)
+	if err == nil {
+		u.RawQuery, u.ForceQuery = "", false
+		_, err = rest.BaseURL(u.String(), true)
+	}
+	if err != nil {
+		return fmt.Errorf("download link %q is not https://, or http:// to localhost", link)
 	}
 	return nil
 }

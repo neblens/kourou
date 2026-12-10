@@ -13,6 +13,10 @@ type MonthlyDownload struct {
 	Month          time.Time
 }
 
+type DownloadUsageReader interface {
+	DownloadUsage(ctx context.Context, organisationID string, month time.Time) (limit, downloaded int64, err error)
+}
+
 type DownloadLimitError struct {
 	Limit, Downloaded int64
 	ResetsAt          time.Time
@@ -24,8 +28,8 @@ func (e *DownloadLimitError) Error() string {
 
 func (e *DownloadLimitError) Unwrap() error { return ErrDownloadLimit }
 
-func CheckDownloadLimit(ctx context.Context, repo Repository, organisationID string, now time.Time, unsaved int64) error {
-	if !validID(organisationID) {
+func CheckDownloadLimit(ctx context.Context, repo DownloadUsageReader, organisationID string, now time.Time, unsaved int64) error {
+	if !ValidID(organisationID) {
 		return ErrNotFound
 	}
 	month := organisation.MonthOf(now)

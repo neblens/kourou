@@ -37,8 +37,9 @@ import (
 const mib = 1 << 20
 
 var (
-	testConfig Config
-	testModels model.Repository
+	testConfig    Config
+	testModels    model.Repository
+	testDownloads postgres.Downloads
 )
 
 func TestMain(m *testing.M) {
@@ -80,6 +81,11 @@ func setup(ctx context.Context, url string) error {
 		return err
 	}
 	testModels = api.Models(lognoop.NewLoggerProvider())
+	devices, err := postgres.Open(ctx, url, postgres.Devices.Role)
+	if err != nil {
+		return err
+	}
+	testDownloads = devices.Downloads()
 	testConfig = Config{
 		Organisations:   db.Organisations(),
 		ServiceAccounts: db.ServiceAccounts(),

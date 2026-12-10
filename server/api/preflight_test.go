@@ -8,30 +8,38 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
-func TestServerStartsWithALongLinkKey(t *testing.T) {
-	if _, err := New(Config{LinkKey: strings.Repeat("k", 32), Logs: lognoop.NewLoggerProvider(), Traces: tracenoop.NewTracerProvider()}); err != nil {
-		t.Fatalf("New = %v, want nil", err)
+func TestServerStartsWithTheLinkSigningKeyAndTheDevicesURL(t *testing.T) {
+	for _, devicesURL := range []string{testDevicesURL, "https://devices.example.com/", "http://localhost:3101"} {
+		t.Run(devicesURL, func(t *testing.T) {
+			if _, err := New(Config{LinkSigningKeyFile: testConfig.LinkSigningKeyFile, DevicesURL: devicesURL, Logs: lognoop.NewLoggerProvider(), Traces: tracenoop.NewTracerProvider()}); err != nil {
+				t.Fatalf("New = %v, want nil", err)
+			}
+		})
 	}
 }
 
 func TestServerRefusesToStart(t *testing.T) {
-	linkKey := strings.Repeat("k", 32)
+	key := testConfig.LinkSigningKeyFile
 	tests := []struct {
 		name string
 		cfg  Config
 		want string
 	}{
-		{"link key under 32 characters", Config{LinkKey: strings.Repeat("k", 31)}, "API_LINK_KEY"},
-		{"invalid API_MAX_FILE_SIZE", Config{LinkKey: linkKey, MaxFileSize: "1MiB"}, "API_MAX_FILE_SIZE"},
-		{"zero API_RATE_LIMIT_IP", Config{LinkKey: linkKey, RateLimits: RateLimits{IP: "0/m"}}, "API_RATE_LIMIT_IP"},
-		{"negative API_RATE_LIMIT_READ", Config{LinkKey: linkKey, RateLimits: RateLimits{Read: "-1/m"}}, "API_RATE_LIMIT_READ"},
-		{"API_RATE_LIMIT_WRITE per day", Config{LinkKey: linkKey, RateLimits: RateLimits{Write: "5/d"}}, "API_RATE_LIMIT_WRITE"},
-		{"API_RATE_LIMIT_TRANSFER not a rate", Config{LinkKey: linkKey, RateLimits: RateLimits{Transfer: "abc"}}, "API_RATE_LIMIT_TRANSFER"},
-		{"API_RATE_LIMIT_LINK without a period", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5"}}, "API_RATE_LIMIT_LINK"},
-		{"API_RATE_LIMIT_LINK over zero minutes", Config{LinkKey: linkKey, RateLimits: RateLimits{Link: "5/0m"}}, "API_RATE_LIMIT_LINK"},
-		{"API_RATE_LIMIT_IP finer than a nanosecond", Config{LinkKey: linkKey, RateLimits: RateLimits{IP: "2000000000/s"}}, "API_RATE_LIMIT_IP"},
-		{"API_TRUSTED_PROXIES not an address", Config{LinkKey: linkKey, TrustedProxies: "10.0.0.0/8, proxy"}, "API_TRUSTED_PROXIES"},
-		{"API_WEBHOOK_ALLOWED_CIDRS not a range", Config{LinkKey: linkKey, WebhookAllowedCIDRs: "127.0.0.0/8, internal"}, "API_WEBHOOK_ALLOWED_CIDRS"},
+		{"no link signing key", Config{DevicesURL: testDevicesURL}, "API_LINK_SIGNING_KEY is not set"},
+		{"link signing key missing", Config{LinkSigningKeyFile: t.TempDir() + "/missing.key", DevicesURL: testDevicesURL}, "API_LINK_SIGNING_KEY"},
+		{"no devices URL", Config{LinkSigningKeyFile: key}, "API_DEVICES_URL is not set"},
+		{"devices URL over plain http to a remote host", Config{LinkSigningKeyFile: key, DevicesURL: "http://devices.example.com"}, "API_DEVICES_URL"},
+		{"devices URL with a query", Config{LinkSigningKeyFile: key, DevicesURL: "https://devices.example.com?x=1"}, "API_DEVICES_URL"},
+		{"invalid API_MAX_FILE_SIZE", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, MaxFileSize: "1MiB"}, "API_MAX_FILE_SIZE"},
+		{"zero API_RATE_LIMIT_IP", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{IP: "0/m"}}, "API_RATE_LIMIT_IP"},
+		{"negative API_RATE_LIMIT_READ", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{Read: "-1/m"}}, "API_RATE_LIMIT_READ"},
+		{"API_RATE_LIMIT_WRITE per day", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{Write: "5/d"}}, "API_RATE_LIMIT_WRITE"},
+		{"API_RATE_LIMIT_TRANSFER not a rate", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{Transfer: "abc"}}, "API_RATE_LIMIT_TRANSFER"},
+		{"API_RATE_LIMIT_LINK without a period", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{Link: "5"}}, "API_RATE_LIMIT_LINK"},
+		{"API_RATE_LIMIT_LINK over zero minutes", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{Link: "5/0m"}}, "API_RATE_LIMIT_LINK"},
+		{"API_RATE_LIMIT_IP finer than a nanosecond", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{IP: "2000000000/s"}}, "API_RATE_LIMIT_IP"},
+		{"API_TRUSTED_PROXIES not an address", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, TrustedProxies: "10.0.0.0/8, proxy"}, "API_TRUSTED_PROXIES"},
+		{"API_WEBHOOK_ALLOWED_CIDRS not a range", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, WebhookAllowedCIDRs: "127.0.0.0/8, internal"}, "API_WEBHOOK_ALLOWED_CIDRS"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

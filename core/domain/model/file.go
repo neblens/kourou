@@ -14,11 +14,11 @@ type PendingFile struct {
 }
 
 func (f FileRef) validVersion() bool {
-	return validID(f.ModelID) && validID(f.VersionID)
+	return ValidID(f.ModelID) && ValidID(f.VersionID)
 }
 
 func (f FileRef) valid() bool {
-	return f.validVersion() && validID(f.BuildID)
+	return f.validVersion() && ValidID(f.BuildID)
 }
 
 func (f FileRef) objectKey(organisationID, object string) string {
@@ -30,5 +30,9 @@ func (p PendingFile) stored() bool {
 }
 
 func objectKey(organisationID, versionID, object string) string {
-	return "orgs/" + organisationID + "/versions/" + versionID + "/build/" + object
+	return OrganisationPrefix(organisationID) + "versions/" + versionID + "/build/" + object
+}
+
+func OrganisationPrefix(organisationID string) string {
+	return "orgs/" + organisationID + "/"
 }

@@ -14,7 +14,7 @@ import (
 )
 
 func subscriptionsURL(server *httptest.Server) string {
-	return server.URL + "/subscriptions"
+	return server.URL + "/v1/subscriptions"
 }
 
 func subscribe(t *testing.T, server *httptest.Server, key, url string) subscription.Subscription {

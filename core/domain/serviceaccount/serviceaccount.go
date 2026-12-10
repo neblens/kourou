@@ -44,6 +44,10 @@ type Authenticator interface {
 	ActiveByKeyHash(ctx context.Context, keyHash []byte) (Authenticated, error)
 }
 
+type ActiveChecker interface {
+	Active(ctx context.Context, serviceAccountID string) (bool, error)
+}
+
 type Repository interface {
 	Register(ctx context.Context, organisationID, name string, keyHash []byte) (ServiceAccount, error)
 	List(ctx context.Context, organisationID string) ([]ServiceAccount, error)

@@ -10,8 +10,10 @@ The repository is a Go workspace, and `go.work` lists its modules. They are spli
 - **`client`**: the two Go libraries a client program imports, the API SDK and the admin library, see [clients.md](../reference/clients.md).
 - **`cli`**: the `kourou` and `kouadm` command-line tools, built on the `client` libraries.
 - **`server/api`**: the API service.
+- **`server/devices`**: the devices process, which serves downloads through signed links.
 - **`server/admin`**: the admin process.
-- **`server/common`**: what both services share, the database and storage drivers above all.
+- **`server/common`**: what the services share, the database and storage drivers and the signed links above all.
+- **`server/e2e`**: a test-only module whose tests run the services together, with the CLIs, against a real database and storage.
 
 ## Import rules
 
@@ -20,8 +22,8 @@ The code cannot show what a module is forbidden to import, so these rules are wr
 - `core` uses only the standard library and the OpenTelemetry API modules ([ADR 0005](../adr/0005-telemetry-opentelemetry.md)), and never imports `server/`, so any Go program can depend on it.
 - `client` imports only the standard library and `core`, so a program importing the Go libraries pulls in no CLI dependency.
 - `cli` imports only the standard library, `core`, `client` and cobra, never `server/`.
-- `server/api` and `server/admin` import `cli` only from their tests, which run each CLI's commands in-process against a real server, so the CLIs are tested end to end without building them.
-- No service module imports another: `server/api` and `server/admin` share code only through `server/common`, so each can be built, deployed and compromised alone.
+- `server/api`, `server/devices`, `server/admin` and `server/e2e` import `cli` only from their tests, which run each CLI's commands in-process against a real server, so the CLIs are tested end to end without building them.
+- No service module imports another: `server/api`, `server/devices` and `server/admin` share code only through `server/common`, so each can be built, deployed and compromised alone. `server/e2e` alone imports them all, being test-only and never built into a binary.
 - Domain packages declare the `Repository` and `Storage` interfaces they need, and the drivers implement them; a domain package never imports a driver, so business rules stay independent of the database and the storage, see [ADR 0001](../adr/0001-database-and-storage-drivers.md).
 - Only the Postgres driver talks to the database.
 
@@ -42,7 +44,7 @@ These rules are not visible from any one file, but every change is expected to k
 | You are adding...              | Put it in                                                                                         |
 | ------------------------------ | ------------------------------------------------------------------------------------------------- |
 | A business rule or domain type | `core`, in the package of its concept, and in [concepts.md](../product/concepts.md)               |
-| An API route                   | `server/api`                                                                                      |
+| An API route                   | `server/api`, or `server/devices` for a route a link opens                                        |
 | An admin route                 | `server/admin`, with its method in the admin library and its command in `kouadm`                  |
 | A query or a migration         | the Postgres driver in `server/common`, see [database.md](../architecture/database.md#migrations) |
 | An SDK method or CLI command   | `client` for the SDK method, then `cli` for the `kourou` command                                  |
@@ -55,6 +57,8 @@ Tests exercise behaviour through the real stack: HTTP endpoints are tested again
 - Each test guards one business rule and is named after it, such as `TestUploadWithAWrongChecksumIsRefusedAsDamaged`.
 - Cases that differ only by input collapse into one table-driven test.
 - Each test owns the data it creates, and never relies on another test's rows or files.
+- Each test removes the files it wrote when it ends, through its organisation fixture, so the storage stays empty between runs.
+- Tests write to their own bucket, set in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml), and fail rather than fall back to the development bucket, so a test that crashes before cleaning up never leaves files among development data.
 - CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
 
 Run `make test` for everything, or `go test ./<package>/...` for one package.

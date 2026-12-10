@@ -28,7 +28,7 @@ func (m routes) startBuildUpload(w http.ResponseWriter, r *http.Request, s servi
 	if err != nil {
 		return err
 	}
-	m.writeStarted(w, r, started)
+	m.writeStarted(w, r, s, started)
 	return nil
 }
 
@@ -45,7 +45,7 @@ func (m routes) createDownloadLink(w http.ResponseWriter, r *http.Request, s ser
 	if err := model.CheckDownloadLink(r.Context(), m.Models, s.OrganisationID, f, req.Lifetime); err != nil {
 		return err
 	}
-	web.WriteJSON(w, r, http.StatusCreated, m.downloadLinks.fresh(s.OrganisationID, f, time.Duration(req.Lifetime)*time.Second))
+	web.WriteJSON(w, r, http.StatusCreated, m.downloadLink(s, f, time.Duration(req.Lifetime)*time.Second))
 	return nil
 }
 

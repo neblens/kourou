@@ -24,7 +24,7 @@ import (
 
 const (
 	mib       = 1 << 20
-	buildsURL = "/models/" + id + "/versions/" + id + "/builds"
+	buildsURL = "/v1/models/" + id + "/versions/" + id + "/builds"
 )
 
 func init() { retryDelay = time.Millisecond }
@@ -82,7 +82,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status := f.link("fresh", time.Hour)
 		status["id"], status["state"], status["size"], status["received"] = id, state, f.size, len(f.stored)
 		answer(w, http.StatusOK, status)
-	case "GET /models/" + id + "/versions/" + id:
+	case "GET /v1/models/" + id + "/versions/" + id:
 		answer(w, http.StatusOK, model.VersionDetail{Version: model.Version{ID: id}, Builds: []model.Build{f.build()}})
 	case "PUT " + buildsURL + "/" + id + "/file":
 		n := len(f.puts)
