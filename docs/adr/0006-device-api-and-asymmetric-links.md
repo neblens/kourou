@@ -17,7 +17,7 @@ Accepted.
 - The API stays the only process that mints links, and its download links point at the devices surface through `API_DEVICES_URL`.
 - Links are signed with ML-DSA-44: the API holds the private key (`API_LINK_SIGNING_KEY`) and the devices process holds only the public key (`DEVICES_LINK_PUBLIC_KEY`), so it can verify a link but never mint one.
 - The signature covers the purpose, the organisation, the service account, the file's IDs and the expiry, so a link is bound to the account that minted it and is refused once that account is withdrawn.
-- The devices process connects with its own database role, `kourou_devices`, which reads no table and runs only `SECURITY DEFINER` functions, see [database.md](../architecture/database.md#the-contracts-between-the-services).
+- The devices process connects with its own database role, `kourou_devices`, which reads no table but the migration history and runs only `SECURITY DEFINER` functions, see [database.md](../architecture/database.md#functions-across-the-schemas).
 - It holds read-only storage credentials, and the services API no longer serves downloads at all.
 - Rejected: one process with two ports, which keeps the storage write credentials, the signing key and the public-facing code of every device request in the process that holds every model.
 - Rejected: HMAC links with a key shared by both processes, since a compromised devices process could then mint upload links and download links for any file.

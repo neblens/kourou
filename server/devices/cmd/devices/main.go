@@ -3,10 +3,11 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/spf13/cobra"
 
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
@@ -32,17 +33,25 @@ func main() {
 		},
 		Stdout: os.Stdout,
 	}, func(ctx context.Context, providers otelsetup.Providers) error {
-		if len(os.Args) > 1 {
-			return fmt.Errorf("devices takes no arguments, got %q", os.Args[1:])
-		}
-		return serve(ctx, providers)
+		return newRootCommand(providers).ExecuteContext(ctx)
 	})
 	stop()
 	os.Exit(code)
 }
 
+func newRootCommand(providers otelsetup.Providers) *cobra.Command {
+	return &cobra.Command{
+		Use:           "devices",
+		Short:         "Serve the devices API",
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context(), providers) },
+	}
+}
+
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("DEVICES_DATABASE_URL"), postgres.Devices)
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("DEVICES_DATABASE_URL"), postgres.DevicesRole)
 	if err != nil {
 		return err
 	}

@@ -80,12 +80,10 @@ func setup(ctx context.Context, url, keyDir string) error {
 	if testOwner, err = postgres.Open(ctx, url, ""); err != nil {
 		return err
 	}
-	for _, svc := range []postgres.Service{postgres.Admin, postgres.API} {
-		if _, err := testOwner.Up(ctx, svc); err != nil {
-			return err
-		}
+	if _, err := testOwner.Up(ctx); err != nil {
+		return err
 	}
-	db, err := postgres.Open(ctx, url, postgres.API.Role)
+	db, err := postgres.Open(ctx, url, postgres.APIRole)
 	if err != nil {
 		return err
 	}

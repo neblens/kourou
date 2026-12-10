@@ -11,7 +11,6 @@ import (
 
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/common/driver/postgres"
-	"github.com/neblens/kourou/server/common/migrate"
 	otelsetup "github.com/neblens/kourou/server/common/telemetry"
 )
 
@@ -47,12 +46,12 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context(), providers) },
 	}
-	root.AddCommand(migrate.Command(postgres.Admin))
+	root.AddCommand(migrateCommand())
 	return root
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("ADMIN_DATABASE_URL"), postgres.Admin)
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("ADMIN_DATABASE_URL"), postgres.AdminRole)
 	if err != nil {
 		return err
 	}

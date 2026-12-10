@@ -29,16 +29,16 @@ Why the admin process is locked down this tightly is explained in [security](../
 
 Four database users carry the [schema split](../architecture/database.md) through to the connection, each handed only to what needs it:
 
-| User                   | Used by                                | Can                                                                                               |
-| ---------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| the database owner     | `admin migrate` and `api migrate` only | create and change the schemas                                                                     |
-| `kourou_admin_login`   | the admin process                      | read and write the `admin` tables, run `api.used_storage` and `api.downloaded_bytes`              |
-| `kourou_api_login`     | the API                                | read and write the `api` tables, run `admin.authenticate` and `admin.service_account_active`      |
-| `kourou_devices_login` | the devices process                    | read no table, run only the functions it calls, see [database](../architecture/database.md#roles) |
+| User                   | Used by              | Can                                                                                                                         |
+| ---------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| the database owner     | `admin migrate` only | create and change the schemas                                                                                               |
+| `kourou_admin_login`   | the admin process    | read and write the `admin` tables, run `api.used_storage` and `api.downloaded_bytes`                                        |
+| `kourou_api_login`     | the API              | read and write the `api` tables, read the migration history, run `admin.authenticate` and `admin.service_account_active`    |
+| `kourou_devices_login` | the devices process  | read no table but the migration history, run only the functions it calls, see [database](../architecture/database.md#roles) |
 
 To set them up:
 
-1. Apply each service's migrations as the database owner, by setting `MIGRATE_DATABASE_URL` to the owner's URL and running `admin migrate up` and `api migrate up`, in any order. The owner needs `CREATEROLE` unless the `kourou_api`, `kourou_admin` and `kourou_devices` roles already exist, since the migrations create them.
+1. Apply the migrations as the database owner, by setting `MIGRATE_DATABASE_URL` to the owner's URL and running `admin migrate up`. The owner needs `CREATEROLE` unless the `kourou_api`, `kourou_admin` and `kourou_devices` roles already exist, since the migrations create them.
 2. As the role that created them, a superuser, or a role granted them `WITH ADMIN OPTION`, create one login role per process:
 
    ```sql
@@ -57,31 +57,11 @@ Some things to know about these users:
 
 ## Upgrades
 
-Each binary migrates only its own schema, so the API and the admin process upgrade independently of each other, and a running previous version keeps working once both migrations are applied. The devices process has no schema and no `migrate` command.
+Both schemas share one migration history, applied only by `admin migrate`: the API and the devices process have no `migrate` command. A process refuses to start while the history is incomplete or newer than its binary, and tells you to run `admin migrate up`, see [database](../architecture/database.md#migrations). So the three processes upgrade together, with downtime, never one at a time: a replica of the previous version that restarts after the migration refuses to start.
 
-1. Run `admin migrate up` and `api migrate up` as the database owner (`MIGRATE_DATABASE_URL`), in any order.
-2. Start the new binaries afterwards.
-
-Each process refuses to start while one of its own migrations is pending, or while the other schema lacks a function it calls, and names the `migrate up` to run, see [database](../architecture/database.md#the-contracts-between-the-services).
-
-### Release notes
-
-- The devices release moves downloads to a third process, so before starting the new binaries run both `migrate up` commands, then create `kourou_devices_login` and generate the link key pair, see [Database users](#database-users) and [Link keys](#link-keys).
-- Services API routes move under `/v1` and the services API no longer serves a file download, so update the proxy, every client's base URL and every script that downloaded with a key: they mint a link instead.
-- The admin port moves from 3101 to 3102 in development, and the devices process takes 3101.
-- `API_LINK_KEY` is replaced by `API_LINK_SIGNING_KEY`, and `API_DEVICES_URL` is required, so every link minted before the upgrade stops working.
-- The API now also needs `admin.service_account_active`, so run `admin migrate up` before starting it.
-- In development, delete `.certs/` and rerun `make admin-certs`, create `kourou_devices_login` by hand on an existing Postgres volume or recreate the volume, and rebuild the dev container.
-
-- The monthly download limit release adds a limit to the `admin` schema and a usage table to the `api` schema, so run both `admin migrate up` and `api migrate up` before starting either new binary: the API refuses to start until `admin.download_limit` exists, and the admin process until `api.downloaded_bytes` exists.
-- Every organisation starts with an unlimited download limit, so no download changes until an operator sets one.
-- API replicas save their download totals every few seconds and at shutdown, so stop them gracefully to lose nothing.
-- On shutdown the API waits up to 10 seconds for downloads to finish, then closes the connections still open and saves their bytes.
-
-- The notifications release adds a subscriptions table to the `api` schema, which `api migrate up` applies, and needs no other step.
-- Notifications refuse non-public destinations by default, shared address space (`100.64.0.0/10`) included, so list the ranges of any receiver inside your network in `API_WEBHOOK_ALLOWED_CIDRS`, see [webhooks](../architecture/security.md#webhooks) for the full list.
-- An invalid `API_WEBHOOK_ALLOWED_CIDRS` entry stops the API from starting, naming the variable.
-- A subscription's secret is stored as is, so protect database access and backups as the [security model](../architecture/security.md#webhooks) describes.
+1. Stop every Kourou process.
+2. Run `admin migrate up` as the database owner (`MIGRATE_DATABASE_URL`).
+3. Start the new binaries of all three processes.
 
 ## Link keys
 

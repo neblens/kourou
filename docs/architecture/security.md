@@ -31,7 +31,7 @@ A service account key is shown once, when the account is registered, and only it
 The API, the devices API and the admin process run separately, with separate database roles, see [database.md](database.md) and [ADR 0006](../adr/0006-device-api-and-asymmetric-links.md).
 
 - The API faces clients and holds the storage credentials with write access and the link private key, but cannot read or change organisations, caps or service accounts.
-- The devices API faces the public network and the least trusted callers, so it holds the least: read-only storage credentials and the link public key. It can verify a link but never mint one, writes no file, and reads no table, only a few database functions.
+- The devices API faces the public network and the least trusted callers, so it holds the least: read-only storage credentials and the link public key. It can verify a link but never mint one, writes no file, and reads no table but the migration history, only a few database functions.
 - The admin process controls every client credential, but holds no storage credentials and no link key, and cannot touch models.
 
 ## Signed links

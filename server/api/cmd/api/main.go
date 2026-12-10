@@ -13,7 +13,6 @@ import (
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
-	"github.com/neblens/kourou/server/common/migrate"
 	otelsetup "github.com/neblens/kourou/server/common/telemetry"
 )
 
@@ -49,12 +48,11 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context(), providers) },
 	}
-	root.AddCommand(migrate.Command(postgres.API))
 	return root
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("API_DATABASE_URL"), postgres.API)
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("API_DATABASE_URL"), postgres.APIRole)
 	if err != nil {
 		return err
 	}

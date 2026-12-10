@@ -47,10 +47,8 @@ func migratedDatabase(t *testing.T) (*DB, string) {
 	t.Helper()
 	url := emptyDatabaseURL(t)
 	db := open(t, url, "")
-	for _, svc := range []Service{Admin, API} {
-		if _, err := db.Up(context.Background(), svc); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := db.Up(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	return db, url
 }
@@ -67,7 +65,7 @@ func assertOneDefaultOrganisation(t *testing.T, db *DB) {
 	}
 }
 
-func TestUpAppliesEachServiceMigrationsOnceAndLeavesExactlyOneDefaultOrganisation(t *testing.T) {
+func TestConcurrentUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganisation(t *testing.T) {
 	ctx := context.Background()
 	db := emptyDatabase(t)
 
@@ -75,13 +73,11 @@ func TestUpAppliesEachServiceMigrationsOnceAndLeavesExactlyOneDefaultOrganisatio
 	var mu sync.Mutex
 	var applied []string
 	errs := make(chan error, 4)
-	for _, svc := range []Service{Admin, Admin, API, API} {
+	for range 4 {
 		wg.Go(func() {
-			names, err := db.Up(ctx, svc)
+			names, err := db.Up(ctx)
 			mu.Lock()
-			for _, name := range names {
-				applied = append(applied, svc.Schema+"/"+name)
-			}
+			applied = append(applied, names...)
 			mu.Unlock()
 			errs <- err
 		})
@@ -94,12 +90,12 @@ func TestUpAppliesEachServiceMigrationsOnceAndLeavesExactlyOneDefaultOrganisatio
 		}
 	}
 	slices.Sort(applied)
-	again, err := db.Up(ctx, Admin)
+	again, err := db.Up(ctx)
 	if err != nil {
 		t.Fatalf("second Up: %v", err)
 	}
 
-	files, err := fs.Glob(migrations, "migrations/*/*.up.sql")
+	files, err := fs.Glob(migrations, "migrations/*.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,47 +109,19 @@ func TestUpAppliesEachServiceMigrationsOnceAndLeavesExactlyOneDefaultOrganisatio
 	assertOneDefaultOrganisation(t, db)
 }
 
-func downTo(t *testing.T, db *DB, svc Service, target string) {
-	t.Helper()
-	for {
-		reverted, err := db.Down(context.Background(), svc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if reverted == target || reverted == "" {
-			return
-		}
-	}
-}
-
-func TestEachServiceIsPendingUntilItsOwnUp(t *testing.T) {
-	ctx := context.Background()
-	db := emptyDatabase(t)
-	pending := func(svc Service) bool {
-		t.Helper()
-		p, err := db.Pending(ctx, svc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-	if _, err := db.Up(ctx, Admin); err != nil {
-		t.Fatal(err)
-	}
-
-	admin, api := pending(Admin), pending(API)
-
-	if admin || !api {
-		t.Fatalf("after admin Up: admin pending = %v, api pending = %v, want false, true", admin, api)
-	}
-}
-
-func TestDownRevertsEveryMigrationAndUpReappliesThem(t *testing.T) {
+func TestDownRevertsMigrationsUntilNoTableIsLeft(t *testing.T) {
 	ctx := context.Background()
 	db, _ := migratedDatabase(t)
 
-	downTo(t, db, API, "")
-	downTo(t, db, Admin, "")
+	for {
+		reverted, err := db.Down(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reverted == "" {
+			break
+		}
+	}
 
 	rows, err := db.pool.Query(ctx, "SELECT table_schema || '.' || table_name FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_name <> 'schema_migrations'")
 	if err != nil {
@@ -166,27 +134,21 @@ func TestDownRevertsEveryMigrationAndUpReappliesThem(t *testing.T) {
 	if len(tables) != 0 {
 		t.Fatalf("tables left after Down = %v, want none", tables)
 	}
-	for _, svc := range []Service{API, Admin} {
-		if _, err := db.Up(ctx, svc); err != nil {
-			t.Fatalf("Up %s after Down: %v", svc.Schema, err)
-		}
-	}
-	assertOneDefaultOrganisation(t, db)
 }
 
 func TestPendingRefusesADatabaseNewerThanTheBinary(t *testing.T) {
 	ctx := context.Background()
 	db, _ := migratedDatabase(t)
-	if _, err := db.pool.Exec(ctx, "INSERT INTO api.schema_migrations (version, name) VALUES ('29991231235959', 'future')"); err != nil {
+	if _, err := db.pool.Exec(ctx, "INSERT INTO admin.schema_migrations (version, name) VALUES ('29991231235959', 'future')"); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := db.Pending(ctx, API); err == nil {
+	if _, err := db.Pending(ctx); err == nil {
 		t.Fatal("Pending = nil error, want an error")
 	}
 }
 
-func TestResetRevertsOnlyItsServiceTablesAndReappliesItsMigrations(t *testing.T) {
+func TestResetRevertsEveryKourouTableAndKeepsUnrelatedOnes(t *testing.T) {
 	ctx := context.Background()
 	db, _ := migratedDatabase(t)
 	if _, err := db.pool.Exec(ctx, "CREATE TABLE public.stray (id int)"); err != nil {
@@ -199,7 +161,7 @@ func TestResetRevertsOnlyItsServiceTablesAndReappliesItsMigrations(t *testing.T)
 		t.Fatal(err)
 	}
 
-	if _, err := db.Reset(ctx, Admin); err != nil {
+	if _, err := db.Reset(ctx); err != nil {
 		t.Fatalf("Reset: %v", err)
 	}
 
@@ -209,7 +171,7 @@ func TestResetRevertsOnlyItsServiceTablesAndReappliesItsMigrations(t *testing.T)
 	if err := db.pool.QueryRow(ctx, "SELECT to_regclass('public.stray') IS NOT NULL, (SELECT array_agg(name) FROM organisations), (SELECT count(*) FROM api.models)").Scan(&stray, &organisations, &models); err != nil {
 		t.Fatal(err)
 	}
-	if !stray || !slices.Equal(organisations, []string{"default"}) || models != 1 {
-		t.Fatalf("stray table kept = %v, organisations = %v, models = %d, want true, [default], 1", stray, organisations, models)
+	if !stray || !slices.Equal(organisations, []string{"default"}) || models != 0 {
+		t.Fatalf("stray table kept = %v, organisations = %v, models = %d, want true, [default], 0", stray, organisations, models)
 	}
 }

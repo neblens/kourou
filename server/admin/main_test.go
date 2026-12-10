@@ -67,21 +67,19 @@ func setup(ctx context.Context, url string) error {
 		return err
 	}
 	defer owner.Close()
-	for _, svc := range []postgres.Service{postgres.Admin, postgres.API} {
-		if _, err := owner.Up(ctx, svc); err != nil {
-			return err
-		}
+	if _, err := owner.Up(ctx); err != nil {
+		return err
 	}
-	db, err := postgres.Open(ctx, url, postgres.Admin.Role)
+	db, err := postgres.Open(ctx, url, postgres.AdminRole)
 	if err != nil {
 		return err
 	}
-	api, err := postgres.Open(ctx, url, postgres.API.Role)
+	api, err := postgres.Open(ctx, url, postgres.APIRole)
 	if err != nil {
 		return err
 	}
 	testModels = api.Models(lognoop.NewLoggerProvider())
-	devices, err := postgres.Open(ctx, url, postgres.Devices.Role)
+	devices, err := postgres.Open(ctx, url, postgres.DevicesRole)
 	if err != nil {
 		return err
 	}
