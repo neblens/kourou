@@ -64,7 +64,7 @@ func (s session) sendFile(path, modelID, versionID string, send func(*os.File, i
 			command = append(command, "--profile", s.profile)
 		}
 		_, _ = fmt.Fprintf(s.stderr, "Resume with: %s\nCancel with: %s\n",
-			shellJoin(append(command, "builds", "resume", modelID, versionID, cut.BuildID, path)),
+			shellJoin(append(command, "builds", "resume", modelID, versionID, cut.BuildID, argPath(path))),
 			shellJoin(append(command, "builds", "cancel", modelID, versionID, cut.BuildID)))
 	}
 	if err != nil {
@@ -76,6 +76,13 @@ func (s session) sendFile(path, modelID, versionID string, send func(*os.File, i
 func gone(err error) bool {
 	refused, ok := errors.AsType[*kourou.Error](err)
 	return ok && (refused.Status == http.StatusNotFound || refused.Status == http.StatusGone)
+}
+
+func argPath(path string) string {
+	if strings.HasPrefix(path, "-") {
+		return "./" + path
+	}
+	return path
 }
 
 func shellJoin(args []string) string {

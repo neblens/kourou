@@ -95,9 +95,12 @@ func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 		w.WriteHeader(http.StatusGone)
 		_, _ = io.WriteString(w, `{"error":"upload cancelled"}`)
 	})
-	file := filepath.Join(t.TempDir(), "my model.bin")
-	if err := os.WriteFile(file, []byte("weights"), 0o600); err != nil {
-		t.Fatal(err)
+	t.Chdir(t.TempDir())
+	file, _ := filepath.Abs("my model.bin")
+	for _, name := range []string{file, "-model.bin"} {
+		if err := os.WriteFile(name, []byte("weights"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ids := buildID + " " + buildID
 	tests := []struct {
@@ -106,6 +109,7 @@ func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 		want string
 	}{
 		{"underway", []string{"builds", "upload", buildID, buildID, "onnxruntime", file}, "Resume with: kourou --profile 'ci prod' builds resume " + ids + " " + buildID + " '" + file + "'\nCancel with: kourou --profile 'ci prod' builds cancel " + ids + " " + buildID + "\n"},
+		{"file starting with a dash", []string{"builds", "upload", buildID, buildID, "onnxruntime", "--", "-model.bin"}, "Resume with: kourou --profile 'ci prod' builds resume " + ids + " " + buildID + " ./-model.bin\nCancel with: kourou --profile 'ci prod' builds cancel " + ids + " " + buildID + "\n"},
 		{"cancelled", []string{"builds", "resume", buildID, buildID, buildID, file}, ""},
 	}
 	for _, tt := range tests {
