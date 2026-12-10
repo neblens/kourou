@@ -67,7 +67,8 @@ The API's `main` only reads the environment, opens the drivers and hands them to
 
 What it does beyond serving routes, and why:
 
-- **Authentication.** It checks each key through one database function owned by the admin schema, and holds no other privilege on admin data, see [database.md](database.md#the-contracts-between-the-services).
+- **Authentication.** It checks each key through one database function owned by the admin schema, and holds no other privilege on admin data, see [database.md](database.md#functions-across-the-schemas).
+- **Migrations.** It has no `migrate` command and refuses to start until the migration history is applied, see [database.md](database.md#migrations).
 - **Streaming.** It streams every upload to the storage, never holding a whole file in memory, so the storage stays private and a multi-gigabyte build costs no more memory than a small one.
 - **Slow clients.** It cuts an upload that stops moving, so a vanished client frees its connection.
 - **Signed links.** It signs upload and download links with its private key, see [security.md](security.md#signed-links).
@@ -81,14 +82,14 @@ The devices API serves a download link and nothing else, so the process facing t
 
 - **Streaming.** It streams the file by byte range, never holding it in memory, so a device resumes without rereading the file, and it cuts a transfer that stops moving, so a vanished device frees its storage reader.
 - **Verify only.** It holds the link public key, so it can check a link and never mint one.
-- **Least data.** It holds read-only storage credentials and reaches the database only through a few functions, see [database.md](database.md#the-contracts-between-the-services).
+- **Least data.** It holds read-only storage credentials and reaches the database only through a few functions, see [database.md](database.md#functions-across-the-schemas).
 - **Download usage.** It counts the bytes it serves and flushes them to the database every few seconds and at shutdown, and it checks the monthly limit on each request, adding the bytes it has not yet flushed.
-- **No migrations.** It owns no schema, so it has no `migrate` command and refuses to start until both schemas hold its functions.
+- **No migrations.** It owns no schema, so it has no `migrate` command and refuses to start until the migration history is applied.
 - **Rate limit.** It limits per client IP only, since a link carries no key, see [configuration.md](../reference/configuration.md#rate-limits).
 
 ### Admin process
 
-The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). It is kept small on purpose, so that compromising it gives as little as possible: it holds no storage credentials and no link key, and reaches only the `admin` schema, plus each organisation's used storage through one function, see [database.md](database.md). Running it is covered in [deployment.md](../operations/deployment.md#admin-certificates).
+The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). It is kept small on purpose, so that compromising it gives as little as possible: it holds no storage credentials and no link key, and reaches only the `admin` schema, plus each organisation's used storage and downloaded bytes through two functions, see [database.md](database.md). Its binary also carries `admin migrate`, which applies every migration of both schemas as the database owner, never as the admin process's own login. Running it is covered in [deployment.md](../operations/deployment.md#admin-certificates).
 
 ### Clients
 

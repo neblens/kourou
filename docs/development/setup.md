@@ -30,7 +30,7 @@ If you use Claude Code, export `CONTEXT7_API_KEY` in your host shell profile bef
 
 ### When a process refuses to start
 
-Both processes check their environment at startup and stop rather than run half-configured, naming the cause. The usual one is a pending migration: run `make migrate-up` after pulling new ones.
+Each process checks its environment at startup and stops rather than run half-configured, naming the cause. The usual one is a pending migration: run `make migrate-up` after pulling new ones.
 
 ## Try the admin API
 

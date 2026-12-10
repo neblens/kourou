@@ -11,6 +11,7 @@ paths:
 - Route with `net/http` `ServeMux` method patterns (`"GET /models/{model_id}"`), log and trace through OpenTelemetry (`core/telemetry` helpers, providers injected, never globals), never `log/slog` or another framework.
 - Reach Postgres with pgx only inside the `driver/postgres` driver, which builds the `*pgxpool.Pool`, never `database/sql`.
 - Any module added to `go.mod` follows `common-dependencies.md`.
+- Build every binary's command line with cobra, even with no subcommand, so `--help` works, never a hand-written `os.Args` check.
 
 ## Packages
 

@@ -13,7 +13,7 @@ Each rule is written once, in the page that owns it, and the others link to it. 
 | [development/setup.md](development/setup.md)             | Running Kourou locally and how the dev container is laid out                  |
 | [development/codebase.md](development/codebase.md)       | Modules, import rules, code conventions, where new code goes, tests           |
 | [architecture/overview.md](architecture/overview.md)     | Components, request flows, storage, job queue, observability, and why         |
-| [architecture/database.md](architecture/database.md)     | Schemas, roles, the contracts between services, migrations                    |
+| [architecture/database.md](architecture/database.md)     | Schemas, roles, the functions across schemas, migrations                      |
 | [architecture/security.md](architecture/security.md)     | Security boundaries and why they exist, open questions                        |
 | [reference/http-api.md](reference/http-api.md)           | API conventions, the upload and download protocol, webhook deliveries         |
 | [reference/configuration.md](reference/configuration.md) | Where configuration is read, which values are secrets, rate syntax            |
