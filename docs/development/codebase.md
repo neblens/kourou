@@ -7,7 +7,8 @@ This page explains how the repository's Go code is organised: what each module i
 The repository is a Go workspace, and `go.work` lists its modules. They are split so that client code can be imported by other projects without pulling in any server code.
 
 - **`core`**: the domain types and rules every other module shares, plus the admin TLS policy that both the admin process and its clients enforce.
-- **`client`**: everything a client program needs, the two Go libraries and the two CLIs, see [clients.md](../reference/clients.md).
+- **`client`**: the two Go libraries a client program imports, the API SDK and the admin library, see [clients.md](../reference/clients.md).
+- **`cli`**: the `kourou` and `kouadm` command-line tools, built on the `client` libraries.
 - **`server/api`**: the API service.
 - **`server/admin`**: the admin process.
 - **`server/common`**: what both services share, the database and storage drivers above all.
@@ -17,7 +18,9 @@ The repository is a Go workspace, and `go.work` lists its modules. They are spli
 The code cannot show what a module is forbidden to import, so these rules are written down. They keep the dependency graph pointing one way, from servers and clients towards `core`:
 
 - `core` uses only the standard library and the OpenTelemetry API modules ([ADR 0005](../adr/0005-telemetry-opentelemetry.md)), and never imports `server/`, so any Go program can depend on it.
-- `client` imports only the standard library, `core` and cobra, never `server/`.
+- `client` imports only the standard library and `core`, so a program importing the Go libraries pulls in no CLI dependency.
+- `cli` imports only the standard library, `core`, `client` and cobra, never `server/`.
+- `server/api` and `server/admin` import `cli` only from their tests, which run each CLI's commands in-process against a real server, so the CLIs are tested end to end without building them.
 - No service module imports another: `server/api` and `server/admin` share code only through `server/common`, so each can be built, deployed and compromised alone.
 - Domain packages declare the `Repository` and `Storage` interfaces they need, and the drivers implement them; a domain package never imports a driver, so business rules stay independent of the database and the storage, see [ADR 0001](../adr/0001-database-and-storage-drivers.md).
 - Only the Postgres driver talks to the database.
@@ -42,7 +45,7 @@ These rules are not visible from any one file, but every change is expected to k
 | An API route                   | `server/api`                                                                                      |
 | An admin route                 | `server/admin`, with its method in the admin library and its command in `kouadm`                  |
 | A query or a migration         | the Postgres driver in `server/common`, see [database.md](../architecture/database.md#migrations) |
-| An SDK method or CLI command   | `client`, in the SDK and then in the `kourou` CLI                                                 |
+| An SDK method or CLI command   | `client` for the SDK method, then `cli` for the `kourou` command                                  |
 | An environment variable        | the binary's `main`, and `.devcontainer/compose.yaml` for its development value                   |
 
 ## Tests
