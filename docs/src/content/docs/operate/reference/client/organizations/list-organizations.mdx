@@ -10,7 +10,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 Lists every [organization](/operate/guides/organizations/organizations-and-service-accounts/) of the install, with its limits and the storage it uses.
 
 ```sh
-kouadm organisations list
+kouadm organizations list
 ```
 
 ## Example
@@ -19,7 +19,7 @@ kouadm organisations list
 <TabItem label="CLI">
 
 ```sh
-kouadm organisations list
+kouadm organizations list
 ```
 
 ```txt
@@ -32,7 +32,7 @@ ID                                    NAME      CREATED               MAX FILE S
 <TabItem label="Go">
 
 ```go
-orgs, err := client.Organisations(ctx)
+orgs, err := client.Organizations(ctx)
 ```
 
 </TabItem>

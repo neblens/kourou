@@ -73,7 +73,7 @@ func writeTagStorage(w io.Writer, s model.TagStorage) error {
 	return cmdline.WriteTable(w, rows)
 }
 
-func writeStorage(w io.Writer, s model.OrganisationStorage) error {
+func writeStorage(w io.Writer, s model.OrganizationStorage) error {
 	return cmdline.WriteTable(w, []string{"USED\tLIMIT\tREMAINING", strings.Join([]string{cmdline.FormatSize(s.UsedStorage), cmdline.FormatLimit(s.StorageLimit), cmdline.FormatLimit(s.RemainingStorage)}, "\t")})
 }
 

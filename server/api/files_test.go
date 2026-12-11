@@ -100,10 +100,10 @@ type uploadStatus struct {
 	ExpiresAt       time.Time `json:"expires_at"`
 }
 
-func wantCancelled(t *testing.T, res response) {
+func wantCanceled(t *testing.T, res response) {
 	t.Helper()
-	if res.status != http.StatusGone || string(res.body) != `{"error":"upload cancelled"}`+"\n" {
-		t.Fatalf("answer = %d %s, want 410 upload cancelled", res.status, res.body)
+	if res.status != http.StatusGone || string(res.body) != `{"error":"upload canceled"}`+"\n" {
+		t.Fatalf("answer = %d %s, want 410 upload canceled", res.status, res.body)
 	}
 }
 

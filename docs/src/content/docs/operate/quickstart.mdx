@@ -28,7 +28,7 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
      cd kourou
      sudo chown -R 65532:65532 secrets storage
      docker compose up -d
-     kouadm --profile admin organisations list
+     kouadm --profile admin organizations list
    ```
 
    The folder holds the Compose file, a `.env` with a random password for the database owner and for each process, the link key pair and admin certificates in `secrets`, and an empty `storage` folder.
@@ -69,8 +69,8 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
 6. Check that your profile reaches the admin process, and keep the `default` organization's ID:
 
    ```sh
-   kouadm organisations list
-   ORG_ID=$(kouadm organisations list | awk '$2 == "default" {print $1}')
+   kouadm organizations list
+   ORG_ID=$(kouadm organizations list | awk '$2 == "default" {print $1}')
    ```
 
    ```txt

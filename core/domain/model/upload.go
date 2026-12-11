@@ -17,7 +17,7 @@ import (
 const (
 	StateUploading = "uploading"
 	StateStored    = "stored"
-	StateCancelled = "cancelled"
+	StateCanceled  = "canceled"
 
 	minChunkSize      = 5 << 20
 	maxChunkSize      = 5 << 30
@@ -55,7 +55,7 @@ type UploadStatus struct {
 }
 
 type Abandoned struct {
-	OrganisationID  string `json:"-"`
+	OrganizationID  string `json:"-"`
 	VersionID       string `json:"version_id"`
 	Object          string `json:"object"`
 	StorageUploadID string `json:"storage_upload_id"`
@@ -74,8 +74,8 @@ func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository,
 	if err != nil {
 		return Receipt{}, err
 	}
-	if pending.Cancelled {
-		return Receipt{}, ErrCancelled
+	if pending.Canceled {
+		return Receipt{}, ErrCanceled
 	}
 	if pending.stored() {
 		return Receipt{}, ErrAlreadyStored
@@ -90,7 +90,7 @@ func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository,
 	if err := checkChunk(before, chunk); err != nil {
 		return Receipt{}, err
 	}
-	key := f.objectKey(pending.OrganisationID, before.Object)
+	key := f.objectKey(pending.OrganizationID, before.Object)
 	after, sum, err := putChunk(ctx, storage, key, before, chunk.Len(), body)
 	if errors.Is(err, ErrUploadGone) {
 		return Receipt{}, restart(ctx, logs, repo, storage, f, key, before, errRestarted)
@@ -205,11 +205,11 @@ func restart(ctx context.Context, logs log.LoggerProvider, repo Repository, stor
 	return then
 }
 
-func UploadState(ctx context.Context, repo Repository, organisationID string, f FileRef) (UploadStatus, error) {
+func UploadState(ctx context.Context, repo Repository, organizationID string, f FileRef) (UploadStatus, error) {
 	if !f.valid() {
 		return UploadStatus{}, ErrNotFound
 	}
-	s, err := repo.UploadStatus(ctx, organisationID, f)
+	s, err := repo.UploadStatus(ctx, organizationID, f)
 	if err != nil {
 		return UploadStatus{}, err
 	}
@@ -217,12 +217,12 @@ func UploadState(ctx context.Context, repo Repository, organisationID string, f 
 		if err := storeReceived(ctx, repo, f); err != nil {
 			return UploadStatus{}, err
 		}
-		if s, err = repo.UploadStatus(ctx, organisationID, f); err != nil {
+		if s, err = repo.UploadStatus(ctx, organizationID, f); err != nil {
 			return UploadStatus{}, err
 		}
 	}
-	if s.State == StateCancelled {
-		return UploadStatus{}, ErrCancelled
+	if s.State == StateCanceled {
+		return UploadStatus{}, ErrCanceled
 	}
 	return s, nil
 }
@@ -241,8 +241,8 @@ func storeReceived(ctx context.Context, repo Repository, f FileRef) error {
 	return nil
 }
 
-func Cancel(ctx context.Context, repo Repository, organisationID string, f FileRef) error {
-	s, err := UploadState(ctx, repo, organisationID, f)
+func Cancel(ctx context.Context, repo Repository, organizationID string, f FileRef) error {
+	s, err := UploadState(ctx, repo, organizationID, f)
 	if err != nil {
 		return err
 	}

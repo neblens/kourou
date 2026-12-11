@@ -41,7 +41,7 @@ func (b Build) validate() error {
 	return oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
 }
 
-func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, organisationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64) (UploadStatus, error) {
+func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, organizationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64) (UploadStatus, error) {
 	if !f.validVersion() {
 		return UploadStatus{}, ErrNotFound
 	}
@@ -61,38 +61,38 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 	if b.Size > maxSize {
 		return UploadStatus{}, fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, maxSize)
 	}
-	builds, err := repo.DeclaredBuilds(ctx, organisationID, f.ModelID)
+	builds, err := repo.DeclaredBuilds(ctx, organizationID, f.ModelID)
 	if err != nil {
 		return UploadStatus{}, err
 	}
 	if !declares(builds, b.Runtime, b.Quantization) {
 		return UploadStatus{}, fmt.Errorf("%w: model does not declare %s with %s", ErrInvalidUpload, b.Runtime, b.Quantization)
 	}
-	if err := checkFreeStorage(ctx, repo, organisationID, storageLimit, b.Size); err != nil {
+	if err := checkFreeStorage(ctx, repo, organizationID, storageLimit, b.Size); err != nil {
 		return UploadStatus{}, err
 	}
-	if err := repo.CheckTagLimits(ctx, organisationID, f.ModelID, b.Size); err != nil {
+	if err := repo.CheckTagLimits(ctx, organizationID, f.ModelID, b.Size); err != nil {
 		return UploadStatus{}, err
 	}
 	b.ID, b.SHA256 = uuid.NewV7().String(), sha256
 	f.BuildID = b.ID
 	object := uuid.NewV7().String()
-	key := f.objectKey(organisationID, object)
+	key := f.objectKey(organizationID, object)
 	uploadID, err := storage.CreateUpload(ctx, key)
 	if err != nil {
 		return UploadStatus{}, err
 	}
 	expiresAt := time.Now().Add(time.Duration(lifetimeSeconds) * time.Second).Truncate(time.Second).UTC()
-	if err := repo.CreateBuild(ctx, organisationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}, storageLimit); err != nil {
+	if err := repo.CreateBuild(ctx, organizationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}, storageLimit); err != nil {
 		abort(ctx, logs, storage, key, uploadID)
 		return UploadStatus{}, err
 	}
 	return UploadStatus{ID: f.BuildID, UploadExpiresAt: expiresAt, File: f}, nil
 }
 
-func DeleteBuild(ctx context.Context, repo Repository, organisationID string, f FileRef) error {
+func DeleteBuild(ctx context.Context, repo Repository, organizationID string, f FileRef) error {
 	if !f.valid() {
 		return ErrNotFound
 	}
-	return repo.DeleteBuild(ctx, organisationID, f)
+	return repo.DeleteBuild(ctx, organizationID, f)
 }

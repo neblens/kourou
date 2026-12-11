@@ -16,13 +16,13 @@ import (
 	"go.opentelemetry.io/otel/log/noop"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
-func defaultOrganisation(t *testing.T, db *DB) string {
+func defaultOrganization(t *testing.T, db *DB) string {
 	t.Helper()
 	var id string
-	if err := db.pool.QueryRow(context.Background(), "SELECT id FROM organisations WHERE name = 'default'").Scan(&id); err != nil {
+	if err := db.pool.QueryRow(context.Background(), "SELECT id FROM organizations WHERE name = 'default'").Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -33,7 +33,7 @@ var onnxBuild = []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []
 func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
 	db, _ := migratedDatabase(t)
-	repo, orgID := db.Models(noop.NewLoggerProvider()), defaultOrganisation(t, db)
+	repo, orgID := db.Models(noop.NewLoggerProvider()), defaultOrganization(t, db)
 	m, err := repo.CreateModel(context.Background(), orgID, "detector", "detector", onnxBuild)
 	if err != nil {
 		t.Fatal(err)
@@ -56,13 +56,13 @@ func pendingBuild(t *testing.T, repo model.Repository, orgID, modelID string, up
 	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 	file := model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
-	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file, organisation.Unlimited); err != nil {
+	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file, organization.Unlimited); err != nil {
 		t.Fatal(err)
 	}
 	return f, file
 }
 
-func TestUploadPastItsLifetimeIsCancelledBeforeTheSweep(t *testing.T) {
+func TestUploadPastItsLifetimeIsCanceledBeforeTheSweep(t *testing.T) {
 	ctx := context.Background()
 	_, repo, orgID, modelID := modelSchema(t)
 	f, file := pendingBuild(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
@@ -73,8 +73,8 @@ func TestUploadPastItsLifetimeIsCancelledBeforeTheSweep(t *testing.T) {
 	progressErr := repo.SaveProgress(ctx, f, 0, received)
 	_, storeErr := repo.StoreBuild(ctx, f, file.Size, file.Object)
 
-	if pendingErr != nil || !pending.Cancelled || !errors.Is(progressErr, model.ErrCancelled) || !errors.Is(storeErr, model.ErrCancelled) {
-		t.Fatalf("cancelled = %v (%v), save progress = %v, store = %v, want true and upload cancelled twice", pending.Cancelled, pendingErr, progressErr, storeErr)
+	if pendingErr != nil || !pending.Canceled || !errors.Is(progressErr, model.ErrCanceled) || !errors.Is(storeErr, model.ErrCanceled) {
+		t.Fatalf("canceled = %v (%v), save progress = %v, store = %v, want true and upload canceled twice", pending.Canceled, pendingErr, progressErr, storeErr)
 	}
 }
 
@@ -101,12 +101,12 @@ func TestBuildPastItsLifetimeFreesItsRuntimeAndQuantizationAtOnce(t *testing.T) 
 	again := model.FileRef{ModelID: modelID, VersionID: expired.VersionID, BuildID: uuid.NewV7().String()}
 	b := model.Build{ID: again.BuildID, Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 
-	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organisation.Unlimited)
+	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organization.Unlimited)
 
 	if err != nil {
 		t.Fatalf("CreateBuild = %v, want the expired build's pair free", err)
 	}
-	want := []model.Abandoned{{OrganisationID: orgID, VersionID: expired.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID}}
+	want := []model.Abandoned{{OrganizationID: orgID, VersionID: expired.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID}}
 	if queued := queuedPurges(t, db); !reflect.DeepEqual(queued, want) {
 		t.Fatalf("queued files = %+v, want the expired build's: %+v", queued, want)
 	}
@@ -170,7 +170,7 @@ func queuedPurges(t *testing.T, db *DB) []model.Abandoned {
 			t.Fatal(err)
 		}
 		for _, f := range files {
-			f.OrganisationID = j.OrganisationID
+			f.OrganizationID = j.OrganizationID
 			queued = append(queued, f)
 		}
 	}
@@ -186,7 +186,7 @@ func TestConcurrentSweepsQueueEachExpiredUploadsFilesOnce(t *testing.T) {
 	var want []model.Abandoned
 	for range 2 {
 		f, file := pendingBuild(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
-		want = append(want, model.Abandoned{OrganisationID: orgID, VersionID: f.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID})
+		want = append(want, model.Abandoned{OrganizationID: orgID, VersionID: f.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID})
 	}
 	slices.SortFunc(want, func(a, b model.Abandoned) int {
 		return cmp.Or(strings.Compare(a.VersionID, b.VersionID), strings.Compare(a.Object, b.Object))

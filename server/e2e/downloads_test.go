@@ -155,7 +155,7 @@ func TestBytesADeviceDownloadedAreShownByKouadmAndCountTowardTheMonthlyLimit(t *
 	if err := stopDevices(); err != nil {
 		t.Fatal(err)
 	}
-	usage := decode[map[string]any](t, runKouadm(t, operator, "--json", "organisations", "usage", org.id))
+	usage := decode[map[string]any](t, runKouadm(t, operator, "--json", "organizations", "usage", org.id))
 	res, err := http.Get(link.URL)
 	if err != nil {
 		t.Fatal(err)

@@ -9,7 +9,7 @@ import (
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/domain/subscription"
 )
@@ -36,7 +36,7 @@ func Open(ctx context.Context, url, role string) (*DB, error) {
 
 func (db *DB) Close() { db.pool.Close() }
 
-func (db *DB) Organisations() organisation.Repository { return organisations{db.pool} }
+func (db *DB) Organizations() organization.Repository { return organizations{db.pool} }
 
 func (db *DB) ServiceAccounts() serviceaccount.Repository { return serviceAccounts{db.pool} }
 

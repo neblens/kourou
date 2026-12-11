@@ -1,4 +1,4 @@
-package organisation
+package organization
 
 import (
 	"context"
@@ -11,7 +11,7 @@ const monthLayout = "2006-01"
 var ErrInvalidMonth = errors.New("invalid month: must be YYYY-MM")
 
 type Usage struct {
-	OrganisationID  string `json:"organisation_id"`
+	OrganizationID  string `json:"organization_id"`
 	Name            string `json:"name"`
 	Month           string `json:"month"`
 	DownloadedBytes int64  `json:"downloaded_bytes"`

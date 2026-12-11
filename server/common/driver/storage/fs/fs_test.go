@@ -177,7 +177,7 @@ func TestAKeyContainingDotDotIsRefused(t *testing.T) {
 	}
 }
 
-func TestACancelledPartStops(t *testing.T) {
+func TestACanceledPartStops(t *testing.T) {
 	dir := openDir(t, t.TempDir())
 	id := createUpload(t, dir)
 	ctx, cancel := context.WithCancel(context.Background())

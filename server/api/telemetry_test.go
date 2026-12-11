@@ -17,7 +17,7 @@ import (
 func identity(attrs []attribute.KeyValue) map[attribute.Key]string {
 	found := map[attribute.Key]string{}
 	for _, kv := range attrs {
-		if kv.Key == "organisation" || kv.Key == "service_account" {
+		if kv.Key == "organization" || kv.Key == "service_account" {
 			found[kv.Key] = kv.Value.AsString()
 		}
 	}
@@ -31,7 +31,7 @@ func TestRequestTelemetryCarriesTheCallerIdentityOnlyOnceAuthenticated(t *testin
 		key  string
 		want map[attribute.Key]string
 	}{
-		{"authenticated", org.key, map[attribute.Key]string{"organisation": org.id, "service_account": org.serviceAccountID}},
+		{"authenticated", org.key, map[attribute.Key]string{"organization": org.id, "service_account": org.serviceAccountID}},
 		{"wrong key", "not-a-key", map[attribute.Key]string{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

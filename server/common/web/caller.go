@@ -7,7 +7,7 @@ import (
 )
 
 type Caller struct {
-	Organisation   string
+	Organization   string
 	ServiceAccount string
 	ClientCert     string
 }
@@ -21,7 +21,7 @@ func Identify(ctx context.Context, c Caller) {
 func (c Caller) attributes() []attribute.KeyValue {
 	var attrs []attribute.KeyValue
 	for _, field := range []struct{ key, value string }{
-		{"organisation", c.Organisation},
+		{"organization", c.Organization},
 		{"service_account", c.ServiceAccount},
 		{"client_cert", c.ClientCert},
 	} {

@@ -38,7 +38,7 @@ func TestADownloadLinkIsMintedOnTheDevicesURLForTheBuildAndTheAccountThatMintedI
 		t.Fatalf("link = %q (%v), want %s%s with its query", link.URL, err, testDevicesURL, links.Path(f))
 	}
 	got, err := testSigner.Verifier(testConfig.ActiveServiceAccounts).Check(t.Context(), links.Download, f, minted.Query(), time.Now())
-	want := links.Link{Purpose: links.Download, OrganisationID: org.id, ServiceAccountID: org.serviceAccountID, File: f, ExpiresAt: link.ExpiresAt}
+	want := links.Link{Purpose: links.Download, OrganizationID: org.id, ServiceAccountID: org.serviceAccountID, File: f, ExpiresAt: link.ExpiresAt}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("link verifies as %+v (%v), want %+v", got, err, want)
 	}
@@ -96,7 +96,7 @@ func TestMintingADownloadLinkIsRefused(t *testing.T) {
 		{"lifetime under a minute", org.key, b.ID, map[string]int{"lifetime": 59}, http.StatusBadRequest, outOfBounds},
 		{"lifetime over a day", org.key, b.ID, map[string]int{"lifetime": 86401}, http.StatusBadRequest, outOfBounds},
 		{"unfinished build", org.key, unfinished.ID, nil, http.StatusNotFound, "not found"},
-		{"another organisation's build", other.key, b.ID, nil, http.StatusNotFound, "not found"},
+		{"another organization's build", other.key, b.ID, nil, http.StatusNotFound, "not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -11,11 +11,11 @@ import (
 
 const KindPurgeFiles = "purge-files"
 
-func DeleteModel(ctx context.Context, repo Repository, organisationID, modelID string) error {
+func DeleteModel(ctx context.Context, repo Repository, organizationID, modelID string) error {
 	if !ValidID(modelID) {
 		return ErrNotFound
 	}
-	return repo.DeleteModel(ctx, organisationID, modelID)
+	return repo.DeleteModel(ctx, organizationID, modelID)
 }
 
 func PurgeFiles(storage Storage) job.Handler {
@@ -27,7 +27,7 @@ func PurgeFiles(storage Storage) job.Handler {
 		var errs []error
 		// shortcut: a chunk still in flight when its upload is aborted can leave one orphan part in storage, expire stale multipart uploads with a bucket lifecycle rule once that cost shows.
 		for _, f := range files {
-			key := objectKey(j.OrganisationID, f.VersionID, f.Object)
+			key := objectKey(j.OrganizationID, f.VersionID, f.Object)
 			if f.StorageUploadID != "" {
 				if err := storage.AbortUpload(ctx, key, f.StorageUploadID); err != nil {
 					errs = append(errs, err)

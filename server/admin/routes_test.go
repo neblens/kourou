@@ -11,24 +11,24 @@ import (
 	"uuid"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
-func wantListed(t *testing.T, admin testAdmin, want organisation.Organisation) {
+func wantListed(t *testing.T, admin testAdmin, want organization.Organization) {
 	t.Helper()
-	res := admin.call(t, http.MethodGet, "/admin/organisations", nil)
+	res := admin.call(t, http.MethodGet, "/admin/organizations", nil)
 	wantStatus(t, res, http.StatusOK)
-	for _, got := range decode[[]organisation.Organisation](t, res) {
+	for _, got := range decode[[]organization.Organization](t, res) {
 		if got.ID == want.ID {
 			want.CreatedAt = got.CreatedAt
 			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("organisation = %+v, want %+v", got, want)
+				t.Fatalf("organization = %+v, want %+v", got, want)
 			}
 			return
 		}
 	}
-	t.Fatalf("organisations %s: want %s listed", res.body, want.ID)
+	t.Fatalf("organizations %s: want %s listed", res.body, want.ID)
 }
 
 func declareUpload(t *testing.T, orgID string, size int64) {
@@ -45,18 +45,18 @@ func declareUpload(t *testing.T, orgID string, size int64) {
 	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 	f := model.FileRef{ModelID: m.ID, VersionID: v.ID, BuildID: b.ID}
 	u := model.Upload{Size: size, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
-	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organisation.Unlimited); err != nil {
+	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organization.Unlimited); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestListedOrganisationShowsItsStorageLimitAndUsedStorage(t *testing.T) {
+func TestListedOrganizationShowsItsStorageLimitAndUsedStorage(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
-	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organisations/"+org.id, map[string]any{"storage_limit": 10 << 30}), http.StatusOK)
+	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, map[string]any{"storage_limit": 10 << 30}), http.StatusOK)
 	declareUpload(t, org.id, 1234)
 
-	wantListed(t, admin, organisation.Organisation{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organisation.Unlimited, UsedStorage: 1234})
+	wantListed(t, admin, organization.Organization{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organization.Unlimited, UsedStorage: 1234})
 }
 
 func TestFreeTextNamesAreAccepted(t *testing.T) {
@@ -73,17 +73,17 @@ func TestFreeTextNamesAreAccepted(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := admin.call(t, http.MethodPost, "/admin/organisations", map[string]string{"name": tt.value})
+			res := admin.call(t, http.MethodPost, "/admin/organizations", map[string]string{"name": tt.value})
 
 			wantStatus(t, res, http.StatusCreated)
-			if got := decode[organisation.Organisation](t, res).Name; got != tt.value {
+			if got := decode[organization.Organization](t, res).Name; got != tt.value {
 				t.Fatalf("name = %q, want %q", got, tt.value)
 			}
 		})
 	}
 }
 
-func TestInvalidOrganisationNamesAreRefused(t *testing.T) {
+func TestInvalidOrganizationNamesAreRefused(t *testing.T) {
 	admin := newAdmin(t)
 	tests := []struct {
 		name  string
@@ -101,7 +101,7 @@ func TestInvalidOrganisationNamesAreRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := admin.call(t, http.MethodPost, "/admin/organisations", map[string]string{"name": tt.value})
+			res := admin.call(t, http.MethodPost, "/admin/organizations", map[string]string{"name": tt.value})
 
 			wantStatus(t, res, http.StatusBadRequest)
 		})
@@ -122,7 +122,7 @@ func TestMalformedAdminBodiesAreRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := admin.send(t, http.MethodPost, "/admin/organisations", strings.NewReader(tt.body))
+			res := admin.send(t, http.MethodPost, "/admin/organizations", strings.NewReader(tt.body))
 
 			wantStatus(t, res, tt.status)
 			if reason := decode[struct{ Error string }](t, res).Error; reason != tt.reason {
@@ -136,7 +136,7 @@ func TestRegisteredServiceAccountKeyIsShownOnlyOnce(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 
-	res := admin.call(t, http.MethodGet, "/admin/organisations/"+org.id+"/service-accounts", nil)
+	res := admin.call(t, http.MethodGet, "/admin/organizations/"+org.id+"/service-accounts", nil)
 
 	wantStatus(t, res, http.StatusOK)
 	if !strings.HasPrefix(org.key, "kou_") || bytes.Contains(res.body, []byte(org.key)) || bytes.Contains(res.body, []byte(`"key"`)) {
@@ -148,7 +148,7 @@ func TestRegisteredServiceAccountAnswersItsWholeShape(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 
-	res := admin.call(t, http.MethodPost, "/admin/organisations/"+org.id+"/service-accounts", map[string]string{"name": "trainer"})
+	res := admin.call(t, http.MethodPost, "/admin/organizations/"+org.id+"/service-accounts", map[string]string{"name": "trainer"})
 
 	wantStatus(t, res, http.StatusCreated)
 	got := decode[map[string]any](t, res)
@@ -166,7 +166,7 @@ func TestRegisteredServiceAccountAnswersItsWholeShape(t *testing.T) {
 func TestWithdrawnServiceAccountIsListedAsWithdrawn(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
-	listPath := "/admin/organisations/" + org.id + "/service-accounts"
+	listPath := "/admin/organizations/" + org.id + "/service-accounts"
 	before := decode[[]serviceaccount.ServiceAccount](t, admin.call(t, http.MethodGet, listPath, nil))
 	wantStatus(t, admin.call(t, http.MethodDelete, listPath+"/"+before[0].ID, nil), http.StatusNoContent)
 
@@ -182,45 +182,45 @@ func TestWithdrawnServiceAccountIsListedAsWithdrawn(t *testing.T) {
 	}
 }
 
-func TestDuplicateOrganisationNameIsAccepted(t *testing.T) {
+func TestDuplicateOrganizationNameIsAccepted(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 
-	res := admin.call(t, http.MethodPost, "/admin/organisations", map[string]string{"name": org.name})
+	res := admin.call(t, http.MethodPost, "/admin/organizations", map[string]string{"name": org.name})
 
 	wantStatus(t, res, http.StatusCreated)
 }
 
-func TestRegisteringAServiceAccountInAnUnknownOrganisationIsNotFound(t *testing.T) {
+func TestRegisteringAServiceAccountInAnUnknownOrganizationIsNotFound(t *testing.T) {
 	admin := newAdmin(t)
 	tests := []struct {
 		name           string
-		organisationID string
+		organizationID string
 	}{
 		{"unknown", uuid.NewV7().String()},
 		{"malformed", "not-a-uuid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := admin.call(t, http.MethodPost, "/admin/organisations/"+tt.organisationID+"/service-accounts", map[string]string{"name": "pipeline"})
+			res := admin.call(t, http.MethodPost, "/admin/organizations/"+tt.organizationID+"/service-accounts", map[string]string{"name": "pipeline"})
 
 			wantStatus(t, res, http.StatusNotFound)
 		})
 	}
 }
 
-func TestPatchedSettingsApplyToTheOrganisationUntilReset(t *testing.T) {
+func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 	raised := int64(64 * mib)
-	want := func(maxFileSize *int64, limit, downloadLimit int64) organisation.Organisation {
-		return organisation.Organisation{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit}
+	want := func(maxFileSize *int64, limit, downloadLimit int64) organization.Organization {
+		return organization.Organization{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit}
 	}
-	unlimited := organisation.Unlimited
+	unlimited := organization.Unlimited
 	tests := []struct {
 		name  string
 		patch map[string]any
-		want  organisation.Organisation
+		want  organization.Organization
 	}{
 		{"cap raised", map[string]any{"max_file_size": raised}, want(&raised, unlimited, unlimited)},
 		{"storage limit set", map[string]any{"storage_limit": 10 << 30}, want(&raised, 10<<30, unlimited)},
@@ -231,19 +231,19 @@ func TestPatchedSettingsApplyToTheOrganisationUntilReset(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := admin.call(t, http.MethodPatch, "/admin/organisations/"+org.id, tt.patch)
+			res := admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, tt.patch)
 
 			wantStatus(t, res, http.StatusOK)
-			got := decode[organisation.Organisation](t, res)
+			got := decode[organization.Organization](t, res)
 			tt.want.CreatedAt = got.CreatedAt
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("organisation = %+v, want %+v", got, tt.want)
+				t.Fatalf("organization = %+v, want %+v", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestInvalidOrganisationPatchesAreRefused(t *testing.T) {
+func TestInvalidOrganizationPatchesAreRefused(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 	tests := []struct {
@@ -261,7 +261,7 @@ func TestInvalidOrganisationPatchesAreRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := admin.call(t, http.MethodPatch, "/admin/organisations/"+org.id, tt.patch)
+			res := admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, tt.patch)
 
 			wantStatus(t, res, http.StatusBadRequest)
 			if reason := decode[struct{ Error string }](t, res).Error; reason != tt.reason {
@@ -273,23 +273,23 @@ func TestInvalidOrganisationPatchesAreRefused(t *testing.T) {
 
 func addDownloads(t *testing.T, orgID string, month time.Time, n int64) {
 	t.Helper()
-	if err := testDownloads.AddDownloadedBytes(t.Context(), map[model.MonthlyDownload]int64{{OrganisationID: orgID, Month: month}: n}); err != nil {
+	if err := testDownloads.AddDownloadedBytes(t.Context(), map[model.MonthlyDownload]int64{{OrganizationID: orgID, Month: month}: n}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func usageOf(t *testing.T, admin testAdmin, path string) organisation.Usage {
+func usageOf(t *testing.T, admin testAdmin, path string) organization.Usage {
 	t.Helper()
 	res := admin.call(t, http.MethodGet, path, nil)
 	wantStatus(t, res, http.StatusOK)
-	return decode[organisation.Usage](t, res)
+	return decode[organization.Usage](t, res)
 }
 
-func TestOrganisationUsageShowsTheMonthDownloadsAndLimit(t *testing.T) {
+func TestOrganizationUsageShowsTheMonthDownloadsAndLimit(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
-	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organisations/"+org.id, map[string]any{"download_limit": 5 << 30}), http.StatusOK)
-	month := organisation.MonthOf(time.Now())
+	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, map[string]any{"download_limit": 5 << 30}), http.StatusOK)
+	month := organization.MonthOf(time.Now())
 	addDownloads(t, org.id, month, 1234)
 	addDownloads(t, org.id, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC), 4321)
 	tests := []struct {
@@ -303,9 +303,9 @@ func TestOrganisationUsageShowsTheMonthDownloadsAndLimit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := usageOf(t, admin, "/admin/organisations/"+org.id+"/usage"+tt.query)
+			got := usageOf(t, admin, "/admin/organizations/"+org.id+"/usage"+tt.query)
 
-			want := organisation.Usage{OrganisationID: org.id, Name: org.name, Month: tt.month, DownloadedBytes: tt.downloaded, DownloadLimit: 5 << 30}
+			want := organization.Usage{OrganizationID: org.id, Name: org.name, Month: tt.month, DownloadedBytes: tt.downloaded, DownloadLimit: 5 << 30}
 			if got != want {
 				t.Fatalf("usage = %+v, want %+v", got, want)
 			}
@@ -313,7 +313,7 @@ func TestOrganisationUsageShowsTheMonthDownloadsAndLimit(t *testing.T) {
 	}
 }
 
-func TestEveryOrganisationUsageListsEachWithZerosWithoutActivity(t *testing.T) {
+func TestEveryOrganizationUsageListsEachWithZerosWithoutActivity(t *testing.T) {
 	admin := newAdmin(t)
 	active, idle := admin.newTenant(t), admin.newTenant(t)
 	addDownloads(t, active.id, time.Date(2026, time.February, 1, 0, 0, 0, 0, time.UTC), 99)
@@ -321,34 +321,34 @@ func TestEveryOrganisationUsageListsEachWithZerosWithoutActivity(t *testing.T) {
 	res := admin.call(t, http.MethodGet, "/admin/usage?month=2026-02", nil)
 
 	wantStatus(t, res, http.StatusOK)
-	var got []organisation.Usage
-	for _, u := range decode[[]organisation.Usage](t, res) {
-		if u.OrganisationID == active.id || u.OrganisationID == idle.id {
+	var got []organization.Usage
+	for _, u := range decode[[]organization.Usage](t, res) {
+		if u.OrganizationID == active.id || u.OrganizationID == idle.id {
 			got = append(got, u)
 		}
 	}
-	want := []organisation.Usage{
-		{OrganisationID: active.id, Name: active.name, Month: "2026-02", DownloadedBytes: 99, DownloadLimit: organisation.Unlimited},
-		{OrganisationID: idle.id, Name: idle.name, Month: "2026-02", DownloadedBytes: 0, DownloadLimit: organisation.Unlimited},
+	want := []organization.Usage{
+		{OrganizationID: active.id, Name: active.name, Month: "2026-02", DownloadedBytes: 99, DownloadLimit: organization.Unlimited},
+		{OrganizationID: idle.id, Name: idle.name, Month: "2026-02", DownloadedBytes: 0, DownloadLimit: organization.Unlimited},
 	}
-	slices.SortFunc(want, func(a, b organisation.Usage) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(want, func(a, b organization.Usage) int { return strings.Compare(a.Name, b.Name) })
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("usage = %+v, want %+v", got, want)
 	}
 }
 
-func TestUsageOfAnUnknownOrganisationIsNotFound(t *testing.T) {
+func TestUsageOfAnUnknownOrganizationIsNotFound(t *testing.T) {
 	admin := newAdmin(t)
 	tests := []struct {
 		name           string
-		organisationID string
+		organizationID string
 	}{
 		{"unknown", uuid.NewV7().String()},
 		{"malformed", "not-a-uuid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := admin.call(t, http.MethodGet, "/admin/organisations/"+tt.organisationID+"/usage", nil)
+			res := admin.call(t, http.MethodGet, "/admin/organizations/"+tt.organizationID+"/usage", nil)
 
 			wantStatus(t, res, http.StatusNotFound)
 		})
@@ -362,8 +362,8 @@ func TestMalformedUsageMonthsAreRefused(t *testing.T) {
 		name string
 		path string
 	}{
-		{"not a date", "/admin/organisations/" + org.id + "/usage?month=abc"},
-		{"every organisation", "/admin/usage?month=abc"},
+		{"not a date", "/admin/organizations/" + org.id + "/usage?month=abc"},
+		{"every organization", "/admin/usage?month=abc"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

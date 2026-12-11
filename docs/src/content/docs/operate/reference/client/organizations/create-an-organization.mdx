@@ -10,7 +10,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 Creates an [organization](/operate/guides/organizations/organizations-and-service-accounts/), with no limit until you [set its limits](/operate/reference/client/limits/set-limits/).
 
 ```sh
-kouadm organisations create <name>
+kouadm organizations create <name>
 ```
 
 ## Arguments
@@ -25,7 +25,7 @@ kouadm organisations create <name>
 <TabItem label="CLI">
 
 ```sh
-kouadm organisations create ref-docs
+kouadm organizations create ref-docs
 ```
 
 ```txt
@@ -37,7 +37,7 @@ ID                                    NAME      CREATED               MAX FILE S
 <TabItem label="Go">
 
 ```go
-org, err := client.CreateOrganisation(ctx, "ref-docs")
+org, err := client.CreateOrganization(ctx, "ref-docs")
 ```
 
 </TabItem>

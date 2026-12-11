@@ -111,7 +111,7 @@ func deliverAttempt(t *testing.T, org tenant, subscriptionID string, attempt int
 		t.Fatal(err)
 	}
 	notify := jobHandlers(testConfig, client, func() time.Time { return eventAt })[subscription.KindNotifyUpload]
-	return notify(context.Background(), job.Job{OrganisationID: org.id, Kind: subscription.KindNotifyUpload, Payload: payload, Attempts: attempt})
+	return notify(context.Background(), job.Job{OrganizationID: org.id, Kind: subscription.KindNotifyUpload, Payload: payload, Attempts: attempt})
 }
 
 func retriedAfter(t *testing.T, err error) time.Duration {
@@ -275,7 +275,7 @@ func TestDeletedSubscriptionReceivesNothing(t *testing.T) {
 	wantNoDelivery(t, rc)
 }
 
-func TestCancelledUploadNotifiesNobody(t *testing.T) {
+func TestCanceledUploadNotifiesNobody(t *testing.T) {
 	storage := &cancelDuring{Storage: testConfig.Storage, step: "after its file is completed"}
 	cfg := testConfig
 	cfg.Storage = storage
@@ -293,7 +293,7 @@ func TestCancelledUploadNotifiesNobody(t *testing.T) {
 	res := put(t, server, links.URL, archive)
 	drain(t)
 
-	wantCancelled(t, res)
+	wantCanceled(t, res)
 	wantNoDelivery(t, rc)
 }
 

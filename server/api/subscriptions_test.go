@@ -69,7 +69,7 @@ func TestDeletedSubscriptionLeavesTheList(t *testing.T) {
 	}
 }
 
-func TestDeletingAnotherOrganisationsSubscriptionAnswersLikeAMissingOne(t *testing.T) {
+func TestDeletingAnotherOrganizationsSubscriptionAnswersLikeAMissingOne(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)
 	foreign := subscribe(t, server, owner.key, "https://hooks.example/owner")

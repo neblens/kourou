@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/domain/subscription"
 	"github.com/neblens/kourou/server/common/links"
@@ -23,10 +23,10 @@ var statuses = []struct {
 	err    error
 	status int
 }{
-	{organisation.ErrNotFound, http.StatusNotFound},
-	{organisation.ErrInvalidCap, http.StatusBadRequest},
-	{organisation.ErrInvalidLimit, http.StatusBadRequest},
-	{organisation.ErrInvalidMonth, http.StatusBadRequest},
+	{organization.ErrNotFound, http.StatusNotFound},
+	{organization.ErrInvalidCap, http.StatusBadRequest},
+	{organization.ErrInvalidLimit, http.StatusBadRequest},
+	{organization.ErrInvalidMonth, http.StatusBadRequest},
 	{serviceaccount.ErrNotFound, http.StatusNotFound},
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrAlreadyStored, http.StatusConflict},
@@ -34,7 +34,7 @@ var statuses = []struct {
 	{model.ErrBuildExists, http.StatusConflict},
 	{model.ErrModelNameTaken, http.StatusConflict},
 	{model.ErrVersionNameTaken, http.StatusConflict},
-	{model.ErrCancelled, http.StatusGone},
+	{model.ErrCanceled, http.StatusGone},
 	{model.ErrInvalidUpload, http.StatusBadRequest},
 	{model.ErrInvalidTag, http.StatusBadRequest},
 	{model.ErrInvalidBuilds, http.StatusBadRequest},

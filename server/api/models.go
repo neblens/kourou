@@ -58,7 +58,7 @@ func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceacc
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	created, err := model.CreateModel(r.Context(), m.Models, s.OrganisationID, req.Name, req.Builds)
+	created, err := model.CreateModel(r.Context(), m.Models, s.OrganizationID, req.Name, req.Builds)
 	if err != nil {
 		return err
 	}
@@ -67,7 +67,7 @@ func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceacc
 }
 
 func (m routes) getModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	found, err := model.GetModel(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"))
+	found, err := model.GetModel(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"))
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	models, err := model.ListModels(r.Context(), m.Models, s.OrganisationID, tag)
+	models, err := model.ListModels(r.Context(), m.Models, s.OrganizationID, tag)
 	if err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceacco
 }
 
 func (m routes) deleteModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	if err := model.DeleteModel(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id")); err != nil {
+	if err := model.DeleteModel(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id")); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -97,7 +97,7 @@ func (m routes) deleteModel(w http.ResponseWriter, r *http.Request, s serviceacc
 }
 
 func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	versions, err := model.ListVersions(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"))
+	versions, err := model.ListVersions(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"))
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (m routes) createVersion(w http.ResponseWriter, r *http.Request, s servicea
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	created, err := model.CreateVersion(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), req.Name)
+	created, err := model.CreateVersion(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), req.Name)
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func (m routes) createVersion(w http.ResponseWriter, r *http.Request, s servicea
 }
 
 func (m routes) getVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	found, err := model.GetVersion(r.Context(), m.Models, s.OrganisationID, fileRef(r))
+	found, err := model.GetVersion(r.Context(), m.Models, s.OrganizationID, fileRef(r))
 	if err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ func (m routes) getVersion(w http.ResponseWriter, r *http.Request, s serviceacco
 }
 
 func (m routes) deleteVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	if err := model.DeleteVersion(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
+	if err := model.DeleteVersion(r.Context(), m.Models, s.OrganizationID, fileRef(r)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -149,7 +149,7 @@ func (m routes) writeStarted(w http.ResponseWriter, r *http.Request, s serviceac
 
 func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	f := fileRef(r)
-	status, err := model.UploadState(r.Context(), m.Models, s.OrganisationID, f)
+	status, err := model.UploadState(r.Context(), m.Models, s.OrganizationID, f)
 	if err != nil {
 		return err
 	}
@@ -161,7 +161,7 @@ func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceac
 }
 
 func (m routes) cancelUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	if err := model.Cancel(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
+	if err := model.Cancel(r.Context(), m.Models, s.OrganizationID, fileRef(r)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

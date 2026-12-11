@@ -61,7 +61,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		CertFile:        os.Getenv("ADMIN_TLS_CERT"),
 		KeyFile:         os.Getenv("ADMIN_TLS_KEY"),
 		ClientCAFile:    os.Getenv("ADMIN_CLIENT_CA"),
-		Organisations:   db.Organisations(),
+		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		RateLimits: admin.RateLimits{
 			Read:  os.Getenv("ADMIN_RATE_LIMIT_READ"),

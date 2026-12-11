@@ -16,7 +16,7 @@ paths:
 ## Packages
 
 - A binary's `main.go` only reads env vars into a config, picks the driver they name (`storage.Open` for the storage driver), then calls `api`, `admin`, a driver, `job.Run` or a CLI's `cmd.Run`.
-- One package per domain aggregate (`domain/model` holding models and their versions, `domain/organisation`), plus `api` and `admin`, the service modules' entry points, `web` for the HTTP helpers they share, and one package per driver (`driver/postgres`, `driver/storage/s3`, `driver/storage/fs`).
+- One package per domain aggregate (`domain/model` holding models and their versions, `domain/organization`), plus `api` and `admin`, the service modules' entry points, `web` for the HTTP helpers they share, and one package per driver (`driver/postgres`, `driver/storage/s3`, `driver/storage/fs`).
 - `api` exports only its config, constructor and server, keeping routes and request decoding unexported.
 - Only `driver/postgres` queries the database and owns the schema and migrations, and a domain package reaches it through the `Repository` it declares.
 - A driver (database, storage) always sits behind an interface the domain package declares, even with one implementation.

@@ -17,7 +17,7 @@ A profile is a folder of `$KOUADM_HOME` holding the admin process's URL and an o
 | `--profile <name>` | Use this profile instead of the default one                                        |
 | `$KOUADM_HOME`     | The folder holding the profiles, `kouadm` in your user config directory by default |
 
-- The `organisations`, `service-accounts` and `limits` commands need a profile, and the `profiles`, `certs` and `compose` commands work offline.
+- The `organizations`, `service-accounts` and `limits` commands need a profile, and the `profiles`, `certs` and `compose` commands work offline.
 - Without `--profile`, a command uses the profile [pick the default profile](/operate/reference/client/profiles/pick-the-default-profile/) names.
 - A profile, a key or a certificate is never overwritten.
 - Certificates are valid for 3650 days, and cannot be renewed yet.
@@ -27,7 +27,7 @@ A profile is a folder of `$KOUADM_HOME` holding the admin process's URL and an o
 The Go admin library covers the commands that call the admin API, and [Set up a client](/operate/reference/client/set-up-a-client/) shows how to make a client from a profile.
 
 - Profiles, certificates and Compose installs are `kouadm` only.
-- It returns the types of the `core` module, such as `organisation.Organisation`, whose fields match the JSON fields each command's page lists.
+- It returns the types of the `core` module, such as `organization.Organization`, whose fields match the JSON fields each command's page lists.
 
 ## Sizes
 
@@ -41,7 +41,7 @@ The Go admin library covers the commands that call the admin API, and [Set up a 
 - In a table, `unlimited` stands for a limit of `-1` in JSON, and `default` and `-` for `null`.
 - Times are in UTC, as RFC 3339.
 - Warnings go to standard error, so a pipe keeps only the table or the JSON.
-- Put an argument starting with `-` after `--`, as in `kouadm organisations create -- -name`.
+- Put an argument starting with `-` after `--`, as in `kouadm organizations create -- -name`.
 
 ## Errors
 
@@ -50,7 +50,7 @@ The Go library returns the same sentence in an `*admin.Error`, with the HTTP sta
 
 | Message                                        | When                                                                      |
 | ---------------------------------------------- | ------------------------------------------------------------------------- |
-| `organisation not found`                       | No organization has the ID given.                                         |
+| `organization not found`                       | No organization has the ID given.                                         |
 | `invalid request: ...`                         | An argument breaks a rule the admin API checks, which the sentence names. |
 | `profile "<name>": ...`                        | The profile named, or the default one, is missing from `$KOUADM_HOME`.    |
 | `... already exists, refusing to overwrite it` | An offline command would overwrite a file or a profile.                   |

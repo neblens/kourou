@@ -44,10 +44,10 @@ func Client() *awss3.Client {
 	return shared().client
 }
 
-func CleanupOrganisation(t testing.TB, organisationID string) {
+func CleanupOrganization(t testing.TB, organizationID string) {
 	t.Helper()
 	t.Cleanup(func() {
-		if err := EmptyPrefix(context.Background(), model.OrganisationPrefix(organisationID)); err != nil {
+		if err := EmptyPrefix(context.Background(), model.OrganizationPrefix(organizationID)); err != nil {
 			t.Error(err)
 		}
 	})

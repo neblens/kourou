@@ -18,7 +18,7 @@ import (
 const fileOwner = "builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id AND m.id = $1 AND v.id = $2 AND f.id = $3"
 
 func (r models) PendingFile(ctx context.Context, f model.FileRef) (model.PendingFile, error) {
-	rows, err := r.pool.Query(ctx, "SELECT m.organisation_id, f.sha256, coalesce(f.object::text, ''), "+fileCancelled+" FROM "+fileOwner, f.ModelID, f.VersionID, f.BuildID)
+	rows, err := r.pool.Query(ctx, "SELECT m.organization_id, f.sha256, coalesce(f.object::text, ''), "+fileCanceled+" FROM "+fileOwner, f.ModelID, f.VersionID, f.BuildID)
 	if err != nil {
 		return model.PendingFile{}, fmt.Errorf("find pending file: %w", err)
 	}
@@ -39,7 +39,7 @@ func (r models) Upload(ctx context.Context, f model.FileRef) (model.Upload, erro
 
 func (r models) SaveProgress(ctx context.Context, f model.FileRef, from int64, u model.Upload) error {
 	tag, err := r.pool.Exec(ctx, `UPDATE uploads AS u SET storage_upload_id = $3, received = $4, hash_state = coalesce($5::bytea, ''), etags = coalesce($6::text[], '{}')
-		FROM builds f WHERE f.id = u.id AND NOT `+fileCancelled+` AND u.id = $1 AND u.received = $2`,
+		FROM builds f WHERE f.id = u.id AND NOT `+fileCanceled+` AND u.id = $1 AND u.received = $2`,
 		f.BuildID, from, u.StorageUploadID, u.Received, u.HashState, u.ETags)
 	if err != nil {
 		return fmt.Errorf("save upload progress: %w", err)
@@ -58,8 +58,8 @@ func insertUpload(ctx context.Context, tx pgx.Tx, f model.FileRef, u model.Uploa
 	return nil
 }
 
-func lockStored(ctx context.Context, tx pgx.Tx, organisationID string, f model.FileRef) error {
-	locked, err := tx.Exec(ctx, "SELECT 1 FROM "+fileOwner+" WHERE m.organisation_id = $4 AND "+fileStored+" FOR UPDATE OF f", f.ModelID, f.VersionID, f.BuildID, organisationID)
+func lockStored(ctx context.Context, tx pgx.Tx, organizationID string, f model.FileRef) error {
+	locked, err := tx.Exec(ctx, "SELECT 1 FROM "+fileOwner+" WHERE m.organization_id = $4 AND "+fileStored+" FOR UPDATE OF f", f.ModelID, f.VersionID, f.BuildID, organizationID)
 	if err != nil {
 		return fmt.Errorf("lock file: %w", err)
 	}
@@ -75,7 +75,7 @@ func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, obj
 	var notifyErr error
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `WITH f AS (UPDATE builds AS f SET size = $2, object = $3
-				WHERE f.id = $1 AND f.size IS NULL AND NOT `+fileCancelled+` RETURNING `+buildColumns+`),
+				WHERE f.id = $1 AND f.size IS NULL AND NOT `+fileCanceled+` RETURNING `+buildColumns+`),
 			done AS (DELETE FROM uploads u USING f WHERE u.id = f.id)
 			SELECT * FROM f`, f.BuildID, size, object)
 		if err != nil {
@@ -97,13 +97,13 @@ func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, obj
 	return stored, nil
 }
 
-func (r models) UploadStatus(ctx context.Context, organisationID string, f model.FileRef) (model.UploadStatus, error) {
+func (r models) UploadStatus(ctx context.Context, organizationID string, f model.FileRef) (model.UploadStatus, error) {
 	s := model.UploadStatus{ID: f.BuildID}
-	err := r.pool.QueryRow(ctx, `SELECT CASE WHEN `+fileCancelled+` THEN 'cancelled' WHEN `+fileStored+` THEN 'stored' ELSE 'uploading' END, f.upload_expires_at,
+	err := r.pool.QueryRow(ctx, `SELECT CASE WHEN `+fileCanceled+` THEN 'canceled' WHEN `+fileStored+` THEN 'stored' ELSE 'uploading' END, f.upload_expires_at,
 			coalesce(f.size, u.size, 0), coalesce(f.size, u.received, 0)
 		FROM `+fileOwner+`
 		LEFT JOIN uploads u ON u.id = f.id
-		WHERE m.organisation_id = $4`, f.ModelID, f.VersionID, f.BuildID, organisationID,
+		WHERE m.organization_id = $4`, f.ModelID, f.VersionID, f.BuildID, organizationID,
 	).Scan(&s.State, &s.UploadExpiresAt, &s.Size, &s.Received)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.UploadStatus{}, model.ErrNotFound
@@ -115,12 +115,12 @@ func (r models) UploadStatus(ctx context.Context, organisationID string, f model
 }
 
 func (r models) CancelUpload(ctx context.Context, f model.FileRef) error {
-	var cancelled bool
+	var canceled bool
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) (err error) {
-		cancelled, err = cancel(ctx, tx, "UPDATE builds AS f SET cancelled_at = now() WHERE f.id = $1 AND "+fileUnfinished+" RETURNING f.id::text", f.BuildID)
+		canceled, err = cancel(ctx, tx, "UPDATE builds AS f SET canceled_at = now() WHERE f.id = $1 AND "+fileUnfinished+" RETURNING f.id::text", f.BuildID)
 		return err
 	})
-	if err == nil && !cancelled {
+	if err == nil && !canceled {
 		return r.refusal(ctx, f, model.ErrAlreadyStored)
 	}
 	return err
@@ -128,7 +128,7 @@ func (r models) CancelUpload(ctx context.Context, f model.FileRef) error {
 
 func (r models) CancelExpired(ctx context.Context, now time.Time) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		_, err := cancel(ctx, tx, `UPDATE builds SET cancelled_at = now()
+		_, err := cancel(ctx, tx, `UPDATE builds SET canceled_at = now()
 			WHERE id IN (SELECT f.id FROM builds f WHERE f.upload_expires_at <= $1 AND `+fileUnfinished+` FOR UPDATE SKIP LOCKED)
 			RETURNING id::text`, now)
 		return err
@@ -168,17 +168,17 @@ func enqueuePurges(ctx context.Context, tx pgx.Tx, filter string, args ...any) e
 	if err != nil {
 		return fmt.Errorf("list files: %w", err)
 	}
-	byOrganisation := map[string][]model.Abandoned{}
+	byOrganization := map[string][]model.Abandoned{}
 	for _, f := range list {
-		byOrganisation[f.OrganisationID] = append(byOrganisation[f.OrganisationID], f)
+		byOrganization[f.OrganizationID] = append(byOrganization[f.OrganizationID], f)
 	}
-	for organisationID, group := range byOrganisation {
+	for organizationID, group := range byOrganization {
 		for batch := range slices.Chunk(group, purgeBatchSize) {
 			payload, err := json.Marshal(batch)
 			if err != nil {
 				return fmt.Errorf("encode files to purge: %w", err)
 			}
-			if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganisationID: organisationID, Kind: model.KindPurgeFiles, Payload: payload}); err != nil {
+			if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganizationID: organizationID, Kind: model.KindPurgeFiles, Payload: payload}); err != nil {
 				return err
 			}
 		}
@@ -187,16 +187,16 @@ func enqueuePurges(ctx context.Context, tx pgx.Tx, filter string, args ...any) e
 }
 
 func (r models) refusal(ctx context.Context, f model.FileRef, otherwise error) error {
-	var cancelled bool
-	err := r.pool.QueryRow(ctx, "SELECT "+fileCancelled+" FROM builds f WHERE f.id = $1", f.BuildID).Scan(&cancelled)
+	var canceled bool
+	err := r.pool.QueryRow(ctx, "SELECT "+fileCanceled+" FROM builds f WHERE f.id = $1", f.BuildID).Scan(&canceled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("find upload state: %w", err)
 	}
-	if cancelled {
-		return model.ErrCancelled
+	if canceled {
+		return model.ErrCanceled
 	}
 	return otherwise
 }

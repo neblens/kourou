@@ -10,9 +10,9 @@ import (
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
-func TestConcurrentSubscriptionsNeverExceedTheOrganisationCap(t *testing.T) {
+func TestConcurrentSubscriptionsNeverExceedTheOrganizationCap(t *testing.T) {
 	db, _ := migratedDatabase(t)
-	orgID := defaultOrganisation(t, db)
+	orgID := defaultOrganization(t, db)
 
 	var wg sync.WaitGroup
 	var created atomic.Int32

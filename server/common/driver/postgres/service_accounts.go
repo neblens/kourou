@@ -12,14 +12,14 @@ import (
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
-const serviceAccountColumns = "id, organisation_id, name, created_at, withdrawn_at"
+const serviceAccountColumns = "id, organization_id, name, created_at, withdrawn_at"
 
 type serviceAccounts struct {
 	pool *pgxpool.Pool
 }
 
-func (r serviceAccounts) Register(ctx context.Context, organisationID, name string, keyHash []byte) (serviceaccount.ServiceAccount, error) {
-	rows, err := r.pool.Query(ctx, "INSERT INTO service_accounts (id, organisation_id, name, key_hash) VALUES ($1, $2, $3, $4) RETURNING "+serviceAccountColumns, uuid.NewV7().String(), organisationID, name, keyHash)
+func (r serviceAccounts) Register(ctx context.Context, organizationID, name string, keyHash []byte) (serviceaccount.ServiceAccount, error) {
+	rows, err := r.pool.Query(ctx, "INSERT INTO service_accounts (id, organization_id, name, key_hash) VALUES ($1, $2, $3, $4) RETURNING "+serviceAccountColumns, uuid.NewV7().String(), organizationID, name, keyHash)
 	if err != nil {
 		return serviceaccount.ServiceAccount{}, fmt.Errorf("insert service account: %w", err)
 	}
@@ -30,8 +30,8 @@ func (r serviceAccounts) Register(ctx context.Context, organisationID, name stri
 	return s, nil
 }
 
-func (r serviceAccounts) List(ctx context.Context, organisationID string) ([]serviceaccount.ServiceAccount, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+serviceAccountColumns+" FROM service_accounts WHERE organisation_id = $1 ORDER BY created_at", organisationID)
+func (r serviceAccounts) List(ctx context.Context, organizationID string) ([]serviceaccount.ServiceAccount, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+serviceAccountColumns+" FROM service_accounts WHERE organization_id = $1 ORDER BY created_at", organizationID)
 	if err != nil {
 		return nil, fmt.Errorf("list service accounts: %w", err)
 	}
@@ -42,8 +42,8 @@ func (r serviceAccounts) List(ctx context.Context, organisationID string) ([]ser
 	return list, nil
 }
 
-func (r serviceAccounts) Withdraw(ctx context.Context, organisationID, id string) error {
-	tag, err := r.pool.Exec(ctx, "UPDATE service_accounts SET withdrawn_at = coalesce(withdrawn_at, now()) WHERE id = $1 AND organisation_id = $2", id, organisationID)
+func (r serviceAccounts) Withdraw(ctx context.Context, organizationID, id string) error {
+	tag, err := r.pool.Exec(ctx, "UPDATE service_accounts SET withdrawn_at = coalesce(withdrawn_at, now()) WHERE id = $1 AND organization_id = $2", id, organizationID)
 	if err != nil {
 		return fmt.Errorf("withdraw service account %s: %w", id, err)
 	}
@@ -55,7 +55,7 @@ func (r serviceAccounts) Withdraw(ctx context.Context, organisationID, id string
 
 func (r serviceAccounts) ActiveByKeyHash(ctx context.Context, keyHash []byte) (serviceaccount.Authenticated, error) {
 	var s serviceaccount.Authenticated
-	err := r.pool.QueryRow(ctx, "SELECT id, organisation_id, name, created_at, max_file_size, storage_limit FROM admin.authenticate($1)", keyHash).Scan(&s.ID, &s.OrganisationID, &s.Name, &s.CreatedAt, &s.MaxFileSize, &s.StorageLimit)
+	err := r.pool.QueryRow(ctx, "SELECT id, organization_id, name, created_at, max_file_size, storage_limit FROM admin.authenticate($1)", keyHash).Scan(&s.ID, &s.OrganizationID, &s.Name, &s.CreatedAt, &s.MaxFileSize, &s.StorageLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return serviceaccount.Authenticated{}, serviceaccount.ErrNotFound
 	}

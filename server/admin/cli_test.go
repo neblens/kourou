@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	organisationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED"}
+	organizationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED"}
 	usageHeader           = []string{"ID", "NAME", "MONTH", "DOWNLOADED", "DOWNLOAD", "LIMIT"}
 	limitsHeader          = []string{"ID", "NAME", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}
 	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN"}
@@ -82,9 +82,9 @@ func (o operator) succeed(t *testing.T, args ...string) output {
 	return out
 }
 
-func (o operator) newOrganisation(t *testing.T) string {
+func (o operator) newOrganization(t *testing.T) string {
 	t.Helper()
-	id, _ := serverFields(t, stdoutJSON[map[string]any](t, o.succeed(t, "--json", "organisations", "create", newOrgName())))
+	id, _ := serverFields(t, stdoutJSON[map[string]any](t, o.succeed(t, "--json", "organizations", "create", newOrgName())))
 	return id
 }
 
@@ -139,11 +139,11 @@ func orgJSON(id, name, created string, storageLimit float64) map[string]any {
 	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": nil, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0)}
 }
 
-func TestOperatorManagesAnOrganisationAndItsServiceAccounts(t *testing.T) {
+func TestOperatorManagesAnOrganizationAndItsServiceAccounts(t *testing.T) {
 	op := newOperator(t)
 	name := newOrgName()
 
-	org := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name))
+	org := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name))
 	orgID, orgCreated := serverFields(t, org)
 	wantEqual(t, org, orgJSON(orgID, name, orgCreated, -1))
 
@@ -190,7 +190,7 @@ func TestOperatorSetsTheGivenLimitsTogetherAndKeepsTheOthers(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			name := newOrgName()
-			id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+			id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name)))
 			if tt.before != nil {
 				op.succeed(t, append([]string{"limits", "set", id}, tt.before...)...)
 			}
@@ -205,7 +205,7 @@ func TestOperatorSetsTheGivenLimitsTogetherAndKeepsTheOthers(t *testing.T) {
 func TestABadValueOnOneLimitChangesNone(t *testing.T) {
 	op := newOperator(t)
 	name := newOrgName()
-	id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+	id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name)))
 	op.succeed(t, "limits", "set", id, "--storage", "10GB")
 
 	out := runCLI(t, op.home, "limits", "set", id, "--storage", "1TB", "--download", "12x")
@@ -216,10 +216,10 @@ func TestABadValueOnOneLimitChangesNone(t *testing.T) {
 	wantEqual(t, table(op.succeed(t, "limits", "show", id).stdout), [][]string{limitsHeader, {id, name, "default", "9.3", "GiB", "unlimited"}})
 }
 
-func TestOperatorShowsTheLimitsOfOneOrEveryOrganisation(t *testing.T) {
+func TestOperatorShowsTheLimitsOfOneOrEveryOrganization(t *testing.T) {
 	op := newOperator(t)
 	name := newOrgName()
-	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name)))
 	op.succeed(t, "limits", "set", id, "--storage", "10GB")
 	row := []string{id, name, "default", "9.3", "GiB", "unlimited"}
 
@@ -230,41 +230,41 @@ func TestOperatorShowsTheLimitsOfOneOrEveryOrganisation(t *testing.T) {
 	wantEqual(t, asJSON, orgJSON(id, name, created, 10_000_000_000))
 }
 
-func TestOperatorReadsMonthlyUsageForOneOrEveryOrganisation(t *testing.T) {
+func TestOperatorReadsMonthlyUsageForOneOrEveryOrganization(t *testing.T) {
 	op := newOperator(t)
 	name := newOrgName()
-	id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+	id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name)))
 	op.succeed(t, "limits", "set", id, "--download", "1GiB")
 	addDownloads(t, id, time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC), 3<<20)
 	row := []string{id, name, "2026-03", "3", "MiB", "1", "GiB"}
 
-	one := table(op.succeed(t, "organisations", "usage", id, "--month", "2026-03").stdout)
-	every := table(op.succeed(t, "organisations", "usage", "--month", "2026-03").stdout)
-	current := table(op.succeed(t, "organisations", "usage", id).stdout)
-	asJSON := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "usage", id, "--month", "2026-03"))
+	one := table(op.succeed(t, "organizations", "usage", id, "--month", "2026-03").stdout)
+	every := table(op.succeed(t, "organizations", "usage", "--month", "2026-03").stdout)
+	current := table(op.succeed(t, "organizations", "usage", id).stdout)
+	asJSON := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "usage", id, "--month", "2026-03"))
 
 	wantEqual(t, one, [][]string{usageHeader, row})
 	wantRow(t, every, usageHeader, row)
 	wantEqual(t, current, [][]string{usageHeader, {id, name, time.Now().UTC().Format("2006-01"), "0", "B", "1", "GiB"}})
-	wantEqual(t, asJSON, map[string]any{"organisation_id": id, "name": name, "month": "2026-03", "downloaded_bytes": float64(3 << 20), "download_limit": float64(1 << 30)})
+	wantEqual(t, asJSON, map[string]any{"organization_id": id, "name": name, "month": "2026-03", "downloaded_bytes": float64(3 << 20), "download_limit": float64(1 << 30)})
 }
 
-func TestOrganisationsTableShowsSizesInBinaryUnitsOrDefaultAndUnlimited(t *testing.T) {
+func TestOrganizationsTableShowsSizesInBinaryUnitsOrDefaultAndUnlimited(t *testing.T) {
 	op := newOperator(t)
 	name := newOrgName()
-	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organisations", "create", name)))
+	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name)))
 
-	listed := table(op.succeed(t, "organisations", "list").stdout)
+	listed := table(op.succeed(t, "organizations", "list").stdout)
 	op.succeed(t, "limits", "set", id, "--file-size", "2GiB", "--storage", "10GB")
-	limited := table(op.succeed(t, "organisations", "list").stdout)
+	limited := table(op.succeed(t, "organizations", "list").stdout)
 
-	wantRow(t, listed, organisationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B"})
-	wantRow(t, limited, organisationsHeader, []string{id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "unlimited", "0", "B"})
+	wantRow(t, listed, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B"})
+	wantRow(t, limited, organizationsHeader, []string{id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "unlimited", "0", "B"})
 }
 
 func TestServiceAccountCreatedAsATableEndsWithItsKeyAloneAndNotesItOnStderr(t *testing.T) {
 	op := newOperator(t)
-	orgID := op.newOrganisation(t)
+	orgID := op.newOrganization(t)
 
 	out := op.succeed(t, "service-accounts", "create", orgID, "pipeline")
 
@@ -290,7 +290,7 @@ func (closedWriter) Write([]byte) (int, error) { return 0, os.ErrClosed }
 
 func TestCreatedServiceAccountKeyReachesStdoutEvenWhenStderrFails(t *testing.T) {
 	op := newOperator(t)
-	orgID := op.newOrganisation(t)
+	orgID := op.newOrganization(t)
 	var stdout bytes.Buffer
 
 	err := cmd.Run(t.Context(), []string{"service-accounts", "create", orgID, "pipeline"}, op.home, &stdout, closedWriter{})
@@ -304,9 +304,9 @@ func TestCreatedServiceAccountKeyReachesStdoutEvenWhenStderrFails(t *testing.T) 
 	}
 }
 
-func TestOrganisationWithNoServiceAccountListsOnlyTheHeaderOrAnEmptyArray(t *testing.T) {
+func TestOrganizationWithNoServiceAccountListsOnlyTheHeaderOrAnEmptyArray(t *testing.T) {
 	op := newOperator(t)
-	orgID := op.newOrganisation(t)
+	orgID := op.newOrganization(t)
 
 	rows := table(op.succeed(t, "service-accounts", "list", orgID).stdout)
 	asJSON := op.succeed(t, "--json", "service-accounts", "list", orgID).stdout
@@ -324,9 +324,9 @@ func TestServerRefusalReachesTheOperatorAsItsMessage(t *testing.T) {
 		args []string
 		want adminclient.Error
 	}{
-		{"unknown organisation", []string{"service-accounts", "list", uuid.NewV7().String()}, adminclient.Error{Status: 404, Message: "organisation not found"}},
-		{"plain-text 404 under an unknown path prefix", []string{"--profile", "prefixed", "organisations", "list"}, adminclient.Error{Status: 404, Message: "Not Found"}},
-		{"redirect not followed", []string{"--profile", "unclean", "organisations", "list"}, adminclient.Error{Status: 307, Message: "Temporary Redirect"}},
+		{"unknown organization", []string{"service-accounts", "list", uuid.NewV7().String()}, adminclient.Error{Status: 404, Message: "organization not found"}},
+		{"plain-text 404 under an unknown path prefix", []string{"--profile", "prefixed", "organizations", "list"}, adminclient.Error{Status: 404, Message: "Not Found"}},
+		{"redirect not followed", []string{"--profile", "unclean", "organizations", "list"}, adminclient.Error{Status: 307, Message: "Temporary Redirect"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -340,9 +340,9 @@ func TestServerRefusalReachesTheOperatorAsItsMessage(t *testing.T) {
 	}
 }
 
-func TestLibraryServiceAccountsCarryTheirOrganisation(t *testing.T) {
+func TestLibraryServiceAccountsCarryTheirOrganization(t *testing.T) {
 	op := newOperator(t)
-	orgID := op.newOrganisation(t)
+	orgID := op.newOrganization(t)
 	dir := filepath.Join(op.home, "primary")
 	client, err := adminclient.New(adminclient.Config{URL: op.url, CertFile: filepath.Join(dir, "client.pem"), KeyFile: filepath.Join(dir, "client.key"), CAFile: filepath.Join(dir, "ca.pem")})
 	if err != nil {
@@ -358,7 +358,7 @@ func TestLibraryServiceAccountsCarryTheirOrganisation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantEqual(t, []string{created.OrganisationID, listed[0].OrganisationID}, []string{orgID, orgID})
+	wantEqual(t, []string{created.OrganizationID, listed[0].OrganizationID}, []string{orgID, orgID})
 }
 
 func TestProfileFlagWinsOverABrokenDefault(t *testing.T) {
@@ -368,7 +368,7 @@ func TestProfileFlagWinsOverABrokenDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := runCLI(t, op.home, "--profile", "good", "organisations", "list")
+	out := runCLI(t, op.home, "--profile", "good", "organizations", "list")
 
 	if out.err != nil {
 		t.Fatalf("error = %v, want the good profile used", out.err)
@@ -383,9 +383,9 @@ func TestProfilesUseSwitchesTheDefaultProfile(t *testing.T) {
 	}
 
 	wantEqual(t, op.succeed(t, "profiles", "use", broken), output{})
-	toBroken := runCLI(t, op.home, "organisations", "list")
+	toBroken := runCLI(t, op.home, "organizations", "list")
 	op.succeed(t, "profiles", "use", "primary")
-	op.succeed(t, "organisations", "list")
+	op.succeed(t, "organizations", "list")
 
 	if toBroken.err == nil || !strings.Contains(toBroken.err.Error(), `"broken"`) {
 		t.Fatalf("error = %v, want the broken default named", toBroken.err)
@@ -412,19 +412,19 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 		want []string
 	}{
 		{"empty argument", "", []string{"service-accounts", "list", ""}, []string{"<org_id>: empty"}},
-		{"empty profile flag", "", []string{"--profile", "", "organisations", "list"}, []string{"--profile: empty"}},
+		{"empty profile flag", "", []string{"--profile", "", "organizations", "list"}, []string{"--profile: empty"}},
 		{"non-numeric file size cap", "", []string{"limits", "set", "x", "--file-size", "12x"}, []string{`"12x"`, "--file-size"}},
 		{"no limit given", "", []string{"limits", "set", "x"}, []string{"--file-size", "--storage", "--download"}},
-		{"limits of an unknown organisation", "", []string{"limits", "show", uuid.NewV7().String()}, []string{"organisation not found"}},
-		{"limits of a malformed organisation id", "", []string{"limits", "show", "not-a-uuid"}, []string{"organisation not found"}},
-		{"unknown profile", "", []string{"--profile", "ghost", "organisations", "list"}, []string{filepath.Join(op.home, "ghost", "url")}},
-		{"missing certificate file", "", []string{"--profile", "missing-cert", "organisations", "list"}, []string{"missing-cert", missingCert}},
-		{"URL not https", "", []string{"--profile", op.writeProfile(t, "plain-url", plainURL, op.client, op.ca), "organisations", "list"}, []string{plainURL, "https"}},
-		{"URL with a query", "", []string{"--profile", op.writeProfile(t, "query-url", op.url+"?x=1", op.client, op.ca), "organisations", "list"}, []string{op.url + "?x=1"}},
-		{"client certificate lacking an ML-DSA key", "", []string{"--profile", op.writeProfile(t, "classical-client", op.url, classical, op.ca), "organisations", "list"}, []string{"client.pem", "ML-DSA"}},
-		{"CA file certificate lacking an ML-DSA key", "", []string{"--profile", op.writeProfile(t, "mixed-ca", op.url, op.client, op.ca, newCA(t, ecdsaKey(t))), "organisations", "list"}, []string{"ca.pem", "ML-DSA"}},
-		{"no default profile", noDefault, []string{"organisations", "list"}, []string{noDefault, "profiles use"}},
-		{". as a profile name", "", []string{"--profile", ".", "organisations", "list"}, []string{`invalid profile name "."`}},
+		{"limits of an unknown organization", "", []string{"limits", "show", uuid.NewV7().String()}, []string{"organization not found"}},
+		{"limits of a malformed organization id", "", []string{"limits", "show", "not-a-uuid"}, []string{"organization not found"}},
+		{"unknown profile", "", []string{"--profile", "ghost", "organizations", "list"}, []string{filepath.Join(op.home, "ghost", "url")}},
+		{"missing certificate file", "", []string{"--profile", "missing-cert", "organizations", "list"}, []string{"missing-cert", missingCert}},
+		{"URL not https", "", []string{"--profile", op.writeProfile(t, "plain-url", plainURL, op.client, op.ca), "organizations", "list"}, []string{plainURL, "https"}},
+		{"URL with a query", "", []string{"--profile", op.writeProfile(t, "query-url", op.url+"?x=1", op.client, op.ca), "organizations", "list"}, []string{op.url + "?x=1"}},
+		{"client certificate lacking an ML-DSA key", "", []string{"--profile", op.writeProfile(t, "classical-client", op.url, classical, op.ca), "organizations", "list"}, []string{"client.pem", "ML-DSA"}},
+		{"CA file certificate lacking an ML-DSA key", "", []string{"--profile", op.writeProfile(t, "mixed-ca", op.url, op.client, op.ca, newCA(t, ecdsaKey(t))), "organizations", "list"}, []string{"ca.pem", "ML-DSA"}},
+		{"no default profile", noDefault, []string{"organizations", "list"}, []string{noDefault, "profiles use"}},
+		{". as a profile name", "", []string{"--profile", ".", "organizations", "list"}, []string{`invalid profile name "."`}},
 		{"profiles use of an unknown profile", "", []string{"profiles", "use", "ghost"}, []string{filepath.Join(op.home, "ghost", "url")}},
 		{"profiles use while _default is a folder", defaultFolder.home, []string{"profiles", "use", "primary"}, []string{filepath.Join(defaultFolder.home, "_default")}},
 	}
@@ -468,5 +468,5 @@ func TestProfileIssuedByKouadmCertsReachesAServerUsingItsCertificates(t *testing
 	server := startServer(t, cfg)
 	op.succeed(t, "certs", "profile", caDir, "issued", strings.Replace(server.URL, "127.0.0.1", "localhost", 1))
 
-	op.succeed(t, "--profile", "issued", "organisations", "list")
+	op.succeed(t, "--profile", "issued", "organizations", "list")
 }

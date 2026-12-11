@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/server/common/links"
 )
 
@@ -53,14 +53,14 @@ func downloadedBytes(t *testing.T, tally *downloadTally, orgID string, month tim
 }
 
 func thisMonth() time.Time {
-	return organisation.MonthOf(time.Now())
+	return organization.MonthOf(time.Now())
 }
 
 func wantDownloadLimitRefusal(t *testing.T, res response, limit, downloaded int64) {
 	t.Helper()
 	wantRefusal(t, res, http.StatusTooManyRequests, fmt.Sprintf("monthly download limit reached: limit of %d bytes, %d downloaded", limit, downloaded))
 	now := time.Now()
-	want := organisation.MonthOf(now).AddDate(0, 1, 0).Sub(now).Seconds()
+	want := organization.MonthOf(now).AddDate(0, 1, 0).Sub(now).Seconds()
 	if got, err := strconv.ParseFloat(res.header.Get("Retry-After"), 64); err != nil || got < want-1 || got > want+1 {
 		t.Fatalf("Retry-After = %q, want the %.0f seconds until next UTC month", res.header.Get("Retry-After"), want)
 	}
@@ -146,7 +146,7 @@ func TestANewDownloadAtTheMonthlyLimitIsRefused(t *testing.T) {
 	server, org := newServer(t), newTenant(t)
 	archive := newArchive()
 	link := downloadLink(server, org, storedBuild(t, org, archive))
-	patchOrganisation(t, org, organisation.Patch{DownloadLimit: new(sizeOf(archive))})
+	patchOrganization(t, org, organization.Patch{DownloadLimit: new(sizeOf(archive))})
 	wantStatus(t, get(t, link), http.StatusOK)
 	downloadedBytes(t, testDevices.tally, org.id, thisMonth())
 
@@ -159,7 +159,7 @@ func TestBytesNotYetFlushedCountTowardTheLimit(t *testing.T) {
 	server, org := serverCounting(t, newDownloadTally(time.Now), idleTimeout), newTenant(t)
 	archive := newArchive()
 	link := downloadLink(server, org, storedBuild(t, org, archive))
-	patchOrganisation(t, org, organisation.Patch{DownloadLimit: new(sizeOf(archive))})
+	patchOrganization(t, org, organization.Patch{DownloadLimit: new(sizeOf(archive))})
 	wantStatus(t, get(t, link), http.StatusOK)
 
 	res := get(t, link)
@@ -170,7 +170,7 @@ func TestBytesNotYetFlushedCountTowardTheLimit(t *testing.T) {
 func TestAtTheLimitOnlyRequestsThatWouldSendBytesAreRefused(t *testing.T) {
 	server, org := newServer(t), newTenant(t)
 	s := storedBuild(t, org, newArchive())
-	patchOrganisation(t, org, organisation.Patch{DownloadLimit: new(int64(0))})
+	patchOrganization(t, org, organization.Patch{DownloadLimit: new(int64(0))})
 	tests := []struct {
 		name   string
 		method string
@@ -201,7 +201,7 @@ func TestAtTheLimitOnlyRequestsThatWouldSendBytesAreRefused(t *testing.T) {
 func TestALimitOfZeroRefusesTheFirstDownload(t *testing.T) {
 	server, org := newServer(t), newTenant(t)
 	link := downloadLink(server, org, storedBuild(t, org, newArchive()))
-	patchOrganisation(t, org, organisation.Patch{DownloadLimit: new(int64(0))})
+	patchOrganization(t, org, organization.Patch{DownloadLimit: new(int64(0))})
 
 	res := get(t, link)
 
@@ -212,7 +212,7 @@ func TestADownloadStartedUnderTheLimitFinishesPastIt(t *testing.T) {
 	server, org := newServer(t), newTenant(t)
 	archive := newArchive()
 	link := downloadLink(server, org, storedBuild(t, org, archive))
-	patchOrganisation(t, org, organisation.Patch{DownloadLimit: new(int64(1))})
+	patchOrganization(t, org, organization.Patch{DownloadLimit: new(int64(1))})
 
 	res := get(t, link)
 
@@ -230,7 +230,7 @@ func TestBytesOfAnEarlierMonthStayOnThatMonth(t *testing.T) {
 
 	wantStatus(t, get(t, downloadLink(marchServer, org, storedBuild(t, org, archive))), http.StatusOK)
 
-	got := []int64{downloadedBytes(t, earlier, org.id, organisation.MonthOf(march)), downloadedBytes(t, earlier, org.id, thisMonth())}
+	got := []int64{downloadedBytes(t, earlier, org.id, organization.MonthOf(march)), downloadedBytes(t, earlier, org.id, thisMonth())}
 	if want := []int64{sizeOf(archive), 0}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("march, this month = %v, want %v", got, want)
 	}
@@ -290,7 +290,7 @@ func TestADownloadRefusedAtTheLimitReadsNoStoredObject(t *testing.T) {
 	cfg.Storage = storage
 	server, org := serverWith(t, cfg, newDownloadTally(time.Now), idleTimeout), newTenant(t)
 	link := downloadLink(server, org, storedBuild(t, org, newArchive()))
-	patchOrganisation(t, org, organisation.Patch{DownloadLimit: new(int64(0))})
+	patchOrganization(t, org, organization.Patch{DownloadLimit: new(int64(0))})
 
 	res := get(t, link)
 

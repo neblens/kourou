@@ -40,7 +40,7 @@ func TestClientRefusesAClassicalServer(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err = client.Organisations(t.Context())
+			_, err = client.Organizations(t.Context())
 
 			if _, answered := errors.AsType[*adminclient.Error](err); err == nil || answered || !strings.Contains(err.Error(), server.URL) {
 				t.Fatalf("error = %v, want a refused handshake naming %s", err, server.URL)

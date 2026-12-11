@@ -268,12 +268,12 @@ func TestCreatingAVersionOrBuildUnderAMissingParentIsNotFound(t *testing.T) {
 		path string
 		body map[string]any
 	}{
-		{"version on another organisation's model", "/v1/models/" + foreignModel + "/versions", version},
+		{"version on another organization's model", "/v1/models/" + foreignModel + "/versions", version},
 		{"version on an unknown model", "/v1/models/" + uuid.NewV7().String() + "/versions", version},
 		{"version on a deleted model", "/v1/models/" + deletedModel + "/versions", version},
 		{"version on a malformed model", "/v1/models/not-a-uuid/versions", version},
 		{"build on another model's version", "/v1/models/" + modelID + "/versions/" + otherModelsVersion.ID + "/builds", buildRequest(newArchive())},
-		{"build on another organisation's version", "/v1/models/" + foreignModel + "/versions/" + foreignVersion.ID + "/builds", buildRequest(newArchive())},
+		{"build on another organization's version", "/v1/models/" + foreignModel + "/versions/" + foreignVersion.ID + "/builds", buildRequest(newArchive())},
 		{"build on a malformed version", "/v1/models/" + modelID + "/versions/not-a-uuid/builds", buildRequest(newArchive())},
 	}
 	for _, tt := range tests {
@@ -285,7 +285,7 @@ func TestCreatingAVersionOrBuildUnderAMissingParentIsNotFound(t *testing.T) {
 	}
 }
 
-func TestOtherOrganisationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
+func TestOtherOrganizationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)
 	modelID := newModel(t, server, owner.key, "detector")
@@ -317,18 +317,18 @@ func TestOtherOrganisationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t
 		{"cancel the upload of", http.MethodDelete, pendingBuild.ID, "/upload"},
 	} {
 		buildAnswers = append(buildAnswers,
-			answer{route.name + " another organisation's build", other.key, route.method, builds + route.id + route.suffix, "/v1/models/" + missing + "/versions/" + missing + "/builds/" + missing + route.suffix},
+			answer{route.name + " another organization's build", other.key, route.method, builds + route.id + route.suffix, "/v1/models/" + missing + "/versions/" + missing + "/builds/" + missing + route.suffix},
 			answer{route.name + " a build under another version", owner.key, route.method, "/v1/models/" + modelID + "/versions/" + sibling.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
 			answer{route.name + " a build under another model", owner.key, route.method, "/v1/models/" + otherModelID + "/versions/" + stored.ID + "/builds/" + route.id + route.suffix, missingBuilds + route.suffix},
 			answer{route.name + " a malformed build", owner.key, route.method, builds + "not-a-uuid" + route.suffix, missingBuilds + route.suffix},
 		)
 	}
 	tests := append([]answer{
-		{"read another organisation's model", other.key, http.MethodGet, "/v1/models/" + modelID, "/v1/models/" + missing},
+		{"read another organization's model", other.key, http.MethodGet, "/v1/models/" + modelID, "/v1/models/" + missing},
 		{"read a malformed model", owner.key, http.MethodGet, "/v1/models/not-a-uuid", "/v1/models/" + missing},
-		{"list another organisation's versions", other.key, http.MethodGet, "/v1/models/" + modelID + "/versions", "/v1/models/" + missing + "/versions"},
-		{"read another organisation's version", other.key, http.MethodGet, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
-		{"delete another organisation's version", other.key, http.MethodDelete, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
+		{"list another organization's versions", other.key, http.MethodGet, "/v1/models/" + modelID + "/versions", "/v1/models/" + missing + "/versions"},
+		{"read another organization's version", other.key, http.MethodGet, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
+		{"delete another organization's version", other.key, http.MethodDelete, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
 		{"list the versions of a malformed model", owner.key, http.MethodGet, "/v1/models/not-a-uuid/versions", "/v1/models/" + missing + "/versions"},
 		{"read a malformed version", owner.key, http.MethodGet, "/v1/models/" + modelID + "/versions/not-a-uuid", "/v1/models/" + modelID + "/versions/" + missing},
 		{"delete a malformed version", owner.key, http.MethodDelete, "/v1/models/" + modelID + "/versions/not-a-uuid", "/v1/models/" + modelID + "/versions/" + missing},

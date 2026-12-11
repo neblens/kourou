@@ -27,7 +27,7 @@ var ErrInvalid = errors.New("invalid or expired link")
 
 type Link struct {
 	Purpose          Purpose
-	OrganisationID   string
+	OrganizationID   string
 	ServiceAccountID string
 	File             model.FileRef
 	ExpiresAt        time.Time
@@ -58,7 +58,7 @@ func (s Signer) URL(base string, l Link) string {
 		panic("sign link: " + err.Error())
 	}
 	query := url.Values{
-		"org":       {l.OrganisationID},
+		"org":       {l.OrganizationID},
 		"account":   {l.ServiceAccountID},
 		"expires":   {strconv.FormatInt(l.ExpiresAt.Unix(), 10)},
 		"signature": {base64.RawURLEncoding.EncodeToString(signature)},
@@ -67,8 +67,8 @@ func (s Signer) URL(base string, l Link) string {
 }
 
 func (v Verifier) verify(purpose Purpose, f model.FileRef, query url.Values, now time.Time) (Link, error) {
-	l := Link{Purpose: purpose, OrganisationID: query.Get("org"), ServiceAccountID: query.Get("account"), File: f}
-	for _, id := range []string{l.OrganisationID, l.ServiceAccountID, f.ModelID, f.VersionID, f.BuildID} {
+	l := Link{Purpose: purpose, OrganizationID: query.Get("org"), ServiceAccountID: query.Get("account"), File: f}
+	for _, id := range []string{l.OrganizationID, l.ServiceAccountID, f.ModelID, f.VersionID, f.BuildID} {
 		if !model.ValidID(id) {
 			return Link{}, ErrInvalid
 		}
@@ -101,5 +101,5 @@ func (v Verifier) Check(ctx context.Context, purpose Purpose, f model.FileRef, q
 }
 
 func (l Link) message() []byte {
-	return []byte(strings.Join([]string{messagePrefix, string(l.Purpose), l.OrganisationID, l.ServiceAccountID, l.File.ModelID, l.File.VersionID, l.File.BuildID, strconv.FormatInt(l.ExpiresAt.Unix(), 10)}, "\n"))
+	return []byte(strings.Join([]string{messagePrefix, string(l.Purpose), l.OrganizationID, l.ServiceAccountID, l.File.ModelID, l.File.VersionID, l.File.BuildID, strconv.FormatInt(l.ExpiresAt.Unix(), 10)}, "\n"))
 }

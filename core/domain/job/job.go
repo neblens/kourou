@@ -21,12 +21,12 @@ const (
 	firstRetryDelay = 10 * time.Second
 	maxRetryDelay   = 24 * time.Hour
 
-	MaxRunningPerOrganisation = 2
+	MaxRunningPerOrganization = 2
 )
 
 type Job struct {
 	ID             string
-	OrganisationID string
+	OrganizationID string
 	Kind           string
 	Payload        json.RawMessage
 	Attempts       int
@@ -80,7 +80,7 @@ func Drain(ctx context.Context, logs log.LoggerProvider, queue Queue, lease time
 }
 
 func fail(ctx context.Context, logger log.Logger, queue Queue, j Job, cause error) error {
-	attrs := []attribute.KeyValue{attribute.String("id", j.ID), attribute.String("kind", j.Kind), attribute.String("organisation", j.OrganisationID), attribute.Int("attempts", j.Attempts), telemetry.ErrorAttr(cause)}
+	attrs := []attribute.KeyValue{attribute.String("id", j.ID), attribute.String("kind", j.Kind), attribute.String("organization", j.OrganizationID), attribute.Int("attempts", j.Attempts), telemetry.ErrorAttr(cause)}
 	if errors.Is(cause, ErrGaveUp) {
 		telemetry.Warn(ctx, logger, "job dropped", attrs...)
 		return queue.Done(ctx, j.ID)

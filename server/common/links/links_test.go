@@ -35,7 +35,7 @@ func newID() string {
 func newLink(purpose Purpose) Link {
 	return Link{
 		Purpose:          purpose,
-		OrganisationID:   newID(),
+		OrganizationID:   newID(),
 		ServiceAccountID: newID(),
 		File:             model.FileRef{ModelID: newID(), VersionID: newID(), BuildID: newID()},
 		ExpiresAt:        time.Now().Add(time.Hour).Truncate(time.Second).UTC(),
@@ -111,7 +111,7 @@ func TestALinkWithAnyPartAlteredIsInvalid(t *testing.T) {
 		name string
 		link signed
 	}{
-		{"organisation", link.with("org", other)},
+		{"organization", link.with("org", other)},
 		{"service account", link.with("account", other)},
 		{"model", link.withFile(model.FileRef{ModelID: other, VersionID: l.File.VersionID, BuildID: l.File.BuildID})},
 		{"version", link.withFile(model.FileRef{ModelID: l.File.ModelID, VersionID: other, BuildID: l.File.BuildID})},
@@ -119,7 +119,7 @@ func TestALinkWithAnyPartAlteredIsInvalid(t *testing.T) {
 		{"expiry", link.with("expires", strconv.FormatInt(l.ExpiresAt.Add(time.Hour).Unix(), 10))},
 		{"signature", link.with("signature", strings.Repeat("A", len(link.query.Get("signature"))))},
 		{"hex HMAC signature of the former format", link.with("signature", strings.Repeat("0", 64))},
-		{"organisation shifted into the model ID", link.with("org", "").withFile(model.FileRef{ModelID: l.OrganisationID + "/" + l.File.ModelID, VersionID: l.File.VersionID, BuildID: l.File.BuildID})},
+		{"organization shifted into the model ID", link.with("org", "").withFile(model.FileRef{ModelID: l.OrganizationID + "/" + l.File.ModelID, VersionID: l.File.VersionID, BuildID: l.File.BuildID})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -163,7 +163,7 @@ func TestALinkNamingANonCanonicalIDIsInvalidEvenWithAValidSignature(t *testing.T
 		name  string
 		alter func(l *Link)
 	}{
-		{"uppercase organisation", func(l *Link) { l.OrganisationID = strings.ToUpper(l.OrganisationID) }},
+		{"uppercase organization", func(l *Link) { l.OrganizationID = strings.ToUpper(l.OrganizationID) }},
 		{"braced service account", func(l *Link) { l.ServiceAccountID = "{" + l.ServiceAccountID + "}" }},
 		{"model without dashes", func(l *Link) { l.File.ModelID = strings.ReplaceAll(l.File.ModelID, "-", "") }},
 		{"empty version", func(l *Link) { l.File.VersionID = "" }},

@@ -24,7 +24,7 @@ func (m routes) startBuildUpload(w http.ResponseWriter, r *http.Request, s servi
 		return err
 	}
 	b := model.Build{Runtime: req.Runtime, Quantization: req.Quantization, SHA256: req.SHA256, Size: req.Size}
-	started, err := model.StartBuildUpload(r.Context(), m.Logs, m.Models, m.Storage, s.OrganisationID, fileRef(r), b, m.fileCap(s), s.StorageLimit, req.UploadLifetime)
+	started, err := model.StartBuildUpload(r.Context(), m.Logs, m.Models, m.Storage, s.OrganizationID, fileRef(r), b, m.fileCap(s), s.StorageLimit, req.UploadLifetime)
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func (m routes) createDownloadLink(w http.ResponseWriter, r *http.Request, s ser
 		return err
 	}
 	f := fileRef(r)
-	if err := model.CheckDownloadLink(r.Context(), m.Models, s.OrganisationID, f, req.Lifetime); err != nil {
+	if err := model.CheckDownloadLink(r.Context(), m.Models, s.OrganizationID, f, req.Lifetime); err != nil {
 		return err
 	}
 	web.WriteJSON(w, r, http.StatusCreated, m.downloadLink(s, f, time.Duration(req.Lifetime)*time.Second))
@@ -50,7 +50,7 @@ func (m routes) createDownloadLink(w http.ResponseWriter, r *http.Request, s ser
 }
 
 func (m routes) deleteBuild(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	if err := model.DeleteBuild(r.Context(), m.Models, s.OrganisationID, fileRef(r)); err != nil {
+	if err := model.DeleteBuild(r.Context(), m.Models, s.OrganizationID, fileRef(r)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

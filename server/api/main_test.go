@@ -30,7 +30,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -227,11 +227,11 @@ func uniqueName() string {
 func newTenant(t *testing.T) tenant {
 	t.Helper()
 	ctx := context.Background()
-	org, err := testOwner.Organisations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
+	org, err := testOwner.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s3test.CleanupOrganisation(t, org.ID)
+	s3test.CleanupOrganization(t, org.ID)
 	serviceAccount, key, err := serviceaccount.Register(ctx, testOwner.ServiceAccounts(), org.ID, "pipeline")
 	if err != nil {
 		t.Fatal(err)
@@ -239,9 +239,9 @@ func newTenant(t *testing.T) tenant {
 	return tenant{id: org.ID, key: key, serviceAccountID: serviceAccount.ID}
 }
 
-func patchOrganisation(t *testing.T, org tenant, p organisation.Patch) {
+func patchOrganization(t *testing.T, org tenant, p organization.Patch) {
 	t.Helper()
-	if _, err := testOwner.Organisations().Update(context.Background(), org.id, p); err != nil {
+	if _, err := testOwner.Organizations().Update(context.Background(), org.id, p); err != nil {
 		t.Fatal(err)
 	}
 }

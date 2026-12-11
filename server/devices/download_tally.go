@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 // shortcut: a crash loses the bytes counted since the last flush, at most one flush interval, write each download through once billing needs exact totals.
@@ -22,11 +22,11 @@ func newDownloadTally(now func() time.Time) *downloadTally {
 	return &downloadTally{now: now, bytes: map[model.MonthlyDownload]int64{}}
 }
 
-func (t *downloadTally) add(organisationID string, n int) {
+func (t *downloadTally) add(organizationID string, n int) {
 	if n == 0 {
 		return
 	}
-	d := model.MonthlyDownload{OrganisationID: organisationID, Month: organisation.MonthOf(t.now())}
+	d := model.MonthlyDownload{OrganizationID: organizationID, Month: organization.MonthOf(t.now())}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.bytes[d] += int64(n)

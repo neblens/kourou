@@ -15,7 +15,7 @@ var (
 	ErrChecksumMismatch = errors.New("checksum mismatch, upload refused as damaged")
 	ErrInvalidUpload    = errors.New("invalid upload")
 	ErrTooLarge         = errors.New("file too large")
-	ErrCancelled        = errors.New("upload cancelled")
+	ErrCanceled         = errors.New("upload canceled")
 	ErrWrongOffset      = errors.New("wrong offset")
 	ErrUploadGone       = errors.New("storage upload gone")
 	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
@@ -53,32 +53,32 @@ type File struct {
 }
 
 type Repository interface {
-	CreateModel(ctx context.Context, organisationID, name, slug string, builds []DeclaredBuild) (Model, error)
-	Model(ctx context.Context, organisationID, modelID string) (Model, error)
-	DeclaredBuilds(ctx context.Context, organisationID, modelID string) ([]DeclaredBuild, error)
-	ListModels(ctx context.Context, organisationID string, tag Tag) ([]Model, error)
-	SetTag(ctx context.Context, organisationID, modelID string, t Tag, limit int) error
-	RemoveTag(ctx context.Context, organisationID, modelID, key string) error
-	KeyStorage(ctx context.Context, organisationID, key string) (KeyStorage, error)
-	TagStorage(ctx context.Context, organisationID string, t Tag) ([]ModelUsage, int64, error)
-	SetTagLimit(ctx context.Context, organisationID string, t Tag, limit int64, maxLimits int) error
-	CheckTagLimits(ctx context.Context, organisationID, modelID string, size int64) error
-	UsedStorage(ctx context.Context, organisationID string) (int64, error)
-	ListVersions(ctx context.Context, organisationID, modelID string) ([]Version, error)
-	Version(ctx context.Context, organisationID, modelID, versionID string) (VersionDetail, error)
-	CreateVersion(ctx context.Context, organisationID, modelID string, v Version) (Version, error)
-	CreateBuild(ctx context.Context, organisationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload, storageLimit int64) error
+	CreateModel(ctx context.Context, organizationID, name, slug string, builds []DeclaredBuild) (Model, error)
+	Model(ctx context.Context, organizationID, modelID string) (Model, error)
+	DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]DeclaredBuild, error)
+	ListModels(ctx context.Context, organizationID string, tag Tag) ([]Model, error)
+	SetTag(ctx context.Context, organizationID, modelID string, t Tag, limit int) error
+	RemoveTag(ctx context.Context, organizationID, modelID, key string) error
+	KeyStorage(ctx context.Context, organizationID, key string) (KeyStorage, error)
+	TagStorage(ctx context.Context, organizationID string, t Tag) ([]ModelUsage, int64, error)
+	SetTagLimit(ctx context.Context, organizationID string, t Tag, limit int64, maxLimits int) error
+	CheckTagLimits(ctx context.Context, organizationID, modelID string, size int64) error
+	UsedStorage(ctx context.Context, organizationID string) (int64, error)
+	ListVersions(ctx context.Context, organizationID, modelID string) ([]Version, error)
+	Version(ctx context.Context, organizationID, modelID, versionID string) (VersionDetail, error)
+	CreateVersion(ctx context.Context, organizationID, modelID string, v Version) (Version, error)
+	CreateBuild(ctx context.Context, organizationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload, storageLimit int64) error
 	BuildReader
 	PendingFile(ctx context.Context, f FileRef) (PendingFile, error)
 	Upload(ctx context.Context, f FileRef) (Upload, error)
 	SaveProgress(ctx context.Context, f FileRef, from int64, u Upload) error
 	StoreBuild(ctx context.Context, f FileRef, size int64, object string) (Build, error)
-	UploadStatus(ctx context.Context, organisationID string, f FileRef) (UploadStatus, error)
+	UploadStatus(ctx context.Context, organizationID string, f FileRef) (UploadStatus, error)
 	CancelUpload(ctx context.Context, f FileRef) error
 	CancelExpired(ctx context.Context, now time.Time) error
-	DeleteVersion(ctx context.Context, organisationID, modelID, versionID string) error
-	DeleteBuild(ctx context.Context, organisationID string, f FileRef) error
-	DeleteModel(ctx context.Context, organisationID, modelID string) error
+	DeleteVersion(ctx context.Context, organizationID, modelID, versionID string) error
+	DeleteBuild(ctx context.Context, organizationID string, f FileRef) error
+	DeleteModel(ctx context.Context, organizationID, modelID string) error
 }
 
 type Storage interface {
@@ -90,7 +90,7 @@ type Storage interface {
 	Delete(ctx context.Context, keys ...string) error
 }
 
-func CreateModel(ctx context.Context, repo Repository, organisationID, name string, builds []DeclaredBuild) (Model, error) {
+func CreateModel(ctx context.Context, repo Repository, organizationID, name string, builds []DeclaredBuild) (Model, error) {
 	name = strings.TrimSpace(name)
 	slug, err := modelSlug(name)
 	if err != nil {
@@ -99,24 +99,24 @@ func CreateModel(ctx context.Context, repo Repository, organisationID, name stri
 	if err := validateBuilds(builds); err != nil {
 		return Model{}, err
 	}
-	return repo.CreateModel(ctx, organisationID, name, slug, builds)
+	return repo.CreateModel(ctx, organizationID, name, slug, builds)
 }
 
-func GetModel(ctx context.Context, repo Repository, organisationID, modelID string) (Model, error) {
+func GetModel(ctx context.Context, repo Repository, organizationID, modelID string) (Model, error) {
 	if !ValidID(modelID) {
 		return Model{}, ErrNotFound
 	}
-	return repo.Model(ctx, organisationID, modelID)
+	return repo.Model(ctx, organizationID, modelID)
 }
 
-func ListVersions(ctx context.Context, repo Repository, organisationID, modelID string) ([]Version, error) {
+func ListVersions(ctx context.Context, repo Repository, organizationID, modelID string) ([]Version, error) {
 	if !ValidID(modelID) {
 		return nil, ErrNotFound
 	}
-	return repo.ListVersions(ctx, organisationID, modelID)
+	return repo.ListVersions(ctx, organizationID, modelID)
 }
 
-func CreateVersion(ctx context.Context, repo Repository, organisationID, modelID, name string) (Version, error) {
+func CreateVersion(ctx context.Context, repo Repository, organizationID, modelID, name string) (Version, error) {
 	if !ValidID(modelID) {
 		return Version{}, ErrNotFound
 	}
@@ -124,19 +124,19 @@ func CreateVersion(ctx context.Context, repo Repository, organisationID, modelID
 	if err := validVersionName(name); err != nil {
 		return Version{}, err
 	}
-	return repo.CreateVersion(ctx, organisationID, modelID, Version{ID: uuid.NewV7().String(), Name: name})
+	return repo.CreateVersion(ctx, organizationID, modelID, Version{ID: uuid.NewV7().String(), Name: name})
 }
 
-func GetVersion(ctx context.Context, repo Repository, organisationID string, f FileRef) (VersionDetail, error) {
+func GetVersion(ctx context.Context, repo Repository, organizationID string, f FileRef) (VersionDetail, error) {
 	if !f.validVersion() {
 		return VersionDetail{}, ErrNotFound
 	}
-	return repo.Version(ctx, organisationID, f.ModelID, f.VersionID)
+	return repo.Version(ctx, organizationID, f.ModelID, f.VersionID)
 }
 
-func DeleteVersion(ctx context.Context, repo Repository, organisationID string, f FileRef) error {
+func DeleteVersion(ctx context.Context, repo Repository, organizationID string, f FileRef) error {
 	if !f.validVersion() {
 		return ErrNotFound
 	}
-	return repo.DeleteVersion(ctx, organisationID, f.ModelID, f.VersionID)
+	return repo.DeleteVersion(ctx, organizationID, f.ModelID, f.VersionID)
 }

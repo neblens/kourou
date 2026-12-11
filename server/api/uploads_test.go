@@ -160,7 +160,7 @@ func TestFileWithAWrongChecksumRestartsFromByteZero(t *testing.T) {
 	wantStatus(t, put(t, server, links.URL, archive), http.StatusCreated)
 }
 
-func TestCancelledUploadRefusesChunksAndLeavesNothingInTheBucket(t *testing.T) {
+func TestCanceledUploadRefusesChunksAndLeavesNothingInTheBucket(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	tg := newTarget(t, server, org)
@@ -170,8 +170,8 @@ func TestCancelledUploadRefusesChunksAndLeavesNothingInTheBucket(t *testing.T) {
 
 	wantStatus(t, call(t, http.MethodDelete, tg.uploadURL(links.ID), org.key, nil), http.StatusNoContent)
 
-	wantCancelled(t, chunk(t, server, links.URL, 5*mib, len(archive), archive[5*mib:]))
-	wantCancelled(t, call(t, http.MethodGet, tg.uploadURL(links.ID), org.key, nil))
+	wantCanceled(t, chunk(t, server, links.URL, 5*mib, len(archive), archive[5*mib:]))
+	wantCanceled(t, call(t, http.MethodGet, tg.uploadURL(links.ID), org.key, nil))
 	drain(t)
 	wantEmptyBucket(t, tg.prefix)
 }
@@ -234,7 +234,7 @@ func TestSweepCancelsOnlyUploadsPastTheirLifetime(t *testing.T) {
 	}
 }
 
-func TestDeclaredSizeOverTheOrganisationCapIsRefused(t *testing.T) {
+func TestDeclaredSizeOverTheOrganizationCapIsRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	tg := newTarget(t, server, org)
@@ -369,7 +369,7 @@ func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) 
 			res := tt.send(links, v)
 			drain(t)
 
-			wantCancelled(t, res)
+			wantCanceled(t, res)
 			wantEmptyBucket(t, tg.prefix)
 		})
 	}
@@ -379,8 +379,8 @@ type staleStatus struct {
 	model.Repository
 }
 
-func (r staleStatus) UploadStatus(ctx context.Context, organisationID string, f model.FileRef) (model.UploadStatus, error) {
-	s, err := r.Repository.UploadStatus(ctx, organisationID, f)
+func (r staleStatus) UploadStatus(ctx context.Context, organizationID string, f model.FileRef) (model.UploadStatus, error) {
+	s, err := r.Repository.UploadStatus(ctx, organizationID, f)
 	s.State = model.StateUploading
 	return s, err
 }
