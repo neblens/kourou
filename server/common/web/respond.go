@@ -28,6 +28,7 @@ var statuses = []struct {
 	{organization.ErrInvalidLimit, http.StatusBadRequest},
 	{organization.ErrInvalidMonth, http.StatusBadRequest},
 	{serviceaccount.ErrNotFound, http.StatusNotFound},
+	{serviceaccount.ErrInvalidGrace, http.StatusBadRequest},
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrAlreadyStored, http.StatusConflict},
 	{model.ErrWrongOffset, http.StatusConflict},

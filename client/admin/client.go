@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/organization"
@@ -109,6 +110,15 @@ func (c *Client) CreateServiceAccount(ctx context.Context, orgID, name string) (
 
 func (c *Client) WithdrawServiceAccount(ctx context.Context, orgID, id string) error {
 	return c.do(ctx, http.MethodDelete, append(serviceAccounts(orgID), id), nil, nil)
+}
+
+func (c *Client) RotateServiceAccountKey(ctx context.Context, orgID, id string, grace time.Duration) (serviceaccount.Registered, error) {
+	var s serviceaccount.Registered
+	if err := c.do(ctx, http.MethodPost, append(serviceAccounts(orgID), id, "key"), map[string]int64{"grace": int64((grace + time.Second - 1) / time.Second)}, &s); err != nil {
+		return serviceaccount.Registered{}, err
+	}
+	s.OrganizationID = orgID
+	return s, nil
 }
 
 func serviceAccounts(orgID string) []string {

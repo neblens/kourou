@@ -19,7 +19,7 @@ The API is the trust boundary: every client uses a service account, and only the
 ## Admin API
 
 - Serve `/admin/` routes only from the admin process, to clients holding a trusted ML-DSA certificate over TLS 1.3 with an ML-KEM key exchange.
-- Return a new service account key once, at registration.
+- Return a new service account key once, at registration or rotation.
 
 ## Input validation
 

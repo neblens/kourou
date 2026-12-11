@@ -155,11 +155,11 @@ func TestRegisteredServiceAccountAnswersItsWholeShape(t *testing.T) {
 	id, _ := got["id"].(string)
 	createdAt, _ := got["created_at"].(string)
 	key, _ := got["key"].(string)
-	want := map[string]any{"id": id, "name": "trainer", "created_at": createdAt, "withdrawn_at": nil, "key": key}
+	want := map[string]any{"id": id, "name": "trainer", "created_at": createdAt, "withdrawn_at": nil, "previous_key_expires_at": nil, "key": key}
 	_, idErr := uuid.Parse(id)
 	_, timeErr := time.Parse(time.RFC3339Nano, createdAt)
 	if !reflect.DeepEqual(got, want) || idErr != nil || timeErr != nil || !strings.HasPrefix(key, "kou_") {
-		t.Fatalf("service account = %v, want a UUID id, the name sent, a creation time, a null withdrawn_at and a kou_ key", got)
+		t.Fatalf("service account = %v, want a UUID id, the name sent, a creation time, a null withdrawn_at and previous_key_expires_at and a kou_ key", got)
 	}
 }
 
@@ -373,6 +373,71 @@ func TestMalformedUsageMonthsAreRefused(t *testing.T) {
 			if reason := decode[struct{ Error string }](t, res).Error; reason != "invalid month: must be YYYY-MM" {
 				t.Fatalf("reason = %q, want the YYYY-MM format named", reason)
 			}
+		})
+	}
+}
+
+func accountsPath(org tenant) string {
+	return "/admin/organizations/" + org.id + "/service-accounts"
+}
+
+func onlyAccount(t *testing.T, admin testAdmin, org tenant) serviceaccount.ServiceAccount {
+	t.Helper()
+	list := decode[[]serviceaccount.ServiceAccount](t, admin.call(t, http.MethodGet, accountsPath(org), nil))
+	if len(list) != 1 {
+		t.Fatalf("service accounts = %+v, want one", list)
+	}
+	return list[0]
+}
+
+func TestRotatingWithNoBodyKeepsTheAccountAndLetsTheOldKeyWorkForAnHour(t *testing.T) {
+	admin := newAdmin(t)
+	org := admin.newTenant(t)
+	before := onlyAccount(t, admin, org)
+
+	res := admin.send(t, http.MethodPost, accountsPath(org)+"/"+before.ID+"/key", nil)
+
+	wantStatus(t, res, http.StatusOK)
+	got := decode[serviceaccount.Registered](t, res)
+	if got.PreviousKeyExpiresAt == nil || time.Until(*got.PreviousKeyExpiresAt).Round(time.Minute) != time.Hour {
+		t.Fatalf("previous_key_expires_at = %v, want about an hour away", got.PreviousKeyExpiresAt)
+	}
+	want := serviceaccount.Registered{ServiceAccount: before, Key: got.Key}
+	want.PreviousKeyExpiresAt = got.PreviousKeyExpiresAt
+	if !reflect.DeepEqual(got, want) || !serviceaccount.ValidKey(got.Key) || got.Key == org.key {
+		t.Fatalf("rotated = %+v, want %+v with a new kou_ key", got, want)
+	}
+	wantEqual(t, onlyAccount(t, admin, org), got.ServiceAccount)
+}
+
+func TestGraceOutsideZeroToSevenDaysIsRefused(t *testing.T) {
+	admin := newAdmin(t)
+	org := admin.newTenant(t)
+
+	res := admin.call(t, http.MethodPost, accountsPath(org)+"/"+onlyAccount(t, admin, org).ID+"/key", map[string]int64{"grace": -1})
+
+	wantStatus(t, res, http.StatusBadRequest)
+	if reason := decode[struct{ Error string }](t, res).Error; reason != "invalid grace: must be 0 to 604800 seconds" {
+		t.Fatalf("reason = %q, want the grace range", reason)
+	}
+}
+
+func TestRotatingAnUnknownAccountIsNotFound(t *testing.T) {
+	admin := newAdmin(t)
+	org := admin.newTenant(t)
+	active := admin.newTenant(t)
+	tests := []struct {
+		name string
+		path string
+	}{
+		{"unknown account", accountsPath(org) + "/" + uuid.NewV7().String()},
+		{"unknown organization", "/admin/organizations/" + uuid.NewV7().String() + "/service-accounts/" + onlyAccount(t, admin, active).ID},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := admin.call(t, http.MethodPost, tt.path+"/key", nil)
+
+			wantStatus(t, res, http.StatusNotFound)
 		})
 	}
 }
