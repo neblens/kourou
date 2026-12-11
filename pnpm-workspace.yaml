@@ -27,3 +27,6 @@ blockExoticSubdeps: true
 allowBuilds: {}
 
 strictDepBuilds: true
+
+overrides:
+  css-what: 8.1.0
