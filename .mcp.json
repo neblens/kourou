@@ -6,6 +6,19 @@
 			"headers": {
 				"Authorization": "Bearer ${CONTEXT7_API_KEY}"
 			}
+		},
+		"playwright": {
+			"command": "pnpm",
+			"args": [
+				"--silent",
+				"exec",
+				"playwright-mcp",
+				"--browser=chromium",
+				"--headless",
+				"--isolated",
+				"--output-dir=/tmp/playwright-mcp",
+				"--allowed-origins=http://localhost:3103;https://www.neblens.com;https://kourou.neblens.com"
+			]
 		}
 	}
 }

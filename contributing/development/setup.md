@@ -30,6 +30,8 @@ In a container created before the docs site existed, run `pnpm install` once aft
 
 If you use Claude Code, export `CONTEXT7_API_KEY` in your host shell profile before opening the container: `.mcp.json` sends it to the Context7 documentation server, whose lookups fail without it.
 
+[`.mcp.json`](../../.mcp.json) also gives Claude Code a headless browser through the Playwright server, so it can check the docs site as a reader sees it. Its list of allowed sites keeps the agent on task but is no security boundary.
+
 ### When a process refuses to start
 
 Each process checks its environment at startup and stops rather than run half-configured, naming the cause. The usual one is a pending migration: run `make migrate-up` after pulling new ones.
