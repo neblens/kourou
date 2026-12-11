@@ -1,0 +1,110 @@
+---
+title: Deploy Kourou in production
+description: Take the quickstart's Docker Compose install to production on one host, with the CA kept elsewhere, private addresses, a proxy and your own settings.
+sidebar:
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+Production changes three things from the [quickstart](/operate/quickstart/): the CA stays off the Docker host, the services API and the admin process listen on a private address, and devices download through a proxy over `https`.
+
+## Before you start
+
+- A Docker host with Docker Compose, on a private network.
+- `kouadm` on the machine that keeps the admin CA, see [Install kouadm](/operate/install-kouadm/).
+- The DNS name or address operators will use to reach the admin process.
+- The public `https` address devices will download from, see [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/).
+
+## Create the install away from the CA
+
+<Steps>
+
+1. On the machine that keeps the CA, create the install's folder with your production addresses:
+
+   ```sh
+   kouadm compose init kourou --ca <ca_dir> \
+     --devices-url https://apis.example.com/kourou/devices \
+     --admin-host kourou-admin.example.com \
+     --operator <name>
+   ```
+
+   - `<ca_dir>` is the folder holding the CA from `kouadm certs ca`, or a new one if you add `--with-ca`.
+   - `--devices-url` is the public devices root that download links point at.
+   - `--admin-host` is the name or address on the admin server certificate, repeated for each one operators use.
+   - `<name>` names your operator profile, which reaches the admin process at `https://kourou-admin.example.com:3102`.
+
+   The folder holds no CA key, so it can leave this machine.
+
+2. Copy the folder to the Docker host, keeping its file modes:
+
+   ```sh
+   rsync -a kourou <docker_host>:
+   ```
+
+   Or, where `rsync` is missing:
+
+   ```sh
+   scp -rp kourou <docker_host>:
+   ```
+
+   `<docker_host>` is the Docker host's address.
+
+</Steps>
+
+## Listen on a private address
+
+The services API and the admin process listen on `127.0.0.1` by default, which only the Docker host reaches.
+To reach them from your private network, add the host's private address to `.env` on the Docker host:
+
+```sh
+cat >> .env <<EOF
+API_ADDRESS=10.0.0.12
+ADMIN_ADDRESS=10.0.0.12
+EOF
+```
+
+[Configuration](/operate/guides/custom-deployment/configuration/#docker-compose) lists every variable the Compose file reads.
+
+## Put a proxy in front
+
+Devices download through a proxy over `https`: [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose) joins it to the install's `kourou` network.
+
+## Set other variables
+
+Put any other [configuration variable](/operate/guides/custom-deployment/configuration/) in a `compose.override.yaml` next to the Compose file, which Compose reads on its own:
+
+```yaml
+services:
+  api:
+    environment:
+      API_MAX_FILE_SIZE: "8589934592"
+```
+
+Keep your changes there, so the Compose file of a new release replaces the old one without losing them.
+
+## Start the install
+
+On the Docker host, in the install's folder, give `secrets` and `storage` to the images' user and start Compose:
+
+```sh
+sudo chown -R 65532:65532 secrets storage
+docker compose up -d
+```
+
+Then check the install from an operator's machine:
+
+```sh
+curl -i https://apis.example.com/kourou/devices/healthz
+kouadm --profile <name> organisations list
+```
+
+The first answers `HTTP/1.1 204 No Content` through your proxy, and the second lists the `default` organization.
+From then on, [monitor the install](/operate/guides/operations/monitor-an-install/) with health probes, logs and traces.
+
+## Next steps
+
+- [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/) to publish the devices API to your devices.
+- [Add an organization](/operate/guides/organizations/add-an-organization/) for each company or team using the install.
+- [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) when a new version ships.
+- [Configuration](/operate/guides/custom-deployment/configuration/) lists every variable you can set in `.env` or `compose.override.yaml`.

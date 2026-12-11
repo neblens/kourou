@@ -7,7 +7,7 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Reads one [model](/use/overview/#concepts) of your organisation, with its tags and the builds it declares.
+Reads one [model](/use/overview/#concepts) of your organization, with its tags and the builds it declares.
 
 ```http
 GET /v1/models/<model_id>
@@ -79,6 +79,6 @@ curl "$KOUROU_URL/v1/models/<model_id>" \
 
 | Status | When                                                                 |
 | ------ | -------------------------------------------------------------------- |
-| `404`  | No model of your organisation has this ID, or it was deleted.        |
+| `404`  | No model of your organization has this ID, or it was deleted.        |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

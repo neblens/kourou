@@ -1,0 +1,115 @@
+---
+title: Quickstart
+description: Run a whole Kourou install on one Docker host with kouadm compose init, and hand a first service account its key.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, Postgres and the three processes run on one Docker host, and a service account key you created reaches the services API.
+
+## Before you start
+
+- A Docker host with Docker Compose and `curl`, that runs `linux/amd64` or `linux/arm64` images.
+- `kouadm` on the same host, see [Install kouadm](/operate/install-kouadm/): its release sets the version of Kourou you run.
+
+## Run an install
+
+<Steps>
+
+1. Create the install's folder, with a new admin CA beside it:
+
+   ```sh
+   kouadm compose init kourou --with-ca --ca ./kourou-ca
+   ```
+
+   ```txt
+   Compose project for Kourou v1.2.0 written to kourou, operator profile admin added.
+   Next:
+     cd kourou
+     sudo chown -R 65532:65532 secrets storage
+     docker compose up -d
+     kouadm --profile admin organisations list
+   ```
+
+   The folder holds the Compose file, a `.env` with a random password for the database owner and for each process, the link key pair and admin certificates in `secrets`, and an empty `storage` folder.
+   `./kourou-ca` keeps the CA key, which never goes to a container, and the `admin` profile reaches the admin process at `https://localhost:3102`.
+
+2. Make the `admin` profile your default:
+
+   ```sh
+   kouadm profiles use admin
+   ```
+
+3. Give `secrets` and `storage` to user and group `65532`, which the images run as:
+
+   ```sh
+   cd kourou
+   sudo chown -R 65532:65532 secrets storage
+   ```
+
+4. Start the install:
+
+   ```sh
+   docker compose up -d
+   ```
+
+   Compose starts Postgres, applies the migrations, creates one database login per process, then starts the services API, the devices API and the admin process.
+   `docker compose ps` then lists `postgres`, `api`, `devices` and `admin` as running.
+
+5. Check that both APIs answer:
+
+   ```sh
+   curl -i http://localhost:3100/healthz
+   curl -i http://localhost:3101/healthz
+   ```
+
+   Each answers `HTTP/1.1 204 No Content`.
+   If one does not, `docker compose logs api` or `docker compose logs devices` says why it refused to start.
+
+6. Check that your profile reaches the admin process, and keep the `default` organization's ID:
+
+   ```sh
+   kouadm organisations list
+   ORG_ID=$(kouadm organisations list | awk '$2 == "default" {print $1}')
+   ```
+
+   ```txt
+   ID                                    NAME     CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+   01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default  2026-12-10T19:17:57Z  default        unlimited      unlimited       0 B
+   ```
+
+   Every install starts with this `default` organization.
+
+7. Create a service account in it, keeping its key, the last line of the output:
+
+   ```sh
+   KOUROU_KEY=$(kouadm service-accounts create "$ORG_ID" quickstart | tail -n 1)
+   ```
+
+   ```txt
+   This key is shown once: store it now.
+   ```
+
+   The warning goes to standard error, so only the table and the key go through the pipe.
+
+8. Call the services API with the key, as the teams calling Kourou will:
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3100/v1/models \
+     -H "Authorization: Bearer $KOUROU_KEY"
+   ```
+
+   The command prints `200`.
+
+</Steps>
+
+When you are done, remove the containers and the database with `docker compose down -v`, then delete the `kourou` and `kourou-ca` folders.
+
+:::caution
+This install keeps its CA on the same host, serves devices over plain `http`, and uses the `default` organization: it is for trying Kourou, not for production.
+:::
+
+## Next steps
+
+- [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) with Docker Compose on one host.
+- [Custom deployment](/operate/guides/custom-deployment/requirements/) to run Kourou another way, such as on Kubernetes.

@@ -1,0 +1,66 @@
+---
+title: Show limits
+description: Show the build file size cap, storage limit and monthly download limit of one organization or every one.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Shows the [limits](/operate/guides/limits/storage-and-download-limits/) of one organization or every one.
+
+```sh
+kouadm limits show [<org_id>]
+```
+
+## Arguments
+
+| Argument or flag | Required | Description                                    |
+| ---------------- | -------- | ---------------------------------------------- |
+| `<org_id>`       | no       | The organization to show, every one if absent. |
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm limits show 01a265dd-36b0-79af-bd8d-f7a44fbad72f
+```
+
+```txt
+ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  default        unlimited      unlimited
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+orgs, err := client.Organisations(ctx)
+```
+
+The Go library returns the limits with each organization, so find the one you need by its `ID`.
+
+</TabItem>
+</Tabs>
+
+## Output
+
+One row per organization, or JSON with `--json`, an object for one organization and an array for every one:
+
+| Column           | JSON field       | Description                                                           |
+| ---------------- | ---------------- | --------------------------------------------------------------------- |
+| `ID`             | `id`             | The organization's ID.                                                |
+| `NAME`           | `name`           | Its name.                                                             |
+| `MAX FILE SIZE`  | `max_file_size`  | Its build file size cap, or `default` (`null`) for the install's cap. |
+| `STORAGE LIMIT`  | `storage_limit`  | Its storage limit, or `unlimited` (`-1`).                             |
+| `DOWNLOAD LIMIT` | `download_limit` | Its monthly download limit, or `unlimited` (`-1`).                    |
+
+## Errors
+
+| Message                  | When                         |
+| ------------------------ | ---------------------------- |
+| `organisation not found` | No organization has this ID. |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

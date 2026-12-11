@@ -3,11 +3,12 @@ title: Overview
 description: What Kourou does for the software that uploads builds and sends them to devices.
 ---
 
-This page is for developers whose training pipeline, fleet platform or site relay calls Kourou.
-It covers what Kourou does for you, how a build reaches a device, and the concepts the rest of the docs use.
-
 Kourou stores your trained models and gets their builds onto your embedded devices, such as cameras, robots and industrial sensors, even over networks that drop.
 You call it over HTTP with a key from your operator, through the `kourou` CLI, the Go SDK or `curl`.
+
+:::caution
+Kourou is in alpha and still in development: while in alpha, a release can make breaking changes to the API, the `kourou` CLI and the Go SDK, so pin the SDK and CLI version you build against.
+:::
 
 ## How a build reaches a device
 
@@ -36,7 +37,7 @@ sequenceDiagram
 
 | Concept         | What it is                                                                                                                                             |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Organisation    | The company or team your models belong to: your key sees only its models.                                                                              |
+| Organization    | The company or team your models belong to: your key sees only its models.                                                                              |
 | Service account | The identity your software calls with: your operator creates it and shows its key once.                                                                |
 | Model           | A trained model, such as "Defect detector", declaring once the runtimes and quantizations it accepts.                                                  |
 | Version         | One trained iteration of a model, such as `1.4.0`, holding at most one build per runtime and quantization.                                             |

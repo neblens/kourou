@@ -1,13 +1,13 @@
 ---
 title: Create a subscription
-description: Subscribe an https URL to a signed notification for every build stored in your organisation.
+description: Subscribe an https URL to a signed notification for every build stored in your organization.
 sidebar:
   order: 1
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Subscribes an `https` URL to a [build stored event](/use/reference/api/subscriptions/build-stored-event/), sent each time a build is stored in your organisation, and returns the secret that signs every delivery.
+Subscribes an `https` URL to a [build stored event](/use/reference/api/subscriptions/build-stored-event/), sent each time a build is stored in your organization, and returns the secret that signs every delivery.
 
 ```http
 POST /v1/subscriptions
@@ -80,6 +80,6 @@ Store `secret` now: Kourou never shows it again, and the only way to get a new o
 
 | Status | When                                                                                     |
 | ------ | ---------------------------------------------------------------------------------------- |
-| `400`  | The URL breaks the rule above, or your organisation already has 10 subscriptions. |
+| `400`  | The URL breaks the rule above, or your organization already has 10 subscriptions. |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

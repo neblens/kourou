@@ -3,9 +3,6 @@ title: API conventions
 description: What every Kourou request sends, and how to read what comes back.
 ---
 
-This page is for developers writing a client against the services API or downloading from the devices API.
-It covers what every request shares: the key, the paths, the errors and the rate limits.
-
 ## Making a request
 
 Send your service account key as a bearer token on every request to the services API:
@@ -37,17 +34,17 @@ Every error except `401` comes back as JSON with one sentence you can log or sho
 | `400`  | A field, name or value breaks a rule                                                                                                             | Fix the request using the sentence                 |
 | `401`  | Your key is missing, wrong or withdrawn, with an empty body                                                                                      | Check the key with your operator                   |
 | `403`  | A link is expired, altered, for another file, of the wrong kind or from a withdrawn account, or you sent a key to the devices API without a link | Ask for a new link                                 |
-| `404`  | The resource does not exist in your organisation                                                                                                 | Check the ID                                       |
+| `404`  | The resource does not exist in your organization                                                                                                 | Check the ID                                       |
 | `409`  | The request clashes with the current state, such as a taken name or a chunk at the wrong offset                                                  | Read the current state, then retry                 |
-| `410`  | The upload was cancelled or its lifetime ended                                                                                                   | Start a new upload                                 |
+| `410`  | The upload was canceled or its lifetime ended                                                                                                    | Start a new upload                                 |
 | `413`  | The file is over the size cap, an upload would pass a storage limit, or a JSON body is over 4 KiB                                                | Send less, or ask your operator for a higher limit |
 | `416`  | A download range falls outside the file                                                                                                          | Request a range within the file's size             |
 | `422`  | The file's SHA-256 does not match the one you declared                                                                                           | Send the file again from byte 0                    |
-| `429`  | You hit a rate limit or your organisation's monthly download limit                                                                               | Wait for `Retry-After` seconds                     |
+| `429`  | You hit a rate limit or your organization's monthly download limit                                                                               | Wait for `Retry-After` seconds                     |
 | `500`  | Kourou failed internally, and the body gives no detail                                                                                           | Retry, then report it with the request ID          |
 | `503`  | Too many uploads are in progress                                                                                                                 | Wait for `Retry-After` seconds                     |
 
-- A resource of another organisation looks exactly like a missing one, so a `404` never reveals what others hold.
+- A resource of another organization looks exactly like a missing one, so a `404` never reveals what others hold.
 - Every response carries a `traceresponse` header: quote its trace ID as the request ID when you report a problem.
 
 ## Rate limits

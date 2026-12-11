@@ -1,0 +1,73 @@
+---
+title: Get the Kourou images
+description: Pull the three images of a release, run them at the same tag, and apply the migrations with the admin image.
+sidebar:
+  order: 2
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will pull the three images of one release and apply its migrations with the admin image.
+
+## Before you start
+
+- A container runtime that runs `linux/amd64` or `linux/arm64` images.
+- A release to run, from the [Kourou releases](https://github.com/neblens/kourou/releases).
+- The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
+
+## Pull and migrate
+
+<Steps>
+
+1. Pull the three images at the release tag:
+
+   ```sh
+   docker pull ghcr.io/neblens/kourou-api:<tag>
+   docker pull ghcr.io/neblens/kourou-devices:<tag>
+   docker pull ghcr.io/neblens/kourou-admin:<tag>
+   ```
+
+   `<tag>` is the release tag, such as `v1.2.0`.
+   Each pull ends with a `Status:` line naming the image and the tag.
+
+2. Apply the release's migrations with the admin image:
+
+   ```sh
+   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate up
+   ```
+
+   When it finishes, a second run answers:
+
+   ```txt
+   no pending migration
+   ```
+
+</Steps>
+
+Run the three images at the same tag, never `latest` in production, since the three processes must always run the same version.
+Pass each its configuration as [environment variables](/operate/guides/custom-deployment/configuration/).
+
+## Images
+
+| Process      | Image                            |
+| ------------ | -------------------------------- |
+| Services API | `ghcr.io/neblens/kourou-api`     |
+| Devices API  | `ghcr.io/neblens/kourou-devices` |
+| Admin        | `ghcr.io/neblens/kourou-admin`   |
+
+- Every image is built for `linux/amd64` and `linux/arm64`.
+- Each image starts its process as the only command, so arguments after the image name go to that process, such as `migrate up` for the admin image.
+- Each process listens on its default port from the [configuration](/operate/guides/custom-deployment/configuration/).
+- The images hold no shell and run as the non-root user and group `65532`, so an `fs` storage directory must be writable by that user.
+
+## Tags
+
+- Every image carries the release tag as published, such as `v1.2.0` or `v1.3.0-rc.1`.
+- `latest` points to the highest stable `vX.Y.Z` release.
+- A prerelease never moves `latest`, and neither does a lower patch release published later.
+- A prerelease switched to a full release moves `latest` to it when it is the highest.
+
+## Next steps
+
+- [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/) the install needs.
+- [Set up the database](/operate/guides/custom-deployment/set-up-the-database/) and its users.

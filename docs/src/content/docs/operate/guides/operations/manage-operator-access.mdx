@@ -1,0 +1,58 @@
+---
+title: Manage operator access
+description: Give another operator a kouadm profile, and cut off an operator's access to the admin process.
+sidebar:
+  order: 2
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will issue a `kouadm` profile for another operator, and cut off an operator's access when they leave.
+
+## Before you start
+
+- The machine that keeps your admin CA, with `kouadm` and the CA folder from [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/).
+- The admin process's URL, as written on its server certificate.
+
+Every operator holds their own client certificate, so each one's access can be cut off without touching the others'.
+
+## Add an operator
+
+<Steps>
+
+1. Issue the new operator's profile into a hand-over folder, rather than into your own profiles:
+
+   ```sh
+   KOUADM_HOME=./handover kouadm certs profile ./admin-ca bob https://kourou-admin.internal:3102
+   ```
+
+   - `bob` is the new profile's name.
+   - `./admin-ca` is the folder holding `ca.pem` and `ca.key`.
+
+   `./handover/bob` now holds the profile.
+
+2. Hand the `bob` folder to its operator over a channel you trust, then delete your copy, since `client.key` is their credential.
+
+3. The new operator copies the folder into their own `$KOUADM_HOME` and makes it their default profile:
+
+   ```sh
+   kouadm profiles use bob
+   ```
+
+   `kouadm organisations list` now answers with every organization.
+
+</Steps>
+
+## Cut off an operator
+
+The admin process reads its certificates at startup only and has no revocation list, so cutting off access means changing the CA it trusts and restarting it.
+
+- To cut off every operator, issue a new CA, a new server certificate and new profiles, as in [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#create-the-admin-certificates), then restart the admin process.
+- To cut off one operator when your `ADMIN_CLIENT_CA` bundle holds several CAs, remove the CA that issued their certificate from the bundle, then restart the admin process.
+
+Certificates last as long as the [client conventions](/operate/reference/client/conventions/#profiles) state, and renewal is not built yet.
+
+## Next steps
+
+- [Client conventions](/operate/reference/client/conventions/) explains what every command shares.
+- [Admin access](/operate/security/admin-access/) explains why the admin process accepts only post-quantum certificates.

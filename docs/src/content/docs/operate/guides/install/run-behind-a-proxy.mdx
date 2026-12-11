@@ -2,12 +2,11 @@
 title: Run Kourou behind a proxy
 description: Publish the services API and the devices API under one host, and keep rate limits per client.
 sidebar:
-  order: 4
+  order: 2
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-This guide is for operators putting Kourou behind a reverse proxy or a load balancer.
 You will publish each API under its own path prefix, make download links point at the public devices API, and keep each client's rate-limit budget its own.
 
 ## Before you start
@@ -15,7 +14,7 @@ You will publish each API under its own path prefix, make download links point a
 - A reverse proxy that terminates TLS for your public host, such as `apis.example.com`.
 - The services API and the devices API running, on ports 3100 and 3101 unless you changed `API_PORT` or `DEVICES_PORT`.
 
-Only the devices API needs to face the public network, see [requirements](/operate/requirements/#network).
+Only the devices API needs to face the public network, see [requirements](/operate/guides/custom-deployment/requirements/#network).
 Keep the admin process off the proxy: it terminates its own mutual TLS, and its health probe is a TCP check on its port, since it has no `/healthz`.
 
 ## Publish the two APIs
@@ -74,7 +73,27 @@ Behind a proxy, every request seems to come from the proxy, so all clients would
 
 From a listed proxy, Kourou takes the client's address as the rightmost `X-Forwarded-For` hop that is not itself a listed proxy, and it ignores the header from any other peer.
 
+## With Docker Compose
+
+A Compose install from `kouadm compose init` already sets `API_DEVICES_URL` from its `--devices-url`.
+Its services API and devices API also join a Docker network named `kourou`, which Postgres and the admin process stay off.
+A proxy run from its own Compose file joins that network and reaches the two APIs by name, as `api:3100` and `devices:3101`:
+
+```yaml
+services:
+  proxy:
+    image: <proxy_image>
+    networks: [kourou]
+
+networks:
+  kourou:
+    external: true
+```
+
+`<proxy_image>` is your reverse proxy, configured as above.
+Set `TRUSTED_PROXIES` in the install's `.env` to the network's range, which `docker network inspect kourou` shows under `Subnet`: it sets both `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`.
+
 ## Next steps
 
-- [Manage organisations](/operate/guides/manage-organisations/) and hand out service accounts.
-- [Configuration](/operate/reference/configuration/) lists every variable named on this page, and the rate syntax.
+- [Add an organization](/operate/guides/organizations/add-an-organization/), or use the `default` one, and set its limits.
+- [Configuration](/operate/guides/custom-deployment/configuration/) lists every variable named on this page, and the rate syntax.

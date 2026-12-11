@@ -104,7 +104,7 @@ Last-Modified: Fri, 11 Dec 2026 10:54:17 GMT
 | `403`  | The link is expired, altered, for another build, an upload link, or from a withdrawn service account, or the request carried a key and no link. | Ask the client that minted it for a new link. |
 | `404`  | The build was deleted.                                                                                                                           | Ask for the build that replaced it.           |
 | `416`  | The range falls outside the file, and `Content-Range: bytes */<size>` gives its size.                                                            | Resume from a byte within the file.           |
-| `429`  | The organisation's monthly download limit is spent, or the device's IP address is over its rate limit.                                           | Wait for `Retry-After` seconds.               |
+| `429`  | The organization's monthly download limit is spent, or the device's IP address is over its rate limit.                                           | Wait for `Retry-After` seconds.               |
 
 Every invalid link answers the same body, whatever is wrong with it:
 

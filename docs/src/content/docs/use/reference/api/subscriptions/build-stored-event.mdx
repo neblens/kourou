@@ -7,7 +7,7 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Kourou sends this request to every [subscription](/use/reference/api/subscriptions/create-a-subscription/) of your organisation each time a build is stored, so your fleet platform learns of it without polling.
+Kourou sends this request to every [subscription](/use/reference/api/subscriptions/create-a-subscription/) of your organization each time a build is stored, so your fleet platform learns of it without polling.
 The step-by-step setup is in [receive build notifications](/use/guides/receive-build-notifications/).
 
 ```http
@@ -112,7 +112,7 @@ Any other answer is a failure, a redirect included, since Kourou follows none.
 - A destination on a private, loopback or other non-public address is refused, unless your operator allows its range.
 - A failed delivery is retried 14 times, the last one 24 hours after the event, then dropped.
 - A subscription with 100 deliveries pending, failing or waiting for a retry gets no event for new builds until it drains, and other subscriptions are unaffected.
-- An organisation has at most 2 deliveries in progress at once, so a slow receiver delays only its own organisation.
+- An organization has at most 2 deliveries in progress at once, so a slow receiver delays only its own organization.
 
 | Retry | About this long after the event |
 | ----- | ------------------------------- |

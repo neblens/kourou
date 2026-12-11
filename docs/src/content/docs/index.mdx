@@ -37,7 +37,7 @@ The device then downloads the build with the link alone, no key, and resumes by 
 - A device resumes a cut download from the last byte it holds, on the same link, so a weak network never restarts a large build from zero.
 - Each build belongs to one model version, runtime and quantization, so you always know what a device runs.
 - Devices never hold a key: a short-lived link opens one file.
-- One install serves several organisations, each with its own service accounts and limits.
+- One install serves several organizations, each with its own service accounts and limits.
 
 The [use overview](/use/overview/#how-a-build-reaches-a-device) shows a build's whole path, from your training pipeline to a device.
 
@@ -45,10 +45,10 @@ The [use overview](/use/overview/#how-a-build-reaches-a-device) shows a build's 
 
 <CardGrid>
 	<LinkCard title="Use Kourou" description="For developers calling Kourou: concepts, quickstart, guides and API reference." href="/use/overview/" />
-	<LinkCard title="Operate Kourou" description="For the people running an install: requirements, keys, database, organisations, upgrades." href="/operate/overview/" />
+	<LinkCard title="Operate Kourou" description="For the people running an install: concepts, quickstart, guides and reference." href="/operate/overview/" />
 </CardGrid>
 
 ## Status
 
-Kourou is early.
+Kourou is in alpha and still in development: while in alpha, a release can make breaking changes to the API, the CLIs and the Go SDK.
 It does not convert trained models into builds yet, so your pipeline uploads each build file, and the [GitHub issues](https://github.com/neblens/kourou/issues) track what comes next.

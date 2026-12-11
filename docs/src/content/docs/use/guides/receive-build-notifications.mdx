@@ -7,15 +7,14 @@ sidebar:
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-This guide is for developers whose platform must react when a build is stored, for example to roll it out to a fleet.
-By the end, Kourou posts a signed event to your endpoint for every build stored in your organisation, and your endpoint accepts only genuine ones.
+By the end, Kourou posts a signed event to your endpoint for every build stored in your organization, and your endpoint accepts only genuine ones.
 
 ## Before you start
 
 - A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
 - An `https` endpoint with a publicly trusted certificate, reachable from your Kourou install, that answers within the [delivery timeout](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
 
-A subscription is an `https` URL that Kourou calls once for each build stored in your organisation, see [build stored event](/use/reference/api/subscriptions/build-stored-event/).
+A subscription is an `https` URL that Kourou calls once for each build stored in your organization, see [build stored event](/use/reference/api/subscriptions/build-stored-event/).
 
 ## Subscribe and verify
 

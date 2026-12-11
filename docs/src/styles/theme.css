@@ -128,7 +128,7 @@ h1#_top {
 .site-title img {
 	height: 32px;
 	margin-inline-end: 10px;
-	/* Raise the logo so the centre of its lowercase letters meets that of the search text, measured in Chromium. */
+	/* Raise the logo so the center of its lowercase letters meets that of the search text, measured in Chromium. */
 	translate: 0 -0.5px;
 }
 

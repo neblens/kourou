@@ -1,0 +1,57 @@
+---
+title: Create an organization
+description: Create an organization for a company or a team using the install.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Creates an [organization](/operate/guides/organizations/organizations-and-service-accounts/), with no limit until you [set its limits](/operate/reference/client/limits/set-limits/).
+
+```sh
+kouadm organisations create <name>
+```
+
+## Arguments
+
+| Argument or flag | Required | Description                                                                                                                             |
+| ---------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `<name>`         | yes      | 1 to 64 characters, with no control character, bidi control, zero-width space or surrounding space. Two organizations can share a name. |
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm organisations create ref-docs
+```
+
+```txt
+ID                                    NAME      CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  2026-12-11T16:08:46Z  default        unlimited      unlimited       0 B
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+org, err := client.CreateOrganisation(ctx, "ref-docs")
+```
+
+</TabItem>
+</Tabs>
+
+## Output
+
+The new organization, in the columns of [list organizations](/operate/reference/client/organizations/list-organizations/#output), or a JSON object with `--json`.
+
+## Errors
+
+| Message                                                 | When                            |
+| ------------------------------------------------------- | ------------------------------- |
+| `invalid request: name must be 1 to 64 characters, ...` | The name breaks the rule above. |
+| `<name>: empty`                                         | The name is empty.              |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

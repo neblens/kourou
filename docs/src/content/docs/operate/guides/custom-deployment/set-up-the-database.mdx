@@ -1,0 +1,88 @@
+---
+title: Set up the database
+description: Apply Kourou's migrations and give each process its own Postgres user.
+sidebar:
+  order: 4
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will create Kourou's tables and give the services API, the devices API and the admin process each a database login with only the rights it needs.
+
+## Before you start
+
+- A Postgres database, version 18 or later, on a private network.
+- Its owner's connection URL, with the `CREATEROLE` attribute, since the migrations create three roles and their logins.
+- The [admin image](/operate/guides/custom-deployment/get-the-images/) of your release, which applies the migrations.
+
+A Docker Compose install does all of this for you, with its own Postgres, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/).
+Run one Kourou install per Postgres cluster: the roles Kourou creates are named the same in every install.
+
+## Apply the migrations and create the logins
+
+Each process connects with its own login and switches to its own role, so a leaked services API password never opens the admin tables.
+The devices API reads no table but the migration history, which it checks at startup, and otherwise only the few functions it calls.
+
+<Steps>
+
+1. Point `MIGRATE_DATABASE_URL` at the database as its owner:
+
+   ```sh
+   export MIGRATE_DATABASE_URL='postgres://<owner>:<password>@<host>:5432/<database>'
+   ```
+
+   - `<owner>` and `<password>` are the database owner's credentials.
+   - `<host>` and `<database>` locate your database.
+
+2. Give each process's login a password from your secret store, using letters and digits only, since each goes into a connection URL:
+
+   ```sh
+   export MIGRATE_API_PASSWORD=<api_password>
+   export MIGRATE_DEVICES_PASSWORD=<devices_password>
+   export MIGRATE_ADMIN_PASSWORD=<admin_password>
+   ```
+
+3. Apply every pending migration and create the logins with the admin image:
+
+   ```sh
+   docker run --rm -e MIGRATE_DATABASE_URL \
+     -e MIGRATE_API_PASSWORD -e MIGRATE_DEVICES_PASSWORD -e MIGRATE_ADMIN_PASSWORD \
+     ghcr.io/neblens/kourou-admin:<tag> migrate up
+   ```
+
+   `<tag>` is your release tag, such as `v1.2.0`.
+   The command creates the tables, the `kourou_api`, `kourou_devices` and `kourou_admin` roles, and one login per role, and ends with:
+
+   ```txt
+   login set: kourou_api_login
+   login set: kourou_devices_login
+   login set: kourou_admin_login
+   ```
+
+   Run again, it answers `no pending migration` and sets the three passwords again, so a changed password applies on the next run.
+
+   Postgres receives each password in the statement that sets it, so a server with `log_statement` set to `ddl` or `all` writes them to its log: turn that off for the run, or protect the log like the passwords.
+
+4. Give each process the URL with its own login, from your secret store:
+
+   | Process      | Variable               | Login                  |
+   | ------------ | ---------------------- | ---------------------- |
+   | Services API | `API_DATABASE_URL`     | `kourou_api_login`     |
+   | Devices API  | `DEVICES_DATABASE_URL` | `kourou_devices_login` |
+   | Admin        | `ADMIN_DATABASE_URL`   | `kourou_admin_login`   |
+
+5. Keep the processes stopped until you [set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
+
+</Steps>
+
+:::caution
+Give each process its own login from the table, never the owner's URL or another process's login.
+Kourou does not check what a login is allowed to do, so a process connected with more rights keeps them, and the separation between the processes is lost.
+:::
+
+If two installs must share a Postgres cluster, revoke `CONNECT` on each install's database from `PUBLIC` and grant it to that install's three logins only.
+
+## Next steps
+
+- [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/) the processes keep builds in.
+- [Configuration](/operate/guides/custom-deployment/configuration/) lists every variable the processes read.

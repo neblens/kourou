@@ -1,0 +1,59 @@
+---
+title: List organizations
+description: List every organization of the install, with its limits and used storage.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Lists every [organization](/operate/guides/organizations/organizations-and-service-accounts/) of the install, with its limits and the storage it uses.
+
+```sh
+kouadm organisations list
+```
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm organisations list
+```
+
+```txt
+ID                                    NAME      CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default   2026-12-10T19:17:57Z  default        unlimited      unlimited       35.4 MiB
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  2026-12-11T16:08:46Z  3.7 GiB        46.6 GiB       1.8 TiB         0 B
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+orgs, err := client.Organisations(ctx)
+```
+
+</TabItem>
+</Tabs>
+
+## Output
+
+One row per organization, or a JSON array with `--json`:
+
+| Column           | JSON field       | Description                                                           |
+| ---------------- | ---------------- | --------------------------------------------------------------------- |
+| `ID`             | `id`             | The organization's ID, which every other command takes.               |
+| `NAME`           | `name`           | Its name.                                                             |
+| `CREATED`        | `created_at`     | When it was created, in UTC.                                          |
+| `MAX FILE SIZE`  | `max_file_size`  | Its build file size cap, or `default` (`null`) for the install's cap. |
+| `STORAGE LIMIT`  | `storage_limit`  | Its storage limit, or `unlimited` (`-1`).                             |
+| `DOWNLOAD LIMIT` | `download_limit` | Its monthly download limit, or `unlimited` (`-1`).                    |
+| `USED`           | `used_storage`   | The storage its builds and unfinished uploads use.                    |
+
+[Storage and download limits](/operate/guides/limits/storage-and-download-limits/#storage) gives how used storage is counted.
+
+## Errors
+
+Every error follows the [client conventions](/operate/reference/client/conventions/#errors).
