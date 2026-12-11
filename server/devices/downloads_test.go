@@ -84,7 +84,7 @@ func TestOnlyTheFileRouteAndTheHealthCheckAnswer(t *testing.T) {
 		{"mint a link", http.MethodPost, strings.TrimSuffix(file, "/file") + "/links"},
 		{"upload a chunk", http.MethodPut, file + "?" + query},
 		{"unversioned file route", http.MethodGet, strings.TrimPrefix(file, "/v1") + "?" + query},
-		{"admin route", http.MethodGet, "/admin/organisations"},
+		{"admin route", http.MethodGet, "/admin/organizations"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -184,11 +184,11 @@ func TestAnInvalidDownloadLinkIsRefused(t *testing.T) {
 	}{
 		{"expired", server.URL + linkTo(org, org.serviceAccountID, s.file, links.Download, time.Now().Add(-time.Minute))},
 		{"altered signature", withParam(t, link, "signature", strings.Repeat("A", 3227))},
-		{"altered organisation", withParam(t, link, "org", other.id)},
+		{"altered organization", withParam(t, link, "org", other.id)},
 		{"altered service account", withParam(t, link, "account", other.serviceAccountID)},
 		{"altered expiry", withParam(t, link, "expires", strconv.FormatInt(time.Now().Add(2*time.Hour).Unix(), 10))},
 		{"another build's link", withQueryOf(link, downloadLink(server, org, sibling))},
-		{"organisation shifted into the model ID", orgInModelID},
+		{"organization shifted into the model ID", orgInModelID},
 		{"upload link", server.URL + linkTo(org, org.serviceAccountID, s.file, links.Upload, time.Now().Add(time.Hour))},
 		{"link minted before the update", formerHMAC},
 		{"no link at all", server.URL + links.Path(s.file)},

@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/telemetry"
 	"github.com/neblens/kourou/server/common/links"
 	"github.com/neblens/kourou/server/common/web"
@@ -23,7 +23,7 @@ func (m routes) serveFile(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	d, err := model.Open(r.Context(), m.Downloads, m.Storage, l.OrganisationID, l.File)
+	d, err := model.Open(r.Context(), m.Downloads, m.Storage, l.OrganizationID, l.File)
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (m routes) serveFile(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Kourou-Sha256", d.SHA256)
 	w.Header().Set("ETag", etag(d.SHA256))
-	counted := &countedWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, request: r, usage: m.Downloads, tally: m.tally, organisationID: l.OrganisationID, open: d.Open}
+	counted := &countedWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, request: r, usage: m.Downloads, tally: m.tally, organizationID: l.OrganizationID, open: d.Open}
 	out := &rangeErrorWriter{ResponseWriter: counted, request: r}
 	http.ServeContent(out, r, "", d.CreatedAt, unlessRefused{loggedBody{d.Body, r.Context(), m.logger, r.URL.Path}, counted})
 	return nil
@@ -56,7 +56,7 @@ type countedWriter struct {
 	request        *http.Request
 	usage          model.DownloadUsageReader
 	tally          *downloadTally
-	organisationID string
+	organizationID string
 	open           func() error
 	status         int
 	refused        bool
@@ -87,8 +87,8 @@ func (w *countedWriter) sendsBytes(status int) bool {
 
 func (w *countedWriter) checkLimit() error {
 	now := w.tally.now()
-	unsaved := w.tally.unsaved(model.MonthlyDownload{OrganisationID: w.organisationID, Month: organisation.MonthOf(now)})
-	return model.CheckDownloadLimit(w.request.Context(), w.usage, w.organisationID, now, unsaved)
+	unsaved := w.tally.unsaved(model.MonthlyDownload{OrganizationID: w.organizationID, Month: organization.MonthOf(now)})
+	return model.CheckDownloadLimit(w.request.Context(), w.usage, w.organizationID, now, unsaved)
 }
 
 func (w *countedWriter) Write(p []byte) (int, error) {
@@ -97,7 +97,7 @@ func (w *countedWriter) Write(p []byte) (int, error) {
 	}
 	n, err := w.ResponseWriter.Write(p)
 	if w.status == http.StatusOK || w.status == http.StatusPartialContent {
-		w.tally.add(w.organisationID, n)
+		w.tally.add(w.organizationID, n)
 	}
 	return n, err
 }

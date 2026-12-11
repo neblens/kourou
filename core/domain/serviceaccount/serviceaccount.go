@@ -23,7 +23,7 @@ var (
 
 type ServiceAccount struct {
 	ID             string     `json:"id"`
-	OrganisationID string     `json:"-"`
+	OrganizationID string     `json:"-"`
 	Name           string     `json:"name"`
 	CreatedAt      time.Time  `json:"created_at"`
 	WithdrawnAt    *time.Time `json:"withdrawn_at"`
@@ -49,9 +49,9 @@ type ActiveChecker interface {
 }
 
 type Repository interface {
-	Register(ctx context.Context, organisationID, name string, keyHash []byte) (ServiceAccount, error)
-	List(ctx context.Context, organisationID string) ([]ServiceAccount, error)
-	Withdraw(ctx context.Context, organisationID, id string) error
+	Register(ctx context.Context, organizationID, name string, keyHash []byte) (ServiceAccount, error)
+	List(ctx context.Context, organizationID string) ([]ServiceAccount, error)
+	Withdraw(ctx context.Context, organizationID, id string) error
 }
 
 func ValidKey(key string) bool {
@@ -59,11 +59,11 @@ func ValidKey(key string) bool {
 	return ok && len(digits) == 2*keyBytes && strings.Trim(digits, "0123456789abcdef") == ""
 }
 
-func Register(ctx context.Context, repo Repository, organisationID, name string) (ServiceAccount, string, error) {
+func Register(ctx context.Context, repo Repository, organizationID, name string) (ServiceAccount, string, error) {
 	b := make([]byte, keyBytes)
 	_, _ = rand.Read(b)
 	key := keyPrefix + hex.EncodeToString(b)
-	s, err := repo.Register(ctx, organisationID, name, hash(key))
+	s, err := repo.Register(ctx, organizationID, name, hash(key))
 	if err != nil {
 		return ServiceAccount{}, "", err
 	}
@@ -83,9 +83,9 @@ func hash(key string) []byte {
 	return sum[:]
 }
 
-func Withdraw(ctx context.Context, repo Repository, organisationID, id string) error {
+func Withdraw(ctx context.Context, repo Repository, organizationID, id string) error {
 	if u, err := uuid.Parse(id); err != nil || u.String() != id {
 		return ErrNotFound
 	}
-	return repo.Withdraw(ctx, organisationID, id)
+	return repo.Withdraw(ctx, organizationID, id)
 }

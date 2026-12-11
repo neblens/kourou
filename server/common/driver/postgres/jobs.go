@@ -17,7 +17,7 @@ type jobs struct {
 }
 
 func enqueue(ctx context.Context, tx pgx.Tx, j job.Job) error {
-	_, err := tx.Exec(ctx, "INSERT INTO jobs (id, organisation_id, kind, payload) VALUES ($1, $2, $3, $4)", j.ID, j.OrganisationID, j.Kind, []byte(j.Payload))
+	_, err := tx.Exec(ctx, "INSERT INTO jobs (id, organization_id, kind, payload) VALUES ($1, $2, $3, $4)", j.ID, j.OrganizationID, j.Kind, []byte(j.Payload))
 	if err != nil {
 		return fmt.Errorf("enqueue %s job: %w", j.Kind, err)
 	}
@@ -32,9 +32,9 @@ func (q jobs) Claim(ctx context.Context, kinds []string, lease time.Duration) (j
 		}
 		return tx.QueryRow(ctx, `UPDATE jobs SET run_after = now() + $2::interval, claimed_until = now() + $2::interval, attempts = attempts + 1
 			WHERE id = (SELECT id FROM jobs c WHERE kind = ANY($1) AND run_after <= now()
-				AND (SELECT count(*) FROM jobs r WHERE r.organisation_id = c.organisation_id AND r.kind = c.kind AND r.claimed_until > now()) < $3
+				AND (SELECT count(*) FROM jobs r WHERE r.organization_id = c.organization_id AND r.kind = c.kind AND r.claimed_until > now()) < $3
 				ORDER BY run_after LIMIT 1 FOR UPDATE SKIP LOCKED)
-			RETURNING id, organisation_id, kind, payload, attempts`, kinds, lease, job.MaxRunningPerOrganisation).Scan(&j.ID, &j.OrganisationID, &j.Kind, &j.Payload, &j.Attempts)
+			RETURNING id, organization_id, kind, payload, attempts`, kinds, lease, job.MaxRunningPerOrganization).Scan(&j.ID, &j.OrganizationID, &j.Kind, &j.Payload, &j.Attempts)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job.Job{}, false, nil

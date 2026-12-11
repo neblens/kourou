@@ -5,20 +5,20 @@ import (
 	"fmt"
 )
 
-func listOrganisations(ctx context.Context, s session, _ []string) error {
-	list, err := s.client.Organisations(ctx)
+func listOrganizations(ctx context.Context, s session, _ []string) error {
+	list, err := s.client.Organizations(ctx)
 	if err != nil {
 		return err
 	}
-	return s.show(list, func() error { return writeOrganisations(s.stdout, list...) })
+	return s.show(list, func() error { return writeOrganizations(s.stdout, list...) })
 }
 
-func createOrganisation(ctx context.Context, s session, args []string) error {
-	o, err := s.client.CreateOrganisation(ctx, args[0])
+func createOrganization(ctx context.Context, s session, args []string) error {
+	o, err := s.client.CreateOrganization(ctx, args[0])
 	if err != nil {
 		return err
 	}
-	return s.show(o, func() error { return writeOrganisations(s.stdout, o) })
+	return s.show(o, func() error { return writeOrganizations(s.stdout, o) })
 }
 
 func showUsage(ctx context.Context, s session, args []string) error {

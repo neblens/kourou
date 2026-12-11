@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 const (
@@ -22,10 +22,10 @@ const (
 	purgeBatchSize    = 100
 	versionColumns    = "v.id, v.name, v.created_at"
 	fileStored        = "f.size IS NOT NULL"
-	fileUnfinished    = "f.cancelled_at IS NULL AND f.size IS NULL"
-	fileCancelled     = "(f.cancelled_at IS NOT NULL OR (f.upload_expires_at <= now() AND f.size IS NULL))"
-	versionFiles      = `SELECT organisation_id, version_id, object, storage_upload_id FROM (
-			SELECT m.organisation_id, m.id AS model_id, v.id AS version_id, b.id AS file_id, coalesce(u.object, b.object)::text AS object, coalesce(u.storage_upload_id, '') AS storage_upload_id
+	fileUnfinished    = "f.canceled_at IS NULL AND f.size IS NULL"
+	fileCanceled      = "(f.canceled_at IS NOT NULL OR (f.upload_expires_at <= now() AND f.size IS NULL))"
+	versionFiles      = `SELECT organization_id, version_id, object, storage_upload_id FROM (
+			SELECT m.organization_id, m.id AS model_id, v.id AS version_id, b.id AS file_id, coalesce(u.object, b.object)::text AS object, coalesce(u.storage_upload_id, '') AS storage_upload_id
 			FROM builds b JOIN versions v ON v.id = b.version_id JOIN models m ON m.id = v.model_id
 			LEFT JOIN uploads u ON u.id = b.id
 			WHERE coalesce(u.object, b.object) IS NOT NULL
@@ -40,9 +40,9 @@ type models struct {
 	logger log.Logger
 }
 
-func (r models) CreateModel(ctx context.Context, organisationID, name, slug string, builds []model.DeclaredBuild) (model.Model, error) {
+func (r models) CreateModel(ctx context.Context, organizationID, name, slug string, builds []model.DeclaredBuild) (model.Model, error) {
 	m := model.Model{Name: name, Tags: map[string]string{}, Builds: builds}
-	err := r.pool.QueryRow(ctx, "INSERT INTO models (id, organisation_id, name, slug, builds) VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at", uuid.NewV7().String(), organisationID, name, slug, builds).Scan(&m.ID, &m.CreatedAt)
+	err := r.pool.QueryRow(ctx, "INSERT INTO models (id, organization_id, name, slug, builds) VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at", uuid.NewV7().String(), organizationID, name, slug, builds).Scan(&m.ID, &m.CreatedAt)
 	if isUniqueViolation(err) {
 		return model.Model{}, model.ErrModelNameTaken
 	}
@@ -52,14 +52,14 @@ func (r models) CreateModel(ctx context.Context, organisationID, name, slug stri
 	return m, nil
 }
 
-func (r models) ListModels(ctx context.Context, organisationID string, tag model.Tag) ([]model.Model, error) {
+func (r models) ListModels(ctx context.Context, organizationID string, tag model.Tag) ([]model.Model, error) {
 	query := "SELECT " + modelColumns + " FROM models m"
-	args := []any{organisationID}
+	args := []any{organizationID}
 	if tag != (model.Tag{}) {
 		query += " JOIN model_tags f ON f.model_id = m.id AND f.key = $2 AND f.value = $3"
 		args = append(args, tag.Key, tag.Value)
 	}
-	rows, err := r.pool.Query(ctx, query+" WHERE m.organisation_id = $1 ORDER BY m.name, m.created_at", args...)
+	rows, err := r.pool.Query(ctx, query+" WHERE m.organization_id = $1 ORDER BY m.name, m.created_at", args...)
 	if err != nil {
 		return nil, fmt.Errorf("list models: %w", err)
 	}
@@ -70,17 +70,17 @@ func (r models) ListModels(ctx context.Context, organisationID string, tag model
 	return list, nil
 }
 
-func (r models) Model(ctx context.Context, organisationID, modelID string) (model.Model, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+modelColumns+" FROM models m WHERE m.organisation_id = $1 AND m.id = $2", organisationID, modelID)
+func (r models) Model(ctx context.Context, organizationID, modelID string) (model.Model, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+modelColumns+" FROM models m WHERE m.organization_id = $1 AND m.id = $2", organizationID, modelID)
 	if err != nil {
 		return model.Model{}, fmt.Errorf("find model: %w", err)
 	}
 	return one[model.Model](rows, model.ErrNotFound)
 }
 
-func (r models) DeclaredBuilds(ctx context.Context, organisationID, modelID string) ([]model.DeclaredBuild, error) {
+func (r models) DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]model.DeclaredBuild, error) {
 	var builds []model.DeclaredBuild
-	err := r.pool.QueryRow(ctx, "SELECT builds FROM models WHERE organisation_id = $1 AND id = $2", organisationID, modelID).Scan(&builds)
+	err := r.pool.QueryRow(ctx, "SELECT builds FROM models WHERE organization_id = $1 AND id = $2", organizationID, modelID).Scan(&builds)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, model.ErrNotFound
 	}
@@ -90,8 +90,8 @@ func (r models) DeclaredBuilds(ctx context.Context, organisationID, modelID stri
 	return builds, nil
 }
 
-func (r models) ListVersions(ctx context.Context, organisationID, modelID string) ([]model.Version, error) {
-	if err := r.modelExists(ctx, organisationID, modelID); err != nil {
+func (r models) ListVersions(ctx context.Context, organizationID, modelID string) ([]model.Version, error) {
+	if err := r.modelExists(ctx, organizationID, modelID); err != nil {
 		return nil, err
 	}
 	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+" FROM versions v WHERE v.model_id = $1 ORDER BY v.created_at DESC, v.id DESC", modelID)
@@ -105,9 +105,9 @@ func (r models) ListVersions(ctx context.Context, organisationID, modelID string
 	return versions, nil
 }
 
-func (r models) modelExists(ctx context.Context, organisationID, modelID string) error {
+func (r models) modelExists(ctx context.Context, organizationID, modelID string) error {
 	var exists bool
-	if err := r.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM models WHERE id = $1 AND organisation_id = $2)", modelID, organisationID).Scan(&exists); err != nil {
+	if err := r.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM models WHERE id = $1 AND organization_id = $2)", modelID, organizationID).Scan(&exists); err != nil {
 		return fmt.Errorf("find model: %w", err)
 	}
 	if !exists {
@@ -116,11 +116,11 @@ func (r models) modelExists(ctx context.Context, organisationID, modelID string)
 	return nil
 }
 
-func (r models) Version(ctx context.Context, organisationID, modelID, versionID string) (model.VersionDetail, error) {
+func (r models) Version(ctx context.Context, organizationID, modelID, versionID string) (model.VersionDetail, error) {
 	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+`, coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'runtime', f.runtime, 'quantization', f.quantization, 'size', f.size, 'sha256', f.sha256, 'created_at', f.created_at) ORDER BY f.created_at, f.id)
 		FROM builds f WHERE f.version_id = v.id AND `+fileStored+`), '[]')
 		FROM versions v JOIN models m ON m.id = v.model_id
-		WHERE m.organisation_id = $1 AND v.model_id = $2 AND v.id = $3`, organisationID, modelID, versionID)
+		WHERE m.organization_id = $1 AND v.model_id = $2 AND v.id = $3`, organizationID, modelID, versionID)
 	if err != nil {
 		return model.VersionDetail{}, fmt.Errorf("find version: %w", err)
 	}
@@ -131,10 +131,10 @@ func (r models) Version(ctx context.Context, organisationID, modelID, versionID 
 	return v, err
 }
 
-func (r models) CreateVersion(ctx context.Context, organisationID, modelID string, v model.Version) (model.Version, error) {
+func (r models) CreateVersion(ctx context.Context, organizationID, modelID string, v model.Version) (model.Version, error) {
 	err := r.pool.QueryRow(ctx, `INSERT INTO versions (id, model_id, name)
-		SELECT $3, id, $4 FROM models WHERE id = $2 AND organisation_id = $1 FOR KEY SHARE
-		RETURNING created_at`, organisationID, modelID, v.ID, v.Name).Scan(&v.CreatedAt)
+		SELECT $3, id, $4 FROM models WHERE id = $2 AND organization_id = $1 FOR KEY SHARE
+		RETURNING created_at`, organizationID, modelID, v.ID, v.Name).Scan(&v.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Version{}, model.ErrNotFound
 	}
@@ -147,9 +147,9 @@ func (r models) CreateVersion(ctx context.Context, organisationID, modelID strin
 	return v, nil
 }
 
-func (r models) DeleteVersion(ctx context.Context, organisationID, modelID, versionID string) error {
+func (r models) DeleteVersion(ctx context.Context, organizationID, modelID, versionID string) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organisation_id = $1 AND v.model_id = $2 AND v.id = $3 FOR UPDATE OF v", organisationID, modelID, versionID)
+		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organization_id = $1 AND v.model_id = $2 AND v.id = $3 FOR UPDATE OF v", organizationID, modelID, versionID)
 		if err != nil {
 			return fmt.Errorf("lock version: %w", err)
 		}
@@ -162,7 +162,7 @@ func (r models) DeleteVersion(ctx context.Context, organisationID, modelID, vers
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN builds b ON b.id = u.id WHERE b.version_id = $1 FOR UPDATE OF u", versionID); err != nil {
 			return fmt.Errorf("lock uploads: %w", err)
 		}
-		if err := enqueuePurges(ctx, tx, "organisation_id = $1 AND version_id = $2", organisationID, versionID); err != nil {
+		if err := enqueuePurges(ctx, tx, "organization_id = $1 AND version_id = $2", organizationID, versionID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM versions WHERE id = $1", versionID); err != nil {
@@ -172,17 +172,17 @@ func (r models) DeleteVersion(ctx context.Context, organisationID, modelID, vers
 	})
 }
 
-func (r models) DeleteModel(ctx context.Context, organisationID, modelID string) error {
+func (r models) DeleteModel(ctx context.Context, organizationID, modelID string) error {
 	for attempt := 1; ; attempt++ {
-		err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return deleteModel(ctx, tx, organisationID, modelID) })
+		err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return deleteModel(ctx, tx, organizationID, modelID) })
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != deadlockDetected || attempt == maxDeleteAttempts {
 			return err
 		}
 	}
 }
 
-func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string) error {
-	locked, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organisation_id = $2 FOR UPDATE", modelID, organisationID)
+func deleteModel(ctx context.Context, tx pgx.Tx, organizationID, modelID string) error {
+	locked, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organization_id = $2 FOR UPDATE", modelID, organizationID)
 	if err != nil {
 		return fmt.Errorf("lock model: %w", err)
 	}
@@ -210,9 +210,9 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organisationID, modelID string)
 	return nil
 }
 
-func (r models) SetTag(ctx context.Context, organisationID, modelID string, t model.Tag, limit int) error {
+func (r models) SetTag(ctx context.Context, organizationID, modelID string, t model.Tag, limit int) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		locked, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organisation_id = $2 FOR NO KEY UPDATE", modelID, organisationID)
+		locked, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organization_id = $2 FOR NO KEY UPDATE", modelID, organizationID)
 		if err != nil {
 			return fmt.Errorf("lock model: %w", err)
 		}
@@ -232,11 +232,11 @@ func (r models) SetTag(ctx context.Context, organisationID, modelID string, t mo
 	})
 }
 
-func (r models) RemoveTag(ctx context.Context, organisationID, modelID, key string) error {
+func (r models) RemoveTag(ctx context.Context, organizationID, modelID, key string) error {
 	var found bool
-	err := r.pool.QueryRow(ctx, `WITH m AS (SELECT id FROM models WHERE id = $1 AND organisation_id = $2),
+	err := r.pool.QueryRow(ctx, `WITH m AS (SELECT id FROM models WHERE id = $1 AND organization_id = $2),
 		removed AS (DELETE FROM model_tags t USING m WHERE t.model_id = m.id AND t.key = $3)
-		SELECT EXISTS (SELECT 1 FROM m)`, modelID, organisationID, key).Scan(&found)
+		SELECT EXISTS (SELECT 1 FROM m)`, modelID, organizationID, key).Scan(&found)
 	if err != nil {
 		return fmt.Errorf("remove tag: %w", err)
 	}
@@ -246,15 +246,15 @@ func (r models) RemoveTag(ctx context.Context, organisationID, modelID, key stri
 	return nil
 }
 
-func (r models) KeyStorage(ctx context.Context, organisationID, key string) (model.KeyStorage, error) {
+func (r models) KeyStorage(ctx context.Context, organizationID, key string) (model.KeyStorage, error) {
 	rows, err := r.pool.Query(ctx, `WITH usage AS (SELECT t.value, sum(s.used)::bigint AS used
-			FROM (SELECT m.id, `+modelUsedStorage+` AS used FROM models m WHERE m.organisation_id = $1) s
+			FROM (SELECT m.id, `+modelUsedStorage+` AS used FROM models m WHERE m.organization_id = $1) s
 			LEFT JOIN model_tags t ON t.model_id = s.id AND t.key = $2
 			GROUP BY t.value),
-		limits AS (SELECT value, storage_limit FROM tag_limits WHERE organisation_id = $1 AND key = $2)
+		limits AS (SELECT value, storage_limit FROM tag_limits WHERE organization_id = $1 AND key = $2)
 		SELECT coalesce(u.value, l.value), coalesce(u.used, 0), coalesce(l.storage_limit, $3)
 		FROM usage u FULL JOIN limits l ON l.value = u.value
-		ORDER BY 1`, organisationID, key, organisation.Unlimited)
+		ORDER BY 1`, organizationID, key, organization.Unlimited)
 	if err != nil {
 		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
 	}
@@ -275,34 +275,34 @@ func (r models) KeyStorage(ctx context.Context, organisationID, key string) (mod
 	return s, nil
 }
 
-func (r models) UsedStorage(ctx context.Context, organisationID string) (int64, error) {
-	return sumUsedStorage(ctx, r.pool, organisationID)
+func (r models) UsedStorage(ctx context.Context, organizationID string) (int64, error) {
+	return sumUsedStorage(ctx, r.pool, organizationID)
 }
 
 func sumUsedStorage(ctx context.Context, db interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, organisationID string) (int64, error) {
+}, organizationID string) (int64, error) {
 	var used int64
-	if err := db.QueryRow(ctx, usedStorage, organisationID).Scan(&used); err != nil {
+	if err := db.QueryRow(ctx, usedStorage, organizationID).Scan(&used); err != nil {
 		return 0, fmt.Errorf("sum used storage: %w", err)
 	}
 	return used, nil
 }
 
-func (r models) TagStorage(ctx context.Context, organisationID string, t model.Tag) ([]model.ModelUsage, int64, error) {
+func (r models) TagStorage(ctx context.Context, organizationID string, t model.Tag) ([]model.ModelUsage, int64, error) {
 	var list []model.ModelUsage
-	limit := organisation.Unlimited
+	limit := organization.Unlimited
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT m.id, m.name, `+modelUsedStorage+`
 			FROM models m JOIN model_tags t ON t.model_id = m.id AND t.key = $2 AND t.value = $3
-			WHERE m.organisation_id = $1 ORDER BY m.name, m.created_at`, organisationID, t.Key, t.Value)
+			WHERE m.organization_id = $1 ORDER BY m.name, m.created_at`, organizationID, t.Key, t.Value)
 		if err != nil {
 			return fmt.Errorf("list tagged models: %w", err)
 		}
 		if list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[model.ModelUsage]); err != nil {
 			return fmt.Errorf("list tagged models: %w", err)
 		}
-		err = tx.QueryRow(ctx, "SELECT storage_limit FROM tag_limits WHERE organisation_id = $1 AND key = $2 AND value = $3", organisationID, t.Key, t.Value).Scan(&limit)
+		err = tx.QueryRow(ctx, "SELECT storage_limit FROM tag_limits WHERE organization_id = $1 AND key = $2 AND value = $3", organizationID, t.Key, t.Value).Scan(&limit)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("read tag limit: %w", err)
 		}
@@ -314,16 +314,16 @@ func (r models) TagStorage(ctx context.Context, organisationID string, t model.T
 	return list, limit, nil
 }
 
-func (r models) SetTagLimit(ctx context.Context, organisationID string, t model.Tag, limit int64, maxLimits int) error {
-	if limit == organisation.Unlimited {
-		if _, err := r.pool.Exec(ctx, "DELETE FROM tag_limits WHERE organisation_id = $1 AND key = $2 AND value = $3", organisationID, t.Key, t.Value); err != nil {
+func (r models) SetTagLimit(ctx context.Context, organizationID string, t model.Tag, limit int64, maxLimits int) error {
+	if limit == organization.Unlimited {
+		if _, err := r.pool.Exec(ctx, "DELETE FROM tag_limits WHERE organization_id = $1 AND key = $2 AND value = $3", organizationID, t.Key, t.Value); err != nil {
 			return fmt.Errorf("lift tag limit: %w", err)
 		}
 		return nil
 	}
-	set, err := r.pool.Exec(ctx, `INSERT INTO tag_limits (organisation_id, key, value, storage_limit) SELECT $1::uuid, $2, $3, $4
-		WHERE (SELECT count(*) FROM tag_limits WHERE organisation_id = $1::uuid AND (key, value) <> ($2, $3)) < $5
-		ON CONFLICT (organisation_id, key, value) DO UPDATE SET storage_limit = EXCLUDED.storage_limit`, organisationID, t.Key, t.Value, limit, maxLimits)
+	set, err := r.pool.Exec(ctx, `INSERT INTO tag_limits (organization_id, key, value, storage_limit) SELECT $1::uuid, $2, $3, $4
+		WHERE (SELECT count(*) FROM tag_limits WHERE organization_id = $1::uuid AND (key, value) <> ($2, $3)) < $5
+		ON CONFLICT (organization_id, key, value) DO UPDATE SET storage_limit = EXCLUDED.storage_limit`, organizationID, t.Key, t.Value, limit, maxLimits)
 	if err != nil {
 		return fmt.Errorf("set tag limit: %w", err)
 	}

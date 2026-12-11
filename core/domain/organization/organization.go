@@ -1,4 +1,4 @@
-package organisation
+package organization
 
 import (
 	"context"
@@ -18,12 +18,12 @@ const (
 )
 
 var (
-	ErrNotFound     = errors.New("organisation not found")
+	ErrNotFound     = errors.New("organization not found")
 	ErrInvalidCap   = errors.New("invalid cap")
 	ErrInvalidLimit = fmt.Errorf("invalid limit: must be %d for unlimited or at least 0 bytes", Unlimited)
 )
 
-type Organisation struct {
+type Organization struct {
 	ID            string    `json:"id"`
 	Name          string    `json:"name"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -34,10 +34,10 @@ type Organisation struct {
 }
 
 type Repository interface {
-	Create(ctx context.Context, name string) (Organisation, error)
-	List(ctx context.Context) ([]Organisation, error)
-	ByID(ctx context.Context, id string) (Organisation, error)
-	Update(ctx context.Context, id string, p Patch) (Organisation, error)
+	Create(ctx context.Context, name string) (Organization, error)
+	List(ctx context.Context) ([]Organization, error)
+	ByID(ctx context.Context, id string) (Organization, error)
+	Update(ctx context.Context, id string, p Patch) (Organization, error)
 	Usage(ctx context.Context, month time.Time) ([]Usage, error)
 	UsageByID(ctx context.Context, id string, month time.Time) (Usage, error)
 }
@@ -49,16 +49,16 @@ type Patch struct {
 	DownloadLimit   *int64
 }
 
-func Find(ctx context.Context, repo Repository, id string) (Organisation, error) {
+func Find(ctx context.Context, repo Repository, id string) (Organization, error) {
 	if !validID(id) {
-		return Organisation{}, ErrNotFound
+		return Organization{}, ErrNotFound
 	}
 	return repo.ByID(ctx, id)
 }
 
-func Update(ctx context.Context, repo Repository, id string, p Patch) (Organisation, error) {
+func Update(ctx context.Context, repo Repository, id string, p Patch) (Organization, error) {
 	if !validID(id) {
-		return Organisation{}, ErrNotFound
+		return Organization{}, ErrNotFound
 	}
 	return repo.Update(ctx, id, p)
 }

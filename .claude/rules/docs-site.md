@@ -11,7 +11,6 @@ paths:
 - Describe only what Kourou does today, except the planned list of `operate/overview.md`, taken without dates from the roadmap of `contributing/product/overview.md`.
 - Never copy or link to `contributing/`.
 - Draw facts from `contributing/` and the code, never from memory.
-- Quote a command, field or message exactly as the code spells it, even where it is not yet en-US, such as `kouadm organisations`.
 - Take every color, font, focus and code style from the `--kourou-*` tokens and Starlight variables in `docs/src/styles/theme.css`, never a raw hex in a page.
 - The Mermaid `themeVariables` in `docs/astro.config.mjs` are the one place with literal colors, since Mermaid needs them, and each must equal its matching token.
 - Every color change covers both themes: the light `:root` block and the `:root[data-theme="dark"]` block in `theme.css`.

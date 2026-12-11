@@ -97,7 +97,7 @@ By the end, `kouadm` or your Go program calls the admin API with an operator's c
    <TabItem label="CLI">
 
    ```sh
-   kouadm organisations list
+   kouadm organizations list
    ```
 
    ```txt
@@ -109,7 +109,7 @@ By the end, `kouadm` or your Go program calls the admin API with an operator's c
    <TabItem label="Go">
 
    ```go
-   orgs, err := client.Organisations(ctx)
+   orgs, err := client.Organizations(ctx)
    if err != nil {
    	log.Fatal(err)
    }
@@ -139,7 +139,7 @@ kouadm service-accounts list 00000000-0000-0000-0000-000000000000
 ```
 
 ```txt
-organisation not found
+organization not found
 ```
 
 `kouadm` prints it to standard error and exits with status `1`.
@@ -156,7 +156,7 @@ if errors.As(err, &apiErr) {
 ```
 
 ```txt
-404 organisation not found
+404 organization not found
 ```
 
 </TabItem>

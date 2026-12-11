@@ -48,7 +48,7 @@ func TestSDKReportsAnUndeclaredBuildWithTheAPIReason(t *testing.T) {
 	}
 }
 
-func TestSDKClientOfAnOrganisationListsOnlyItsModels(t *testing.T) {
+func TestSDKClientOfAnOrganizationListsOnlyItsModels(t *testing.T) {
 	server := newServer(t)
 	first, second := newSDK(t, server.URL, newTenant(t).key), newSDK(t, server.URL, newTenant(t).key)
 	own, _ := sdkTarget(t, first)

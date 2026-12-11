@@ -53,19 +53,19 @@ func migratedDatabase(t *testing.T) (*DB, string) {
 	return db, url
 }
 
-func assertOneDefaultOrganisation(t *testing.T, db *DB) {
+func assertOneDefaultOrganization(t *testing.T, db *DB) {
 	t.Helper()
 	var count int
 	var id string
-	if err := db.pool.QueryRow(context.Background(), "SELECT count(*), coalesce(min(id::text), '') FROM organisations WHERE name = 'default'").Scan(&count, &id); err != nil {
+	if err := db.pool.QueryRow(context.Background(), "SELECT count(*), coalesce(min(id::text), '') FROM organizations WHERE name = 'default'").Scan(&count, &id); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := uuid.Parse(id); count != 1 || err != nil || u[6]>>4 != 7 {
-		t.Fatalf("default organisations = %d with id %q, want 1 with a UUID v7", count, id)
+		t.Fatalf("default organizations = %d with id %q, want 1 with a UUID v7", count, id)
 	}
 }
 
-func TestConcurrentUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganisation(t *testing.T) {
+func TestConcurrentUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganization(t *testing.T) {
 	ctx := context.Background()
 	db := emptyDatabase(t)
 
@@ -106,7 +106,7 @@ func TestConcurrentUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganisa
 	if !slices.Equal(applied, want) || len(again) != 0 {
 		t.Fatalf("applied = %v then %v, want %v then none", applied, again, want)
 	}
-	assertOneDefaultOrganisation(t, db)
+	assertOneDefaultOrganization(t, db)
 }
 
 func TestDownRevertsMigrationsUntilNoTableIsLeft(t *testing.T) {
@@ -154,10 +154,10 @@ func TestResetRevertsEveryKourouTableAndKeepsUnrelatedOnes(t *testing.T) {
 	if _, err := db.pool.Exec(ctx, "CREATE TABLE public.stray (id int)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.pool.Exec(ctx, "INSERT INTO organisations (id, name) VALUES ($1, 'acme')", uuid.NewV7().String()); err != nil {
+	if _, err := db.pool.Exec(ctx, "INSERT INTO organizations (id, name) VALUES ($1, 'acme')", uuid.NewV7().String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Models(noop.NewLoggerProvider()).CreateModel(ctx, defaultOrganisation(t, db), "detector", "detector", onnxBuild); err != nil {
+	if _, err := db.Models(noop.NewLoggerProvider()).CreateModel(ctx, defaultOrganization(t, db), "detector", "detector", onnxBuild); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,12 +166,12 @@ func TestResetRevertsEveryKourouTableAndKeepsUnrelatedOnes(t *testing.T) {
 	}
 
 	var stray bool
-	var organisations []string
+	var organizations []string
 	var models int
-	if err := db.pool.QueryRow(ctx, "SELECT to_regclass('public.stray') IS NOT NULL, (SELECT array_agg(name) FROM organisations), (SELECT count(*) FROM api.models)").Scan(&stray, &organisations, &models); err != nil {
+	if err := db.pool.QueryRow(ctx, "SELECT to_regclass('public.stray') IS NOT NULL, (SELECT array_agg(name) FROM organizations), (SELECT count(*) FROM api.models)").Scan(&stray, &organizations, &models); err != nil {
 		t.Fatal(err)
 	}
-	if !stray || !slices.Equal(organisations, []string{"default"}) || models != 0 {
-		t.Fatalf("stray table kept = %v, organisations = %v, models = %d, want true, [default], 0", stray, organisations, models)
+	if !stray || !slices.Equal(organizations, []string{"default"}) || models != 0 {
+		t.Fatalf("stray table kept = %v, organizations = %v, models = %d, want true, [default], 0", stray, organizations, models)
 	}
 }

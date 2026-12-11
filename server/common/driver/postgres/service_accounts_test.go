@@ -11,7 +11,7 @@ import (
 func TestRegisteredKeyIsNeverStoredInClear(t *testing.T) {
 	ctx := context.Background()
 	db, _ := migratedDatabase(t)
-	o, err := db.Organisations().Create(ctx, "acme")
+	o, err := db.Organizations().Create(ctx, "acme")
 	if err != nil {
 		t.Fatal(err)
 	}

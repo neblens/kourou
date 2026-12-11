@@ -71,7 +71,7 @@ func TestInvalidModelNamesAreRefused(t *testing.T) {
 	}
 }
 
-func TestModelNamesSharingASlugCollideInOneOrganisation(t *testing.T) {
+func TestModelNamesSharingASlugCollideInOneOrganization(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	registerModel(t, server, org.key, "my-model")
@@ -84,7 +84,7 @@ func TestModelNamesSharingASlugCollideInOneOrganisation(t *testing.T) {
 	}
 }
 
-func TestAnotherOrganisationMayReuseAModelName(t *testing.T) {
+func TestAnotherOrganizationMayReuseAModelName(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)
 	registerModel(t, server, owner.key, "detector")

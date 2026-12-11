@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/web"
 )
@@ -18,14 +18,14 @@ type routes struct {
 func newHandler(cfg Config, limits limits) http.Handler {
 	rt := routes{cfg, limits}
 	mux := http.NewServeMux()
-	mux.Handle("POST /admin/organisations", rt.requireCert(rt.limits.write, rt.createOrganisation))
-	mux.Handle("GET /admin/organisations", rt.requireCert(rt.limits.read, rt.listOrganisations))
-	mux.Handle("PATCH /admin/organisations/{org_id}", rt.requireCert(rt.limits.write, rt.patchOrganisation))
+	mux.Handle("POST /admin/organizations", rt.requireCert(rt.limits.write, rt.createOrganization))
+	mux.Handle("GET /admin/organizations", rt.requireCert(rt.limits.read, rt.listOrganizations))
+	mux.Handle("PATCH /admin/organizations/{org_id}", rt.requireCert(rt.limits.write, rt.patchOrganization))
 	mux.Handle("GET /admin/usage", rt.requireCert(rt.limits.read, rt.usage))
-	mux.Handle("GET /admin/organisations/{org_id}/usage", rt.requireCert(rt.limits.read, rt.usage))
-	mux.Handle("POST /admin/organisations/{org_id}/service-accounts", rt.requireCert(rt.limits.write, rt.registerServiceAccount))
-	mux.Handle("GET /admin/organisations/{org_id}/service-accounts", rt.requireCert(rt.limits.read, rt.listServiceAccounts))
-	mux.Handle("DELETE /admin/organisations/{org_id}/service-accounts/{service_account_id}", rt.requireCert(rt.limits.write, rt.withdrawServiceAccount))
+	mux.Handle("GET /admin/organizations/{org_id}/usage", rt.requireCert(rt.limits.read, rt.usage))
+	mux.Handle("POST /admin/organizations/{org_id}/service-accounts", rt.requireCert(rt.limits.write, rt.registerServiceAccount))
+	mux.Handle("GET /admin/organizations/{org_id}/service-accounts", rt.requireCert(rt.limits.read, rt.listServiceAccounts))
+	mux.Handle("DELETE /admin/organizations/{org_id}/service-accounts/{service_account_id}", rt.requireCert(rt.limits.write, rt.withdrawServiceAccount))
 	return web.Observe(web.Telemetry{Logs: cfg.Logs, Traces: cfg.Traces}, mux)
 }
 
@@ -46,12 +46,12 @@ func (a routes) requireCert(tier web.Tier, next func(w http.ResponseWriter, r *h
 	})
 }
 
-func (a routes) createOrganisation(w http.ResponseWriter, r *http.Request) error {
+func (a routes) createOrganization(w http.ResponseWriter, r *http.Request) error {
 	name, err := web.DecodeName(w, r)
 	if err != nil {
 		return err
 	}
-	o, err := a.Organisations.Create(r.Context(), name)
+	o, err := a.Organizations.Create(r.Context(), name)
 	if err != nil {
 		return err
 	}
@@ -59,12 +59,12 @@ func (a routes) createOrganisation(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-func (a routes) listOrganisations(w http.ResponseWriter, r *http.Request) error {
-	organisations, err := a.Organisations.List(r.Context())
+func (a routes) listOrganizations(w http.ResponseWriter, r *http.Request) error {
+	organizations, err := a.Organizations.List(r.Context())
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, r, http.StatusOK, organisations)
+	web.WriteJSON(w, r, http.StatusOK, organizations)
 	return nil
 }
 
@@ -73,7 +73,7 @@ func (a routes) registerServiceAccount(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return err
 	}
-	o, err := organisation.Find(r.Context(), a.Organisations, r.PathValue("org_id"))
+	o, err := organization.Find(r.Context(), a.Organizations, r.PathValue("org_id"))
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func (a routes) registerServiceAccount(w http.ResponseWriter, r *http.Request) e
 }
 
 func (a routes) listServiceAccounts(w http.ResponseWriter, r *http.Request) error {
-	o, err := organisation.Find(r.Context(), a.Organisations, r.PathValue("org_id"))
+	o, err := organization.Find(r.Context(), a.Organizations, r.PathValue("org_id"))
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (a routes) listServiceAccounts(w http.ResponseWriter, r *http.Request) erro
 }
 
 func (a routes) withdrawServiceAccount(w http.ResponseWriter, r *http.Request) error {
-	o, err := organisation.Find(r.Context(), a.Organisations, r.PathValue("org_id"))
+	o, err := organization.Find(r.Context(), a.Organizations, r.PathValue("org_id"))
 	if err != nil {
 		return err
 	}
@@ -110,18 +110,18 @@ func (a routes) withdrawServiceAccount(w http.ResponseWriter, r *http.Request) e
 	return nil
 }
 
-type organisationPatch struct {
+type organizationPatch struct {
 	MaxFileSize   json.RawMessage `json:"max_file_size"`
 	StorageLimit  json.RawMessage `json:"storage_limit"`
 	DownloadLimit json.RawMessage `json:"download_limit"`
 }
 
-func (a routes) patchOrganisation(w http.ResponseWriter, r *http.Request) error {
-	var req organisationPatch
+func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error {
+	var req organizationPatch
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	p := organisation.Patch{SetsMaxFileSize: req.MaxFileSize != nil}
+	p := organization.Patch{SetsMaxFileSize: req.MaxFileSize != nil}
 	var err error
 	if p.SetsMaxFileSize {
 		if p.MaxFileSize, err = parseCap(req.MaxFileSize); err != nil {
@@ -138,7 +138,7 @@ func (a routes) patchOrganisation(w http.ResponseWriter, r *http.Request) error 
 			return err
 		}
 	}
-	o, err := organisation.Update(r.Context(), a.Organisations, r.PathValue("org_id"), p)
+	o, err := organization.Update(r.Context(), a.Organizations, r.PathValue("org_id"), p)
 	if err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func parseCap(patch json.RawMessage) (*int64, error) {
 	if size == nil {
 		return nil, nil
 	}
-	if err := organisation.ValidCap(*size); err != nil {
+	if err := organization.ValidCap(*size); err != nil {
 		return nil, fmt.Errorf("max_file_size: %w", err)
 	}
 	return size, nil

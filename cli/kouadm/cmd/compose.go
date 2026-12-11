@@ -34,7 +34,7 @@ Next:
   cd %[2]s
   sudo chown -R 65532:65532 secrets storage
   docker compose up -d
-  kouadm --profile %[3]s organisations list
+  kouadm --profile %[3]s organizations list
 `
 )
 

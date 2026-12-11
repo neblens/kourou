@@ -13,7 +13,7 @@ import (
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/subscription"
 	"github.com/neblens/kourou/core/telemetry"
 )
@@ -23,7 +23,7 @@ const subscribersUnderCap = `SELECT coalesce(array_agg(s.id::text) FILTER (WHERE
 	FROM subscriptions s CROSS JOIN LATERAL (
 		SELECT count(*) AS pending FROM (SELECT 1 FROM jobs j WHERE j.kind = '` + subscription.KindNotifyUpload + `' AND j.payload->>'subscription_id' = s.id::text LIMIT $2) c
 	) p
-	WHERE s.organisation_id = $1`
+	WHERE s.organization_id = $1`
 
 func tryNotifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build) (capped []string, err error) {
 	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
@@ -43,18 +43,18 @@ func reportNotified(ctx context.Context, logger log.Logger, buildID string, capp
 }
 
 func notifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build) ([]string, error) {
-	var organisationID string
+	var organizationID string
 	var m, v subscription.Named
-	err := tx.QueryRow(ctx, `SELECT m.organisation_id::text, m.id::text, m.name, v.id::text, v.name FROM `+fileOwner,
-		f.ModelID, f.VersionID, f.BuildID).Scan(&organisationID, &m.ID, &m.Name, &v.ID, &v.Name)
+	err := tx.QueryRow(ctx, `SELECT m.organization_id::text, m.id::text, m.name, v.id::text, v.name FROM `+fileOwner,
+		f.ModelID, f.VersionID, f.BuildID).Scan(&organizationID, &m.ID, &m.Name, &v.ID, &v.Name)
 	if err != nil {
 		return nil, fmt.Errorf("find stored build: %w", err)
 	}
-	if err := lockSubscriptions(ctx, tx, organisationID); err != nil {
+	if err := lockSubscriptions(ctx, tx, organizationID); err != nil {
 		return nil, err
 	}
 	var subscribers, capped []string
-	if err := tx.QueryRow(ctx, subscribersUnderCap, organisationID, subscription.MaxPendingNotifications).Scan(&subscribers, &capped); err != nil {
+	if err := tx.QueryRow(ctx, subscribersUnderCap, organizationID, subscription.MaxPendingNotifications).Scan(&subscribers, &capped); err != nil {
 		return nil, fmt.Errorf("find subscribers: %w", err)
 	}
 	if len(subscribers) == 0 {
@@ -64,7 +64,7 @@ func notifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build
 	if err != nil {
 		return nil, err
 	}
-	tags, err := tagUsage(ctx, tx, organisationID, f.ModelID)
+	tags, err := tagUsage(ctx, tx, organizationID, f.ModelID)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func notifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build
 		if err != nil {
 			return nil, fmt.Errorf("encode notification: %w", err)
 		}
-		if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganisationID: organisationID, Kind: subscription.KindNotifyUpload, Payload: payload}); err != nil {
+		if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganizationID: organizationID, Kind: subscription.KindNotifyUpload, Payload: payload}); err != nil {
 			return nil, err
 		}
 	}
@@ -101,14 +101,14 @@ func versionUsage(ctx context.Context, tx pgx.Tx, modelID string) ([]subscriptio
 	return versions, nil
 }
 
-func tagUsage(ctx context.Context, tx pgx.Tx, organisationID, modelID string) ([]subscription.TagUsage, error) {
+func tagUsage(ctx context.Context, tx pgx.Tx, organizationID, modelID string) ([]subscription.TagUsage, error) {
 	rows, err := tx.Query(ctx, `SELECT t.key, t.value, coalesce(sum(`+modelUsedStorage+`), 0)::bigint, coalesce(l.storage_limit, $3)
 		FROM model_tags t
-		LEFT JOIN tag_limits l ON l.organisation_id = $1 AND l.key = t.key AND l.value = t.value
+		LEFT JOIN tag_limits l ON l.organization_id = $1 AND l.key = t.key AND l.value = t.value
 		JOIN model_tags o ON o.key = t.key AND o.value = t.value
-		JOIN models m ON m.id = o.model_id AND m.organisation_id = $1
+		JOIN models m ON m.id = o.model_id AND m.organization_id = $1
 		WHERE t.model_id = $2
-		GROUP BY t.key, t.value, l.storage_limit ORDER BY t.key`, organisationID, modelID, organisation.Unlimited)
+		GROUP BY t.key, t.value, l.storage_limit ORDER BY t.key`, organizationID, modelID, organization.Unlimited)
 	if err != nil {
 		return nil, fmt.Errorf("sum tag storage: %w", err)
 	}

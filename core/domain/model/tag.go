@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 var (
 	ErrInvalidTag       = errors.New("invalid tag")
 	ErrTooManyTags      = fmt.Errorf("%w: a model carries at most %d tags", ErrInvalidTag, maxTags)
-	ErrTooManyTagLimits = fmt.Errorf("%w: an organisation limits at most %d tags", ErrInvalidTag, maxTagLimits)
+	ErrTooManyTagLimits = fmt.Errorf("%w: an organization limits at most %d tags", ErrInvalidTag, maxTagLimits)
 
 	errInvalidTagKey   = fmt.Errorf("%w: key must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit", ErrInvalidTag)
 	errInvalidTagValue = fmt.Errorf("%w: value must be 1 to %d characters other than '.' or '..', with no control character, bidi control, zero-width space or surrounding space", ErrInvalidTag, maxTagValueLength)
@@ -77,52 +77,52 @@ func (t Tag) validate() error {
 	return nil
 }
 
-func ListModels(ctx context.Context, repo Repository, organisationID string, tag Tag) ([]Model, error) {
+func ListModels(ctx context.Context, repo Repository, organizationID string, tag Tag) ([]Model, error) {
 	if tag == (Tag{}) {
-		return repo.ListModels(ctx, organisationID, tag)
+		return repo.ListModels(ctx, organizationID, tag)
 	}
 	if err := tag.validate(); err != nil {
 		return nil, err
 	}
-	return repo.ListModels(ctx, organisationID, tag)
+	return repo.ListModels(ctx, organizationID, tag)
 }
 
-func SetTag(ctx context.Context, repo Repository, organisationID, modelID string, t Tag) error {
+func SetTag(ctx context.Context, repo Repository, organizationID, modelID string, t Tag) error {
 	if !ValidID(modelID) {
 		return ErrNotFound
 	}
 	if err := t.validate(); err != nil {
 		return err
 	}
-	return repo.SetTag(ctx, organisationID, modelID, t, maxTags)
+	return repo.SetTag(ctx, organizationID, modelID, t, maxTags)
 }
 
-func RemoveTag(ctx context.Context, repo Repository, organisationID, modelID, key string) error {
+func RemoveTag(ctx context.Context, repo Repository, organizationID, modelID, key string) error {
 	if !ValidID(modelID) {
 		return ErrNotFound
 	}
 	if err := validKey(key); err != nil {
 		return err
 	}
-	return repo.RemoveTag(ctx, organisationID, modelID, key)
+	return repo.RemoveTag(ctx, organizationID, modelID, key)
 }
 
-func StorageByKey(ctx context.Context, repo Repository, organisationID, key string) (KeyStorage, error) {
+func StorageByKey(ctx context.Context, repo Repository, organizationID, key string) (KeyStorage, error) {
 	if err := validKey(key); err != nil {
 		return KeyStorage{}, err
 	}
-	return repo.KeyStorage(ctx, organisationID, key)
+	return repo.KeyStorage(ctx, organizationID, key)
 }
 
-func StorageByTag(ctx context.Context, repo Repository, organisationID string, t Tag) (TagStorage, error) {
+func StorageByTag(ctx context.Context, repo Repository, organizationID string, t Tag) (TagStorage, error) {
 	if err := t.validate(); err != nil {
 		return TagStorage{}, err
 	}
-	models, limit, err := repo.TagStorage(ctx, organisationID, t)
+	models, limit, err := repo.TagStorage(ctx, organizationID, t)
 	if err != nil {
 		return TagStorage{}, err
 	}
-	if len(models) == 0 && limit == organisation.Unlimited {
+	if len(models) == 0 && limit == organization.Unlimited {
 		return TagStorage{}, ErrNotFound
 	}
 	s := TagStorage{Key: t.Key, Value: t.Value, StorageLimit: limit, Models: models}
@@ -133,12 +133,12 @@ func StorageByTag(ctx context.Context, repo Repository, organisationID string, t
 	return s, nil
 }
 
-func SetTagLimit(ctx context.Context, repo Repository, organisationID string, t Tag, limit int64) error {
+func SetTagLimit(ctx context.Context, repo Repository, organizationID string, t Tag, limit int64) error {
 	if err := t.validate(); err != nil {
 		return err
 	}
-	if err := organisation.ValidLimit(limit); err != nil {
+	if err := organization.ValidLimit(limit); err != nil {
 		return err
 	}
-	return repo.SetTagLimit(ctx, organisationID, t, limit, maxTagLimits)
+	return repo.SetTagLimit(ctx, organizationID, t, limit, maxTagLimits)
 }

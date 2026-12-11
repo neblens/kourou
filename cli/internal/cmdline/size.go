@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 const sizeUnit = 1024
@@ -41,7 +41,7 @@ func ParseSize(value string) (int64, error) {
 
 func ParseLimit(value string) (int64, error) {
 	if value == "unlimited" {
-		return organisation.Unlimited, nil
+		return organization.Unlimited, nil
 	}
 	limit, err := ParseSize(value)
 	if err != nil {
@@ -51,7 +51,7 @@ func ParseLimit(value string) (int64, error) {
 }
 
 func FormatLimit(limit int64) string {
-	if limit == organisation.Unlimited {
+	if limit == organization.Unlimited {
 		return "unlimited"
 	}
 	return FormatSize(limit)

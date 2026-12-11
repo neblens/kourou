@@ -15,7 +15,7 @@ import (
 	"uuid"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 func tagURL(server *httptest.Server, modelID, key string) string {
@@ -75,8 +75,8 @@ func TestTagStorageFollowsEachStoredBuild(t *testing.T) {
 	storeBuild(t, server, org, modelID, second)
 	after := keyStorage(t, server, org.key, "project")
 
-	wantKeyStorage(t, before, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first), StorageLimit: organisation.Unlimited}}})
-	wantKeyStorage(t, after, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first) + sizeOf(second), StorageLimit: organisation.Unlimited}}})
+	wantKeyStorage(t, before, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first), StorageLimit: organization.Unlimited}}})
+	wantKeyStorage(t, after, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(first) + sizeOf(second), StorageLimit: organization.Unlimited}}})
 }
 
 func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
@@ -92,7 +92,7 @@ func TestEveryModelFallsUnderExactlyOneValueOfAKeyOrUntagged(t *testing.T) {
 
 	project, unused := keyStorage(t, server, org.key, "project"), keyStorage(t, server, org.key, "site")
 
-	wantKeyStorage(t, project, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(va), StorageLimit: organisation.Unlimited}, {Value: "beta", UsedStorage: sizeOf(vb), StorageLimit: organisation.Unlimited}}, Untagged: sizeOf(vc)})
+	wantKeyStorage(t, project, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", UsedStorage: sizeOf(va), StorageLimit: organization.Unlimited}, {Value: "beta", UsedStorage: sizeOf(vb), StorageLimit: organization.Unlimited}}, Untagged: sizeOf(vc)})
 	wantKeyStorage(t, unused, model.KeyStorage{Key: "site", Values: []model.TagUsage{}, Untagged: sizeOf(va) + sizeOf(vb) + sizeOf(vc)})
 }
 
@@ -166,7 +166,7 @@ func TestRemovedTagLeavesTheModelUntagged(t *testing.T) {
 	wantStatus(t, call(t, http.MethodGet, tagStorageURL(server, "project", "acme"), org.key, nil), http.StatusNotFound)
 }
 
-func TestUploadInProgressCountsItsDeclaredSizeUntilCancelled(t *testing.T) {
+func TestUploadInProgressCountsItsDeclaredSizeUntilCanceled(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	tg := newTarget(t, server, org)
@@ -183,11 +183,11 @@ func TestUploadInProgressCountsItsDeclaredSizeUntilCancelled(t *testing.T) {
 	for _, links := range uploads {
 		wantStatus(t, call(t, http.MethodDelete, tg.uploadURL(links.ID), org.key, nil), http.StatusNoContent)
 	}
-	cancelled := tagStorage(t, server, org.key, "project", "acme").UsedStorage
+	canceled := tagStorage(t, server, org.key, "project", "acme").UsedStorage
 
 	kept := sizeOf(stored)
-	if want := kept + 2*sizeOf(archive); uploading != want || cancelled != kept {
-		t.Fatalf("used storage = %d uploading then %d cancelled, want %d then %d", uploading, cancelled, want, kept)
+	if want := kept + 2*sizeOf(archive); uploading != want || canceled != kept {
+		t.Fatalf("used storage = %d uploading then %d canceled, want %d then %d", uploading, canceled, want, kept)
 	}
 }
 
@@ -212,7 +212,7 @@ func TestModelsAreFilteredByTag(t *testing.T) {
 	}
 }
 
-func TestAnotherOrganisationsModelOrTagIsNotFound(t *testing.T) {
+func TestAnotherOrganizationsModelOrTagIsNotFound(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)
 	a := newModel(t, server, owner.key, "a")
@@ -227,9 +227,9 @@ func TestAnotherOrganisationsModelOrTagIsNotFound(t *testing.T) {
 		missing string
 		body    any
 	}{
-		{"set on another organisation's model", other.key, http.MethodPut, tagURL(server, a, "project"), tagURL(server, missing, "project"), value},
-		{"remove from another organisation's model", other.key, http.MethodDelete, tagURL(server, a, "project"), tagURL(server, missing, "project"), nil},
-		{"storage of another organisation's tag", other.key, http.MethodGet, tagStorageURL(server, "project", "acme"), tagStorageURL(server, "project", "never-used"), nil},
+		{"set on another organization's model", other.key, http.MethodPut, tagURL(server, a, "project"), tagURL(server, missing, "project"), value},
+		{"remove from another organization's model", other.key, http.MethodDelete, tagURL(server, a, "project"), tagURL(server, missing, "project"), nil},
+		{"storage of another organization's tag", other.key, http.MethodGet, tagStorageURL(server, "project", "acme"), tagStorageURL(server, "project", "never-used"), nil},
 		{"set on a malformed model", owner.key, http.MethodPut, tagURL(server, "not-a-uuid", "project"), tagURL(server, missing, "project"), value},
 		{"remove from a malformed model", owner.key, http.MethodDelete, tagURL(server, "not-a-uuid", "project"), tagURL(server, missing, "project"), nil},
 	}

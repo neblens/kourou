@@ -37,7 +37,7 @@ func TestDeliveryFailingItsLastRetryDropsTheNotificationNamingItWithoutItsURL(t 
 	}
 	deliver := Deliver(oneSubscription{subscription: Subscription{ID: "subscription-1", URL: receiver.URL + "/hook?token=secret", Secret: "shh"}}, receiver.Client(), func() time.Time { return now })
 
-	err = deliver(context.Background(), job.Job{ID: "job-1", OrganisationID: "org-1", Payload: payload, Attempts: lastRetry + 1})
+	err = deliver(context.Background(), job.Job{ID: "job-1", OrganizationID: "org-1", Payload: payload, Attempts: lastRetry + 1})
 
 	if want := "gave up: subscription subscription-1, event event-1: subscriber answered 500"; !errors.Is(err, job.ErrGaveUp) || err.Error() != want {
 		t.Fatalf("deliver = %v, want %q", err, want)

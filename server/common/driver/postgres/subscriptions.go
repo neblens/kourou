@@ -15,15 +15,15 @@ type subscriptions struct {
 	pool *pgxpool.Pool
 }
 
-func (r subscriptions) Create(ctx context.Context, organisationID, url, secret string, max int) (subscription.Subscription, error) {
+func (r subscriptions) Create(ctx context.Context, organizationID, url, secret string, max int) (subscription.Subscription, error) {
 	var created subscription.Subscription
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if err := lockSubscriptions(ctx, tx, organisationID); err != nil {
+		if err := lockSubscriptions(ctx, tx, organizationID); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `INSERT INTO subscriptions (id, organisation_id, url, secret) SELECT $1, $2::uuid, $3, $4
-			WHERE (SELECT count(*) FROM subscriptions WHERE organisation_id = $2::uuid) < $5
-			RETURNING id::text, url, secret, created_at`, uuid.NewV7().String(), organisationID, url, secret, max)
+		rows, err := tx.Query(ctx, `INSERT INTO subscriptions (id, organization_id, url, secret) SELECT $1, $2::uuid, $3, $4
+			WHERE (SELECT count(*) FROM subscriptions WHERE organization_id = $2::uuid) < $5
+			RETURNING id::text, url, secret, created_at`, uuid.NewV7().String(), organizationID, url, secret, max)
 		if err != nil {
 			return fmt.Errorf("create subscription: %w", err)
 		}
@@ -33,15 +33,15 @@ func (r subscriptions) Create(ctx context.Context, organisationID, url, secret s
 	return created, err
 }
 
-func lockSubscriptions(ctx context.Context, tx pgx.Tx, organisationID string) error {
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('subscriptions ' || $1, 0))", organisationID); err != nil {
-		return fmt.Errorf("lock organisation subscriptions: %w", err)
+func lockSubscriptions(ctx context.Context, tx pgx.Tx, organizationID string) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('subscriptions ' || $1, 0))", organizationID); err != nil {
+		return fmt.Errorf("lock organization subscriptions: %w", err)
 	}
 	return nil
 }
 
-func (r subscriptions) List(ctx context.Context, organisationID string) ([]subscription.Subscription, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id::text, url, '', created_at FROM subscriptions WHERE organisation_id = $1 ORDER BY created_at, id", organisationID)
+func (r subscriptions) List(ctx context.Context, organizationID string) ([]subscription.Subscription, error) {
+	rows, err := r.pool.Query(ctx, "SELECT id::text, url, '', created_at FROM subscriptions WHERE organization_id = $1 ORDER BY created_at, id", organizationID)
 	if err != nil {
 		return nil, fmt.Errorf("list subscriptions: %w", err)
 	}
@@ -52,8 +52,8 @@ func (r subscriptions) List(ctx context.Context, organisationID string) ([]subsc
 	return list, nil
 }
 
-func (r subscriptions) Delete(ctx context.Context, organisationID, id string) error {
-	deleted, err := r.pool.Exec(ctx, "DELETE FROM subscriptions WHERE organisation_id = $1 AND id = $2", organisationID, id)
+func (r subscriptions) Delete(ctx context.Context, organizationID, id string) error {
+	deleted, err := r.pool.Exec(ctx, "DELETE FROM subscriptions WHERE organization_id = $1 AND id = $2", organizationID, id)
 	if err != nil {
 		return fmt.Errorf("delete subscription: %w", err)
 	}
@@ -63,8 +63,8 @@ func (r subscriptions) Delete(ctx context.Context, organisationID, id string) er
 	return nil
 }
 
-func (r subscriptions) Get(ctx context.Context, organisationID, id string) (subscription.Subscription, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id::text, url, secret, created_at FROM subscriptions WHERE organisation_id = $1 AND id = $2", organisationID, id)
+func (r subscriptions) Get(ctx context.Context, organizationID, id string) (subscription.Subscription, error) {
+	rows, err := r.pool.Query(ctx, "SELECT id::text, url, secret, created_at FROM subscriptions WHERE organization_id = $1 AND id = $2", organizationID, id)
 	if err != nil {
 		return subscription.Subscription{}, fmt.Errorf("find subscription: %w", err)
 	}

@@ -211,7 +211,7 @@ func startAdmin(t *testing.T) string {
 		CertFile:        filepath.Join(caDir, "admin-server.pem"),
 		KeyFile:         filepath.Join(caDir, "admin-server.key"),
 		ClientCAFile:    filepath.Join(caDir, "ca.pem"),
-		Organisations:   db.Organisations(),
+		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		Logs:            lognoop.NewLoggerProvider(),
 		Traces:          tracenoop.NewTracerProvider(),
@@ -259,11 +259,11 @@ type tenant struct {
 
 func newTenant(t *testing.T) tenant {
 	t.Helper()
-	org, err := testOwner.Organisations().Create(t.Context(), "org-"+strings.ToLower(rand.Text()))
+	org, err := testOwner.Organizations().Create(t.Context(), "org-"+strings.ToLower(rand.Text()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s3test.CleanupOrganisation(t, org.ID)
+	s3test.CleanupOrganization(t, org.ID)
 	_, key, err := serviceaccount.Register(t.Context(), testOwner.ServiceAccounts(), org.ID, "pipeline")
 	if err != nil {
 		t.Fatal(err)

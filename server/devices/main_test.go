@@ -26,7 +26,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -199,17 +199,17 @@ type tenant struct {
 func newTenant(t *testing.T) tenant {
 	t.Helper()
 	ctx := context.Background()
-	org, err := testOwner.Organisations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
+	org, err := testOwner.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s3test.CleanupOrganisation(t, org.ID)
+	s3test.CleanupOrganization(t, org.ID)
 	return tenant{id: org.ID, serviceAccountID: newServiceAccount(t, org.ID)}
 }
 
-func newServiceAccount(t *testing.T, organisationID string) string {
+func newServiceAccount(t *testing.T, organizationID string) string {
 	t.Helper()
-	s, _, err := serviceaccount.Register(context.Background(), testOwner.ServiceAccounts(), organisationID, "pipeline")
+	s, _, err := serviceaccount.Register(context.Background(), testOwner.ServiceAccounts(), organizationID, "pipeline")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,9 +223,9 @@ func withdraw(t *testing.T, org tenant, serviceAccountID string) {
 	}
 }
 
-func patchOrganisation(t *testing.T, org tenant, p organisation.Patch) {
+func patchOrganization(t *testing.T, org tenant, p organization.Patch) {
 	t.Helper()
-	if _, err := testOwner.Organisations().Update(context.Background(), org.id, p); err != nil {
+	if _, err := testOwner.Organizations().Update(context.Background(), org.id, p); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -269,7 +269,7 @@ func storedBuild(t *testing.T, org tenant, content []byte) stored {
 		t.Fatal(err)
 	}
 	b := model.Build{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(content), Size: sizeOf(content)}
-	started, err := model.StartBuildUpload(ctx, logs, testModels, testBucket, org.id, model.FileRef{ModelID: m.ID, VersionID: v.ID}, b, sizeOf(content), organisation.Unlimited, model.DefaultUploadLifetime)
+	started, err := model.StartBuildUpload(ctx, logs, testModels, testBucket, org.id, model.FileRef{ModelID: m.ID, VersionID: v.ID}, b, sizeOf(content), organization.Unlimited, model.DefaultUploadLifetime)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func storedBuild(t *testing.T, org tenant, content []byte) stored {
 }
 
 func linkTo(org tenant, serviceAccountID string, f model.FileRef, purpose links.Purpose, expiresAt time.Time) string {
-	return testSigner.URL("", links.Link{Purpose: purpose, OrganisationID: org.id, ServiceAccountID: serviceAccountID, File: f, ExpiresAt: expiresAt.Truncate(time.Second).UTC()})
+	return testSigner.URL("", links.Link{Purpose: purpose, OrganizationID: org.id, ServiceAccountID: serviceAccountID, File: f, ExpiresAt: expiresAt.Truncate(time.Second).UTC()})
 }
 
 func downloadLink(server *httptest.Server, org tenant, s stored) string {

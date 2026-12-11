@@ -7,26 +7,26 @@ import (
 	"slices"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 func showLimits(ctx context.Context, s session, args []string) error {
-	list, err := s.client.Organisations(ctx)
+	list, err := s.client.Organizations(ctx)
 	if err != nil {
 		return err
 	}
 	if len(args) == 0 {
 		return s.show(list, func() error { return writeLimits(s.stdout, list...) })
 	}
-	i := slices.IndexFunc(list, func(o organisation.Organisation) bool { return o.ID == args[0] })
+	i := slices.IndexFunc(list, func(o organization.Organization) bool { return o.ID == args[0] })
 	if i < 0 {
-		return organisation.ErrNotFound
+		return organization.ErrNotFound
 	}
 	return s.show(list[i], func() error { return writeLimits(s.stdout, list[i]) })
 }
 
 func setLimits(ctx context.Context, s session, args []string) error {
-	if s.limits == (organisation.Patch{}) {
+	if s.limits == (organization.Patch{}) {
 		return errors.New("set at least one of --file-size, --storage or --download")
 	}
 	o, err := s.client.SetLimits(ctx, args[0], s.limits)
@@ -36,7 +36,7 @@ func setLimits(ctx context.Context, s session, args []string) error {
 	return s.show(o, func() error { return writeLimits(s.stdout, o) })
 }
 
-func parseFileSize(p *organisation.Patch) func(string) error {
+func parseFileSize(p *organization.Patch) func(string) error {
 	return func(value string) error {
 		p.SetsMaxFileSize, p.MaxFileSize = true, nil
 		if value == "default" {

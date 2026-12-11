@@ -4,28 +4,28 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
-type OrganisationStorage struct {
+type OrganizationStorage struct {
 	UsedStorage      int64 `json:"used_storage"`
 	StorageLimit     int64 `json:"storage_limit"`
 	RemainingStorage int64 `json:"remaining_storage"`
 }
 
-func ReadStorage(ctx context.Context, repo Repository, organisationID string, limit int64) (OrganisationStorage, error) {
-	used, err := repo.UsedStorage(ctx, organisationID)
+func ReadStorage(ctx context.Context, repo Repository, organizationID string, limit int64) (OrganizationStorage, error) {
+	used, err := repo.UsedStorage(ctx, organizationID)
 	if err != nil {
-		return OrganisationStorage{}, err
+		return OrganizationStorage{}, err
 	}
-	return OrganisationStorage{UsedStorage: used, StorageLimit: limit, RemainingStorage: remaining(limit, used)}, nil
+	return OrganizationStorage{UsedStorage: used, StorageLimit: limit, RemainingStorage: remaining(limit, used)}, nil
 }
 
-func checkFreeStorage(ctx context.Context, repo Repository, organisationID string, limit, size int64) error {
-	if limit == organisation.Unlimited {
+func checkFreeStorage(ctx context.Context, repo Repository, organizationID string, limit, size int64) error {
+	if limit == organization.Unlimited {
 		return nil
 	}
-	used, err := repo.UsedStorage(ctx, organisationID)
+	used, err := repo.UsedStorage(ctx, organizationID)
 	if err != nil {
 		return err
 	}
@@ -41,14 +41,14 @@ func CheckTagStorage(t Tag, limit, used, size int64) error {
 }
 
 func checkLimit(subject string, limit, used, size int64) error {
-	if limit == organisation.Unlimited || size <= limit-used {
+	if limit == organization.Unlimited || size <= limit-used {
 		return nil
 	}
 	return fmt.Errorf("%w: %sstorage limit of %d bytes, %d left", ErrStorageLimit, subject, limit, remaining(limit, used))
 }
 
 func remaining(limit, used int64) int64 {
-	if limit == organisation.Unlimited {
+	if limit == organization.Unlimited {
 		return limit
 	}
 	return max(limit-used, 0)

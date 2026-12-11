@@ -40,7 +40,7 @@ func TestSubscriptionAtItsCapOfPendingNotificationsGetsNoNewOneWhileTheOthersSti
 	}
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		for range subscription.MaxPendingNotifications {
-			if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganisationID: orgID, Kind: subscription.KindNotifyUpload, Payload: payload}); err != nil {
+			if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganizationID: orgID, Kind: subscription.KindNotifyUpload, Payload: payload}); err != nil {
 				return err
 			}
 		}

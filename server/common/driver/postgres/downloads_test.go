@@ -11,7 +11,7 @@ import (
 
 func TestDownloadedBytesPostgresRefusesAreReportedAsNotWritten(t *testing.T) {
 	db, _ := migratedDatabase(t)
-	refused := map[model.MonthlyDownload]int64{{OrganisationID: "not-a-uuid", Month: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)}: 1}
+	refused := map[model.MonthlyDownload]int64{{OrganizationID: "not-a-uuid", Month: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)}: 1}
 
 	err := db.Downloads().AddDownloadedBytes(context.Background(), refused)
 

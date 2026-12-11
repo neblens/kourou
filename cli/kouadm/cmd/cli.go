@@ -8,14 +8,14 @@ import (
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/admin"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 const (
 	app          = "kouadm"
 	profilesHelp = `A profile is a folder of $KOUADM_HOME (kouadm in the user config directory by default) holding url, client.pem, client.key and ca.pem.
 --profile defaults to the profile named in the _default file, which profiles use writes, and _default is no profile name.
-Put an argument starting with - after --, as in: organisations create -- -name`
+Put an argument starting with - after --, as in: organizations create -- -name`
 )
 
 type session struct {
@@ -23,7 +23,7 @@ type session struct {
 	profile string
 	json    bool
 	month   string
-	limits  organisation.Patch
+	limits  organization.Patch
 	compose composeFlags
 	client  *admin.Client
 	stdout  io.Writer
@@ -41,24 +41,24 @@ func Run(ctx context.Context, args []string, home string, stdout, stderr io.Writ
 }
 
 func newRoot(s *session) *cobra.Command {
-	setLimits := leaf(s, "set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>]", "Set one or more of an organisation's limits together, as bytes or a size such as 10GB", setLimits, cmdline.ExactArgs("org_id"))
+	setLimits := leaf(s, "set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>]", "Set one or more of an organization's limits together, as bytes or a size such as 10GB", setLimits, cmdline.ExactArgs("org_id"))
 	setLimits.Flags().Func("file-size", "The build file size cap, or default for the install default", parseFileSize(&s.limits))
 	setLimits.Flags().Func("storage", "The storage limit, or unlimited", parseLimit(&s.limits.StorageLimit))
 	setLimits.Flags().Func("download", "The monthly download limit, or unlimited", parseLimit(&s.limits.DownloadLimit))
-	usage := leaf(s, "usage [<org_id>]", "Show the bytes downloaded in a month and the download limit, for one organisation or every one", showUsage, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id")))
+	usage := leaf(s, "usage [<org_id>]", "Show the bytes downloaded in a month and the download limit, for one organization or every one", showUsage, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id")))
 	usage.Flags().StringVar(&s.month, "month", "", "The UTC month to show, as YYYY-MM, the current one if unset")
-	return cmdline.Root(app, "Manage a Kourou install's organisations and service accounts through its admin API", profilesHelp, &s.profile, &s.json,
-		online(s, cmdline.Group("organisations", "List and create organisations, and show their monthly usage",
-			leaf(s, "list", "List every organisation", listOrganisations, cmdline.ExactArgs()),
-			leaf(s, "create <name>", "Create an organisation", createOrganisation, cmdline.ExactArgs("name")),
+	return cmdline.Root(app, "Manage a Kourou install's organizations and service accounts through its admin API", profilesHelp, &s.profile, &s.json,
+		online(s, cmdline.Group("organizations", "List and create organizations, and show their monthly usage",
+			leaf(s, "list", "List every organization", listOrganizations, cmdline.ExactArgs()),
+			leaf(s, "create <name>", "Create an organization", createOrganization, cmdline.ExactArgs("name")),
 			usage,
 		)),
-		online(s, cmdline.Group("limits", "Show and set an organisation's build file size cap, storage limit and monthly download limit",
-			leaf(s, "show [<org_id>]", "Show the limits of one organisation or every one", showLimits, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id"))),
+		online(s, cmdline.Group("limits", "Show and set an organization's build file size cap, storage limit and monthly download limit",
+			leaf(s, "show [<org_id>]", "Show the limits of one organization or every one", showLimits, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id"))),
 			setLimits,
 		)),
-		online(s, cmdline.Group("service-accounts", "List, create and withdraw an organisation's service accounts",
-			leaf(s, "list <org_id>", "List an organisation's service accounts", listServiceAccounts, cmdline.ExactArgs("org_id")),
+		online(s, cmdline.Group("service-accounts", "List, create and withdraw an organization's service accounts",
+			leaf(s, "list <org_id>", "List an organization's service accounts", listServiceAccounts, cmdline.ExactArgs("org_id")),
 			leaf(s, "create <org_id> <name>", "Create a service account and print its key, shown once", createServiceAccount, cmdline.ExactArgs("org_id", "name")),
 			leaf(s, "withdraw <org_id> <service_account_id>", "Withdraw a service account, refusing its key from then on", withdrawServiceAccount, cmdline.ExactArgs("org_id", "service_account_id")),
 		)),

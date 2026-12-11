@@ -7,10 +7,10 @@ type FileRef struct {
 }
 
 type PendingFile struct {
-	OrganisationID string
+	OrganizationID string
 	SHA256         string
 	Object         string
-	Cancelled      bool
+	Canceled       bool
 }
 
 func (f FileRef) validVersion() bool {
@@ -21,18 +21,18 @@ func (f FileRef) valid() bool {
 	return f.validVersion() && ValidID(f.BuildID)
 }
 
-func (f FileRef) objectKey(organisationID, object string) string {
-	return objectKey(organisationID, f.VersionID, object)
+func (f FileRef) objectKey(organizationID, object string) string {
+	return objectKey(organizationID, f.VersionID, object)
 }
 
 func (p PendingFile) stored() bool {
 	return p.Object != ""
 }
 
-func objectKey(organisationID, versionID, object string) string {
-	return OrganisationPrefix(organisationID) + "versions/" + versionID + "/build/" + object
+func objectKey(organizationID, versionID, object string) string {
+	return OrganizationPrefix(organizationID) + "versions/" + versionID + "/build/" + object
 }
 
-func OrganisationPrefix(organisationID string) string {
-	return "orgs/" + organisationID + "/"
+func OrganizationPrefix(organizationID string) string {
+	return "orgs/" + organizationID + "/"
 }

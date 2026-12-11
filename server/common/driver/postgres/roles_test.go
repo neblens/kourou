@@ -21,7 +21,7 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		query string
 	}{
 		{"api reads service accounts", APIRole, "SELECT 1 FROM service_accounts"},
-		{"api reads organisations", APIRole, "SELECT 1 FROM organisations"},
+		{"api reads organizations", APIRole, "SELECT 1 FROM organizations"},
 		{"admin reads models", AdminRole, "SELECT 1 FROM api.models"},
 		{"api reads the download limit", APIRole, "SELECT admin.download_limit(NULL)"},
 	}
@@ -63,7 +63,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 	}{
 		{"read builds", "SELECT 1 FROM api.builds"},
 		{"read download usage", "SELECT 1 FROM api.download_usage"},
-		{"read organisations", "SELECT 1 FROM admin.organisations"},
+		{"read organizations", "SELECT 1 FROM admin.organizations"},
 		{"read service accounts", "SELECT 1 FROM admin.service_accounts"},
 		{"authenticate a key", "SELECT * FROM admin.authenticate('')"},
 		{"read used storage", "SELECT api.used_storage(" + id + ")"},

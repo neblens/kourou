@@ -15,7 +15,7 @@ import (
 	"github.com/neblens/kourou/cli/kourou/cmd"
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
@@ -133,7 +133,7 @@ func homeFiles(t *testing.T, home string) map[string]string {
 	return files
 }
 
-func TestCLIProfileListsOnlyItsOrganisationsModels(t *testing.T) {
+func TestCLIProfileListsOnlyItsOrganizationsModels(t *testing.T) {
 	server, home := newServer(t), t.TempDir()
 	first, second := newTenant(t), newTenant(t)
 	writeKourouProfile(t, home, "first", server.URL, first.key)
@@ -175,14 +175,14 @@ func TestCLIResumeFinishesACutUploadAndCancelDropsAnother(t *testing.T) {
 	resumed, dropped := cutUpload(t, c, m.ID, v.ID, archive), cutUpload(t, c, m.ID, other.ID, archive)
 
 	stored := stdoutAs[model.Build](t, u.succeed(t, "--json", "builds", "resume", m.ID, v.ID, resumed, writeTemp(t, archive)))
-	cancelled := u.succeed(t, "builds", "cancel", m.ID, other.ID, dropped)
+	canceled := u.succeed(t, "builds", "cancel", m.ID, other.ID, dropped)
 	status := runKourou(t, u.home, "", "builds", "status", m.ID, other.ID, dropped)
 
 	if stored.ID != resumed || stored.Size != int64(len(archive)) || stored.SHA256 != checksum(archive) {
 		t.Fatalf("resumed build = %+v, want build %s holding the %d bytes", stored, resumed, len(archive))
 	}
-	if cancelled.stdout != "" || status.err == nil || status.err.Error() != "upload cancelled" {
-		t.Fatalf("cancel printed %q, then status = %+v, want nothing then upload cancelled", cancelled.stdout, status)
+	if canceled.stdout != "" || status.err == nil || status.err.Error() != "upload canceled" {
+		t.Fatalf("cancel printed %q, then status = %+v, want nothing then upload canceled", canceled.stdout, status)
 	}
 }
 
@@ -267,7 +267,7 @@ func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 
 func TestCLIStorageShowsUsedLimitAndRemainingAsATableOrJSON(t *testing.T) {
 	org := newTenant(t)
-	patchOrganisation(t, org, organisation.Patch{StorageLimit: new(int64(100 << 20))})
+	patchOrganization(t, org, organization.Patch{StorageLimit: new(int64(100 << 20))})
 	wantStatus(t, startSized(t, newTarget(t, newServer(t), org), org.key, 30<<20), http.StatusCreated)
 	u := newCLIUserOf(t, org)
 

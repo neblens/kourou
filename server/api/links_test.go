@@ -16,7 +16,7 @@ import (
 )
 
 func signedFor(org tenant, purpose links.Purpose, f model.FileRef, expiresAt time.Time) string {
-	return testSigner.URL("", links.Link{Purpose: purpose, OrganisationID: org.id, ServiceAccountID: org.serviceAccountID, File: f, ExpiresAt: expiresAt.Truncate(time.Second).UTC()})
+	return testSigner.URL("", links.Link{Purpose: purpose, OrganizationID: org.id, ServiceAccountID: org.serviceAccountID, File: f, ExpiresAt: expiresAt.Truncate(time.Second).UTC()})
 }
 
 func withParam(t *testing.T, link, key, value string) string {

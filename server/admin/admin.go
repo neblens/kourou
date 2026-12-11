@@ -7,7 +7,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/web"
 )
@@ -19,7 +19,7 @@ type Config struct {
 	CertFile        string
 	KeyFile         string
 	ClientCAFile    string
-	Organisations   organisation.Repository
+	Organizations   organization.Repository
 	ServiceAccounts serviceaccount.Repository
 	RateLimits      RateLimits
 	Logs            log.LoggerProvider

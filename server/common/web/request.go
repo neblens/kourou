@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 const (
@@ -60,7 +60,7 @@ func ParseLimit(field string, raw json.RawMessage) (int64, error) {
 	if err := json.Unmarshal(raw, &limit); err != nil || limit == nil {
 		return 0, fmt.Errorf("%w: %s must be a number of bytes, or -1 for unlimited", ErrInvalidRequest, field)
 	}
-	if err := organisation.ValidLimit(*limit); err != nil {
+	if err := organization.ValidLimit(*limit); err != nil {
 		return 0, fmt.Errorf("%s: %w", field, err)
 	}
 	return *limit, nil

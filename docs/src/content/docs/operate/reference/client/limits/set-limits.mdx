@@ -41,7 +41,7 @@ ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DO
 
 ```go
 storage, download, fileSize := int64(50_000_000_000), int64(2_000_000_000_000), int64(4_000_000_000)
-org, err := client.SetLimits(ctx, orgID, organisation.Patch{
+org, err := client.SetLimits(ctx, orgID, organization.Patch{
 	StorageLimit:    &storage,
 	DownloadLimit:   &download,
 	SetsMaxFileSize: true,
@@ -66,7 +66,7 @@ Lowering a limit below what is used deletes nothing, and refuses the next upload
 
 | Message                                                             | When                                                  |
 | ------------------------------------------------------------------- | ----------------------------------------------------- |
-| `organisation not found`                                            | No organization has this ID.                          |
+| `organization not found`                                            | No organization has this ID.                          |
 | `set at least one of --file-size, --storage or --download`          | No flag is given.                                     |
 | `invalid argument "<value>" for "--storage" flag: invalid size ...` | A value is not a size, nor the word the flag accepts. |
 

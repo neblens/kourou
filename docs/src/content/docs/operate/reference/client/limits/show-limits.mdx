@@ -37,7 +37,7 @@ ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DO
 <TabItem label="Go">
 
 ```go
-orgs, err := client.Organisations(ctx)
+orgs, err := client.Organizations(ctx)
 ```
 
 The Go library returns the limits with each organization, so find the one you need by its `ID`.
@@ -61,6 +61,6 @@ One row per organization, or JSON with `--json`, an object for one organization 
 
 | Message                  | When                         |
 | ------------------------ | ---------------------------- |
-| `organisation not found` | No organization has this ID. |
+| `organization not found` | No organization has this ID. |
 
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

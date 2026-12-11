@@ -9,25 +9,25 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sha256, f.created_at, coalesce(f.object::text, '')"
 
-func (r models) CreateBuild(ctx context.Context, organisationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload, storageLimit int64) error {
+func (r models) CreateBuild(ctx context.Context, organizationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload, storageLimit int64) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organisation_id = $2 FOR SHARE", f.ModelID, organisationID); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organization_id = $2 FOR SHARE", f.ModelID, organizationID); err != nil {
 			return fmt.Errorf("lock model: %w", err)
 		}
-		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organisation_id = $1 AND m.id = $2 AND v.id = $3 FOR KEY SHARE OF v",
-			organisationID, f.ModelID, f.VersionID)
+		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organization_id = $1 AND m.id = $2 AND v.id = $3 FOR KEY SHARE OF v",
+			organizationID, f.ModelID, f.VersionID)
 		if err != nil {
 			return fmt.Errorf("lock version: %w", err)
 		}
 		if locked.RowsAffected() == 0 {
 			return model.ErrNotFound
 		}
-		_, err = cancel(ctx, tx, `UPDATE builds AS f SET cancelled_at = now()
+		_, err = cancel(ctx, tx, `UPDATE builds AS f SET canceled_at = now()
 			WHERE f.version_id = $1 AND f.runtime = $2 AND f.quantization = $3 AND f.upload_expires_at <= now() AND `+fileUnfinished+` RETURNING f.id::text`,
 			f.VersionID, b.Runtime, b.Quantization)
 		if err != nil {
@@ -42,10 +42,10 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("find unfinished build: %w", err)
 		}
-		if err := reserveStorage(ctx, tx, organisationID, u.Size, storageLimit); err != nil {
+		if err := reserveStorage(ctx, tx, organizationID, u.Size, storageLimit); err != nil {
 			return err
 		}
-		if err := reserveTagStorage(ctx, tx, organisationID, f.ModelID, u.Size); err != nil {
+		if err := reserveTagStorage(ctx, tx, organizationID, f.ModelID, u.Size); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at) VALUES ($1, $2, $3, $4, $5, $6)",
@@ -60,33 +60,33 @@ func (r models) CreateBuild(ctx context.Context, organisationID string, f model.
 	})
 }
 
-func reserveStorage(ctx context.Context, tx pgx.Tx, organisationID string, size, limit int64) error {
-	if limit == organisation.Unlimited {
+func reserveStorage(ctx context.Context, tx pgx.Tx, organizationID string, size, limit int64) error {
+	if limit == organization.Unlimited {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", organisationID); err != nil {
-		return fmt.Errorf("lock organisation storage: %w", err)
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", organizationID); err != nil {
+		return fmt.Errorf("lock organization storage: %w", err)
 	}
-	used, err := sumUsedStorage(ctx, tx, organisationID)
+	used, err := sumUsedStorage(ctx, tx, organizationID)
 	if err != nil {
 		return err
 	}
 	return model.CheckStorage(limit, used, size)
 }
 
-func (r models) CheckTagLimits(ctx context.Context, organisationID, modelID string, size int64) error {
-	return checkTagStorage(ctx, r.pool, organisationID, modelID, size, "")
+func (r models) CheckTagLimits(ctx context.Context, organizationID, modelID string, size int64) error {
+	return checkTagStorage(ctx, r.pool, organizationID, modelID, size, "")
 }
 
-func reserveTagStorage(ctx context.Context, tx pgx.Tx, organisationID, modelID string, size int64) error {
-	return checkTagStorage(ctx, tx, organisationID, modelID, size, " FOR UPDATE OF l")
+func reserveTagStorage(ctx context.Context, tx pgx.Tx, organizationID, modelID string, size int64) error {
+	return checkTagStorage(ctx, tx, organizationID, modelID, size, " FOR UPDATE OF l")
 }
 
 func checkTagStorage(ctx context.Context, db interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, organisationID, modelID string, size int64, lock string) error {
+}, organizationID, modelID string, size int64, lock string) error {
 	rows, err := db.Query(ctx, `SELECT l.key, l.value, l.storage_limit FROM tag_limits l JOIN model_tags t ON t.key = l.key AND t.value = l.value
-		WHERE l.organisation_id = $1 AND t.model_id = $2 ORDER BY l.key, l.value`+lock, organisationID, modelID)
+		WHERE l.organization_id = $1 AND t.model_id = $2 ORDER BY l.key, l.value`+lock, organizationID, modelID)
 	if err != nil {
 		return fmt.Errorf("read tag limits: %w", err)
 	}
@@ -105,8 +105,8 @@ func checkTagStorage(ctx context.Context, db interface {
 	}
 	rows, err = db.Query(ctx, `SELECT l.key, l.value, l.storage_limit, coalesce(sum(`+modelUsedStorage+`), 0)::bigint
 		FROM unnest($2::text[], $3::text[], $4::bigint[]) WITH ORDINALITY AS l(key, value, storage_limit, n)
-		LEFT JOIN (models m JOIN model_tags t ON t.model_id = m.id AND m.organisation_id = $1) ON t.key = l.key AND t.value = l.value
-		GROUP BY l.n, l.key, l.value, l.storage_limit ORDER BY l.n`, organisationID, keys, values, limits)
+		LEFT JOIN (models m JOIN model_tags t ON t.model_id = m.id AND m.organization_id = $1) ON t.key = l.key AND t.value = l.value
+		GROUP BY l.n, l.key, l.value, l.storage_limit ORDER BY l.n`, organizationID, keys, values, limits)
 	if err != nil {
 		return fmt.Errorf("sum tag storage: %w", err)
 	}
@@ -121,20 +121,20 @@ func checkTagStorage(ctx context.Context, db interface {
 	return err
 }
 
-func (r models) Build(ctx context.Context, organisationID string, f model.FileRef) (model.Build, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+buildColumns+" FROM "+fileOwner+" WHERE m.organisation_id = $4 AND "+fileStored, f.ModelID, f.VersionID, f.BuildID, organisationID)
+func (r models) Build(ctx context.Context, organizationID string, f model.FileRef) (model.Build, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+buildColumns+" FROM "+fileOwner+" WHERE m.organization_id = $4 AND "+fileStored, f.ModelID, f.VersionID, f.BuildID, organizationID)
 	if err != nil {
 		return model.Build{}, fmt.Errorf("find build: %w", err)
 	}
 	return one[model.Build](rows, model.ErrNotFound)
 }
 
-func (r models) DeleteBuild(ctx context.Context, organisationID string, f model.FileRef) error {
+func (r models) DeleteBuild(ctx context.Context, organizationID string, f model.FileRef) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if err := lockStored(ctx, tx, organisationID, f); err != nil {
+		if err := lockStored(ctx, tx, organizationID, f); err != nil {
 			return err
 		}
-		if err := enqueuePurges(ctx, tx, "organisation_id = $1 AND file_id = $2", organisationID, f.BuildID); err != nil {
+		if err := enqueuePurges(ctx, tx, "organization_id = $1 AND file_id = $2", organizationID, f.BuildID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM builds WHERE id = $1", f.BuildID); err != nil {

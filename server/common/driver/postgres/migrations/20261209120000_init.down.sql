@@ -16,4 +16,4 @@ DROP TABLE api.versions;
 DROP TABLE api.model_tags;
 DROP TABLE api.models;
 DROP TABLE admin.service_accounts;
-DROP TABLE admin.organisations;
+DROP TABLE admin.organizations;

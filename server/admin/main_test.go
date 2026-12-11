@@ -85,7 +85,7 @@ func setup(ctx context.Context, url string) error {
 	}
 	testDownloads = devices.Downloads()
 	testConfig = Config{
-		Organisations:   db.Organisations(),
+		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		Logs:            lognoop.NewLoggerProvider(),
 		Traces:          tracenoop.NewTracerProvider(),
@@ -330,10 +330,10 @@ type tenant struct {
 func (a testAdmin) newTenant(t *testing.T) tenant {
 	t.Helper()
 	name := newOrgName()
-	res := a.call(t, http.MethodPost, "/admin/organisations", map[string]string{"name": name})
+	res := a.call(t, http.MethodPost, "/admin/organizations", map[string]string{"name": name})
 	wantStatus(t, res, http.StatusCreated)
 	org := decode[struct{ ID string }](t, res)
-	res = a.call(t, http.MethodPost, "/admin/organisations/"+org.ID+"/service-accounts", map[string]string{"name": "pipeline"})
+	res = a.call(t, http.MethodPost, "/admin/organizations/"+org.ID+"/service-accounts", map[string]string{"name": "pipeline"})
 	wantStatus(t, res, http.StatusCreated)
 	return tenant{id: org.ID, name: name, key: decode[struct{ Key string }](t, res).Key}
 }

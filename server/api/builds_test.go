@@ -93,7 +93,7 @@ func TestASecondBuildWithTheSameRuntimeAndQuantizationIsRefused(t *testing.T) {
 		{"another quantization", stored, "onnxruntime", "int8"},
 		{"another runtime", stored, "litert", "fp32"},
 		{"the same pair on another version", func(t *testing.T, tg target) target { storeFirst(t, tg); return version(t) }, "onnxruntime", "fp32"},
-		{"the same pair after cancelling the first upload", func(t *testing.T, tg target) target {
+		{"the same pair after canceling the first upload", func(t *testing.T, tg target) target {
 			wantStatus(t, call(t, http.MethodDelete, tg.uploadURL(startFirst(t, tg).ID), org.key, nil), http.StatusNoContent)
 			return tg
 		}, "onnxruntime", "fp32"},

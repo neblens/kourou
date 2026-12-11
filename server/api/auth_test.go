@@ -8,7 +8,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
@@ -71,12 +71,12 @@ func TestAdminRoutesAreNotServedByTheAPI(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 
-	res := call(t, http.MethodGet, server.URL+"/admin/organisations", org.key, nil)
+	res := call(t, http.MethodGet, server.URL+"/admin/organizations", org.key, nil)
 
 	wantStatus(t, res, http.StatusNotFound)
 }
 
-func TestOrganisationCapReplacesTheInstallDefault(t *testing.T) {
+func TestOrganizationCapReplacesTheInstallDefault(t *testing.T) {
 	server := newServer(t)
 	tests := []struct {
 		name       string
@@ -91,7 +91,7 @@ func TestOrganisationCapReplacesTheInstallDefault(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			org := newTenant(t)
 			tg := newTarget(t, server, org)
-			patchOrganisation(t, org, organisation.Patch{SetsMaxFileSize: true, MaxFileSize: &tt.cap})
+			patchOrganization(t, org, organization.Patch{SetsMaxFileSize: true, MaxFileSize: &tt.cap})
 			req := tg.request(newArchive())
 			req["size"] = tt.size
 
@@ -107,7 +107,7 @@ func TestEveryCreatedIDIsAUUIDv7(t *testing.T) {
 	org := newTenant(t)
 	modelID := newModel(t, server, org.key, "detector")
 
-	ids := map[string]string{"organisation": org.id, "service account": org.serviceAccountID, "model": modelID, "version": createVersion(t, server, org.key, modelID, "v1").ID}
+	ids := map[string]string{"organization": org.id, "service account": org.serviceAccountID, "model": modelID, "version": createVersion(t, server, org.key, modelID, "v1").ID}
 
 	var notV7 []string
 	for kind, id := range ids {

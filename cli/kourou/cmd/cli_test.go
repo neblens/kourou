@@ -104,7 +104,7 @@ func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusGone)
-		_, _ = io.WriteString(w, `{"error":"upload cancelled"}`)
+		_, _ = io.WriteString(w, `{"error":"upload canceled"}`)
 	})
 	t.Chdir(t.TempDir())
 	file, _ := filepath.Abs("my model.bin")
@@ -121,7 +121,7 @@ func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 	}{
 		{"underway", []string{"builds", "upload", buildID, buildID, "onnxruntime", file}, "Resume with: kourou --profile 'ci prod' builds resume " + ids + " " + buildID + " '" + file + "'\nCancel with: kourou --profile 'ci prod' builds cancel " + ids + " " + buildID + "\n"},
 		{"file starting with a dash", []string{"builds", "upload", buildID, buildID, "onnxruntime", "--", "-model.bin"}, "Resume with: kourou --profile 'ci prod' builds resume " + ids + " " + buildID + " ./-model.bin\nCancel with: kourou --profile 'ci prod' builds cancel " + ids + " " + buildID + "\n"},
-		{"cancelled", []string{"builds", "resume", buildID, buildID, buildID, file}, ""},
+		{"canceled", []string{"builds", "resume", buildID, buildID, buildID, file}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -135,7 +135,7 @@ func TestCutUploadNamesShellQuotedCommandsUnlessTheBuildIsGone(t *testing.T) {
 	}
 }
 
-func TestProfilesAddStopsWaitingForTheKeyWhenCancelled(t *testing.T) {
+func TestProfilesAddStopsWaitingForTheKeyWhenCanceled(t *testing.T) {
 	home := t.TempDir()
 	stdin, writer := io.Pipe()
 	t.Cleanup(func() { _ = writer.Close() })

@@ -181,7 +181,7 @@ func TestComposeInitPrintsTheNextStepsAndNoSecret(t *testing.T) {
 
 	dir, out := in.project(t, "--with-ca")
 
-	want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  docker compose up -d\n  kouadm --profile admin organisations list\n", release, dir)
+	want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  docker compose up -d\n  kouadm --profile admin organizations list\n", release, dir)
 	if out != want {
 		t.Fatalf("output = %q, want %q", out, want)
 	}

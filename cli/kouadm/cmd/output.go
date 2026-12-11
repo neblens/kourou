@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
@@ -13,7 +13,7 @@ func (s session) show(value any, table func() error) error {
 	return cmdline.Show(s.stdout, s.json, value, table)
 }
 
-func writeOrganisations(w io.Writer, list ...organisation.Organisation) error {
+func writeOrganizations(w io.Writer, list ...organization.Organization) error {
 	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED"}
 	for _, o := range list {
 		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatCap(o.MaxFileSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage)}, "\t"))
@@ -21,7 +21,7 @@ func writeOrganisations(w io.Writer, list ...organisation.Organisation) error {
 	return cmdline.WriteTable(w, rows)
 }
 
-func writeLimits(w io.Writer, list ...organisation.Organisation) error {
+func writeLimits(w io.Writer, list ...organization.Organization) error {
 	rows := []string{"ID\tNAME\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT"}
 	for _, o := range list {
 		rows = append(rows, strings.Join([]string{o.ID, o.Name, formatCap(o.MaxFileSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit)}, "\t"))
@@ -36,10 +36,10 @@ func formatCap(size *int64) string {
 	return cmdline.FormatSize(*size)
 }
 
-func writeUsage(w io.Writer, list ...organisation.Usage) error {
+func writeUsage(w io.Writer, list ...organization.Usage) error {
 	rows := []string{"ID\tNAME\tMONTH\tDOWNLOADED\tDOWNLOAD LIMIT"}
 	for _, u := range list {
-		rows = append(rows, strings.Join([]string{u.OrganisationID, u.Name, u.Month, cmdline.FormatSize(u.DownloadedBytes), cmdline.FormatLimit(u.DownloadLimit)}, "\t"))
+		rows = append(rows, strings.Join([]string{u.OrganizationID, u.Name, u.Month, cmdline.FormatSize(u.DownloadedBytes), cmdline.FormatLimit(u.DownloadLimit)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

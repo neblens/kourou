@@ -29,7 +29,7 @@ func TestHandshakeIsRefusedWithoutAPostQuantumTrustedClient(t *testing.T) {
 			client := &http.Client{Transport: &http.Transport{TLSClientConfig: tt.cfg}}
 			defer client.CloseIdleConnections()
 
-			res, err := client.Get(server.URL + "/admin/organisations")
+			res, err := client.Get(server.URL + "/admin/organizations")
 
 			if err == nil {
 				_ = res.Body.Close()
@@ -85,7 +85,7 @@ func TestRequestWithoutAClientCertificateIsUnauthorized(t *testing.T) {
 	}
 	res := httptest.NewRecorder()
 
-	admin.server.Handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/admin/organisations", nil))
+	admin.server.Handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/admin/organizations", nil))
 
 	if res.Code != http.StatusUnauthorized || res.Body.Len() != 0 {
 		t.Fatalf("answer = %d %q, want 401 with an empty body", res.Code, res.Body)

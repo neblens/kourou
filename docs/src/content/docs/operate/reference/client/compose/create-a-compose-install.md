@@ -35,7 +35,7 @@ Next:
   cd kourou
   sudo chown -R 65532:65532 secrets storage
   docker compose up -d
-  kouadm --profile admin organisations list
+  kouadm --profile admin organizations list
 ```
 
 ## Output

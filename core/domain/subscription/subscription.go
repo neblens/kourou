@@ -20,7 +20,7 @@ const (
 var (
 	ErrNotFound             = errors.New("not found")
 	ErrInvalidSubscription  = errors.New("invalid subscription")
-	ErrTooManySubscriptions = fmt.Errorf("%w: an organisation has at most %d subscriptions", ErrInvalidSubscription, maxSubscriptions)
+	ErrTooManySubscriptions = fmt.Errorf("%w: an organization has at most %d subscriptions", ErrInvalidSubscription, maxSubscriptions)
 
 	errInvalidURL = fmt.Errorf("%w: url must be an absolute https URL without credentials, of at most %d characters", ErrInvalidSubscription, maxURLLength)
 )
@@ -33,30 +33,30 @@ type Subscription struct {
 }
 
 type Repository interface {
-	Create(ctx context.Context, organisationID, url, secret string, max int) (Subscription, error)
-	List(ctx context.Context, organisationID string) ([]Subscription, error)
-	Delete(ctx context.Context, organisationID, id string) error
-	Get(ctx context.Context, organisationID, id string) (Subscription, error)
+	Create(ctx context.Context, organizationID, url, secret string, max int) (Subscription, error)
+	List(ctx context.Context, organizationID string) ([]Subscription, error)
+	Delete(ctx context.Context, organizationID, id string) error
+	Get(ctx context.Context, organizationID, id string) (Subscription, error)
 }
 
-func Create(ctx context.Context, repo Repository, organisationID, rawURL string) (Subscription, error) {
+func Create(ctx context.Context, repo Repository, organizationID, rawURL string) (Subscription, error) {
 	if err := validURL(rawURL); err != nil {
 		return Subscription{}, err
 	}
 	secret := make([]byte, secretBytes)
 	_, _ = rand.Read(secret)
-	return repo.Create(ctx, organisationID, rawURL, hex.EncodeToString(secret), maxSubscriptions)
+	return repo.Create(ctx, organizationID, rawURL, hex.EncodeToString(secret), maxSubscriptions)
 }
 
-func List(ctx context.Context, repo Repository, organisationID string) ([]Subscription, error) {
-	return repo.List(ctx, organisationID)
+func List(ctx context.Context, repo Repository, organizationID string) ([]Subscription, error) {
+	return repo.List(ctx, organizationID)
 }
 
-func Delete(ctx context.Context, repo Repository, organisationID, id string) error {
+func Delete(ctx context.Context, repo Repository, organizationID, id string) error {
 	if !validID(id) {
 		return ErrNotFound
 	}
-	return repo.Delete(ctx, organisationID, id)
+	return repo.Delete(ctx, organizationID, id)
 }
 
 func validURL(raw string) error {

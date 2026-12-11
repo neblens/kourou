@@ -30,7 +30,7 @@ func (m routes) downloadLink(s serviceaccount.Authenticated, f model.FileRef, li
 
 func (m routes) signedLink(base string, purpose links.Purpose, s serviceaccount.Authenticated, f model.FileRef, lifetime time.Duration) signedLink {
 	expires := time.Now().Add(lifetime).Truncate(time.Second).UTC()
-	return signedLink{m.signer.URL(base, links.Link{Purpose: purpose, OrganisationID: s.OrganisationID, ServiceAccountID: s.ID, File: f, ExpiresAt: expires}), expires}
+	return signedLink{m.signer.URL(base, links.Link{Purpose: purpose, OrganizationID: s.OrganizationID, ServiceAccountID: s.ID, File: f, ExpiresAt: expires}), expires}
 }
 
 func (m routes) requireUploadLink(next func(w http.ResponseWriter, r *http.Request) error) http.Handler {

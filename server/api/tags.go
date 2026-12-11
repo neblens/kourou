@@ -36,7 +36,7 @@ func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	if err := model.SetTag(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), model.Tag{Key: r.PathValue("key"), Value: req.Value}); err != nil {
+	if err := model.SetTag(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), model.Tag{Key: r.PathValue("key"), Value: req.Value}); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -44,7 +44,7 @@ func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.
 }
 
 func (m routes) removeTag(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	if err := model.RemoveTag(r.Context(), m.Models, s.OrganisationID, r.PathValue("model_id"), r.PathValue("key")); err != nil {
+	if err := model.RemoveTag(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), r.PathValue("key")); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -60,7 +60,7 @@ func (m routes) setTagLimit(w http.ResponseWriter, r *http.Request, s serviceacc
 	if err != nil {
 		return err
 	}
-	if err := model.SetTagLimit(r.Context(), m.Models, s.OrganisationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")}, limit); err != nil {
+	if err := model.SetTagLimit(r.Context(), m.Models, s.OrganizationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")}, limit); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -68,7 +68,7 @@ func (m routes) setTagLimit(w http.ResponseWriter, r *http.Request, s serviceacc
 }
 
 func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	storage, err := model.StorageByKey(r.Context(), m.Models, s.OrganisationID, r.PathValue("key"))
+	storage, err := model.StorageByKey(r.Context(), m.Models, s.OrganizationID, r.PathValue("key"))
 	if err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 }
 
 func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	storage, err := model.StorageByTag(r.Context(), m.Models, s.OrganisationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")})
+	storage, err := model.StorageByTag(r.Context(), m.Models, s.OrganizationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")})
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 }
 
 func (m routes) storage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	storage, err := model.ReadStorage(r.Context(), m.Models, s.OrganisationID, s.StorageLimit)
+	storage, err := model.ReadStorage(r.Context(), m.Models, s.OrganizationID, s.StorageLimit)
 	if err != nil {
 		return err
 	}

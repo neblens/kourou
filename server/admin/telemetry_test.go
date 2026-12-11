@@ -13,7 +13,7 @@ func TestAccessRecordNamesTheClientCertificateSubject(t *testing.T) {
 	p.cfg.Logs = logs
 	server := startServer(t, p.cfg)
 
-	p.adminAs(t, server.URL, p.client).call(t, http.MethodGet, "/admin/organisations", nil)
+	p.adminAs(t, server.URL, p.client).call(t, http.MethodGet, "/admin/organizations", nil)
 
 	var subjects []string
 	for _, records := range logs.Result() {

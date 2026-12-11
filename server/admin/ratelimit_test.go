@@ -38,26 +38,26 @@ func wantRateLimited(t *testing.T, res response) {
 func TestAnotherCertificateKeepsItsOwnBudget(t *testing.T) {
 	p, server := limitedAdmin(t, RateLimits{Read: "1/h"})
 	spender := p.adminAs(t, server, p.client)
-	wantStatus(t, spender.call(t, http.MethodGet, "/admin/organisations", nil), http.StatusOK)
-	wantRateLimited(t, spender.call(t, http.MethodGet, "/admin/organisations", nil))
+	wantStatus(t, spender.call(t, http.MethodGet, "/admin/organizations", nil), http.StatusOK)
+	wantRateLimited(t, spender.call(t, http.MethodGet, "/admin/organizations", nil))
 
-	res := p.adminAs(t, server, p.ca.issueClient(t, mldsaKey(t))).call(t, http.MethodGet, "/admin/organisations", nil)
+	res := p.adminAs(t, server, p.ca.issueClient(t, mldsaKey(t))).call(t, http.MethodGet, "/admin/organizations", nil)
 
 	wantStatus(t, res, http.StatusOK)
 }
 
 func TestEachAdminRouteCountsAgainstItsTier(t *testing.T) {
-	org := "/admin/organisations/" + bogusID
+	org := "/admin/organizations/" + bogusID
 	tests := []struct {
 		name   string
 		limits RateLimits
 		method string
 		path   string
 	}{
-		{"list organisations", RateLimits{Read: "1/h"}, http.MethodGet, "/admin/organisations"},
+		{"list organizations", RateLimits{Read: "1/h"}, http.MethodGet, "/admin/organizations"},
 		{"list service accounts", RateLimits{Read: "1/h"}, http.MethodGet, org + "/service-accounts"},
-		{"create an organisation", RateLimits{Write: "1/h"}, http.MethodPost, "/admin/organisations"},
-		{"patch an organisation", RateLimits{Write: "1/h"}, http.MethodPatch, org},
+		{"create an organization", RateLimits{Write: "1/h"}, http.MethodPost, "/admin/organizations"},
+		{"patch an organization", RateLimits{Write: "1/h"}, http.MethodPatch, org},
 		{"register a service account", RateLimits{Write: "1/h"}, http.MethodPost, org + "/service-accounts"},
 		{"withdraw a service account", RateLimits{Write: "1/h"}, http.MethodDelete, org + "/service-accounts/" + bogusID},
 	}

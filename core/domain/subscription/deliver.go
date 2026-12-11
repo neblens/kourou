@@ -37,7 +37,7 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 		if err := json.Unmarshal(n.Event, &event); err != nil {
 			return fmt.Errorf("decode event: %w", err)
 		}
-		err := notify(ctx, repo, client, j.OrganisationID, n, event.ID, now())
+		err := notify(ctx, repo, client, j.OrganizationID, n, event.ID, now())
 		if err == nil {
 			return nil
 		}
@@ -45,8 +45,8 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 	}
 }
 
-func notify(ctx context.Context, repo Repository, client *http.Client, organisationID string, n Notification, eventID string, at time.Time) error {
-	s, err := repo.Get(ctx, organisationID, n.SubscriptionID)
+func notify(ctx context.Context, repo Repository, client *http.Client, organizationID string, n Notification, eventID string, at time.Time) error {
+	s, err := repo.Get(ctx, organizationID, n.SubscriptionID)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}

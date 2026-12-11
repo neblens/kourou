@@ -13,7 +13,7 @@ import (
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/domain/subscription"
 	"github.com/neblens/kourou/server/common/web"
@@ -79,7 +79,7 @@ func New(cfg Config) (*Server, error) {
 }
 
 func preflight(cfg Config) (int64, error) {
-	size, err := organisation.ParseDefaultCap(cfg.MaxFileSize)
+	size, err := organization.ParseDefaultCap(cfg.MaxFileSize)
 	if err != nil {
 		return 0, fmt.Errorf("API_MAX_FILE_SIZE: %w", err)
 	}

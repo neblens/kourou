@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 func tagLimitURL(server *httptest.Server, key, value string) string {
@@ -108,13 +108,13 @@ func TestKeyStorageShowsEachValuesLimitEvenOnceNoModelCarriesIt(t *testing.T) {
 
 	got := keyStorage(t, server, org.key, "project")
 
-	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organisation.Unlimited}, {Value: "old", StorageLimit: 0}}}
+	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organization.Unlimited}, {Value: "old", StorageLimit: 0}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("key storage = %+v, want %+v", got, want)
 	}
 }
 
-func TestAnotherOrganisationsTagLimitNeverRefusesThisOrganisationsUpload(t *testing.T) {
+func TestAnotherOrganizationsTagLimitNeverRefusesThisOrganizationsUpload(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)
 	setTagLimit(t, server, other.key, "project", "acme", 0)

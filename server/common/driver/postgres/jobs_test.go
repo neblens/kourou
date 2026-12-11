@@ -22,13 +22,13 @@ func newQueue(t *testing.T) (*DB, job.Queue) {
 
 func enqueueJob(t *testing.T, db *DB, kind string) job.Job {
 	t.Helper()
-	return enqueueJobOf(t, db, kind, defaultOrganisation(t, db))
+	return enqueueJobOf(t, db, kind, defaultOrganization(t, db))
 }
 
-func enqueueJobOf(t *testing.T, db *DB, kind, organisationID string) job.Job {
+func enqueueJobOf(t *testing.T, db *DB, kind, organizationID string) job.Job {
 	t.Helper()
 	ctx := context.Background()
-	j := job.Job{ID: uuid.NewV7().String(), OrganisationID: organisationID, Kind: kind, Payload: json.RawMessage(`{}`)}
+	j := job.Job{ID: uuid.NewV7().String(), OrganizationID: organizationID, Kind: kind, Payload: json.RawMessage(`{}`)}
 	if err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return enqueue(ctx, tx, j) }); err != nil {
 		t.Fatal(err)
 	}
@@ -65,10 +65,10 @@ func TestConcurrentClaimsNeverReturnTheSameJob(t *testing.T) {
 	}
 }
 
-func TestAnOrganisationRunsAtMostItsLimitOfJobsAtOnceLeavingTheRestToOthers(t *testing.T) {
+func TestAnOrganizationRunsAtMostItsLimitOfJobsAtOnceLeavingTheRestToOthers(t *testing.T) {
 	db, queue := newQueue(t)
-	busy, other := defaultOrganisation(t, db), uuid.NewV7().String()
-	for range job.MaxRunningPerOrganisation + 1 {
+	busy, other := defaultOrganization(t, db), uuid.NewV7().String()
+	for range job.MaxRunningPerOrganization + 1 {
 		enqueueJobOf(t, db, "notify-upload", busy)
 	}
 	enqueueJobOf(t, db, "notify-upload", other)
@@ -87,10 +87,10 @@ func TestAnOrganisationRunsAtMostItsLimitOfJobsAtOnceLeavingTheRestToOthers(t *t
 
 	running := map[string]int{}
 	for j := range claimed {
-		running[j.OrganisationID]++
+		running[j.OrganizationID]++
 	}
-	if want := map[string]int{busy: job.MaxRunningPerOrganisation, other: 1}; !reflect.DeepEqual(running, want) {
-		t.Fatalf("running jobs per organisation = %v, want %v", running, want)
+	if want := map[string]int{busy: job.MaxRunningPerOrganization, other: 1}; !reflect.DeepEqual(running, want) {
+		t.Fatalf("running jobs per organization = %v, want %v", running, want)
 	}
 }
 

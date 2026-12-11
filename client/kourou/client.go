@@ -90,8 +90,8 @@ func (c *Client) KeyStorage(ctx context.Context, key string) (model.KeyStorage, 
 	return s, err
 }
 
-func (c *Client) Storage(ctx context.Context) (model.OrganisationStorage, error) {
-	var s model.OrganisationStorage
+func (c *Client) Storage(ctx context.Context) (model.OrganizationStorage, error) {
+	var s model.OrganizationStorage
 	err := c.api.Do(ctx, http.MethodGet, []string{"storage"}, nil, nil, &s)
 	return s, err
 }

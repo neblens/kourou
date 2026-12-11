@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/neblens/kourou/core/domain/organisation"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 type MonthlyDownload struct {
-	OrganisationID string
+	OrganizationID string
 	Month          time.Time
 }
 
 type DownloadUsageReader interface {
-	DownloadUsage(ctx context.Context, organisationID string, month time.Time) (limit, downloaded int64, err error)
+	DownloadUsage(ctx context.Context, organizationID string, month time.Time) (limit, downloaded int64, err error)
 }
 
 type DownloadLimitError struct {
@@ -28,14 +28,14 @@ func (e *DownloadLimitError) Error() string {
 
 func (e *DownloadLimitError) Unwrap() error { return ErrDownloadLimit }
 
-func CheckDownloadLimit(ctx context.Context, repo DownloadUsageReader, organisationID string, now time.Time, unsaved int64) error {
-	if !ValidID(organisationID) {
+func CheckDownloadLimit(ctx context.Context, repo DownloadUsageReader, organizationID string, now time.Time, unsaved int64) error {
+	if !ValidID(organizationID) {
 		return ErrNotFound
 	}
-	month := organisation.MonthOf(now)
-	limit, saved, err := repo.DownloadUsage(ctx, organisationID, month)
+	month := organization.MonthOf(now)
+	limit, saved, err := repo.DownloadUsage(ctx, organizationID, month)
 	downloaded := saved + unsaved
-	if err != nil || limit == organisation.Unlimited || downloaded < limit {
+	if err != nil || limit == organization.Unlimited || downloaded < limit {
 		return err
 	}
 	return &DownloadLimitError{Limit: limit, Downloaded: downloaded, ResetsAt: month.AddDate(0, 1, 0)}

@@ -16,7 +16,7 @@ type Download struct {
 }
 
 type BuildReader interface {
-	Build(ctx context.Context, organisationID string, f FileRef) (Build, error)
+	Build(ctx context.Context, organizationID string, f FileRef) (Build, error)
 }
 
 type FileReader interface {
@@ -33,26 +33,26 @@ type storedObject struct {
 	at      int64
 }
 
-func Open(ctx context.Context, repo BuildReader, storage FileReader, organisationID string, f FileRef) (Download, error) {
+func Open(ctx context.Context, repo BuildReader, storage FileReader, organizationID string, f FileRef) (Download, error) {
 	if !f.valid() {
 		return Download{}, ErrNotFound
 	}
-	b, err := repo.Build(ctx, organisationID, f)
+	b, err := repo.Build(ctx, organizationID, f)
 	if err != nil {
 		return Download{}, err
 	}
-	object := &storedObject{ctx: ctx, storage: storage, key: f.objectKey(organisationID, b.Object), size: b.Size}
+	object := &storedObject{ctx: ctx, storage: storage, key: f.objectKey(organizationID, b.Object), size: b.Size}
 	return Download{Body: object, SHA256: b.SHA256, CreatedAt: b.CreatedAt, object: object}, nil
 }
 
-func CheckDownloadLink(ctx context.Context, repo Repository, organisationID string, f FileRef, lifetimeSeconds int64) error {
+func CheckDownloadLink(ctx context.Context, repo Repository, organizationID string, f FileRef, lifetimeSeconds int64) error {
 	if !f.valid() {
 		return ErrNotFound
 	}
 	if lifetimeSeconds < minLinkLifetime || lifetimeSeconds > maxLinkLifetime {
 		return fmt.Errorf("%w: link lifetime must be %d to %d seconds", ErrInvalidLifetime, minLinkLifetime, maxLinkLifetime)
 	}
-	_, err := repo.Build(ctx, organisationID, f)
+	_, err := repo.Build(ctx, organizationID, f)
 	return err
 }
 

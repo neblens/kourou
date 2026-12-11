@@ -87,7 +87,7 @@ func TestDeletingAMissingDeletedOrForeignModelAnswersLikeAMissingOne(t *testing.
 		modelID string
 	}{
 		{"already deleted", deleted},
-		{"another organisation's", foreign.ID},
+		{"another organization's", foreign.ID},
 		{"malformed", "not-a-uuid"},
 	}
 	for _, tt := range tests {
