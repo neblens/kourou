@@ -43,6 +43,7 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 			_, err := client.RotateServiceAccountKey(ctx, id, "0190a7f4-0000-7000-8000-000000000000", time.Hour)
 			return err
 		}},
+		{"revoke operator", func(ctx context.Context, name string) error { return client.RevokeOperator(ctx, name) }},
 		{"rotate service account", func(ctx context.Context, id string) error {
 			_, err := client.RotateServiceAccountKey(ctx, "0190a7f4-0000-7000-8000-000000000000", id, time.Hour)
 			return err

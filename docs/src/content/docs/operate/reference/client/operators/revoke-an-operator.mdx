@@ -1,0 +1,53 @@
+---
+title: Revoke an operator
+description: Cut an operator's certificate off the admin process at once, with no restart.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Revokes the active operator `<name>`: the admin process refuses its certificate from its next request, with no restart and no new CA. A revoked certificate can never be registered again, and its name is reusable by another certificate.
+
+```sh
+kouadm operators revoke <name>
+```
+
+## Arguments
+
+| Argument | Required | Description                     |
+| -------- | -------- | ------------------------------- |
+| `<name>` | yes      | The name of the active operator. |
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm operators revoke bob
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.RevokeOperator(ctx, "bob")
+```
+
+</TabItem>
+</Tabs>
+
+## Output
+
+Nothing on success.
+
+## Errors
+
+| Message                                                      | When                                                        |
+| ------------------------------------------------------------ | ----------------------------------------------------------- |
+| `operator not found`                                         | No active operator has this name, or the name breaks the rule. |
+| `an operator cannot revoke the certificate it calls with`    | The name holds the certificate you call with. |
+| `the calling certificate is no longer an active operator` | Another operator revoked your certificate while the request ran. |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

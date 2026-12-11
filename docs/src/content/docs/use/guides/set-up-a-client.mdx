@@ -102,7 +102,7 @@ Store it in your secret store, never in a script, a repository or your shell his
    ```
 
    The CLI reads the key from standard input only, and refuses to read it from a terminal, so it never lands in your shell history.
-   It keeps profiles in `$KOUROU_HOME`, and never overwrites one.
+   It keeps profiles in `$KOUROU_HOME`, or in the folder you pass as `--home`, and never overwrites one.
    Pass `--profile <name>` to any command to use another profile.
 
    </TabItem>

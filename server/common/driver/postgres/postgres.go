@@ -9,6 +9,7 @@ import (
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/domain/subscription"
@@ -39,6 +40,8 @@ func (db *DB) Close() { db.pool.Close() }
 func (db *DB) Organizations() organization.Repository { return organizations{db.pool} }
 
 func (db *DB) ServiceAccounts() serviceaccount.Repository { return serviceAccounts{db.pool} }
+
+func (db *DB) Operators() operator.Repository { return operators{db.pool} }
 
 func (db *DB) Authenticator() serviceaccount.Authenticator { return serviceAccounts{db.pool} }
 

@@ -41,7 +41,10 @@ func TestAnotherCertificateKeepsItsOwnBudget(t *testing.T) {
 	wantStatus(t, spender.call(t, http.MethodGet, "/admin/organizations", nil), http.StatusOK)
 	wantRateLimited(t, spender.call(t, http.MethodGet, "/admin/organizations", nil))
 
-	res := p.adminAs(t, server, p.ca.issueClient(t, mldsaKey(t))).call(t, http.MethodGet, "/admin/organizations", nil)
+	other := p.ca.issueClient(t, mldsaKey(t))
+	p.register(t, other)
+
+	res := p.adminAs(t, server, other).call(t, http.MethodGet, "/admin/organizations", nil)
 
 	wantStatus(t, res, http.StatusOK)
 }
@@ -60,18 +63,31 @@ func TestEachAdminRouteCountsAgainstItsTier(t *testing.T) {
 		{"patch an organization", RateLimits{Write: "1/h"}, http.MethodPatch, org},
 		{"register a service account", RateLimits{Write: "1/h"}, http.MethodPost, org + "/service-accounts"},
 		{"withdraw a service account", RateLimits{Write: "1/h"}, http.MethodDelete, org + "/service-accounts/" + bogusID},
+		{"list operators", RateLimits{Read: "1/h"}, http.MethodGet, "/admin/operators"},
+		{"register an operator", RateLimits{Write: "1/h"}, http.MethodPost, "/admin/operators"},
+		{"revoke an operator", RateLimits{Write: "1/h"}, http.MethodDelete, "/admin/operators/ghost"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, server := limitedAdmin(t, tt.limits)
-			operator := p.adminAs(t, server, p.client)
-			operator.call(t, tt.method, tt.path, nil)
+			caller := p.adminAs(t, server, p.client)
+			caller.call(t, tt.method, tt.path, nil)
 
-			res := operator.call(t, tt.method, tt.path, nil)
+			res := caller.call(t, tt.method, tt.path, nil)
 
 			wantRateLimited(t, res)
 		})
 	}
+}
+
+func TestAnUnregisteredCertificateIsRateLimitedBeforeTheOperatorCheck(t *testing.T) {
+	p, server := limitedAdmin(t, RateLimits{Read: "1/h"})
+	stranger := p.adminAs(t, server, p.ca.issueClient(t, mldsaKey(t)))
+	wantStatus(t, stranger.call(t, http.MethodGet, "/admin/organizations", nil), http.StatusUnauthorized)
+
+	res := stranger.call(t, http.MethodGet, "/admin/organizations", nil)
+
+	wantRateLimited(t, res)
 }
 
 func TestAdminRefusesAnInvalidRateLimit(t *testing.T) {

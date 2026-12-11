@@ -18,6 +18,7 @@ const clientGroups = [
 	["Organizations", "organizations"],
 	["Service accounts", "service-accounts"],
 	["Limits", "limits"],
+	["Operators", "operators"],
 	["Certificates", "certs"],
 	["Compose", "compose"],
 ];

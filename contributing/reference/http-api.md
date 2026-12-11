@@ -26,6 +26,6 @@ Operators manage organizations, their limits and their service accounts through 
 
 - The client presents a certificate with an ML-DSA key, whose chain the server verifies against `ADMIN_CLIENT_CA`, over TLS 1.3 with an ML-KEM key exchange.
 - A refused certificate, key exchange or version fails the TLS handshake, with no HTTP status.
-- A connection with no peer certificate that reaches a handler answers `401` with an empty body.
+- A connection with no peer certificate, or one that is not a registered, unrevoked operator, answers `401` with an empty body.
 - A client certificate over its budget answers `429` with `Retry-After`, each certificate having its own budget per tier.
 - Errors otherwise follow the [API conventions](https://kourou.neblens.com/use/reference/api-conventions/#reading-an-error).

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	kouadm "github.com/neblens/kourou/cli/kouadm/cmd"
+	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/api"
@@ -213,6 +215,7 @@ func startAdmin(t *testing.T) string {
 		ClientCAFile:    filepath.Join(caDir, "ca.pem"),
 		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
+		Operators:       db.Operators(),
 		Logs:            lognoop.NewLoggerProvider(),
 		Traces:          tracenoop.NewTracerProvider(),
 	})
@@ -229,7 +232,15 @@ func startAdmin(t *testing.T) string {
 		}
 	})
 	home := t.TempDir()
-	if err := kouadm.Run(t.Context(), []string{"certs", "profile", caDir, "operator", "https://" + strings.Replace(addr, "127.0.0.1", "localhost", 1)}, home, io.Discard, io.Discard); err != nil {
+	if err := kouadm.Run(t.Context(), []string{"operators", "add", caDir, "operator", "--url", "https://" + strings.Replace(addr, "127.0.0.1", "localhost", 1), "--no-link"}, home, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	certificate, err := os.ReadFile(filepath.Join(home, "operator", "client.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(certificate)
+	if _, err := db.Operators().Register(t.Context(), "e2e-"+strings.ToLower(rand.Text()), operator.Fingerprint(block.Bytes)); err != nil {
 		t.Fatal(err)
 	}
 	return home

@@ -9,9 +9,9 @@ The admin process manages organizations, their limits and their service accounts
 
 - The admin API accepts only TLS 1.3 with an ML-KEM key exchange, and ML-DSA certificates on both sides, with no classical fallback, so a handshake recorded today cannot be broken later by a quantum computer.
 - The admin process terminates its own TLS, so it stays off any proxy, and `curl` cannot reach it: operators use `kouadm`.
-- Each operator holds their own certificate, but there is no revocation list yet: cutting one off means trusting a new CA and restarting the admin process.
+- Each operator holds their own certificate, and the admin process serves only certificates registered under an operator name and not revoked, so revoking one takes effect on its next request, with no restart and no new CA.
 
 ## Next steps
 
-- [Manage operator access](/operate/guides/operations/manage-operator-access/) to add or remove an operator.
+- [Manage operator access](/operate/guides/operations/manage-operator-access/) to add, list or revoke an operator.
 - [Process separation](/operate/security/process-separation/): what the admin process holds.

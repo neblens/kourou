@@ -1,20 +1,21 @@
 ---
 title: Manage operator access
-description: Give another operator a kouadm profile, and cut off an operator's access to the admin process.
+description: Add an operator, list the operators, cut one off the admin process at once, and recover when every operator is lost.
 sidebar:
   order: 2
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-You will issue a `kouadm` profile for another operator, and cut off an operator's access when they leave.
+You will register a new operator, list who has access, and cut off an operator's access when they leave, with no restart.
 
 ## Before you start
 
 - The machine that keeps your admin CA, with `kouadm` and the CA folder from [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/).
-- The admin process's URL, as written on its server certificate.
+- A working profile, since adding or cutting off an operator calls the admin process.
 
-Every operator holds their own client certificate, so each one's access can be cut off without touching the others'.
+The admin process serves only the client certificates registered as an operator and not revoked, so each operator's access is cut off without touching the others'.
+A name is unique among active operators and reusable once its operator is revoked, and follows the [operator name rule](/operate/reference/client/conventions/#operator-names).
 
 ## Add an operator
 
@@ -23,32 +24,56 @@ Every operator holds their own client certificate, so each one's access can be c
 1. Issue the new operator's profile into a hand-over folder, rather than into your own profiles:
 
    ```sh
-   KOUADM_HOME=./handover kouadm certs profile ./admin-ca bob https://kourou-admin.internal:3102
+   kouadm operators add ./admin-ca bob --out ./handover
    ```
 
-   - `bob` is the new profile's name.
+   - `bob` is the new operator's name, and the name of its profile.
    - `./admin-ca` is the folder holding `ca.pem` and `ca.key`.
 
-   `./handover/bob` now holds the profile.
+   The command registers the new certificate through your current profile, then writes the profile into `./handover/bob`.
 
 2. Hand the `bob` folder to its operator over a channel you trust, then delete your copy, since `client.key` is their credential.
 
-3. The new operator copies the folder into their own `$KOUADM_HOME` and makes it their default profile:
+3. The new operator reads the profile in place with `--home`, or copies the folder into their own `$KOUADM_HOME`, then makes it their default profile:
 
    ```sh
-   kouadm profiles use bob
+   kouadm --home ./handover profiles use bob
    ```
 
    `kouadm organizations list` now answers with every organization.
 
 </Steps>
 
+If the admin process is unreachable, add `--no-link` to the first step, then register the profile later with [`kouadm operators link`](/operate/reference/client/operators/link-an-operator/).
+
+## List the operators
+
+```sh
+kouadm operators list
+```
+
+The table lists every operator with its fingerprint, creation time and revocation time, revoked ones included, see [list operators](/operate/reference/client/operators/list-operators/).
+
 ## Cut off an operator
 
-The admin process reads its certificates at startup only and has no revocation list, so cutting off access means changing the CA it trusts and restarting it.
+```sh
+kouadm operators revoke bob
+```
 
-- To cut off every operator, issue a new CA, a new server certificate and new profiles, as in [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#create-the-admin-certificates), then restart the admin process.
-- To cut off one operator when your `ADMIN_CLIENT_CA` bundle holds several CAs, remove the CA that issued their certificate from the bundle, then restart the admin process.
+The admin process refuses `bob`'s certificate from its next request, with no restart and no new CA.
+A revoked certificate can never be registered again, so issue a new profile if `bob` returns.
+You cannot revoke the certificate you call with, so ask another operator to do it.
+
+## Recover when every operator is lost
+
+Registering needs the admin API, so with no working profile, register one operator straight in the database with `kouadm operators link`:
+
+- On a Compose install, run `kouadm operators link <name>` from the install's folder.
+- On a custom deployment, print the statement and run it as the database owner, as in [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#register-the-first-operator).
+
+The profile must exist in your `kouadm` home: issue it first with `kouadm operators add ... --no-link` if it does not.
+
+Give it a new name, such as `alice2`, since the lost certificate still holds its old name, then revoke the old name from the new profile with `kouadm operators revoke alice`.
 
 Certificates last as long as the [client conventions](/operate/reference/client/conventions/#profiles) state, and renewal is not built yet.
 
@@ -56,3 +81,4 @@ Certificates last as long as the [client conventions](/operate/reference/client/
 
 - [Client conventions](/operate/reference/client/conventions/) explains what every command shares.
 - [Admin access](/operate/security/admin-access/) explains why the admin process accepts only post-quantum certificates.
+- [Revoke an operator](/operate/reference/client/operators/revoke-an-operator/) lists its errors.

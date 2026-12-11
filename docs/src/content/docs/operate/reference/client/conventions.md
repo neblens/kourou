@@ -10,17 +10,24 @@ Run `kouadm help <command>` for a command's flags.
 
 ## Profiles
 
-A profile is a folder of `$KOUADM_HOME` holding the admin process's URL and an operator's client certificate, which [issue an operator profile](/operate/reference/client/certs/issue-an-operator-profile/) writes.
+A profile is a folder of `$KOUADM_HOME` holding the admin process's URL and an operator's client certificate, which [issue an operator profile](/operate/reference/client/operators/add-an-operator/) writes.
 
 | Flag or variable   | Meaning                                                                            |
 | ------------------ | ---------------------------------------------------------------------------------- |
 | `--profile <name>` | Use this profile instead of the default one                                        |
+| `--home <dir>`     | Read and write the profiles in this folder instead of `$KOUADM_HOME`, never empty  |
 | `$KOUADM_HOME`     | The folder holding the profiles, `kouadm` in your user config directory by default |
 
-- The `organizations`, `service-accounts` and `limits` commands need a profile, and the `profiles`, `certs` and `compose` commands work offline.
+- The `organizations`, `service-accounts`, `limits` and `operators` commands need a profile, except `operators link`, and the `profiles`, `certs` and `compose` commands work offline, except that `operators add` registers the new operator unless you pass `--no-link`.
 - Without `--profile`, a command uses the profile [pick the default profile](/operate/reference/client/profiles/pick-the-default-profile/) names.
 - A profile, a key or a certificate is never overwritten.
 - Certificates are valid for 3650 days, and cannot be renewed yet.
+
+## Operator names
+
+An operator's name is its certificate's common name and its profile's folder name.
+It holds 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`, and is never `.`, `..` or `_default`.
+The admin process serves only the certificates registered under such a name and not revoked, and answers `401` with an empty body to any other, so a command fails with a `401` status when its profile is unregistered or revoked.
 
 ## Go library
 
@@ -48,9 +55,8 @@ The Go admin library covers the commands that call the admin API, and [Set up a 
 A failed command prints one sentence to standard error and exits with status `1`.
 The Go library returns the same sentence in an `*admin.Error`, with the HTTP status in `Status` and the sentence in `Message`.
 
-| Message                                        | When                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------- |
-| `organization not found`                       | No organization has the ID given.                                         |
-| `invalid request: ...`                         | An argument breaks a rule the admin API checks, which the sentence names. |
-| `profile "<name>": ...`                        | The profile named, or the default one, is missing from `$KOUADM_HOME`.    |
-| `... already exists, refusing to overwrite it` | An offline command would overwrite a file or a profile.                   |
+| Message                  | When                                                                      |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `organization not found` | No organization has the ID given.                                         |
+| `invalid request: ...`   | An argument breaks a rule the admin API checks, which the sentence names. |
+| `profile "<name>": ...`  | The profile named, or the default one, is missing from the home.          |     | `... already exists, refusing to overwrite it` | An offline command would overwrite a file or a profile. |

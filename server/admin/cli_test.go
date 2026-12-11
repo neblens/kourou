@@ -3,6 +3,7 @@ package admin
 import (
 	"bytes"
 	"cmp"
+	"crypto/rand"
 	"encoding/pem"
 	"errors"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/neblens/kourou/cli/kouadm/cmd"
 	adminclient "github.com/neblens/kourou/client/admin"
+	"github.com/neblens/kourou/core/domain/operator"
 )
 
 var (
@@ -25,23 +27,23 @@ var (
 	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN", "OLD", "KEY", "UNTIL"}
 )
 
-type operator struct {
+type operatorCLI struct {
 	pki
 	url  string
 	home string
 }
 
-func newOperator(t *testing.T) operator {
+func newOperator(t *testing.T) operatorCLI {
 	t.Helper()
 	p := newPKI(t)
-	o := operator{pki: p, url: startServer(t, p.cfg).URL, home: t.TempDir()}
+	o := operatorCLI{pki: p, url: startServer(t, p.cfg).URL, home: t.TempDir()}
 	if err := os.WriteFile(filepath.Join(o.home, "_default"), []byte(o.writeProfile(t, "primary", o.url, p.client, p.ca)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return o
 }
 
-func (o operator) writeProfile(t *testing.T, name, url string, client issued, cas ...issued) string {
+func (o operatorCLI) writeProfile(t *testing.T, name, url string, client issued, cas ...issued) string {
 	t.Helper()
 	dir := filepath.Join(o.home, name)
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -73,7 +75,7 @@ func runCLI(t *testing.T, home string, args ...string) output {
 	return output{stdout.String(), stderr.String(), err}
 }
 
-func (o operator) succeed(t *testing.T, args ...string) output {
+func (o operatorCLI) succeed(t *testing.T, args ...string) output {
 	t.Helper()
 	out := runCLI(t, o.home, args...)
 	if out.err != nil {
@@ -82,7 +84,7 @@ func (o operator) succeed(t *testing.T, args ...string) output {
 	return out
 }
 
-func (o operator) newOrganization(t *testing.T) string {
+func (o operatorCLI) newOrganization(t *testing.T) string {
 	t.Helper()
 	id, _ := serverFields(t, stdoutJSON[map[string]any](t, o.succeed(t, "--json", "organizations", "create", newOrgName())))
 	return id
@@ -524,7 +526,7 @@ func TestHelpPrintsTheUsageOnStdoutAndNoCommandFails(t *testing.T) {
 }
 
 func TestProfileIssuedByKouadmCertsReachesAServerUsingItsCertificates(t *testing.T) {
-	caDir, op := t.TempDir(), operator{home: t.TempDir()}
+	caDir, op := t.TempDir(), operatorCLI{home: t.TempDir()}
 	op.succeed(t, "certs", "ca", caDir)
 	op.succeed(t, "certs", "server", caDir, "localhost")
 	cfg := testConfig
@@ -532,7 +534,79 @@ func TestProfileIssuedByKouadmCertsReachesAServerUsingItsCertificates(t *testing
 	cfg.KeyFile = filepath.Join(caDir, "admin-server.key")
 	cfg.ClientCAFile = filepath.Join(caDir, "ca.pem")
 	server := startServer(t, cfg)
-	op.succeed(t, "certs", "profile", caDir, "issued", strings.Replace(server.URL, "127.0.0.1", "localhost", 1))
+	op.succeed(t, "operators", "add", caDir, "issued", "--url", strings.Replace(server.URL, "127.0.0.1", "localhost", 1), "--no-link")
+	issued, err := os.ReadFile(filepath.Join(op.home, "issued", "client.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(issued)
+	if _, err := testConfig.Operators.Register(t.Context(), "issued", operator.Fingerprint(block.Bytes)); err != nil {
+		t.Fatal(err)
+	}
 
 	op.succeed(t, "--profile", "issued", "organizations", "list")
+}
+
+func (o operatorCLI) caDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, dir, "ca.pem", certBlock(o.ca))
+	writeFile(t, dir, "ca.key", keyBlock(t, o.ca))
+	return dir
+}
+
+func newOperatorName() string {
+	return "op-" + strings.ToLower(rand.Text())
+}
+
+func TestIssuedProfileIsRegisteredThroughTheCurrentProfileReachesItsURLAndIsRevokedAtOnce(t *testing.T) {
+	op := newOperator(t)
+	name := newOperatorName()
+	op.succeed(t, "operators", "add", op.caDir(t), name)
+	op.succeed(t, "--profile", name, "organizations", "list")
+
+	revoked := op.succeed(t, "operators", "revoke", name)
+	refused := runCLI(t, op.home, "--profile", name, "organizations", "list")
+
+	wantEqual(t, revoked, output{})
+	if apiErr, ok := errors.AsType[*adminclient.Error](refused.err); !ok || apiErr.Status != 401 {
+		t.Fatalf("error = %v, want the revoked certificate refused with 401", refused.err)
+	}
+	var listed map[string]any
+	for _, o := range stdoutJSON[[]map[string]any](t, op.succeed(t, "--json", "operators", "list")) {
+		if o["name"] == name {
+			listed = o
+		}
+	}
+	created, _ := listed["created_at"].(string)
+	revokedAt, _ := listed["revoked_at"].(string)
+	fingerprint, _ := listed["fingerprint"].(string)
+	wantEqual(t, listed, map[string]any{"name": name, "fingerprint": fingerprint, "created_at": created, "revoked_at": revokedAt})
+	wantRow(t, table(op.succeed(t, "operators", "list").stdout), []string{"NAME", "FINGERPRINT", "CREATED", "REVOKED"}, []string{name, fingerprint, tableTime(t, created), tableTime(t, revokedAt)})
+}
+
+func TestProfileFailingToBeWrittenAfterRegisteringNamesTheRevokeCommand(t *testing.T) {
+	op := newOperator(t)
+	name := newOperatorName()
+	out := t.TempDir()
+	if err := os.Chmod(out, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	failed := runCLI(t, t.TempDir(), "--home", op.home, "--profile", "primary", "operators", "add", op.caDir(t), name, "--out", out)
+
+	want := "kouadm --home " + op.home + " --profile primary operators revoke " + name
+	if failed.err == nil || !strings.HasSuffix(failed.err.Error(), want) {
+		t.Fatalf("error = %v, want it to end with %s, the home and profile that registered it", failed.err, want)
+	}
+}
+
+func TestHomeFlagOverridesTheEnvironmentForReadingProfiles(t *testing.T) {
+	op := newOperator(t)
+
+	out := runCLI(t, t.TempDir(), "--home", op.home, "organizations", "list")
+
+	if out.err != nil {
+		t.Fatalf("error = %v, want the profiles of --home used", out.err)
+	}
 }

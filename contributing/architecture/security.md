@@ -27,6 +27,12 @@ Whoever reaches the admin API controls every client credential, so it runs in it
 - The exact TLS policy lives in `core/pqtls`, shared by the server and its clients.
 - Every certificate of the client's chain, like the server's, carries an ML-DSA key, and there is no classical fallback.
 - Clients must be Go 1.27 or later for now, since curl and other OpenSSL clients never present an ML-DSA certificate.
+- A certificate signed by the CA is not enough: it must also be registered under an operator name and not revoked, otherwise the request answers `401`. The CA says who may be an operator, and the database says who is one now.
+- Revocation takes effect on the certificate's next request, with no restart and no new CA, because every request looks the certificate up by its fingerprint.
+- An operator cannot revoke their own certificate, so the install never loses its last working one by a slip.
+- Registering an operator needs a certificate the CA signed and either a working operator, through the admin API, or database access, so neither a leaked CA key nor a stolen operator certificate alone enrolls a new operator.
+- The first operator, and every operator once all are lost, is registered with database access, by `kouadm operators link`.
+- A revoked certificate can never be registered again, while its name can be reused by a new certificate.
 
 ## Webhooks
 
@@ -34,7 +40,7 @@ A webhook URL is chosen by a client, so it could point at an internal service or
 
 ## Rate limits
 
-The API limits requests per client IP before authentication, then per service account and endpoint tier, so a flood is cut before it costs a database lookup. The devices API limits per client IP only, and the admin process per client certificate, after the certificate check.
+The API limits requests per client IP before authentication, then per service account and endpoint tier, so a flood is cut before it costs a database lookup. The devices API limits per client IP only, and the admin process per client certificate, before the operator lookup, so an unregistered certificate cannot flood the database.
 
 ## Telemetry
 

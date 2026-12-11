@@ -44,6 +44,17 @@ A Compose install from `kouadm compose init` upgrades with one command instead, 
 
 </Steps>
 
+After upgrading from a release that predates operator registration, register each existing operator once: the admin process answers `401` to every certificate until you do.
+For each operator, run this on the machine holding their profile, or after copying their `client.pem` into a profile folder of that name:
+
+```sh
+kouadm operators link <name> --output sql --ca <ca.pem> | psql "$MIGRATE_DATABASE_URL"
+```
+
+`<name>` is the operator's profile name, and `<ca.pem>` the admin CA certificate.
+
+A profile whose name breaks the [operator name rule](/operate/reference/client/conventions/#operator-names), such as `ops@corp`, cannot be registered: issue a new profile under a valid name with `kouadm operators add ... --no-link`, which needs the CA key, and register that one instead.
+
 A process started before the migrations ran refuses to start and tells you to run `admin migrate up`, the admin image's `migrate up`.
 
 ## Next steps

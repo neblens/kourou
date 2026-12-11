@@ -23,7 +23,11 @@ type nameRequest struct {
 }
 
 func DecodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody))
+	return DecodeJSONUpTo(w, r, v, maxJSONBody)
+}
+
+func DecodeJSONUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(v); err != nil {
 		if errors.Is(err, io.EOF) {

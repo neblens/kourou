@@ -14,7 +14,7 @@ You will create the key pair that signs download links, the certificates the adm
 - `kouadm` on a machine you trust, which keeps the CA key, see [Install kouadm](/operate/install-kouadm/).
 - The DNS names or IP addresses your operators will use to reach the admin process.
 
-`kouadm certs` works offline, and it never overwrites a file or a profile that already exists.
+`kouadm certs` works offline, and neither it nor `kouadm operators add` ever overwrites a file or a profile that already exists.
 A Docker Compose install creates them all with one command instead, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/).
 
 ## Create the link key pair
@@ -92,13 +92,14 @@ A profile holds one operator's client certificate and the admin URL, so `kouadm`
 1. Issue the profile:
 
    ```sh
-   kouadm certs profile ./admin-ca alice https://kourou-admin.internal:3102
+   kouadm operators add ./admin-ca alice --url https://kourou-admin.internal:3102 --no-link
    ```
 
-   - `alice` is the profile name.
+   - `alice` is the profile name, which becomes the operator's name, following the [operator name rule](/operate/reference/client/conventions/#operator-names).
    - The URL is the admin process's address, which must match a name or address on its server certificate.
+   - `--no-link` skips the registration, which needs a working profile: this is the first one, so you register it in the database later.
 
-   The profile is a new folder of `$KOUADM_HOME`, `kouadm` in your user configuration folder by default, holding `url`, `client.pem`, `client.key` and `ca.pem`.
+   The profile is a new folder of `$KOUADM_HOME`, `kouadm` in your user configuration folder by default, or of the folder you pass as `--home`, holding `url`, `client.pem`, `client.key` and `ca.pem`.
 
 2. Make it your default profile:
 
@@ -108,8 +109,19 @@ A profile holds one operator's client certificate and the admin URL, so `kouadm`
 
 </Steps>
 
+## Register the first operator
+
+The admin process refuses every certificate not registered as an operator, and registering needs the admin API, so register the first operator straight in the database once [it is set up](/operate/guides/custom-deployment/set-up-the-database/) with its migrations applied.
+Print the statement from the profile's certificate and run it as the database owner:
+
+```sh
+kouadm operators link alice --output sql --ca ./admin-ca/ca.pem | psql "$MIGRATE_DATABASE_URL"
+```
+
+`alice` is the profile's name, and `MIGRATE_DATABASE_URL` the database owner's URL.
+
 You check this profile once the processes run, at the end of [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
-[Manage operator access](/operate/guides/operations/manage-operator-access/) issues a profile for each other operator.
+[Manage operator access](/operate/guides/operations/manage-operator-access/) issues and registers a profile for each other operator.
 
 ## Next steps
 

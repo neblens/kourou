@@ -31,6 +31,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 )
 
@@ -87,6 +88,7 @@ func setup(ctx context.Context, url string) error {
 	testConfig = Config{
 		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
+		Operators:       db.Operators(),
 		Logs:            lognoop.NewLoggerProvider(),
 		Traces:          tracenoop.NewTracerProvider(),
 	}
@@ -119,8 +121,10 @@ func ecdsaKey(t *testing.T) crypto.Signer {
 func issue(t *testing.T, parent *issued, key crypto.Signer, template *x509.Certificate) issued {
 	t.Helper()
 	template.SerialNumber = big.NewInt(time.Now().UnixNano())
-	template.NotBefore = time.Now().Add(-time.Minute)
-	template.NotAfter = time.Now().Add(time.Hour)
+	if template.NotAfter.IsZero() {
+		template.NotBefore = time.Now().Add(-time.Minute)
+		template.NotAfter = time.Now().Add(time.Hour)
+	}
 	parentCert, parentKey := template, key
 	if parent != nil {
 		parentCert, parentKey = parent.cert, parent.key
@@ -168,8 +172,13 @@ func (i issued) issueServer(t *testing.T, key crypto.Signer) issued {
 
 func (i issued) issueClient(t *testing.T, key crypto.Signer) issued {
 	t.Helper()
+	return i.issueClientNamed(t, key, "op-"+strings.ToLower(rand.Text()))
+}
+
+func (i issued) issueClientNamed(t *testing.T, key crypto.Signer, name string) issued {
+	t.Helper()
 	return issue(t, &i, key, &x509.Certificate{
-		Subject:     pkix.Name{CommonName: "operator"},
+		Subject:     pkix.Name{CommonName: name},
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	})
@@ -218,7 +227,16 @@ func newPKI(t *testing.T) pki {
 	cfg.CertFile = writeFile(t, dir, "server.pem", certBlock(server))
 	cfg.KeyFile = writeFile(t, dir, "server.key", keyBlock(t, server))
 	cfg.ClientCAFile = writeFile(t, dir, "ca.pem", certBlock(ca))
-	return pki{ca: ca, client: ca.issueClient(t, mldsaKey(t)), cfg: cfg}
+	p := pki{ca: ca, client: ca.issueClient(t, mldsaKey(t)), cfg: cfg}
+	p.register(t, p.client)
+	return p
+}
+
+func (p pki) register(t *testing.T, client issued) {
+	t.Helper()
+	if _, err := p.cfg.Operators.Register(t.Context(), client.cert.Subject.CommonName, operator.Fingerprint(client.cert.Raw)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (p pki) clientConfig(client *issued) *tls.Config {

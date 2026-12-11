@@ -1,9 +1,6 @@
 package admin
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-
 	"github.com/neblens/kourou/server/common/web"
 )
 
@@ -22,9 +19,4 @@ func newLimits(cfg RateLimits) (limits, error) {
 		return limits{}, err
 	}
 	return limits{read, write, web.NewLimiter()}, nil
-}
-
-func fingerprint(certificate []byte) string {
-	sum := sha256.Sum256(certificate)
-	return hex.EncodeToString(sum[:])
 }
