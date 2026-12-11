@@ -1,0 +1,102 @@
+import starlight from "@astrojs/starlight";
+import { defineConfig } from "astro/config";
+import mermaid from "astro-mermaid";
+
+const sections = [
+	["Get started", "get-started"],
+	["Concepts", "concepts"],
+	["Architecture", "architecture"],
+	["Operate", "operate"],
+	["Reference", "reference"],
+];
+
+export default defineConfig({
+	site: "https://kourou.neblens.com",
+	// Listen on every address, like the Go services, so the dev container can forward the port.
+	server: { port: 3103, host: true },
+	// Keep small fonts as files: inlined, every page would carry glyph ranges it never uses.
+	vite: {
+		build: {
+			assetsInlineLimit: (file) =>
+				file.endsWith(".woff2") ? false : undefined,
+		},
+	},
+	integrations: [
+		mermaid({
+			theme: "base",
+			autoTheme: false,
+			enableLog: false,
+			mermaidConfig: {
+				themeVariables: {
+					background: "transparent",
+					fontFamily: "'Inter Variable', sans-serif",
+					primaryColor: "#f3f6ff",
+					primaryBorderColor: "#0c2340",
+					primaryTextColor: "#0c2340",
+					secondaryColor: "#e4ebfe",
+					tertiaryColor: "#f9fbff",
+					textColor: "#0c2340",
+					lineColor: "#485cc7",
+					arrowheadColor: "#485cc7",
+					signalColor: "#485cc7",
+					clusterBkg: "#f9fbff",
+					clusterBorder: "#a0b9ef",
+					edgeLabelBackground: "#f9fbff",
+					noteBkgColor: "#fee8c7",
+					noteBorderColor: "#ca950e",
+					noteTextColor: "#0c2340",
+				},
+			},
+		}),
+		starlight({
+			title: "Kourou",
+			logo: {
+				light: "./src/assets/kourou-logo-color.svg",
+				dark: "./src/assets/kourou-logo-negative.svg",
+				alt: "Kourou",
+				replacesTitle: true,
+			},
+			favicon: "/favicon.ico",
+			// A light system gets the favicon drawn for light backgrounds.
+			head: [
+				{
+					tag: "link",
+					attrs: {
+						rel: "icon",
+						href: "/favicon-light.ico",
+						media: "(prefers-color-scheme: light)",
+					},
+				},
+			],
+			social: [
+				{
+					icon: "github",
+					label: "GitHub",
+					href: "https://github.com/neblens/kourou",
+				},
+			],
+			customCss: [
+				"@fontsource-variable/manrope",
+				"@fontsource-variable/inter",
+				"@fontsource-variable/jetbrains-mono",
+				"./src/styles/theme.css",
+			],
+			sidebar: sections.map(([label, directory]) => ({
+				label,
+				items: [{ autogenerate: { directory } }],
+			})),
+			expressiveCode: {
+				themes: ["starlight-dark"],
+				styleOverrides: {
+					codeBackground: "var(--kourou-code-bg)",
+					borderRadius: "16px",
+					frames: { terminalBackground: "var(--kourou-code-bg)" },
+				},
+			},
+			components: {
+				Footer: "./src/components/Footer.astro",
+				Head: "./src/components/Head.astro",
+			},
+		}),
+	],
+});

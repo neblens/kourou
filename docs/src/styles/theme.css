@@ -1,0 +1,214 @@
+/* Brand tokens, then the light theme: navy 25 page, never pure white, with navy 950 text. */
+:root {
+	--kourou-navy-25: #f9fbff;
+	--kourou-navy-50: #f3f6ff;
+	--kourou-navy-100: #e4ebfe;
+	--kourou-navy-200: #c3d4fe;
+	--kourou-navy-300: #a0b9ef;
+	--kourou-navy-500: #6a84b7;
+	--kourou-navy-600: #4a6696;
+	--kourou-navy-700: #3a5787;
+	--kourou-navy-800: #214370;
+	--kourou-navy-900: #042f58;
+	--kourou-navy-950: #0c2340;
+
+	--kourou-indigo-100: #ebe9fe;
+	--kourou-indigo-300: #b3b2fd;
+	--kourou-indigo-400: #8f94fc;
+	--kourou-indigo-600: #485cc7;
+	--kourou-indigo-700: #344eb6;
+	--kourou-indigo-950: #031e59;
+
+	--kourou-amber-100: #fee8c7;
+	--kourou-amber-7409c: #f0b323;
+	--kourou-amber-400: #ca950e;
+
+	--kourou-grey-200: #d2d4db;
+	--kourou-grey-600: #63666e;
+
+	--kourou-success-100: #caf6cc;
+	--kourou-success-600: #0b762f;
+	--kourou-success-700: #086528;
+	--kourou-info-100: var(--kourou-navy-100);
+	--kourou-info-600: var(--kourou-navy-600);
+	--kourou-info-700: var(--kourou-navy-700);
+	--kourou-warning-100: #fee7d7;
+	--kourou-warning-600: #9d5205;
+	--kourou-warning-700: #884604;
+	--kourou-error-100: #fee6e0;
+	--kourou-error-600: #be3020;
+	--kourou-error-700: #ab1c13;
+
+	--sl-font: "Inter Variable", sans-serif;
+	--sl-font-mono: "JetBrains Mono Variable", monospace;
+	--sl-line-height: 1.5;
+
+	--kourou-code-bg: var(--kourou-navy-950);
+	--kourou-link-hover: var(--kourou-indigo-700);
+
+	--sl-color-black: var(--kourou-navy-25);
+	--sl-color-white: var(--kourou-navy-950);
+	--sl-color-gray-1: var(--kourou-navy-900);
+	--sl-color-gray-2: var(--kourou-navy-800);
+	--sl-color-gray-3: var(--kourou-grey-600);
+	--sl-color-gray-4: var(--kourou-navy-500);
+	--sl-color-gray-5: var(--kourou-grey-200);
+	--sl-color-gray-6: var(--kourou-navy-100);
+	--sl-color-gray-7: var(--kourou-navy-50);
+	--sl-color-text: var(--sl-color-white);
+
+	--sl-color-accent-low: var(--kourou-indigo-100);
+	--sl-color-accent: var(--kourou-indigo-600);
+	--sl-color-accent-high: var(--kourou-indigo-700);
+
+	--sl-color-blue-low: var(--kourou-info-100);
+	--sl-color-blue: var(--kourou-info-600);
+	--sl-color-blue-high: var(--kourou-info-700);
+	--sl-color-purple-low: var(--kourou-success-100);
+	--sl-color-purple: var(--kourou-success-600);
+	--sl-color-purple-high: var(--kourou-success-700);
+	--sl-color-orange-low: var(--kourou-warning-100);
+	--sl-color-orange: var(--kourou-warning-600);
+	--sl-color-orange-high: var(--kourou-warning-700);
+	--sl-color-red-low: var(--kourou-error-100);
+	--sl-color-red: var(--kourou-error-600);
+	--sl-color-red-high: var(--kourou-error-700);
+}
+
+/* Dark theme: navy 950 page with navy 25 text, code blocks one step lighter. */
+:root[data-theme="dark"] {
+	--sl-color-black: var(--kourou-navy-950);
+	--sl-color-white: var(--kourou-navy-25);
+	--sl-color-gray-1: var(--kourou-navy-100);
+	--sl-color-gray-2: var(--kourou-navy-200);
+	--sl-color-gray-3: var(--kourou-navy-300);
+	--sl-color-gray-5: var(--kourou-navy-800);
+	--sl-color-gray-6: var(--kourou-navy-900);
+	--sl-color-gray-7: var(--kourou-navy-900);
+
+	--sl-color-accent-low: var(--kourou-indigo-950);
+	--sl-color-accent: var(--kourou-indigo-400);
+	--sl-color-accent-high: var(--kourou-indigo-300);
+
+	--kourou-code-bg: var(--kourou-navy-900);
+	--kourou-link-hover: var(--kourou-indigo-100);
+
+	--sl-color-blue-low: color-mix(
+		in srgb,
+		var(--kourou-info-600) 30%,
+		var(--kourou-navy-950)
+	);
+	--sl-color-blue-high: var(--kourou-info-100);
+	--sl-color-purple-low: color-mix(
+		in srgb,
+		var(--kourou-success-600) 30%,
+		var(--kourou-navy-950)
+	);
+	--sl-color-purple-high: var(--kourou-success-100);
+	--sl-color-orange-low: color-mix(
+		in srgb,
+		var(--kourou-warning-600) 30%,
+		var(--kourou-navy-950)
+	);
+	--sl-color-orange-high: var(--kourou-warning-100);
+	--sl-color-red-low: color-mix(
+		in srgb,
+		var(--kourou-error-600) 30%,
+		var(--kourou-navy-950)
+	);
+	--sl-color-red-high: var(--kourou-error-100);
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6),
+h1#_top {
+	font-family: "Manrope Variable", sans-serif;
+}
+
+/* Header logo 32px tall, with 10/32 of its height as clear space. */
+.site-title img {
+	height: 32px;
+	margin-inline-end: 10px;
+	/* Raise the logo so the centre of its lowercase letters meets that of the search text, measured in Chromium. */
+	translate: 0 -0.5px;
+}
+
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+	color: var(--kourou-link-hover);
+}
+
+@layer starlight.base {
+	:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+}
+
+/* The one amber primary action, on the landing page hero. */
+.hero .sl-link-button.primary {
+	background: var(--kourou-amber-7409c);
+	border-color: var(--kourou-amber-7409c);
+	color: var(--kourou-navy-950);
+}
+
+.hero .sl-link-button.primary:hover {
+	background: var(--kourou-amber-400);
+	border-color: var(--kourou-amber-400);
+}
+
+/* Diagram placeholder while Mermaid loads, in place of a grey shimmer. */
+:root pre.mermaid:not([data-processed]) {
+	background: var(--kourou-navy-50);
+	animation: none;
+}
+
+:root[data-theme="dark"] pre.mermaid:not([data-processed]) {
+	background: var(--kourou-navy-900);
+}
+
+/* biome-ignore-start lint/complexity/noImportantStyles: dark theme diagrams override the styles Mermaid scopes by svg id */
+:root[data-theme="dark"] pre.mermaid svg {
+	:is(.node :is(rect, circle, ellipse, polygon, path), rect.actor, .labelBox) {
+		fill: var(--kourou-navy-900) !important;
+		stroke: var(--kourou-navy-200) !important;
+	}
+
+	:is(.actor-line, .loopLine) {
+		stroke: var(--kourou-navy-200) !important;
+	}
+
+	:is(text, tspan) {
+		fill: var(--kourou-navy-25) !important;
+	}
+
+	:is(.label, span, p) {
+		color: var(--kourou-navy-25) !important;
+	}
+
+	:is(.flowchart-link, .edgePaths .path, .messageLine0, .messageLine1) {
+		stroke: var(--kourou-indigo-300) !important;
+	}
+
+	:is(marker path, .marker, .arrowheadPath) {
+		fill: var(--kourou-indigo-300) !important;
+		stroke: var(--kourou-indigo-300) !important;
+	}
+
+	:is(.edgeLabel, .edgeLabel p, .labelBkg) {
+		background-color: var(--kourou-navy-950) !important;
+	}
+
+	.edgeLabel rect {
+		fill: var(--kourou-navy-950) !important;
+	}
+
+	.cluster rect {
+		fill: var(--kourou-navy-950) !important;
+		stroke: var(--kourou-navy-200) !important;
+	}
+
+	:is(.note, [class^="activation"]) {
+		fill: var(--kourou-navy-800) !important;
+		stroke: var(--kourou-navy-200) !important;
+	}
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: dark theme diagrams */

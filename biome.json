@@ -8,5 +8,13 @@
 	"files": {
 		"includes": ["**", "!.claude/agents", "!.claude/rules", "!.claude/skills"],
 		"ignoreUnknown": true
+	},
+	"html": {
+		"experimentalFullSupportEnabled": true
+	},
+	"markdown": {
+		"parser": {
+			"frontmatter": true
+		}
 	}
 }

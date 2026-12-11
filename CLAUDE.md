@@ -21,7 +21,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 
 ## Commands
 
-- `make dev`: start the services API on port 3100, the devices API on port 3101 and the admin process on port 3102 with dev certificates and link keys.
+- `make dev`: start the services API on port 3100, the devices API on port 3101, the admin process on port 3102 with dev certificates and link keys, and the docs site on port 3103.
 - `make build`: build the binaries into `bin/`.
 - `make test`: run the Go tests (`go test ./<package>/...` for one package).
 - `make lint-apply` / `lint-check`: golangci-lint and Biome (JSON and Markdown) with/without writing fixes.
