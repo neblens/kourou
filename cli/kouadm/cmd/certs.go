@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"crypto/mldsa"
 	"crypto/rand"
@@ -14,10 +15,14 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/admin"
+	"github.com/neblens/kourou/core/domain/operator"
 )
 
 const (
@@ -27,6 +32,7 @@ const (
 	caKey      = "ca.key"
 	serverCert = "admin-server.pem"
 	serverKey  = "admin-server.key"
+	shellSafe  = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+=:,@%"
 )
 
 type issuer struct {
@@ -80,9 +86,42 @@ func serverCertificate(ca *issuer, hosts []string) (cert, key []byte, err error)
 	return issue(leafTemplate(hosts[0], x509.ExtKeyUsageServerAuth, hosts...), ca)
 }
 
-func issueProfile(_ context.Context, s session, args []string) error {
-	caDir, name, url := args[0], args[1], args[2]
-	home, err := checkNewProfile(s.home, name, url)
+type issueFlags struct {
+	out    string
+	url    string
+	noLink bool
+}
+
+func addOperatorCommand(s *session) *cobra.Command {
+	command := leaf(s, "add <ca_dir> <name> [--out <dir>] [--no-link --url <url>]", "Issue an operator's client certificate, register it through the admin API with the current profile, then write it into a new profile of the home", addOperator, cmdline.ExactArgs("ca_dir", "name"))
+	command.Flags().StringVar(&s.issue.url, "url", "", "With --no-link, the admin process URL the new profile reaches, otherwise the current profile's")
+	command.Flags().StringVar(&s.issue.out, "out", "", "Write the new profile into this folder instead of the home, which stays untouched")
+	command.Flags().BoolVar(&s.issue.noLink, "no-link", false, "Call no admin API and print the operators link command registering the certificate")
+	command.PreRunE = func(cmd *cobra.Command, _ []string) error {
+		for _, flag := range []string{"out", "url"} {
+			if value, _ := cmd.Flags().GetString(flag); cmd.Flags().Changed(flag) && value == "" {
+				return fmt.Errorf("--%s: empty", flag)
+			}
+		}
+		switch linked := !s.issue.noLink; {
+		case linked && s.issue.url != "":
+			return errors.New("--url: only with --no-link, since a linked profile reaches the current profile's URL")
+		case !linked && s.issue.url == "":
+			return errors.New("--no-link: needs --url, the admin process URL the new profile reaches")
+		}
+		return nil
+	}
+	return command
+}
+
+func addOperator(ctx context.Context, s session, args []string) error {
+	caDir, name := args[0], args[1]
+	url, err := operatorURL(s)
+	if err != nil {
+		return err
+	}
+	target := cmp.Or(s.issue.out, s.home)
+	home, err := checkNewProfile(target, name, url)
 	if err != nil {
 		return err
 	}
@@ -90,12 +129,71 @@ func issueProfile(_ context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	return addProfile(home, &ca, name, url)
+	cert, key, err := issue(leafTemplate(name, x509.ExtKeyUsageClientAuth), &ca)
+	if err != nil {
+		return err
+	}
+	if !s.issue.noLink {
+		if err := register(ctx, s, cert); err != nil {
+			return err
+		}
+	}
+	if err := writeProfile(home, &ca, name, url, cert, key); err != nil {
+		if !s.issue.noLink {
+			return fmt.Errorf("%w; %s is registered, revoke it with: kouadm %s%soperators revoke %[2]s", err, name, homeFlag(s.home), profileFlag(s.profile))
+		}
+		return err
+	}
+	if s.issue.noLink {
+		_, err = fmt.Fprintf(s.stderr, "Link it with: kouadm %soperators link %s\n", homeFlag(target), name)
+	}
+	return err
+}
+
+func operatorURL(s session) (string, error) {
+	if s.issue.url != "" {
+		return s.issue.url, nil
+	}
+	_, url, err := cmdline.OpenProfile(s.home, app, s.profile)
+	return url, err
+}
+
+func register(ctx context.Context, s session, cert []byte) error {
+	client, err := openProfile(s.home, s.profile)
+	if err != nil {
+		return err
+	}
+	_, err = client.RegisterOperator(ctx, cert)
+	return err
+}
+
+func homeFlag(home string) string {
+	if home == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(home); err == nil {
+		home = abs
+	}
+	return "--home " + shellWord(home) + " "
+}
+
+func profileFlag(profile string) string {
+	if profile == "" {
+		return ""
+	}
+	return "--profile " + shellWord(profile) + " "
+}
+
+func shellWord(word string) string {
+	if word != "" && strings.Trim(word, shellSafe) == "" {
+		return word
+	}
+	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }
 
 func checkNewProfile(home, name, url string) (string, error) {
-	if err := cmdline.ProfileName(name); err != nil {
-		return "", err
+	if err := operator.ValidName(name); err != nil {
+		return "", fmt.Errorf("%w, not %q", err, name)
 	}
 	if _, err := admin.BaseURL(url); err != nil {
 		return "", err
@@ -112,6 +210,10 @@ func addProfile(home string, ca *issuer, name, url string) error {
 	if err != nil {
 		return err
 	}
+	return writeProfile(home, ca, name, url, cert, key)
+}
+
+func writeProfile(home string, ca *issuer, name, url string, cert, key []byte) error {
 	return cmdline.AddProfile(home, app, name,
 		cmdline.NewFile{Path: cmdline.ProfileURL, Data: []byte(url + "\n")},
 		cmdline.NewFile{Path: clientKey, Data: key, Private: true},
@@ -120,7 +222,7 @@ func addProfile(home string, ca *issuer, name, url string) error {
 	)
 }
 
-// shortcut: the CA key must sit on the machine issuing a profile, and there is no renewal or revocation yet, see the Admin certificates card.
+// shortcut: the CA key must sit on the machine issuing a profile, and there is no renewal yet, see the Admin certificates card.
 func loadIssuer(caDir string) (issuer, error) {
 	certFile := filepath.Join(caDir, caCert)
 	pair, err := tls.LoadX509KeyPair(certFile, filepath.Join(caDir, caKey))

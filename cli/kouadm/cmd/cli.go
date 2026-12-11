@@ -16,31 +16,38 @@ import (
 
 const (
 	app          = "kouadm"
-	profilesHelp = `A profile is a folder of $KOUADM_HOME (kouadm in the user config directory by default) holding url, client.pem, client.key and ca.pem.
+	profilesHelp = `A profile is a folder of --home, $KOUADM_HOME or kouadm in the user config directory by default, holding url, client.pem, client.key and ca.pem.
 --profile defaults to the profile named in the _default file, which profiles use writes, and _default is no profile name.
 Put an argument starting with - after --, as in: organizations create -- -name`
 )
 
 type session struct {
-	home    string
-	profile string
-	json    bool
-	month   string
-	limits  organization.Patch
-	grace   time.Duration
-	compose composeFlags
-	client  *admin.Client
-	stdout  io.Writer
-	stderr  io.Writer
+	home      string
+	profile   string
+	json      bool
+	month     string
+	limits    organization.Patch
+	grace     time.Duration
+	compose   composeFlags
+	issue     issueFlags
+	operators operatorFlags
+	client    *admin.Client
+	run       runner
+	stdout    io.Writer
+	stderr    io.Writer
 }
 
 type action func(ctx context.Context, s session, args []string) error
 
 func Run(ctx context.Context, args []string, home string, stdout, stderr io.Writer) error {
-	root := newRoot(&session{home: home, stdout: stdout, stderr: stderr})
+	return execute(ctx, &session{home: home, stdout: stdout, stderr: stderr, run: runCommand}, args)
+}
+
+func execute(ctx context.Context, s *session, args []string) error {
+	root := newRoot(s)
 	root.SetArgs(args)
-	root.SetOut(stdout)
-	root.SetErr(stderr)
+	root.SetOut(s.stdout)
+	root.SetErr(s.stderr)
 	return root.ExecuteContext(ctx)
 }
 
@@ -55,7 +62,7 @@ func newRoot(s *session) *cobra.Command {
 	rotate.Flags().DurationVar(&s.grace, "grace", time.Duration(serviceaccount.DefaultGrace)*time.Second, "How long the old key keeps working, from 0 to "+maxGrace)
 	usage := leaf(s, "usage [<org_id>]", "Show the bytes downloaded in a month and the download limit, for one organization or every one", showUsage, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id")))
 	usage.Flags().StringVar(&s.month, "month", "", "The UTC month to show, as YYYY-MM, the current one if unset")
-	return cmdline.Root(app, "Manage a Kourou install's organizations and service accounts through its admin API", profilesHelp, &s.profile, &s.json,
+	return cmdline.Root(app, "Manage a Kourou install's organizations, service accounts and operators through its admin API", profilesHelp, &s.profile, &s.home, &s.json,
 		online(s, cmdline.Group("organizations", "List and create organizations, and show their monthly usage",
 			leaf(s, "list", "List every organization", listOrganizations, cmdline.ExactArgs()),
 			leaf(s, "create <name>", "Create an organization", createOrganization, cmdline.ExactArgs("name")),
@@ -74,18 +81,18 @@ func newRoot(s *session) *cobra.Command {
 		cmdline.Group("profiles", "Pick the default profile",
 			leaf(s, "use <name>", "Make a profile the default", useProfile, cmdline.ExactArgs("name")),
 		),
-		cmdline.Group("certs", "Issue the admin certificates, operator profiles and link signing keys, offline",
+		cmdline.Group("certs", "Issue the admin CA, the admin server certificate and the link signing keys",
 			leaf(s, "ca <dir>", "Issue a new CA into <dir> as ca.pem and ca.key", issueCA, cmdline.ExactArgs("dir")),
 			leaf(s, "server <ca_dir> <host>...", "Issue the admin server certificate for DNS names or IP addresses into <ca_dir> as admin-server.pem and admin-server.key", issueServer, cobra.MatchAll(cobra.MinimumNArgs(2), cmdline.NonEmpty("ca_dir", "host"))),
-			leaf(s, "profile <ca_dir> <name> <url>", "Issue an operator's client certificate into a new profile of $KOUADM_HOME", issueProfile, cmdline.ExactArgs("ca_dir", "name", "url")),
 			leaf(s, "link-keys <dir>", "Generate the ML-DSA-44 key pair signing links into <dir> as link-signing.key, for the API, and link-signing.pub, for the devices process", issueLinkKeys, cmdline.ExactArgs("dir")),
 		),
+		operatorsCommand(s),
 		composeCommand(s),
 	)
 }
 
 func online(s *session, group *cobra.Command) *cobra.Command {
-	return cmdline.Online(&s.profile, func() (err error) {
+	return cmdline.Online(func() (err error) {
 		s.client, err = openProfile(s.home, s.profile)
 		return err
 	}, group)

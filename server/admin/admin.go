@@ -7,6 +7,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/web"
@@ -21,6 +22,7 @@ type Config struct {
 	ClientCAFile    string
 	Organizations   organization.Repository
 	ServiceAccounts serviceaccount.Repository
+	Operators       operator.Repository
 	RateLimits      RateLimits
 	Logs            log.LoggerProvider
 	Traces          trace.TracerProvider
@@ -46,7 +48,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	return &Server{&http.Server{
 		Addr:      cfg.Addr,
-		Handler:   newHandler(cfg, limits),
+		Handler:   newHandler(cfg, limits, tlsCfg.ClientCAs),
 		TLSConfig: tlsCfg,
 	}, cfg.Logs.Logger(scope)}, nil
 }

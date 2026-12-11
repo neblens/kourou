@@ -21,7 +21,6 @@ func tlsConfig(cfg Config) (*tls.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: certificates are read at startup only and there is no CRL, so revoking one means removing it from ADMIN_CLIENT_CA (or rotating the CA) and restarting, add reloading or a CRL once operators rotate often.
 	tlsCfg.ClientAuth = tls.RequireAndVerifyClientCert
 	tlsCfg.ClientCAs = clientCAs
 	return tlsCfg, nil

@@ -3,28 +3,33 @@ package cmdline
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
 
-func Root(app, short, help string, profile *string, json *bool, commands ...*cobra.Command) *cobra.Command {
+func Root(app, short, help string, profile, home *string, json *bool, commands ...*cobra.Command) *cobra.Command {
 	root := Group(app, short, commands...)
 	root.Long = short + "\n\n" + help
 	root.SilenceUsage = true
 	root.SilenceErrors = true
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().StringVar(profile, "profile", "", "Use this profile instead of the default one")
+	root.PersistentFlags().StringVar(home, "home", *home, "Read and write the profiles in this folder instead of $"+strings.ToUpper(app)+"_HOME")
 	root.PersistentFlags().BoolVar(json, "json", false, "Print JSON instead of a table")
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		for _, flag := range []string{"profile", "home"} {
+			if cmd.Flags().Changed(flag) && cmd.Flags().Lookup(flag).Value.String() == "" {
+				return fmt.Errorf("--%s: empty", flag)
+			}
+		}
+		return nil
+	}
 	return root
 }
 
-func Online(profile *string, open func() error, group *cobra.Command) *cobra.Command {
-	preRun := func(cmd *cobra.Command, _ []string) error {
-		if cmd.Flags().Changed("profile") && *profile == "" {
-			return errors.New("--profile: empty")
-		}
-		return open()
-	}
+func Online(open func() error, group *cobra.Command) *cobra.Command {
+	preRun := func(*cobra.Command, []string) error { return open() }
 	for _, leaf := range group.Commands() {
 		leaf.PreRunE = preRun
 	}

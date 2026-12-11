@@ -13,7 +13,7 @@ func Config(cert tls.Certificate, certSource string, caBundle []byte, caSource s
 	if _, err := mldsaCertificates(certSource, cert.Certificate); err != nil {
 		return nil, nil, err
 	}
-	pool, err := mldsaPool(caSource, caBundle)
+	pool, err := Pool(caSource, caBundle)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -40,7 +40,7 @@ func mldsaCertificates(source string, ders [][]byte) ([]*x509.Certificate, error
 	return certs, nil
 }
 
-func mldsaPool(source string, bundle []byte) (*x509.CertPool, error) {
+func Pool(source string, bundle []byte) (*x509.CertPool, error) {
 	var ders [][]byte
 	for block, rest := pem.Decode(bundle); block != nil; block, rest = pem.Decode(rest) {
 		ders = append(ders, block.Bytes)

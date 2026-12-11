@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
+	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
@@ -65,6 +66,14 @@ func writeServiceAccounts(w io.Writer, list ...serviceaccount.ServiceAccount) er
 	rows := []string{"ID\tNAME\tCREATED\tWITHDRAWN\tOLD KEY UNTIL"}
 	for _, s := range list {
 		rows = append(rows, strings.Join([]string{s.ID, s.Name, cmdline.Timestamp(s.CreatedAt), optionalTimestamp(s.WithdrawnAt), optionalTimestamp(s.PreviousKeyExpiresAt)}, "\t"))
+	}
+	return cmdline.WriteTable(w, rows)
+}
+
+func writeOperators(w io.Writer, list ...operator.Operator) error {
+	rows := []string{"NAME\tFINGERPRINT\tCREATED\tREVOKED"}
+	for _, o := range list {
+		rows = append(rows, strings.Join([]string{o.Name, o.Fingerprint, cmdline.Timestamp(o.CreatedAt), optionalTimestamp(o.RevokedAt)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

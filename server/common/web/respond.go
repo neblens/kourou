@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/domain/subscription"
@@ -47,6 +48,13 @@ var statuses = []struct {
 	{model.ErrChecksumMismatch, http.StatusUnprocessableEntity},
 	{subscription.ErrNotFound, http.StatusNotFound},
 	{subscription.ErrInvalidSubscription, http.StatusBadRequest},
+	{operator.ErrInvalidName, http.StatusBadRequest},
+	{operator.ErrInvalidCertificate, http.StatusBadRequest},
+	{operator.ErrNotFound, http.StatusNotFound},
+	{operator.ErrConflict, http.StatusConflict},
+	{operator.ErrRevoked, http.StatusConflict},
+	{operator.ErrSelfRevoke, http.StatusConflict},
+	{operator.ErrUnauthenticated, http.StatusUnauthorized},
 	{ErrInvalidRequest, http.StatusBadRequest},
 	{links.ErrInvalid, http.StatusForbidden},
 	{errRateLimited, http.StatusTooManyRequests},

@@ -1,5 +1,6 @@
 MODULES = $(shell go list -f '{{.Dir}}/...' -m)
 KOUADM = go run ./cli/kouadm
+REGISTER_DEV_OPERATOR = sql=$$($(KOUADM) --home .certs/kouadm operators link dev --output sql --ca .certs/ca.pem) && fingerprint=$$(printf '%s' "$$sql" | sed "s/.*, '\([0-9a-f]*\)'.*/\1/") && printf "UPDATE admin.operators SET revoked_at = now() WHERE name = 'dev' AND revoked_at IS NULL AND fingerprint <> '%s';\n%s\n" "$$fingerprint" "$$sql" | psql -q -v ON_ERROR_STOP=1 "$$MIGRATE_DATABASE_URL"
 
 default: help
 
@@ -18,8 +19,8 @@ admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev M
 	@$(KOUADM) certs server .certs localhost
 
 .certs/kouadm/dev/client.pem: .certs/ca.pem
-	@KOUADM_HOME=.certs/kouadm $(KOUADM) certs profile .certs dev https://localhost:3102
-	@KOUADM_HOME=.certs/kouadm $(KOUADM) profiles use dev
+	@$(KOUADM) --home .certs/kouadm operators add .certs dev --url https://localhost:3102 --no-link
+	@$(KOUADM) --home .certs/kouadm profiles use dev
 
 link-keys: .certs/link-signing.key		## Generate the dev ML-DSA link signing key pair into .certs/ if missing
 
@@ -46,11 +47,13 @@ fmt-check:								## Check formatting
 fmt-apply:								## Format files
 	@gofmt -w .
 
-migrate-up:								## Apply the pending migrations to MIGRATE_DATABASE_URL
+migrate-up: admin-certs					## Apply the pending migrations to MIGRATE_DATABASE_URL and register the dev operator
 	@go run ./server/admin/cmd/admin migrate up
+	@$(REGISTER_DEV_OPERATOR)
 
 migrate-down:							## Revert the latest migration on MIGRATE_DATABASE_URL
 	@go run ./server/admin/cmd/admin migrate down --yes
 
-migrate-reset:							## Revert every migration on MIGRATE_DATABASE_URL and reapply them
+migrate-reset: admin-certs				## Revert every migration on MIGRATE_DATABASE_URL, reapply them and register the dev operator
 	@go run ./server/admin/cmd/admin migrate reset --yes
+	@$(REGISTER_DEV_OPERATOR)

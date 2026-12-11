@@ -14,7 +14,7 @@ import (
 
 const (
 	app          = "kourou"
-	profilesHelp = `A profile is a folder of $KOUROU_HOME (kourou in the user config directory by default) holding url and key, written by profiles add.
+	profilesHelp = `A profile is a folder of --home, $KOUROU_HOME or kourou in the user config directory by default, holding url and key, written by profiles add.
 --profile defaults to the profile named in the _default file, which profiles use writes, and _default is no profile name.
 Put an argument starting with - after --, as in: versions create <model_id> -- -name`
 )
@@ -55,7 +55,7 @@ func newRoot(s *session) *cobra.Command {
 	link := leaf(s, "link <model_id> <version_id> <build_id>", "Mint a signed link a device downloads the build with, no key needed", downloadLink, cmdline.ExactArgs("model_id", "version_id", "build_id"))
 	link.Flags().DurationVar(&s.linkLifetime, "lifetime", 0, "How long the link works, from 1m to 24h, the server default if unset")
 
-	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.json,
+	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.home, &s.json,
 		online(s, cmdline.Group("models", "List, create, show and delete models",
 			listModels,
 			createModel,
@@ -97,7 +97,7 @@ func newRoot(s *session) *cobra.Command {
 }
 
 func online(s *session, group *cobra.Command) *cobra.Command {
-	return cmdline.Online(&s.profile, func() (err error) {
+	return cmdline.Online(func() (err error) {
 		s.client, err = openProfile(s.home, s.profile)
 		return err
 	}, group)

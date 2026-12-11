@@ -1,11 +1,13 @@
 package admin
 
 import (
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 
+	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/web"
@@ -13,11 +15,12 @@ import (
 
 type routes struct {
 	Config
-	limits limits
+	limits    limits
+	clientCAs *x509.CertPool
 }
 
-func newHandler(cfg Config, limits limits) http.Handler {
-	rt := routes{cfg, limits}
+func newHandler(cfg Config, limits limits, clientCAs *x509.CertPool) http.Handler {
+	rt := routes{cfg, limits, clientCAs}
 	mux := http.NewServeMux()
 	mux.Handle("POST /admin/organizations", rt.requireCert(rt.limits.write, rt.createOrganization))
 	mux.Handle("GET /admin/organizations", rt.requireCert(rt.limits.read, rt.listOrganizations))
@@ -28,6 +31,9 @@ func newHandler(cfg Config, limits limits) http.Handler {
 	mux.Handle("GET /admin/organizations/{org_id}/service-accounts", rt.requireCert(rt.limits.read, rt.listServiceAccounts))
 	mux.Handle("DELETE /admin/organizations/{org_id}/service-accounts/{service_account_id}", rt.requireCert(rt.limits.write, rt.withdrawServiceAccount))
 	mux.Handle("POST /admin/organizations/{org_id}/service-accounts/{service_account_id}/key", rt.requireCert(rt.limits.write, rt.rotateServiceAccountKey))
+	mux.Handle("POST /admin/operators", rt.requireCert(rt.limits.write, rt.registerOperator))
+	mux.Handle("GET /admin/operators", rt.requireCert(rt.limits.read, rt.listOperators))
+	mux.Handle("DELETE /admin/operators/{name}", rt.requireCert(rt.limits.write, rt.revokeOperator))
 	return web.Observe(web.Telemetry{Logs: cfg.Logs, Traces: cfg.Traces}, mux)
 }
 
@@ -39,7 +45,17 @@ func (a routes) requireCert(tier web.Tier, next func(w http.ResponseWriter, r *h
 		}
 		client := r.TLS.PeerCertificates[0]
 		web.Identify(r.Context(), web.Caller{ClientCert: client.Subject.String()})
-		if a.limits.certificates.Refuse(w, r, tier, fingerprint(client.Raw)) {
+		fingerprint := operator.Fingerprint(client.Raw)
+		if a.limits.certificates.Refuse(w, r, tier, fingerprint) {
+			return
+		}
+		active, err := a.Operators.Active(r.Context(), fingerprint)
+		if err != nil {
+			web.Fail(w, r, err)
+			return
+		}
+		if !active {
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		if err := next(w, r); err != nil {

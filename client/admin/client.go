@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
+	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
@@ -119,6 +120,22 @@ func (c *Client) RotateServiceAccountKey(ctx context.Context, orgID, id string, 
 	}
 	s.OrganizationID = orgID
 	return s, nil
+}
+
+func (c *Client) Operators(ctx context.Context) ([]operator.Operator, error) {
+	var list []operator.Operator
+	err := c.do(ctx, http.MethodGet, []string{"admin", "operators"}, nil, &list)
+	return list, err
+}
+
+func (c *Client) RegisterOperator(ctx context.Context, certificatePEM []byte) (operator.Operator, error) {
+	var o operator.Operator
+	err := c.do(ctx, http.MethodPost, []string{"admin", "operators"}, map[string]string{"certificate": string(certificatePEM)}, &o)
+	return o, err
+}
+
+func (c *Client) RevokeOperator(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, []string{"admin", "operators", name}, nil, nil)
 }
 
 func serviceAccounts(orgID string) []string {

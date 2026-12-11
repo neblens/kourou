@@ -177,13 +177,30 @@ func TestComposeInitWritesOnlyTheProjectFilesAndKeepsPrivateOnesPrivate(t *testi
 }
 
 func TestComposeInitPrintsTheNextStepsAndNoSecret(t *testing.T) {
-	in := newInstall(t)
+	relative := t.TempDir()
+	t.Chdir(relative)
+	tests := []struct {
+		name string
+		home string
+		flag string
+	}{
+		{"default home", "", ""},
+		{"relative home, made absolute for after cd", "kouadm", "--home " + filepath.Join(relative, "kouadm") + " "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("XDG_CONFIG_HOME", "")
+			in := newInstall(t)
+			in.home = tt.home
 
-	dir, out := in.project(t, "--with-ca")
+			dir, out := in.project(t, "--with-ca")
 
-	want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  docker compose up -d\n  kouadm --profile admin organizations list\n", release, dir)
-	if out != want {
-		t.Fatalf("output = %q, want %q", out, want)
+			want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  docker compose up -d\n  kouadm %[3]soperators link admin\n  kouadm %[3]s--profile admin organizations list\n", release, dir, tt.flag)
+			if out != want {
+				t.Fatalf("output = %q, want %q", out, want)
+			}
+		})
 	}
 }
 
@@ -193,7 +210,7 @@ func TestRejectedComposeInitNamesTheProblemAndWritesNothing(t *testing.T) {
 	if err := in.certs(t, "ca", in.caDir); err != nil {
 		t.Fatal(err)
 	}
-	if err := in.certs(t, "profile", in.caDir, "taken", "https://localhost:3102"); err != nil {
+	if err := in.kouadm(t, "operators", "add", in.caDir, "taken", "--url", "https://localhost:3102", "--no-link"); err != nil {
 		t.Fatal(err)
 	}
 	full, file, fresh, newCA := filepath.Join(root, "full"), filepath.Join(root, "file"), filepath.Join(root, "kourou"), filepath.Join(root, "new-ca")
@@ -219,7 +236,7 @@ func TestRejectedComposeInitNamesTheProblemAndWritesNothing(t *testing.T) {
 		{"--ca without a CA", []string{fresh, "--ca", newCA, "--version", release}, filepath.Join(newCA, "ca.pem")},
 		{"--with-ca over an existing CA", []string{fresh, "--ca", in.caDir, "--with-ca", "--version", release}, filepath.Join(in.caDir, "ca.pem") + " already exists, refusing to overwrite it"},
 		{"existing operator profile", append([]string{fresh, "--operator", "taken"}, withNewCA...), filepath.Join(in.home, "taken") + " already exists, refusing to overwrite it"},
-		{"invalid operator name", append([]string{fresh, "--operator", "../x"}, withNewCA...), `invalid profile name "../x"`},
+		{"invalid operator name", append([]string{fresh, "--operator", "../x"}, withNewCA...), `invalid operator name: must be 1 to 64 characters of A-Z, a-z, 0-9, '.', '_' or '-', and not ., .. or _default, not "../x"`},
 		{"relative devices URL", append([]string{fresh, "--devices-url", "/devices"}, withNewCA...), `--devices-url "/devices"`},
 		{"ftp devices URL", append([]string{fresh, "--devices-url", "ftp://devices.example.com"}, withNewCA...), `--devices-url "ftp://devices.example.com"`},
 		{"devices URL with no host", append([]string{fresh, "--devices-url", "https://"}, withNewCA...), `--devices-url "https://"`},

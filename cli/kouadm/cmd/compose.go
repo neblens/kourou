@@ -34,7 +34,8 @@ Next:
   cd %[2]s
   sudo chown -R 65532:65532 secrets storage
   docker compose up -d
-  kouadm --profile %[3]s organizations list
+  kouadm %[4]soperators link %[3]s
+  kouadm %[4]s--profile %[3]s organizations list
 `
 )
 
@@ -56,7 +57,7 @@ func composeCommand(s *session) *cobra.Command {
 	flags.BoolVar(&s.compose.withCA, "with-ca", false, "Issue a new CA into the --ca directory first, as certs ca does")
 	flags.StringVar(&s.compose.devicesURL, "devices-url", "http://localhost:3101", "The public URL devices download from")
 	flags.StringArrayVar(&s.compose.adminHosts, "admin-host", []string{"localhost"}, "A DNS name or IP address on the admin server certificate, repeatable, the first one in the profile URL")
-	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to $KOUADM_HOME")
+	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to the home, registered later by operators link")
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	_ = command.MarkFlagRequired("ca")
 	return cmdline.Group("compose", "Write or update a Docker Compose project for one host, offline", command,
@@ -90,7 +91,7 @@ func initCompose(_ context.Context, s session, args []string) error {
 		}
 		return err
 	}
-	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator)
+	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home))
 	return err
 }
 

@@ -63,6 +63,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		ClientCAFile:    os.Getenv("ADMIN_CLIENT_CA"),
 		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
+		Operators:       db.Operators(),
 		RateLimits: admin.RateLimits{
 			Read:  os.Getenv("ADMIN_RATE_LIMIT_READ"),
 			Write: os.Getenv("ADMIN_RATE_LIMIT_WRITE"),
