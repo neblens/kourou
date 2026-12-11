@@ -64,3 +64,11 @@ Tests exercise behaviour through the real stack: HTTP endpoints are tested again
 - CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
 
 Run `make test` for everything, or `go test ./<package>/...` for one package.
+
+## Releasing
+
+A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [deployment](../operations/deployment.md#images)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file.
+
+To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release, see [images](../operations/deployment.md#images).
+
+Once, after the first release, set each of the three GHCR packages to Public in its package settings, since a new package is private and operators could not pull it.

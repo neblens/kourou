@@ -12,7 +12,7 @@ The `client` module imports neither server code nor the CLI framework, so a Go p
 
 ## Build
 
-Kourou has no release yet. In the dev container, `make build` puts both CLIs in `bin/`, and `go run ./cli/kourou` or `go run ./cli/kouadm` runs one without building.
+Each release attaches both CLIs for Linux and macOS, see [releasing](../development/codebase.md#releasing). In the dev container, `make build` puts both CLIs in `bin/`, and `go run ./cli/kourou` or `go run ./cli/kouadm` runs one without building.
 
 ## Behaviour every client shares
 
