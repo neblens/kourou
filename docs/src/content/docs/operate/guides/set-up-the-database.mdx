@@ -41,7 +41,7 @@ Run one Kourou install per Postgres cluster: the roles Kourou creates are named 
    Run again, it answers:
 
    ```txt
-   No pending migration
+   no pending migration
    ```
 
 </Steps>
@@ -49,7 +49,7 @@ Run one Kourou install per Postgres cluster: the roles Kourou creates are named 
 ## Create one user per process
 
 Each process switches to its own role when it connects, so a leaked services API password never opens the admin tables.
-The devices API reads no table at all, only the few functions it calls.
+The devices API reads no table but the migration history, which it checks at startup, and otherwise only the few functions it calls.
 
 <Steps>
 

@@ -55,13 +55,14 @@ curl -X DELETE "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds/$BUI
 ## Response
 
 `204 No Content`, with no body.
-Nothing is stored, even when the last chunk was completing, and the upload answers `410` from then on.
+Nothing is stored, and the upload answers `410` from then on.
+Once every byte has arrived, such as after a last chunk that answered `500`, the build is stored instead and the cancel answers `409`.
 
 ## Errors
 
 | Status | When                                                                                                |
 | ------ | --------------------------------------------------------------------------------------------------- |
-| `409`  | The file is already stored: [delete the build](/use/reference/api/builds/delete-a-build/) instead.      |
+| `409`  | The file is already stored, or every byte had arrived: [delete the build](/use/reference/api/builds/delete-a-build/) instead. |
 | `410`  | The upload was already cancelled, or its lifetime ended.                                            |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

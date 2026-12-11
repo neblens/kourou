@@ -86,11 +86,13 @@ A service account is the identity one piece of software calls the services API w
    ```
 
    ```txt
-   This key is shown once: store it now.
    ID                                    NAME               CREATED               WITHDRAWN
    01a264b4-c437-70f6-a210-bfd6f9cf6910  training-pipeline  2026-12-11T10:44:58Z  -
    kou_<64 hex characters>
+   This key is shown once: store it now.
    ```
+
+   The warning goes to standard error, so piping the output to a file or a secret store keeps only the table and the key.
 
 2. Put the key in the software's secret store, and give it the URL of your services API.
 

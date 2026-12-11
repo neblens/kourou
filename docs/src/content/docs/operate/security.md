@@ -55,11 +55,11 @@ Kourou uses post-quantum cryptography wherever a forged signature or a recorded 
 
 The three processes run separately, each with its own database user, so compromising one exposes as little as possible.
 
-| Process       | Faces                          | Holds                                             | Never holds                                   |
-| ------------- | ------------------------------ | ------------------------------------------------- | --------------------------------------------- |
-| Services API  | Your software, with a key      | Write access to the storage, the link private key | Organisations, limits or service accounts     |
-| Devices API   | Devices, on the public network | Read-only storage access, the link public key     | Any table, the link private key, write access |
-| Admin process | Operators, with a certificate  | Organisations, limits and service accounts        | Storage credentials, link keys, models        |
+| Process       | Faces                          | Holds                                             | Never holds                                                             |
+| ------------- | ------------------------------ | ------------------------------------------------- | ----------------------------------------------------------------------- |
+| Services API  | Your software, with a key      | Write access to the storage, the link private key | Organisations, limits or service accounts                               |
+| Devices API   | Devices, on the public network | Read-only storage access, the link public key     | Any table but the migration history, the link private key, write access |
+| Admin process | Operators, with a certificate  | Organisations, limits and service accounts        | Storage credentials, link keys, models                                  |
 
 ## Keys and secrets
 
