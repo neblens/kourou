@@ -24,6 +24,7 @@ type session struct {
 	json    bool
 	month   string
 	limits  organisation.Patch
+	compose composeFlags
 	client  *admin.Client
 	stdout  io.Writer
 	stderr  io.Writer
@@ -70,6 +71,7 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "profile <ca_dir> <name> <url>", "Issue an operator's client certificate into a new profile of $KOUADM_HOME", issueProfile, cmdline.ExactArgs("ca_dir", "name", "url")),
 			leaf(s, "link-keys <dir>", "Generate the ML-DSA-44 key pair signing links into <dir> as link-signing.key, for the API, and link-signing.pub, for the devices process", issueLinkKeys, cmdline.ExactArgs("dir")),
 		),
+		composeCommand(s),
 	)
 }
 

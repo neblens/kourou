@@ -6,7 +6,7 @@ This page explains how the repository's Go code is organised: what each module i
 
 The repository is a Go workspace, and `go.work` lists its modules. They are split so that client code can be imported by other projects without pulling in any server code.
 
-- **`core`**: the domain types and rules every other module shares, plus the admin TLS policy that both the admin process and its clients enforce.
+- **`core`**: the domain types and rules every other module shares, plus the policies a server and a client must apply alike: the admin TLS policy, and the rule a devices URL follows, which the API checks at startup and `kouadm compose init` before writing it.
 - **`client`**: the two Go libraries a client program imports, the API SDK and the admin library, see [clients.md](../reference/clients.md).
 - **`cli`**: the `kourou` and `kouadm` command-line tools, built on the `client` libraries.
 - **`server/api`**: the API service.

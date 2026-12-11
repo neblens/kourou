@@ -23,23 +23,31 @@ func issueLinkKeys(_ context.Context, _ session, args []string) error {
 	if err := refuseExisting(keyFile, publicFile); err != nil {
 		return err
 	}
-	key, err := mldsa.GenerateKey(mldsa.MLDSA44())
-	if err != nil {
-		return fmt.Errorf("generate the link signing key: %w", err)
-	}
-	private, err := privateKeyPEM(key)
+	private, public, err := newLinkKeys()
 	if err != nil {
 		return err
-	}
-	der, err := x509.MarshalPKIXPublicKey(key.PublicKey())
-	if err != nil {
-		return fmt.Errorf("encode the link public key: %w", err)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	return cmdline.WriteAllNew(
 		cmdline.NewFile{Path: keyFile, Data: private, Private: true},
-		cmdline.NewFile{Path: publicFile, Data: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})},
+		cmdline.NewFile{Path: publicFile, Data: public},
 	)
+}
+
+func newLinkKeys() (private, public []byte, err error) {
+	key, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	if err != nil {
+		return nil, nil, fmt.Errorf("generate the link signing key: %w", err)
+	}
+	private, err = privateKeyPEM(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	der, err := x509.MarshalPKIXPublicKey(key.PublicKey())
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode the link public key: %w", err)
+	}
+	return private, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), nil
 }

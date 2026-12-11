@@ -6,7 +6,7 @@ This page describes what a real Kourou install needs and how to run it: the serv
 
 An install needs one Postgres database (version 18 or later, for `uuidv7()`), one S3 bucket or one directory, a link key pair and the admin TLS certificates, and nothing else. Keeping the list that short is deliberate: a customer self-hosts Kourou in their own cloud, and every extra service is one more thing they must run and secure.
 
-- Production installs are meant to run on Kubernetes through a Helm chart, or on Docker Compose for small installs, but neither is built yet, see the [roadmap](../product/overview.md#roadmap).
+- Small installs run on one Docker host with `cli/kouadm/cmd/compose.yaml`, which bundles Postgres and the `fs` driver, and which `kouadm compose init` embeds and writes with its secrets, so the file always matches the operator's `kouadm` release; larger installs are meant to run on Kubernetes through a Helm chart, see the [roadmap](../product/overview.md#roadmap).
 - The `fs` storage driver suits small single-host installs; the `API_STORAGE_DIR` directory must belong to the API's user, since the driver writes files readable by their owner only, see [storage](../architecture/overview.md#storage), and the devices process must be able to read it. The published images run as uid and gid 65532, so in them the directory must belong to that user.
 
 ## Images
@@ -48,7 +48,7 @@ Four database users carry the [schema split](../architecture/database.md) throug
 To set them up:
 
 1. Apply the migrations as the database owner, by setting `MIGRATE_DATABASE_URL` to the owner's URL and running `admin migrate up`. The owner needs `CREATEROLE` unless the `kourou_api`, `kourou_admin` and `kourou_devices` roles already exist, since the migrations create them.
-2. As the role that created them, a superuser, or a role granted them `WITH ADMIN OPTION`, create one login role per process:
+2. Set `MIGRATE_API_PASSWORD`, `MIGRATE_DEVICES_PASSWORD` and `MIGRATE_ADMIN_PASSWORD` for that run, and `admin migrate up` creates or updates each login with its password and grants it its role. Or, as the role that created them, a superuser, or a role granted them `WITH ADMIN OPTION`, create one login role per process yourself:
 
    ```sql
    CREATE ROLE kourou_api_login LOGIN PASSWORD '...' IN ROLE kourou_api;

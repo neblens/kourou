@@ -23,18 +23,13 @@ func readPEM(t *testing.T, path, kind string) []byte {
 	return block.Bytes
 }
 
-func TestLinkKeysWritesAnMLDSA44PairWhosePublicKeyVerifiesThePrivateOne(t *testing.T) {
-	in := newInstall(t)
-
-	if err := in.certs(t, "link-keys", in.caDir); err != nil {
-		t.Fatal(err)
-	}
-
-	private, err := x509.ParsePKCS8PrivateKey(readPEM(t, filepath.Join(in.caDir, "link-signing.key"), "PRIVATE KEY"))
+func verifyLinkKeys(t *testing.T, dir string) {
+	t.Helper()
+	private, err := x509.ParsePKCS8PrivateKey(readPEM(t, filepath.Join(dir, "link-signing.key"), "PRIVATE KEY"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, err := x509.ParsePKIXPublicKey(readPEM(t, filepath.Join(in.caDir, "link-signing.pub"), "PUBLIC KEY"))
+	public, err := x509.ParsePKIXPublicKey(readPEM(t, filepath.Join(dir, "link-signing.pub"), "PUBLIC KEY"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,6 +39,16 @@ func TestLinkKeysWritesAnMLDSA44PairWhosePublicKeyVerifiesThePrivateOne(t *testi
 	if !ok || signErr != nil || pub == nil || pub.Parameters() != mldsa.MLDSA44() || mldsa.Verify(pub, []byte("link"), signature, nil) != nil {
 		t.Fatalf("keys = %T and %T, want an ML-DSA-44 pair whose public key verifies the private one", private, public)
 	}
+}
+
+func TestLinkKeysWritesAnMLDSA44PairWhosePublicKeyVerifiesThePrivateOne(t *testing.T) {
+	in := newInstall(t)
+
+	if err := in.certs(t, "link-keys", in.caDir); err != nil {
+		t.Fatal(err)
+	}
+
+	verifyLinkKeys(t, in.caDir)
 	if info, err := os.Stat(filepath.Join(in.caDir, "link-signing.key")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("signing key: stat = %v, %v, want mode 0600", info, err)
 	}
