@@ -9,7 +9,7 @@ The dev container is Kourou's development environment: it brings the toolchain, 
 1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
 2. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
 3. The first time the container starts, log in to GitHub with `gh auth login`.
-4. In the container terminal, create the database schema, then start the API, the devices process and the admin process together:
+4. In the container terminal, create the database schema, then start the API, the devices process, the admin process and the docs site together:
 
    ```bash
    make migrate-up
@@ -22,9 +22,11 @@ The dev container is Kourou's development environment: it brings the toolchain, 
    curl -i http://localhost:3100/healthz
    ```
 
-   The services API listens on 3100, the devices API on 3101 and the admin process on 3102.
+   The services API listens on 3100, the devices API on 3101, the admin process on 3102, and the public docs site, served by the Astro dev server from [docs/](../../docs/), on http://localhost:3103.
 
 After a change to `.devcontainer/`, run **Dev Containers: Rebuild Container** to pick it up.
+
+In a container created before the docs site existed, run `pnpm install` once after pulling, so the `docs` workspace gets its packages.
 
 If you use Claude Code, export `CONTEXT7_API_KEY` in your host shell profile before opening the container: `.mcp.json` sends it to the Context7 documentation server, whose lookups fail without it.
 
@@ -53,7 +55,7 @@ The [clients page](../reference/clients.md) and the [HTTP API reference](../refe
 
 ## How the dev container is laid out
 
-Only the services and devices ports are forwarded to your host. The admin port, both Postgres servers and SeaweedFS stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set as environment variables in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
+Only the services, devices and docs site ports are forwarded to your host. The admin port, both Postgres servers and SeaweedFS stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set as environment variables in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
 
 The dev database mirrors the four database users recommended for a real install, see [deployment.md](../operations/deployment.md#database-users): `make migrate-*` connects as the owner, while `make dev` connects with each process's own login, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
 

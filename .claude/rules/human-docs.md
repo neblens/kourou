@@ -20,4 +20,5 @@ paths:
 - Keep what the code cannot say: the business rules in `contributing/product/concepts.md`, which tests are written from, the why behind each choice, contracts other parties rely on (auth and error conventions, upload and download protocol, webhook format and signature), and operator procedures.
 - The dev container is the development environment: document every step inside it, never a setup outside it, and leave what it contains to `.devcontainer/`.
 - Never link into `.claude/`: a human doc stands on its own.
+- When a fact a `docs/` site page states changes, update that page in the same change.
 - ADRs in `contributing/adr/` keep their Status, Context, Decision and Consequences bullets, without jargon.

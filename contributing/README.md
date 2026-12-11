@@ -1,6 +1,6 @@
 # Kourou documentation
 
-These docs are for people working on Kourou's code: the why behind it, the business rules, and the contracts the code alone does not explain. User and operator documentation is the site in [docs/](../docs/), published at [kourou.neblens.com](https://kourou.neblens.com).
+These docs are for people working on Kourou's code: the why behind it, the business rules, and the contracts the code alone does not explain. User and operator documentation is the site in [docs/](../docs/), to be published at [kourou.neblens.com](https://kourou.neblens.com).
 
 If you are new, read the [product overview](product/overview.md), then [concepts](product/concepts.md), then the [architecture overview](architecture/overview.md), and set up the [dev container](development/setup.md).
 

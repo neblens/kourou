@@ -25,6 +25,7 @@ Do:
 - Link any ADR a developer wrote, cross-linking both when it supersedes an earlier one.
 - Copy-edit, never rewrite prose that is already fine.
 - Restate nothing another docs page owns or the code already shows.
+- When the ticket changes a fact a `docs/` site page states, update that page too, per `docs-site.md`.
 - Report once: complete your task, send your summary, then stop.
 
 Output:

@@ -26,6 +26,7 @@
 
 - A Go workspace (`go.work`): a `core/` module (`domain/<concept>/`, `pqtls/` for the admin TLS policy, and `telemetry/` for the log and trace helpers), a `client/` module (the API SDK in `kourou/`, the admin library in `admin/`, and their shared HTTP code in `internal/rest/`), a `cli/` module (the `kourou` and `kouadm` binaries in `kourou/main.go` and `kouadm/main.go`, their commands in `kourou/cmd/` and `kouadm/cmd/`, importable only so the server end-to-end tests, `server/e2e` included, can call `Run` in-process, and shared CLI code in `internal/cmdline/`), and under `server/` one module per service (`api/`, `devices/`, `admin/`) plus a `common/` module they share (`driver/postgres/`, `driver/storage/<driver>/`, `links/`, `telemetry/`, `web/`) and a test-only `e2e/` module running them together.
 - All server code lives under `server/`.
+- `docs/` holds the public Astro Starlight site and `contributing/` the contributor docs, both outside the Go workspace.
 - `core` stays stdlib only, except the OpenTelemetry API modules (ADR 0005), and never imports `server/`, so Go client libraries in this repo can depend on it.
 - `client` imports only the stdlib and `core` (and what it brings), so the Go SDKs pull no CLI dependency.
 - `cli` imports only the stdlib, `core`, `client` and cobra, never `server/`.
