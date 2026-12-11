@@ -2,12 +2,14 @@ import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 import mermaid from "astro-mermaid";
 
-const sections = [
-	["Get started", "get-started"],
-	["Concepts", "concepts"],
-	["Architecture", "architecture"],
-	["Operate", "operate"],
-	["Reference", "reference"],
+// The API reference has one page per action, grouped by resource.
+const apiGroups = [
+	["Models", "models"],
+	["Versions", "versions"],
+	["Builds", "builds"],
+	["Tags", "tags"],
+	["Storage", "storage"],
+	["Subscriptions", "subscriptions"],
 ];
 
 export default defineConfig({
@@ -81,10 +83,54 @@ export default defineConfig({
 				"@fontsource-variable/jetbrains-mono",
 				"./src/styles/theme.css",
 			],
-			sidebar: sections.map(([label, directory]) => ({
-				label,
-				items: [{ autogenerate: { directory } }],
-			})),
+			routeMiddleware: "./src/routeData.ts",
+			sidebar: [
+				{
+					label: "Use",
+					items: [
+						"use/overview",
+						"use/quickstart",
+						{
+							label: "Guides",
+							items: [{ autogenerate: { directory: "use/guides" } }],
+						},
+						{
+							label: "Reference",
+							items: [
+								"use/reference/api-conventions",
+								...apiGroups.map(([label, directory]) => ({
+									label: `API: ${label}`,
+									collapsed: true,
+									items: [
+										{
+											autogenerate: {
+												directory: `use/reference/api/${directory}`,
+											},
+										},
+									],
+								})),
+							],
+						},
+					],
+				},
+				{
+					label: "Operate",
+					items: [
+						"operate/overview",
+						"operate/organisations-and-limits",
+						"operate/security",
+						"operate/requirements",
+						{
+							label: "Guides",
+							items: [{ autogenerate: { directory: "operate/guides" } }],
+						},
+						{
+							label: "Reference",
+							items: [{ autogenerate: { directory: "operate/reference" } }],
+						},
+					],
+				},
+			],
 			expressiveCode: {
 				themes: ["starlight-dark"],
 				styleOverrides: {
@@ -96,6 +142,7 @@ export default defineConfig({
 			components: {
 				Footer: "./src/components/Footer.astro",
 				Head: "./src/components/Head.astro",
+				SocialIcons: "./src/components/SocialIcons.astro",
 			},
 		}),
 	],

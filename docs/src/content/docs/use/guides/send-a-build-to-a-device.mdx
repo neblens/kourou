@@ -1,0 +1,185 @@
+---
+title: Send a build to a device
+description: Mint a signed link for one build, hand it to a device, and let the device download and check the file without a key.
+sidebar:
+  order: 3
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+This guide is for developers of fleet platforms and site relays that deliver builds to devices.
+By the end, a device has downloaded a build with a signed link, resumed it after a cut, and checked its SHA-256.
+
+## Before you start
+
+- A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
+- A stored build, and its model, version and build IDs, see [Upload a build](/use/guides/upload-a-build/).
+- A way to pass a URL to the device, such as your platform's device channel.
+
+A device never holds a service account key: a trusted client mints a signed link for one build and hands it on, so one lost device exposes one file for a short while, not every model, see [security](/use/guides/send-a-build-to-a-device/).
+
+## Send a build
+
+<Steps>
+
+1. Mint a download link for the build.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou builds link <model_id> <version_id> <build_id> --lifetime 15m
+   ```
+
+   ```
+   URL                                                                              EXPIRES
+   https://kourou.example.com/kourou/devices/v1/models/01a264b4-.../file?account=...  2026-12-11T11:02:48Z
+   ```
+
+   Add `--json` to read the `url` and `expires_at` fields from a script.
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   link, err := client.DownloadLink(ctx, modelID, versionID, buildID, 15*time.Minute)
+   if err != nil {
+   	log.Fatal(err)
+   }
+   fmt.Println(link.URL, link.ExpiresAt)
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   LINK=$(curl -s -X POST "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>/builds/<build_id>/links" \
+     -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
+     -d '{"lifetime":900}' | jq -r .url)
+   ```
+
+   `lifetime` is in seconds, and an empty body takes the default.
+
+   </TabItem>
+   </Tabs>
+
+   `<model_id>`, `<version_id>` and `<build_id>` name the build to send.
+   The link opens that one file on the devices API until it expires, within the bounds of [create a download link](/use/reference/api/builds/create-a-download-link/).
+
+2. Hand the link to the device.
+
+   Send the URL as it is, through your own channel.
+   It is about 3.5 KB long, since it carries a post-quantum signature, so make sure your channel and any proxy accept a URL that long.
+
+3. Download the file on the device.
+
+   The device needs no key and no Kourou client, only HTTP:
+
+   ```sh
+   curl -s -o defect-detector.onnx "$LINK"
+   ```
+
+   Each answer carries the file's SHA-256 in `Kourou-Sha256` and in a strong `ETag`, so the device can check the bytes it received:
+
+   ```sh
+   curl -s -I "$LINK"
+   ```
+
+   ```
+   HTTP/1.1 200 OK
+   Accept-Ranges: bytes
+   Content-Length: 3000000
+   Content-Type: application/octet-stream
+   Etag: "def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d"
+   Kourou-Sha256: def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d
+   ```
+
+4. Resume a cut download with the same link.
+
+   Ask for the bytes the device lacks with a `Range` header, which curl sends with `-C -`:
+
+   ```sh
+   curl -s -C - -o defect-detector.onnx -w "%{http_code}\n" "$LINK"
+   ```
+
+   ```
+   206
+   ```
+
+   The devices API answers `206` with the rest of the file.
+   A resume works while the link is valid, so mint a link that outlives your slowest download.
+
+5. Check the file before the device runs it.
+
+   ```sh
+   sha256sum defect-detector.onnx
+   ```
+
+   ```
+   def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  defect-detector.onnx
+   ```
+
+   The sum must equal `Kourou-Sha256`: if it does not, delete the file and download it again.
+
+</Steps>
+
+## Download a build with your key
+
+Your own tools can download a build too.
+They still go through a link, which the CLI and the SDK mint for you, and they check the size and SHA-256 as they read.
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou builds download <model_id> <version_id> <build_id> defect-detector.onnx
+```
+
+The CLI writes the file only once its size and SHA-256 match, refuses to overwrite an existing file, and writes to standard output when the path is `-`.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+file, err := client.Download(ctx, modelID, versionID, buildID)
+if err != nil {
+	log.Fatal(err)
+}
+defer file.Body.Close()
+out, err := os.Create("defect-detector.onnx")
+if err != nil {
+	log.Fatal(err)
+}
+defer out.Close()
+if _, err := io.Copy(out, file.Body); err != nil {
+	log.Fatal(err)
+}
+fmt.Println(file.Size, file.SHA256)
+```
+
+```
+3000000 def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d
+```
+
+Reading `file.Body` fails if the bytes do not match the build's size and SHA-256, so treat a read error as a damaged file.
+
+</TabItem>
+<TabItem label="curl">
+
+Mint a link as in the first step, then download it as a device does.
+The devices API never reads a key, and answers `403` to a request carrying one without a link.
+
+</TabItem>
+</Tabs>
+
+## If the download fails
+
+- `403` means the link is expired, altered, for another build, or minted by a withdrawn service account: mint a new one.
+- `416` means the `Range` asks for bytes past the end of the file: the device already holds the whole file.
+- `429` means your organisation reached its monthly download limit: wait for the `Retry-After` seconds, or ask your operator for a higher limit.
+
+## Next steps
+
+- [Receive build notifications](/use/guides/receive-build-notifications/): mint links as soon as a build is stored.
+- [Download protocol](/use/reference/api/builds/download-a-build/): every header and answer of the devices API.
+- [How a build reaches a device](/use/overview/#how-a-build-reaches-a-device): the path a build takes from your pipeline to a device.

@@ -1,0 +1,137 @@
+---
+title: Create the keys and certificates
+description: Generate the link key pair, the admin CA, the admin server certificate and an operator profile with kouadm.
+sidebar:
+  order: 2
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+This guide is for operators setting up a Kourou install.
+You will create the key pair that signs download links, the certificates the admin process serves with, and a `kouadm` profile that reaches it.
+
+## Before you start
+
+- The `kouadm` CLI on a machine you trust, which keeps the CA key.
+- The DNS names or IP addresses your operators will use to reach the admin process.
+
+`kouadm certs` works offline, and it never overwrites a file or a profile that already exists.
+
+## Create the link key pair
+
+The API signs every upload and download link with the private key, and the devices API checks links with the public key.
+
+<Steps>
+
+1. Generate the pair into a folder of your choice:
+
+   ```sh
+   kouadm certs link-keys ./link-keys
+   ```
+
+   The folder now holds the two keys, the private one readable by you only:
+
+   ```txt
+   -rw------- link-signing.key
+   -rw-r--r-- link-signing.pub
+   ```
+
+2. Pass `link-signing.key` to the services API as `API_LINK_SIGNING_KEY`, from your secret store.
+
+3. Pass `link-signing.pub` to the devices API as `DEVICES_LINK_PUBLIC_KEY`, and nothing else of the pair.
+
+</Steps>
+
+:::caution
+Replacing the key pair voids every open link at once, so devices holding a link must ask for a new one.
+:::
+
+## Create the admin certificates
+
+The admin process accepts only post-quantum mutual TLS, so both the server and each operator hold a certificate issued by your own CA.
+[Security](/operate/security/) explains why.
+
+<Steps>
+
+1. Issue the CA:
+
+   ```sh
+   kouadm certs ca ./admin-ca
+   ```
+
+   The folder now holds `ca.pem` and `ca.key`.
+   Keep `ca.key` on this machine: you need it to issue every operator profile.
+
+2. Issue the admin server certificate for every name or address operators will use:
+
+   ```sh
+   kouadm certs server ./admin-ca kourou-admin.internal 10.0.0.12
+   ```
+
+   The folder now also holds `admin-server.pem` and `admin-server.key`:
+
+   ```txt
+   -rw------- admin-server.key
+   -rw-r--r-- admin-server.pem
+   -rw------- ca.key
+   -rw-r--r-- ca.pem
+   ```
+
+3. Configure the admin process with `ADMIN_TLS_CERT` set to `admin-server.pem`, `ADMIN_TLS_KEY` to `admin-server.key`, and `ADMIN_CLIENT_CA` to `ca.pem`.
+
+</Steps>
+
+The [kouadm CLI reference](/operate/reference/kouadm-cli/#commands) gives how long each certificate lasts.
+
+## Create an operator profile
+
+A profile holds one operator's client certificate and the admin URL, so `kouadm` commands need no flags.
+
+<Steps>
+
+1. Issue the profile:
+
+   ```sh
+   kouadm certs profile ./admin-ca alice https://kourou-admin.internal:3102
+   ```
+
+   - `alice` is the profile name.
+   - The URL is the admin process's address, which must match a name or address on its server certificate.
+
+   The profile is a new folder of `$KOUADM_HOME`, `kouadm` in your user configuration folder by default, holding `url`, `client.pem`, `client.key` and `ca.pem`.
+
+2. Make it your default profile:
+
+   ```sh
+   kouadm profiles use alice
+   ```
+
+3. Check that it reaches the admin process:
+
+   ```sh
+   kouadm organisations list
+   ```
+
+   ```txt
+   ID                                    NAME     CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+   01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default  2026-12-10T19:17:57Z  default        unlimited      unlimited       0 B
+   ```
+
+</Steps>
+
+Hand the profile folder to its operator over a channel you trust, since `client.key` is their credential.
+
+## Revoke an operator's access
+
+The admin process reads its certificates at startup only and has no revocation list.
+
+- To cut off every operator, issue a new CA, new server certificate and new profiles, then restart the admin process.
+- To cut off one operator when your `ADMIN_CLIENT_CA` bundle holds several CAs, remove the CA that issued their certificate from the bundle, then restart the admin process.
+
+Certificate renewal is not built yet.
+
+## Next steps
+
+- [Set up the database](/operate/guides/set-up-the-database/) and its users.
+- [Manage organisations](/operate/guides/manage-organisations/) with your new profile.
+- [Configuration](/operate/reference/configuration/) lists every variable named on this page.

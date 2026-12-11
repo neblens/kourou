@@ -1,0 +1,70 @@
+---
+title: Get organisation storage
+description: Read how much storage your organisation uses, its limit and what remains.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Reads the storage your organisation uses against the storage limit your operator set.
+
+```http
+GET /v1/storage
+```
+
+## Request
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou storage
+```
+
+```txt
+USED      LIMIT      REMAINING
+38.3 MiB  unlimited  unlimited
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+s, err := client.Storage(ctx)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl "$KOUROU_URL/v1/storage" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the organisation's storage:
+
+```json
+{ "used_storage": 37165824, "storage_limit": -1, "remaining_storage": -1 }
+```
+
+| Field               | Type    | Description                                                                                       |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `used_storage`      | integer | Bytes used by every build of the organisation, unfinished uploads counted at their declared size. |
+| `storage_limit`     | integer | The organisation's storage limit in bytes, or `-1` for no limit.                                  |
+| `remaining_storage` | integer | Bytes left before the limit, never below `0`, or `-1` for no limit.                               |
+
+## Errors
+
+This route has no error of its own.
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

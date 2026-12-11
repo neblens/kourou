@@ -1,0 +1,83 @@
+---
+title: List versions
+description: List a model's versions, newest first.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Lists the [versions](/use/overview/#concepts) of one model, newest first, without their builds.
+
+```http
+GET /v1/models/<model_id>/versions
+```
+
+## Request
+
+| Field      | Type   | Required | Description         |
+| ---------- | ------ | -------- | ------------------- |
+| `model_id` | path   | yes      | The model's ID.     |
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou versions list <model_id>
+```
+
+```txt
+ID                                    NAME   CREATED
+01a264cb-9b52-79ca-a1f6-2af3ec36c99d  1.0.0  2026-12-11T11:09:54Z
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+versions, err := client.Versions(ctx, modelID)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl "$KOUROU_URL/v1/models/<model_id>/versions" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with an array of versions, empty for a model with none:
+
+```json
+[
+  {
+    "id": "01a264bd-978c-7d66-8bdd-53c03b76e74f",
+    "name": "1.5.0",
+    "created_at": "2026-12-11T10:54:36.429068Z"
+  },
+  {
+    "id": "01a264bd-9776-7d08-8d13-38d87f7d28e1",
+    "name": "1.4.0",
+    "created_at": "2026-12-11T10:54:36.407059Z"
+  }
+]
+```
+
+Each version has the fields described in [create a version](/use/reference/api/versions/create-a-version/#response); [get a version](/use/reference/api/versions/get-a-version/) adds its builds.
+
+## Errors
+
+| Status | When                                            |
+| ------ | ----------------------------------------------- |
+| `404`  | No model of your organisation has this ID.      |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

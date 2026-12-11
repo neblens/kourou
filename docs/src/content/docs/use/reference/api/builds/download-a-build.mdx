@@ -1,0 +1,116 @@
+---
+title: Download a build
+description: Download a build from the devices API with a signed link and no key, resuming by byte range after a cut.
+sidebar:
+  order: 7
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Sends the file of one [build](/use/overview/#concepts) to whoever holds its [download link](/use/reference/api/builds/create-a-download-link/), such as a device, and resumes from the bytes it already holds after a cut connection.
+
+```http
+GET <download_link>
+HEAD <download_link>
+```
+
+## Request
+
+`<download_link>` is the absolute `url` of the link, on the devices API, `$LINK` in the curl example.
+Send no `Authorization` header: the devices API never reads a key.
+
+| Header  | Required | Description                                                                                                     |
+| ------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `Range` | no       | `bytes=<start>-` or `bytes=<start>-<end>`, to resume from the bytes the device already holds, on the same link. |
+
+- `GET` sends the file, and `HEAD` sends its headers only.
+- A request for several ranges gets the whole file with `200`.
+- The link is checked when the request starts, so a long download finishes even after the link expires, but a resume needs a link that has not.
+- A download that accepts no bytes for a minute is cut, and the device resumes it.
+
+## Example
+
+This resumes a download cut after 6 MiB.
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou builds download <model_id> <version_id> <build_id> build.onnx
+```
+
+The CLI mints a link with your key, downloads the file, and writes it only once its size and SHA-256 match; `-` instead of a path writes to standard output.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+req, err := http.NewRequestWithContext(ctx, http.MethodGet, link.URL, nil)
+if err != nil {
+	log.Fatal(err)
+}
+req.Header.Set("Range", fmt.Sprintf("bytes=%d-", held))
+res, err := http.DefaultClient.Do(req)
+if err != nil {
+	log.Fatal(err)
+}
+defer res.Body.Close()
+// Append res.Body to the bytes already held, then compare their SHA-256
+// with res.Header.Get("Kourou-Sha256").
+```
+
+With a key, `client.Download(ctx, modelID, versionID, buildID)` mints a link and returns a body that fails on its last read if the size or SHA-256 differs.
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+# -C - sends Range from the size of build.onnx, and starts from 0 if it does not exist.
+curl -C - -o build.onnx "$LINK"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the whole file, or `206 Partial Content` with the range asked for:
+
+```http
+HTTP/1.1 206 Partial Content
+Accept-Ranges: bytes
+Content-Length: 6291456
+Content-Range: bytes 6291456-12582911/12582912
+Content-Type: application/octet-stream
+Etag: "19f9d68e8ed76386a51bd88918869d2f1d9e036d3237a0af7c74be106aea1cee"
+Kourou-Sha256: 19f9d68e8ed76386a51bd88918869d2f1d9e036d3237a0af7c74be106aea1cee
+Last-Modified: Fri, 11 Dec 2026 10:54:17 GMT
+```
+
+| Header           | Description                                                                        |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `Content-Range`  | On `206` only, the bytes sent and the file's total size.                           |
+| `Content-Length` | The bytes in this answer.                                                          |
+| `Accept-Ranges`  | Always `bytes`.                                                                    |
+| `ETag`           | The build's SHA-256, quoted, as a strong validator.                                |
+| `Kourou-Sha256`  | The build's SHA-256: check the bytes received against it before running the file. |
+| `Last-Modified`  | When the build was stored.                                                         |
+| `Content-Type`   | Always `application/octet-stream`.                                                 |
+
+## Errors
+
+| Status | When                                                                                                                                             | What to do                                    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| `403`  | The link is expired, altered, for another build, an upload link, or from a withdrawn service account, or the request carried a key and no link. | Ask the client that minted it for a new link. |
+| `404`  | The build was deleted.                                                                                                                           | Ask for the build that replaced it.           |
+| `416`  | The range falls outside the file, and `Content-Range: bytes */<size>` gives its size.                                                            | Resume from a byte within the file.           |
+| `429`  | The organisation's monthly download limit is spent, or the device's IP address is over its rate limit.                                           | Wait for `Retry-After` seconds.               |
+
+Every invalid link answers the same body, whatever is wrong with it:
+
+```json
+{ "error": "invalid or expired link" }
+```
+
+The monthly limit answers `{"error": "monthly download limit reached: limit of N bytes, M downloaded"}`, with `Retry-After` set to the seconds until the next UTC month.
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

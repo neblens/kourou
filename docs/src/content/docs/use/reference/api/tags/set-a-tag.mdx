@@ -1,0 +1,69 @@
+---
+title: Set a tag
+description: Set a tag on a model, replacing any earlier value for its key.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Sets a tag on a [model](/use/overview/#concepts), to group models by project, team, site or customer and report their [storage](/use/guides/track-storage-with-tags/).
+A model carries one value per key, so setting `project=acme` replaces any earlier `project` value.
+
+```http
+PUT /v1/models/<model_id>/tags/<key>
+```
+
+## Request
+
+| Field      | Type   | Required | Description                                                                                                                                     |
+| ---------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model_id` | path   | yes      | The model's ID.                                                                                                                                 |
+| `key`      | path   | yes      | 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit, such as `project`.                                        |
+| `value`    | string | yes      | 1 to 255 characters other than `.` or `..`, with no control character, bidi control, zero-width space or surrounding space, such as `acme`.    |
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou tags set <model_id> project acme
+```
+
+It prints nothing on success.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.SetTag(ctx, modelID, "project", "acme")
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X PUT "$KOUROU_URL/v1/models/<model_id>/tags/project" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{"value": "acme"}'
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`204 No Content`, with no body.
+
+- Setting a tag is never refused by a storage limit, even when the tag's limit is already exceeded; the next upload is.
+- The model's tags show in [get a model](/use/reference/api/models/get-a-model/).
+
+## Errors
+
+| Status | When                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------- |
+| `400`  | The key or the value breaks a rule above, or the model already carries 20 other tag keys.    |
+| `404`  | No model of your organisation has this ID.                                                   |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

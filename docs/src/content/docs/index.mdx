@@ -4,10 +4,10 @@ description: Kourou stores trained models and serves the builds embedded devices
 template: splash
 hero:
   title: Kourou
-  tagline: Kourou stores trained models and serves the builds embedded devices run, self-hosted in your own cloud.
+  tagline: Get each model build onto your embedded devices, even over networks that drop, from a store you run in your own cloud.
   actions:
-    - text: Get started
-      link: /get-started/introduction/
+    - text: Quickstart
+      link: /use/quickstart/
       variant: primary
       icon: right-arrow
     - text: View on GitHub
@@ -16,16 +16,39 @@ hero:
       variant: minimal
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## What Kourou is
+
+Kourou sits between the pipeline that trains your models and the devices that run them, such as cameras, robots and industrial sensors.
+It is an HTTP API with a CLI and a Go SDK, runs in your own cloud on Postgres and one S3 bucket or directory, and is MIT licensed.
+
+```sh
+kourou models create "Defect detector" --build onnxruntime:fp32,int8
+kourou versions create <model_id> 1.0.0
+kourou builds upload <model_id> <version_id> onnxruntime detector.onnx --quantization int8
+kourou builds link <model_id> <version_id> <build_id> --lifetime 15m
+```
+
+The device then downloads the build with the link alone, no key, and resumes by byte range if the connection drops.
+
+## What you get
+
+- A device resumes a cut download from the last byte it holds, on the same link, so a weak network never restarts a large build from zero.
+- Each build belongs to one model version, runtime and quantization, so you always know what a device runs.
+- Devices never hold a key: a short-lived link opens one file.
+- One install serves several organisations, each with its own service accounts and limits.
+
+The [use overview](/use/overview/#how-a-build-reaches-a-device) shows a build's whole path, from your training pipeline to a device.
+
+## Where to go next
 
 <CardGrid>
-	<Card title="Traceable builds">
-		Every build belongs to one model version, runtime and quantization, and Kourou checks its SHA-256 before storing it.
-	</Card>
-	<Card title="Short-lived, resumable links">
-		Devices download over signed links that last from one minute to a day and resume from the last byte received.
-	</Card>
-	<Card title="Four things to run">
-		An install needs one Postgres database, one S3 bucket or directory, a link key pair and the admin TLS certificates, see the [requirements](/operate/requirements/).
-	</Card>
+	<LinkCard title="Use Kourou" description="For developers calling Kourou: concepts, quickstart, guides and API reference." href="/use/overview/" />
+	<LinkCard title="Operate Kourou" description="For the people running an install: requirements, keys, database, organisations, upgrades." href="/operate/overview/" />
 </CardGrid>
+
+## Status
+
+Kourou is early.
+It does not convert trained models into builds yet, so your pipeline uploads each build file, and the [GitHub issues](https://github.com/neblens/kourou/issues) track what comes next.

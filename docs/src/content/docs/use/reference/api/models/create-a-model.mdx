@@ -1,0 +1,93 @@
+---
+title: Create a model
+description: Register a model and declare the builds it accepts.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Registers a [model](/use/overview/#concepts) in your organisation and declares, once and for good, each runtime and the quantizations it accepts.
+
+```http
+POST /v1/models
+```
+
+## Request
+
+| Field                     | Type            | Required | Description                                                                                                      |
+| ------------------------- | --------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `name`                    | string          | yes      | 1 to 64 characters of `A-Z`, `a-z`, `0-9`, space, `_` or `-`, with at least one letter or digit.                 |
+| `builds`                  | array           | yes      | At least one declared build.                                                                                     |
+| `builds[].runtime`        | string          | yes      | `onnxruntime`, `litert` or `executorch`, each declared once.                                                     |
+| `builds[].quantizations`  | array of string | yes      | At least one of `fp32`, `fp16`, `int8` and `int4`, each declared once per runtime.                               |
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou models create "Defect detector" --build onnxruntime:fp32,int8 --build litert:int8
+```
+
+```txt
+ID                                    NAME             CREATED               BUILDS                             TAGS
+01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  2026-12-11T10:45:03Z  onnxruntime:fp32,int8;litert:int8  -
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+m, err := client.CreateModel(ctx, "Defect detector", []model.DeclaredBuild{
+	{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}},
+	{Runtime: "litert", Quantizations: []string{"int8"}},
+})
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X POST "$KOUROU_URL/v1/models" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{
+    "name": "Defect detector",
+    "builds": [
+      {"runtime": "onnxruntime", "quantizations": ["fp32", "int8"]},
+      {"runtime": "litert", "quantizations": ["int8"]}
+    ]
+  }'
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`201 Created` with the model:
+
+```json
+{
+  "id": "01a264b5-1848-7745-aaf6-7ff0dc982bac",
+  "name": "Defect detector",
+  "created_at": "2026-12-11T10:45:19.560684Z",
+  "tags": {},
+  "builds": [
+    { "runtime": "onnxruntime", "quantizations": ["fp32", "int8"] },
+    { "runtime": "litert", "quantizations": ["int8"] }
+  ]
+}
+```
+
+The model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response), with `tags` empty on creation.
+
+## Errors
+
+| Status | When                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------------------- |
+| `400`  | The name or a declared build breaks a rule above, and the body names which.                             |
+| `409`  | Another model of your organisation has the same name, ignoring case, spaces, `_` and `-`.               |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

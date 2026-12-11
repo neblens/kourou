@@ -1,0 +1,137 @@
+---
+title: Build stored event
+description: The signed request Kourou sends to each subscription when a build is stored, and its delivery rules.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Kourou sends this request to every [subscription](/use/reference/api/subscriptions/create-a-subscription/) of your organisation each time a build is stored, so your fleet platform learns of it without polling.
+The step-by-step setup is in [receive build notifications](/use/guides/receive-build-notifications/).
+
+```http
+POST <your subscription URL>
+```
+
+## Request
+
+| Header             | Value                                       |
+| ------------------ | ------------------------------------------- |
+| `Content-Type`     | `application/json`                          |
+| `Kourou-Event-Id`  | The event's `id`, the same for every subscription. |
+| `Kourou-Signature` | `t=<unix seconds>,v1=<hex>`, see [verify the signature](#example). |
+
+The body is the event, which also carries the model's storage, so you can track limits without a second call:
+
+```json
+{
+  "id": "01a264c0-1d4a-7019-957e-d1c8e749186e",
+  "type": "build.stored",
+  "created_at": "2026-12-11T10:45:07Z",
+  "model": { "id": "01a264b4-d9c2-7915-a14d-a916e11471d5", "name": "Defect detector" },
+  "version": { "id": "01a264b4-e8c5-77e3-a46d-b4d006badde2", "name": "1.0.0" },
+  "build": {
+    "id": "01a264b4-e8fd-78d9-80cb-cce45665fd38",
+    "runtime": "onnxruntime",
+    "quantization": "int8",
+    "size": 3000000,
+    "sha256": "def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d"
+  },
+  "storage": {
+    "computed_at": "2026-12-11T10:45:07Z",
+    "model_used_storage": 3000000,
+    "versions": [
+      {
+        "id": "01a264b4-e8c5-77e3-a46d-b4d006badde2",
+        "name": "1.0.0",
+        "used_storage": 3000000,
+        "builds": [
+          { "id": "01a264b4-e8fd-78d9-80cb-cce45665fd38", "runtime": "onnxruntime", "quantization": "int8", "size": 3000000 }
+        ]
+      }
+    ],
+    "tags": [{ "key": "project", "value": "acme", "used_storage": 3000000, "storage_limit": -1 }]
+  }
+}
+```
+
+| Field                         | Type    | Description                                                                              |
+| ----------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `id`                          | string  | The event's ID, equal to `Kourou-Event-Id`.                                               |
+| `type`                        | string  | Always `build.stored`.                                                                    |
+| `created_at`                  | string  | When the build was stored, in RFC 3339.                                                   |
+| `model`, `version`            | object  | The `id` and `name` of the build's model and version.                                     |
+| `build`                       | object  | The stored build: `id`, `runtime`, `quantization`, `size` in bytes and `sha256`.          |
+| `storage.computed_at`         | string  | When the storage figures below were read.                                                 |
+| `storage.model_used_storage`  | integer | Bytes used by every build of the model.                                                   |
+| `storage.versions`            | array   | The model's versions, newest first, each with its `used_storage` and its `builds`.        |
+| `storage.tags`                | array   | Each tag of the model with its `used_storage` and `storage_limit`, `-1` for no limit, or `[]`. |
+
+Storage counts unfinished uploads at their declared size.
+
+## Example
+
+Verify every delivery before acting on it: recompute the HMAC-SHA256 of `<t>.<raw body>`, keyed with the subscription's secret exactly as Kourou returned it, compare it in constant time, and reject a `t` more than a few minutes from your clock.
+
+<Tabs syncKey="client">
+<TabItem label="Go">
+
+[Receive build notifications](/use/guides/receive-build-notifications/#subscribe-and-verify) has a complete Go receiver that verifies each delivery.
+
+</TabItem>
+<TabItem label="curl">
+
+With the raw body saved as `body.json`, the `Kourou-Signature` header in `$SIG` and the secret in `$KOUROU_SECRET`:
+
+```sh
+T=${SIG#t=}; T=${T%%,*}
+V1=${SIG#*v1=}
+EXPECTED=$({ printf '%s.' "$T"; cat body.json; } | openssl dgst -sha256 -hmac "$KOUROU_SECRET" | awk '{print $NF}')
+[ "$EXPECTED" = "$V1" ] && [ $(( $(date +%s) - T )) -lt 300 ] && echo valid || echo invalid
+```
+
+```txt
+valid
+```
+
+</TabItem>
+</Tabs>
+
+Kourou signs each attempt again, so `t` changes between retries of one event.
+
+## Response
+
+Answer any `2xx` status to acknowledge the event: Kourou reads at most 4 KiB of your answer's headers and 4 KiB of its body, and ignores the content.
+Any other answer is a failure, a redirect included, since Kourou follows none.
+
+## Delivery rules
+
+- An attempt times out after 5 seconds.
+- Kourou needs HTTP/1.1, TLS 1.2 or later and a publicly trusted certificate, opens a new connection each time, and uses no proxy.
+- A destination on a private, loopback or other non-public address is refused, unless your operator allows its range.
+- A failed delivery is retried 14 times, the last one 24 hours after the event, then dropped.
+- A subscription with 100 deliveries pending, failing or waiting for a retry gets no event for new builds until it drains, and other subscriptions are unaffected.
+- An organisation has at most 2 deliveries in progress at once, so a slow receiver delays only its own organisation.
+
+| Retry | About this long after the event |
+| ----- | ------------------------------- |
+| 1     | 10.5 s                          |
+| 2     | 21 s                            |
+| 3     | 42 s                            |
+| 4     | 1 min 24 s                      |
+| 5     | 2 min 49 s                      |
+| 6     | 5 min 38 s                      |
+| 7     | 11 min 15 s                     |
+| 8     | 22 min 30 s                     |
+| 9     | 45 min                          |
+| 10    | 1 h 30 min                      |
+| 11    | 3 h                             |
+| 12    | 6 h                             |
+| 13    | 12 h                            |
+| 14    | 24 h                            |
+
+## Delivery guarantees
+
+- Each event queued for a subscription is delivered at least once within 24 hours if the receiver answers `2xx`, so drop duplicates by `Kourou-Event-Id`.
+- A build is stored even when its events cannot be queued.

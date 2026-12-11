@@ -1,0 +1,95 @@
+---
+title: Get tag storage
+description: Read the storage one tag uses, its limit, and each model carrying it.
+sidebar:
+  order: 3
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Reads the storage used by one [tag](/use/overview/#concepts), such as `project=acme`, against its limit, model by model.
+
+```http
+GET /v1/tags/<key>/<value>/storage
+```
+
+`<key>` is the tag key, 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or a digit.
+`<value>` is the tag value, URL-encoded: 1 to 255 characters other than `.` or `..`, with no control character and no space at either end.
+
+## Request
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou tags storage project acme
+```
+
+```txt
+ID                                    NAME             USED STORAGE
+01a264cb-9b3e-7e1e-b466-ad4479e5c91e  CLI detector     2.9 MiB
+01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  26.9 MiB
+(total)                                                29.7 MiB
+(limit)                                                9.3 GiB
+(remaining)                                            9.3 GiB
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+s, err := client.TagStorage(ctx, model.Tag{Key: "project", Value: "acme"})
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl "$KOUROU_URL/v1/tags/project/acme/storage" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the tag's storage:
+
+```json
+{
+  "key": "project",
+  "value": "acme",
+  "used_storage": 28165824,
+  "storage_limit": 10000000000,
+  "remaining_storage": 9971834176,
+  "models": [
+    { "id": "01a264b4-d9c2-7915-a14d-a916e11471d5", "name": "Defect detector", "used_storage": 28165824 }
+  ]
+}
+```
+
+| Field                   | Type    | Description                                                         |
+| ----------------------- | ------- | ------------------------------------------------------------------- |
+| `key`                   | string  | The tag key.                                                        |
+| `value`                 | string  | The tag value.                                                      |
+| `used_storage`          | integer | Bytes used by every model carrying the tag.                         |
+| `storage_limit`         | integer | The tag's storage limit in bytes, or `-1` for no limit.             |
+| `remaining_storage`     | integer | Bytes left before the limit, never below `0`, or `-1` for no limit. |
+| `models`                | array   | Each model carrying the tag.                                        |
+| `models[].id`           | string  | The model's ID.                                                     |
+| `models[].name`         | string  | The model's name.                                                   |
+| `models[].used_storage` | integer | Bytes used by the model's builds.                                   |
+
+## Errors
+
+| Status | When                                                         |
+| ------ | ------------------------------------------------------------ |
+| `400`  | The key or the value breaks a tag rule, and the body names which. |
+| `404`  | No model carries the tag and the tag has no limit.           |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

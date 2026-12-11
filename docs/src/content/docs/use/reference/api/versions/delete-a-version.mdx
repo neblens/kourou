@@ -1,0 +1,68 @@
+---
+title: Delete a version
+description: Delete a version and its builds.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Deletes a [version](/use/overview/#concepts) with its builds and unfinished uploads, at once and for good.
+
+```http
+DELETE /v1/models/<model_id>/versions/<version_id>
+```
+
+## Request
+
+| Field        | Type   | Required | Description           |
+| ------------ | ------ | -------- | --------------------- |
+| `model_id`   | path   | yes      | The model's ID.       |
+| `version_id` | path   | yes      | The version's ID.     |
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou versions delete <model_id> <version_id>
+```
+
+It prints nothing on success.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.DeleteVersion(ctx, modelID, versionID)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X DELETE "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`204 No Content`, with no body.
+
+- The version and its builds disappear from every route at once, and their space counts toward no limit from then on.
+- Their files leave the storage in the background.
+- The name is free again within the model.
+
+## Errors
+
+| Status | When                                                                                  |
+| ------ | ------------------------------------------------------------------------------------- |
+| `404`  | The model or the version does not exist in your organisation, or was already deleted. |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

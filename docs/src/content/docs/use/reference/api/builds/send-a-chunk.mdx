@@ -1,0 +1,130 @@
+---
+title: Send a chunk
+description: Send the next chunk of a build file to its signed upload link.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Sends the next part of a [build](/use/overview/#concepts) file to the signed link that [starting the upload](/use/reference/api/builds/start-an-upload/) answered, so a cut connection costs only the chunk in flight.
+
+```http
+PUT <upload_link>
+```
+
+## Request
+
+`<upload_link>` is the `url` of the upload, relative to the services API, `$UPLOAD_LINK` in the curl example.
+Send no `Authorization` header: the link carries its own signature.
+
+| Header           | Required | Description                                                                                           |
+| ---------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `Content-Range`  | yes      | `bytes <start>-<end>/<total>`, where `<total>` is the size you declared and `<start>` the next expected byte. |
+| `Content-Length` | yes      | The chunk's length, equal to `<end> - <start> + 1`.                                                   |
+
+The body is the chunk's raw bytes.
+
+- Send the chunks in order, one at a time.
+- Every chunk but the last is at least 5 MiB, or `ceil(total / 9999)` bytes if that is larger.
+- No chunk exceeds 5 GiB.
+- A file under 5 MiB goes in one chunk.
+- The link is checked when the `PUT` starts, so a long chunk finishes even after the link expires.
+- A `PUT` whose body sends nothing for a minute is cut off.
+
+## Example
+
+This sends the first 6 MiB of a 12 MiB file, then the rest.
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou builds resume <model_id> <version_id> <build_id> defect-detector.onnx
+```
+
+```txt
+ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED
+01a264cb-9b64-7172-abbb-2e25586353c9  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T11:09:54Z
+```
+
+`kourou builds upload` sends the chunks itself, and `kourou builds resume` sends the missing ones of a cut upload with the same file.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+// UploadBuild starts the upload, picks the chunk size, sends every chunk
+// and resumes on its own after a cut, so the SDK never sends one chunk alone.
+b, err := client.UploadBuild(ctx, modelID, versionID,
+	kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, f, info.Size())
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+head -c 6291456 detector.onnx > chunk-1
+tail -c +6291457 detector.onnx > chunk-2
+curl -i -X PUT "$KOUROU_URL$UPLOAD_LINK" \
+  -H "Content-Range: bytes 0-6291455/12582912" \
+  --data-binary @chunk-1
+curl -i -X PUT "$KOUROU_URL$UPLOAD_LINK" \
+  -H "Content-Range: bytes 6291456-12582911/12582912" \
+  --data-binary @chunk-2
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+A chunk that is not the last answers `204 No Content`, with the bytes received so far:
+
+```http
+HTTP/1.1 204 No Content
+Range: bytes=0-6291455
+```
+
+The last chunk answers `201 Created` once the SHA-256 matches, with the stored build:
+
+```json
+{
+  "id": "01a264bd-4e38-7c92-bf7a-c8d55be88f2e",
+  "runtime": "onnxruntime",
+  "quantization": "int8",
+  "size": 12582912,
+  "sha256": "19f9d68e8ed76386a51bd88918869d2f1d9e036d3237a0af7c74be106aea1cee",
+  "created_at": "2026-12-11T10:54:17.659511Z"
+}
+```
+
+| Field          | Type    | Description                                     |
+| -------------- | ------- | ----------------------------------------------- |
+| `id`           | string  | The build's ID.                                 |
+| `runtime`      | string  | The build's runtime.                            |
+| `quantization` | string  | The build's quantization.                       |
+| `size`         | integer | The file's size in bytes.                       |
+| `sha256`       | string  | The file's SHA-256, checked against the bytes.  |
+| `created_at`   | string  | When the build was stored, in RFC 3339.         |
+
+## Errors
+
+| Status | When                                                                                                                      | What to do                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `400`  | The chunk breaks a size rule above, or `Content-Range` is malformed.                                                      | Fix the chunk.                                                              |
+| `403`  | The link is altered, expired, or from a withdrawn service account.                                                       | [Get the upload](/use/reference/api/builds/get-an-upload/) for a fresh link.    |
+| `409`  | `<start>` is not the next expected byte, and the body names it, or the file is already stored.                           | Send from the byte named, or stop.                                          |
+| `410`  | The upload was cancelled or its lifetime ended.                                                                           | Start a new upload.                                                         |
+| `422`  | The bytes received do not match the SHA-256 you declared, so the upload restarts from byte 0 on the same link.            | Send the whole file again.                                                  |
+| `500`  | Every byte arrived but storing failed.                                                                                    | Send the last chunk again, or get the upload, which stores it.              |
+| `503`  | Too many chunks are arriving at once.                                                                                     | Wait for `Retry-After` seconds.                                             |
+
+A wrong offset answers:
+
+```json
+{ "error": "wrong offset: next expected byte is 6291456" }
+```
+
+A refused chunk leaves no stored file.
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

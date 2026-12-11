@@ -4,7 +4,7 @@ description: What every Kourou request sends, and how to read what comes back.
 ---
 
 This page is for developers writing a client against the services API or downloading from the devices API.
-A full reference of every route comes later.
+It covers what every request shares: the key, the paths, the errors and the rate limits.
 
 ## Making a request
 
@@ -17,6 +17,9 @@ Authorization: Bearer kou_<your key>
 
 - Your operator gives you the key once, when they register the service account, so store it as a secret.
 - Every path starts with `/v1`, and `GET /healthz` is the only route that needs no key.
+- Behind a proxy, your operator maps one prefix to each API, such as `https://apis.example.com/kourou/services`, and you add `/v1/...` after it.
+- A key is `kou_` followed by 64 lowercase hex characters.
+- A resource is found by the ID that the request creating it returns, never by its name.
 - Send and expect JSON, except when you upload a chunk or download a file, which carry the raw bytes.
 - Sizes are in bytes, and a limit of `-1` means no limit.
 - A signed link carries its own proof, so you send it without a key, and a device never needs one.
@@ -46,3 +49,24 @@ Every error except `401` comes back as JSON with one sentence you can log or sho
 
 - A resource of another organisation looks exactly like a missing one, so a `404` never reveals what others hold.
 - Every response carries a `traceresponse` header: quote its trace ID as the request ID when you report a problem.
+
+## Rate limits
+
+Kourou limits requests in two layers, so a flood is cut before it reaches the database and one busy service account cannot slow the others down.
+
+- Each client IP address has a budget, checked before the key, on every route but `GET /healthz`.
+- Each service account then has one budget per tier of routes, shared by nothing else.
+- Over a budget, you get `429` with a `Retry-After` header of at least 1 second.
+- The kourou CLI and the Go SDK wait out a short `Retry-After` themselves and retry a few times, and return a long one at once.
+
+| Tier     | Routes                                                  | Default budget per service account |
+| -------- | ------------------------------------------------------- | ---------------------------------- |
+| Read     | Every `GET`: models, versions, upload state, storage    | 600 a minute                       |
+| Write    | Create, delete, tag, set a tag limit, subscribe, cancel | 120 a minute                       |
+| Transfer | Start a build upload                                    | 60 a minute                        |
+| Link     | Mint a download link                                    | 300 a minute                       |
+
+- Each client IP address gets 1200 requests a minute by default, on both the services API and the devices API.
+- A chunk sent to a signed upload link, and every request to the devices API, count only toward the IP budget, since a link carries no key.
+- Clients sharing one IPv6 /64 share one IP budget.
+- Your operator can change every budget.

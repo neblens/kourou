@@ -1,0 +1,86 @@
+---
+title: Get tag key storage
+description: Read the storage used by each value of a tag key, with each value's limit.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Reads the storage used by each value of one [tag](/use/overview/#concepts) key, such as every `project`, and by the models that do not carry that key.
+
+```http
+GET /v1/tags/<key>/storage
+```
+
+`<key>` is the tag key, 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or a digit.
+
+## Request
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou tags storage project
+```
+
+```txt
+VALUE       USED STORAGE  LIMIT
+acme        29.7 MiB      9.3 GiB
+globex      2.9 MiB       5 GiB
+(untagged)  5.7 MiB
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+s, err := client.KeyStorage(ctx, "project")
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl "$KOUROU_URL/v1/tags/project/storage" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the key's storage, even when no model carries it:
+
+```json
+{
+  "key": "project",
+  "values": [
+    { "value": "acme", "used_storage": 28165824, "storage_limit": 10000000000 },
+    { "value": "globex", "used_storage": 3000000, "storage_limit": 5368709120 }
+  ],
+  "untagged": 6000000
+}
+```
+
+| Field                     | Type    | Description                                                                          |
+| ------------------------- | ------- | ------------------------------------------------------------------------------------ |
+| `key`                     | string  | The tag key.                                                                         |
+| `values`                  | array   | One entry per value carried by a model or given a limit, sorted by value.            |
+| `values[].value`          | string  | The tag value.                                                                       |
+| `values[].used_storage`   | integer | Bytes used by the models carrying this tag.                                          |
+| `values[].storage_limit`  | integer | The tag's storage limit in bytes, or `-1` for no limit.                              |
+| `untagged`                | integer | Bytes used by the models that do not carry this key.                                 |
+
+## Errors
+
+| Status | When                          |
+| ------ | ----------------------------- |
+| `400`  | The key breaks the rule above. |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

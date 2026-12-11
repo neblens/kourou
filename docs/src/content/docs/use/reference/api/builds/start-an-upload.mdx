@@ -1,0 +1,126 @@
+---
+title: Start an upload
+description: Declare a build file's size and SHA-256, and get the signed link its chunks go to.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Opens the upload of one [build](/use/overview/#concepts) of a version, and answers with the signed link you then [send its chunks](/use/reference/api/builds/send-a-chunk/) to.
+
+```http
+POST /v1/models/<model_id>/versions/<version_id>/builds
+```
+
+## Request
+
+| Path parameter | Description                                                 |
+| -------------- | ----------------------------------------------------------- |
+| `<model_id>`   | The model's ID, `$MODEL_ID` in the curl example.            |
+| `<version_id>` | The version's ID, `$VERSION_ID` in the curl example.        |
+
+| Field             | Type    | Required | Description                                                                                                             |
+| ----------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `runtime`         | string  | yes      | `onnxruntime`, `litert` or `executorch`, one the model declares.                                                        |
+| `quantization`    | string  | no       | `fp32`, `fp16`, `int8` or `int4`, one the model declares for that runtime, `fp32` if unset.                             |
+| `sha256`          | string  | yes      | The file's SHA-256, as 64 hex characters.                                                                               |
+| `size`            | integer | yes      | The file's size in bytes.                                                                                               |
+| `upload_lifetime` | integer | no       | How long the upload stays resumable, in seconds, from 3600 (1 hour) to 2592000 (30 days), 86400 (24 hours) if unset.    |
+
+Kourou checks the size cap and the storage limits here, from the size you declare, so a `413` arrives before you send a byte.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou builds upload <model_id> <version_id> onnxruntime defect-detector.onnx --quantization int8
+```
+
+```txt
+ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED
+01a264cb-9b64-7172-abbb-2e25586353c9  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T11:09:54Z
+```
+
+The CLI starts the upload and sends every chunk in one command, resuming on its own after a cut.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+f, err := os.Open("detector.onnx")
+if err != nil {
+	log.Fatal(err)
+}
+defer f.Close()
+info, err := f.Stat()
+if err != nil {
+	log.Fatal(err)
+}
+// UploadBuild computes the SHA-256, starts the upload and sends every chunk.
+b, err := client.UploadBuild(ctx, modelID, versionID, kourou.NewBuild{
+	Runtime:        "onnxruntime",
+	Quantization:   "int8",
+	UploadLifetime: 48 * time.Hour,
+}, f, info.Size())
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X POST "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d "{
+    \"runtime\": \"onnxruntime\",
+    \"quantization\": \"int8\",
+    \"sha256\": \"$(sha256sum detector.onnx | cut -d' ' -f1)\",
+    \"size\": $(wc -c < detector.onnx)
+  }"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`201 Created` with the upload:
+
+```json
+{
+  "id": "01a264bd-4e38-7c92-bf7a-c8d55be88f2e",
+  "url": "/v1/models/01a264b4-d9c2-7915-a14d-a916e11471d5/versions/01a264bd-4df2-711b-97ab-c3899c16ca0b/builds/01a264bd-4e38-7c92-bf7a-c8d55be88f2e/file?account=01a264b4-c437-70f6-a210-bfd6f9cf6910&expires=1796990057&org=01a26164-0f3a-79e0-b2a9-cf4a8da87f82&signature=...",
+  "expires_at": "2026-12-11T11:54:17Z",
+  "upload_expires_at": "2026-12-12T10:54:17Z"
+}
+```
+
+| Field               | Type   | Description                                                                                         |
+| ------------------- | ------ | --------------------------------------------------------------------------------------------------- |
+| `id`                | string | The build's ID, which every later call on the upload uses.                                          |
+| `url`               | string | The signed upload link, relative to the services API, which carries its own signature.             |
+| `expires_at`        | string | When the link stops working, 1 hour from now, in RFC 3339; [get the upload](/use/reference/api/builds/get-an-upload/) for a fresh one. |
+| `upload_expires_at` | string | When the whole upload stops being resumable, in RFC 3339.                                           |
+
+Until it is stored, cancelled or expired, the upload holds its runtime and quantization in the version, and the build is neither listed nor downloadable.
+
+## Errors
+
+| Status | When                                                                                                                                                             |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | The model does not declare the runtime and quantization, or a field breaks a rule above, and the body names which.                                              |
+| `409`  | The version already holds a build with this runtime and quantization; if it is still uploading, the body carries its `build_id`, so you resume or cancel it. |
+| `413`  | The size is over your organisation's file size cap, or the upload would pass a storage limit.                                                                   |
+
+A `409` for an unfinished upload looks like this, and the Go SDK returns it as a `*kourou.UploadError` carrying `BuildID`:
+
+```json
+{
+  "build_id": "01a264bd-4e38-7c92-bf7a-c8d55be88f2e",
+  "error": "a build with this runtime and quantization already exists"
+}
+```
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).
