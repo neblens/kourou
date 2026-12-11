@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers what the code alone does not say about configuring Kourou: which settings are secrets, and how rate limits are written and applied. The API, the devices API and the admin process read every setting from environment variables, in `server/api/cmd/api/main.go`, `server/devices/cmd/devices/main.go` and `server/admin/cmd/admin/main.go`, plus the standard `OTEL_*` variables that the OpenTelemetry SDK reads itself. Development values live in `.devcontainer/compose.yaml`, and how to run a real install is in [deployment](../operations/deployment.md).
+This page covers what the code alone does not say about configuring Kourou: which settings are secrets, and how rate limits are written and applied. The API, the devices API and the admin process read every setting from environment variables, in `server/api/cmd/api/main.go`, `server/devices/cmd/devices/main.go` and `server/admin/cmd/admin/main.go`, plus the standard `OTEL_*` variables that the OpenTelemetry SDK reads itself. Development values live in `.devcontainer/compose.yaml`, production ones in `cli/kouadm/cmd/compose.yaml`, which `kouadm compose init` writes into an operator's install, and how to run a real install is in [deployment](../operations/deployment.md).
 
 Each setting is prefixed with its process (`API_`, `DEVICES_`, `ADMIN_`, or `MIGRATE_` for `admin migrate`), so all processes can share one environment, which is what lets one command start them together in development. The `OTEL_*` variables stay shared and unprefixed, except that each process always reports as `kourou-api`, `kourou-devices` or `kourou-admin`: a service name set through `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES` is ignored, so the two never merge in a collector.
 
@@ -13,6 +13,7 @@ Pass these from a secret store rather than writing them in a file:
 - `API_LINK_SIGNING_KEY`, the path to the private key that signs every upload and download link, which only the API holds: rotating the pair voids every open link at once, see [signed links](../architecture/security.md#signed-links).
 - `API_S3_ACCESS_KEY_ID` and `API_S3_SECRET_ACCESS_KEY`, the storage credentials with write access, which only the API holds, and `DEVICES_S3_ACCESS_KEY_ID` and `DEVICES_S3_SECRET_ACCESS_KEY`, which should be read-only.
 - `API_DATABASE_URL`, `DEVICES_DATABASE_URL`, `ADMIN_DATABASE_URL` and `MIGRATE_DATABASE_URL`, when they carry a password.
+- `MIGRATE_API_PASSWORD`, `MIGRATE_DEVICES_PASSWORD` and `MIGRATE_ADMIN_PASSWORD`, the passwords `admin migrate up` gives the three logins.
 - `ADMIN_TLS_KEY`, the admin process's private key.
 - `OTEL_EXPORTER_OTLP_HEADERS`, which often carries the collector's credentials.
 

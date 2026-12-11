@@ -30,6 +30,11 @@ func OpenTestDatabase(ctx context.Context, url string) (testURL string, drop fun
 	return u.String(), func() error { return execOn(context.Background(), url, "DROP DATABASE "+name+" WITH (FORCE)") }, nil
 }
 
+func NewTestLogin(url string) (login string, drop func() error) {
+	login = "test_" + strings.ToLower(rand.Text())
+	return login, func() error { return execOn(context.Background(), url, "DROP ROLE IF EXISTS "+login) }
+}
+
 func execOn(ctx context.Context, url, sql string) error {
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {

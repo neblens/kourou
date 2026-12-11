@@ -9,7 +9,7 @@ for bin in kourou kouadm; do
 		for arch in amd64 arm64; do
 			name="${bin}_${tag}_${os}_${arch}"
 			mkdir -p "$build/$name"
-			CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "$build/$name/$bin" "./cli/$bin"
+			CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w -X github.com/neblens/kourou/cli/kouadm/cmd.version=$tag" -o "$build/$name/$bin" "./cli/$bin"
 			tar -czf "dist/$name.tar.gz" -C "$build/$name" "$bin" -C "$PWD" LICENSE.md
 		done
 	done

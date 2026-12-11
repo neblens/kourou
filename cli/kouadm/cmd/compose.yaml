@@ -1,0 +1,113 @@
+name: kourou
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kourou
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: kourou
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kourou -d kourou"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    image: ghcr.io/neblens/kourou-admin:${KOUROU_VERSION:?set KOUROU_VERSION to a release tag, such as v1.2.0}
+    command: ["migrate", "up"]
+    environment:
+      MIGRATE_DATABASE_URL: postgres://kourou:${POSTGRES_PASSWORD}@postgres:5432/kourou
+      MIGRATE_API_PASSWORD: ${API_DB_PASSWORD:?set API_DB_PASSWORD}
+      MIGRATE_DEVICES_PASSWORD: ${DEVICES_DB_PASSWORD:?set DEVICES_DB_PASSWORD}
+      MIGRATE_ADMIN_PASSWORD: ${ADMIN_DB_PASSWORD:?set ADMIN_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: ghcr.io/neblens/kourou-api:${KOUROU_VERSION}
+    restart: unless-stopped
+    ports:
+      - ${API_ADDRESS:-127.0.0.1}:3100:3100
+    environment:
+      API_DATABASE_URL: postgres://kourou_api_login:${API_DB_PASSWORD}@postgres:5432/kourou
+      API_LINK_SIGNING_KEY: /run/secrets/link-signing.key
+      API_DEVICES_URL: ${DEVICES_URL:?set DEVICES_URL to the public root of the devices API}
+      API_STORAGE_DRIVER: fs
+      API_STORAGE_DIR: /storage
+      API_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    volumes:
+      - ./storage:/storage
+    secrets:
+      - link-signing.key
+    networks:
+      - default
+      - kourou
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  devices:
+    image: ghcr.io/neblens/kourou-devices:${KOUROU_VERSION}
+    restart: unless-stopped
+    ports:
+      - 3101:3101
+    environment:
+      DEVICES_DATABASE_URL: postgres://kourou_devices_login:${DEVICES_DB_PASSWORD}@postgres:5432/kourou
+      DEVICES_LINK_PUBLIC_KEY: /run/secrets/link-signing.pub
+      DEVICES_STORAGE_DRIVER: fs
+      DEVICES_STORAGE_DIR: /storage
+      DEVICES_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    volumes:
+      - ./storage:/storage:ro
+    secrets:
+      - link-signing.pub
+    networks:
+      - default
+      - kourou
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_started
+
+  admin:
+    image: ghcr.io/neblens/kourou-admin:${KOUROU_VERSION}
+    restart: unless-stopped
+    ports:
+      - ${ADMIN_ADDRESS:-127.0.0.1}:3102:3102
+    environment:
+      ADMIN_DATABASE_URL: postgres://kourou_admin_login:${ADMIN_DB_PASSWORD}@postgres:5432/kourou
+      ADMIN_TLS_CERT: /run/secrets/admin-server.pem
+      ADMIN_TLS_KEY: /run/secrets/admin-server.key
+      ADMIN_CLIENT_CA: /run/secrets/ca.pem
+    secrets:
+      - admin-server.pem
+      - admin-server.key
+      - ca.pem
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+secrets:
+  link-signing.key:
+    file: ./secrets/link-signing.key
+  link-signing.pub:
+    file: ./secrets/link-signing.pub
+  admin-server.pem:
+    file: ./secrets/admin-server.pem
+  admin-server.key:
+    file: ./secrets/admin-server.key
+  ca.pem:
+    file: ./secrets/ca.pem
+
+networks:
+  kourou:
+    name: kourou
+
+volumes:
+  postgres:

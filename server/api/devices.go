@@ -3,23 +3,19 @@ package api
 import (
 	"errors"
 	"fmt"
-	"net/url"
-	"slices"
 	"strings"
 
+	"github.com/neblens/kourou/core/devices"
 	"github.com/neblens/kourou/server/common/links"
 )
-
-var loopbackHosts = []string{"localhost", "127.0.0.1", "::1"}
 
 func parseDevicesURL(raw string) (string, error) {
 	if raw == "" {
 		return "", errors.New("API_DEVICES_URL is not set")
 	}
-	u, err := url.Parse(raw)
-	secure := err == nil && (u.Scheme == "https" || u.Scheme == "http" && slices.Contains(loopbackHosts, u.Hostname()))
-	if !secure || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return "", fmt.Errorf("API_DEVICES_URL %q is not https://<host>[/<path>], or http:// to localhost", raw)
+	u, err := devices.ParseURL(raw)
+	if err != nil {
+		return "", fmt.Errorf("API_DEVICES_URL %q is %w", raw, err)
 	}
 	return strings.TrimRight(u.Scheme+"://"+u.Host+u.EscapedPath(), "/"), nil
 }

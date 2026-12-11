@@ -36,7 +36,10 @@ type issuer struct {
 }
 
 func issueCA(_ context.Context, _ session, args []string) error {
-	dir := args[0]
+	return writeNewCA(args[0])
+}
+
+func writeNewCA(dir string) error {
 	certFile, keyFile := filepath.Join(dir, caCert), filepath.Join(dir, caKey)
 	if err := refuseExisting(certFile, keyFile); err != nil {
 		return err
@@ -66,34 +69,46 @@ func issueServer(_ context.Context, _ session, args []string) error {
 	if err != nil {
 		return err
 	}
-	cert, key, err := issue(leafTemplate(hosts[0], x509.ExtKeyUsageServerAuth, hosts...), &ca)
+	cert, key, err := serverCertificate(&ca, hosts)
 	if err != nil {
 		return err
 	}
 	return cmdline.WriteAllNew(cmdline.NewFile{Path: keyFile, Data: key, Private: true}, cmdline.NewFile{Path: certFile, Data: cert})
 }
 
+func serverCertificate(ca *issuer, hosts []string) (cert, key []byte, err error) {
+	return issue(leafTemplate(hosts[0], x509.ExtKeyUsageServerAuth, hosts...), ca)
+}
+
 func issueProfile(_ context.Context, s session, args []string) error {
 	caDir, name, url := args[0], args[1], args[2]
-	if err := cmdline.ProfileName(name); err != nil {
-		return err
-	}
-	if _, err := admin.BaseURL(url); err != nil {
-		return err
-	}
-	home, err := cmdline.ProfilesHome(s.home, app)
+	home, err := checkNewProfile(s.home, name, url)
 	if err != nil {
-		return err
-	}
-	dir := filepath.Join(home, name)
-	if err := refuseExisting(dir); err != nil {
 		return err
 	}
 	ca, err := loadIssuer(caDir)
 	if err != nil {
 		return err
 	}
-	cert, key, err := issue(leafTemplate(name, x509.ExtKeyUsageClientAuth), &ca)
+	return addProfile(home, &ca, name, url)
+}
+
+func checkNewProfile(home, name, url string) (string, error) {
+	if err := cmdline.ProfileName(name); err != nil {
+		return "", err
+	}
+	if _, err := admin.BaseURL(url); err != nil {
+		return "", err
+	}
+	home, err := cmdline.ProfilesHome(home, app)
+	if err != nil {
+		return "", err
+	}
+	return home, refuseExisting(filepath.Join(home, name))
+}
+
+func addProfile(home string, ca *issuer, name, url string) error {
+	cert, key, err := issue(leafTemplate(name, x509.ExtKeyUsageClientAuth), ca)
 	if err != nil {
 		return err
 	}

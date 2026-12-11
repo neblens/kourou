@@ -1,0 +1,236 @@
+package cmd
+
+import (
+	"context"
+	"crypto/rand"
+	_ "embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/neblens/kourou/cli/internal/cmdline"
+	"github.com/neblens/kourou/core/devices"
+)
+
+//go:embed compose.yaml
+var composeFile []byte
+
+const (
+	composeName   = "compose.yaml"
+	envName       = ".env"
+	secretsDir    = "secrets"
+	storageDir    = "storage"
+	adminPort     = "3102"
+	passwordBytes = 32
+	nextSteps     = `Compose project for Kourou %[1]s written to %[2]s, operator profile %[3]s added.
+Next:
+  cd %[2]s
+  sudo chown -R 65532:65532 secrets storage
+  docker compose up -d
+  kouadm --profile %[3]s organisations list
+`
+)
+
+var databasePasswords = []string{"POSTGRES_PASSWORD", "API_DB_PASSWORD", "DEVICES_DB_PASSWORD", "ADMIN_DB_PASSWORD"}
+
+type composeFlags struct {
+	caDir      string
+	withCA     bool
+	devicesURL string
+	adminHosts []string
+	operator   string
+	version    string
+}
+
+func composeCommand(s *session) *cobra.Command {
+	command := leaf(s, "init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>]", "Write a Docker Compose project for one host into <dir>, with its passwords, link keys and admin server certificate, and add the operator profile", initCompose, cmdline.ExactArgs("dir"))
+	flags := command.Flags()
+	flags.StringVar(&s.compose.caDir, "ca", "", "The directory holding ca.pem and ca.key, from certs ca")
+	flags.BoolVar(&s.compose.withCA, "with-ca", false, "Issue a new CA into the --ca directory first, as certs ca does")
+	flags.StringVar(&s.compose.devicesURL, "devices-url", "http://localhost:3101", "The public URL devices download from")
+	flags.StringArrayVar(&s.compose.adminHosts, "admin-host", []string{"localhost"}, "A DNS name or IP address on the admin server certificate, repeatable, the first one in the profile URL")
+	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to $KOUADM_HOME")
+	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
+	_ = command.MarkFlagRequired("ca")
+	return cmdline.Group("compose", "Write a Docker Compose project for one host, offline", command,
+		leaf(s, "file", "Print the Compose file of this kouadm's release", printComposeFile, cmdline.ExactArgs()),
+	)
+}
+
+func printComposeFile(_ context.Context, s session, _ []string) error {
+	_, err := s.stdout.Write(composeFile)
+	return err
+}
+
+func initCompose(_ context.Context, s session, args []string) error {
+	dir, f := args[0], s.compose
+	tag, err := imageVersion(f.version)
+	if err != nil {
+		return err
+	}
+	home, absent, err := checkCompose(s.home, dir, f)
+	if err != nil {
+		return err
+	}
+	ca, err := composeCA(f)
+	if err != nil {
+		return err
+	}
+	if err := writeProject(home, dir, absent, ca, tag, f); err != nil {
+		if f.withCA {
+			return fmt.Errorf("%w; the new CA in %s stays, pass --ca %[2]s without --with-ca to reuse it", err, f.caDir)
+		}
+		return err
+	}
+	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator)
+	return err
+}
+
+func checkCompose(home, dir string, f composeFlags) (string, bool, error) {
+	if f.caDir == "" {
+		return "", false, errors.New("--ca: empty")
+	}
+	if err := checkCAOutside(f.caDir, dir); err != nil {
+		return "", false, err
+	}
+	if err := checkDevicesURL(f.devicesURL); err != nil {
+		return "", false, err
+	}
+	if slices.Contains(f.adminHosts, "") {
+		return "", false, errors.New("--admin-host: empty")
+	}
+	home, err := checkNewProfile(home, f.operator, profileURL(f.adminHosts))
+	if err != nil {
+		return "", false, err
+	}
+	absent, err := emptyDir(dir)
+	return home, absent, err
+}
+
+func checkDevicesURL(raw string) error {
+	if strings.Contains(raw, "$") {
+		return fmt.Errorf("--devices-url %q holds a $, which Compose would read as a variable", raw)
+	}
+	if _, err := devices.ParseURL(raw); err != nil {
+		return fmt.Errorf("--devices-url %q is %w", raw, err)
+	}
+	return nil
+}
+
+func checkCAOutside(caDir, dir string) error {
+	ca, err := filepath.Abs(caDir)
+	if err != nil {
+		return err
+	}
+	project, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if rel, err := filepath.Rel(project, ca); err == nil && filepath.IsLocal(rel) {
+		return fmt.Errorf("--ca %s is inside %s, keep the CA out of the project", caDir, dir)
+	}
+	return nil
+}
+
+func profileURL(adminHosts []string) string {
+	return "https://" + net.JoinHostPort(adminHosts[0], adminPort)
+}
+
+func emptyDir(dir string) (absent bool, err error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%s is not an empty directory: %w", dir, err)
+	}
+	if len(entries) > 0 {
+		return false, fmt.Errorf("%s is not an empty directory", dir)
+	}
+	return false, nil
+}
+
+func composeCA(f composeFlags) (issuer, error) {
+	if f.withCA {
+		if err := writeNewCA(f.caDir); err != nil {
+			return issuer{}, err
+		}
+	}
+	return loadIssuer(f.caDir)
+}
+
+func writeProject(home, dir string, absent bool, ca issuer, tag string, f composeFlags) error {
+	files, err := projectFiles(dir, ca, tag, f)
+	if err != nil {
+		return err
+	}
+	if absent {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	err = os.Mkdir(filepath.Join(dir, secretsDir), 0o700)
+	if err == nil {
+		err = os.Mkdir(filepath.Join(dir, storageDir), 0o700)
+	}
+	if err == nil {
+		err = cmdline.WriteAllNew(files...)
+	}
+	if err == nil {
+		err = addProfile(home, &ca, f.operator, profileURL(f.adminHosts))
+	}
+	if err != nil {
+		return errors.Join(err, removeProject(dir, absent))
+	}
+	return nil
+}
+
+func projectFiles(dir string, ca issuer, tag string, f composeFlags) ([]cmdline.NewFile, error) {
+	linkKey, linkPub, err := newLinkKeys()
+	if err != nil {
+		return nil, err
+	}
+	server, key, err := serverCertificate(&ca, f.adminHosts)
+	if err != nil {
+		return nil, err
+	}
+	secrets := filepath.Join(dir, secretsDir)
+	return []cmdline.NewFile{
+		{Path: filepath.Join(dir, composeName), Data: composeFile},
+		{Path: filepath.Join(dir, envName), Data: envFile(tag, f.devicesURL), Private: true},
+		{Path: filepath.Join(secrets, linkSigningKey), Data: linkKey, Private: true},
+		{Path: filepath.Join(secrets, linkPublicKey), Data: linkPub},
+		{Path: filepath.Join(secrets, serverKey), Data: key, Private: true},
+		{Path: filepath.Join(secrets, serverCert), Data: server},
+		{Path: filepath.Join(secrets, caCert), Data: ca.pem},
+	}, nil
+}
+
+func envFile(tag, devicesURL string) []byte {
+	var env strings.Builder
+	fmt.Fprintf(&env, "KOUROU_VERSION=%s\nDEVICES_URL=%s\n", tag, devicesURL)
+	for _, name := range databasePasswords {
+		password := make([]byte, passwordBytes)
+		_, _ = rand.Read(password)
+		fmt.Fprintf(&env, "%s=%x\n", name, password)
+	}
+	return []byte(env.String())
+}
+
+func removeProject(dir string, absent bool) error {
+	if absent {
+		return os.RemoveAll(dir)
+	}
+	var err error
+	for _, name := range []string{composeName, envName, secretsDir, storageDir} {
+		err = errors.Join(err, os.RemoveAll(filepath.Join(dir, name)))
+	}
+	return err
+}
