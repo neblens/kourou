@@ -2,9 +2,9 @@
 
 Kourou stores trained models and turns them into builds ready for embedded devices, self-hosted in the customer's own cloud.
 
-- Read [docs/product/overview.md](docs/product/overview.md) for the problem, users, scope and non-goals.
-- Read [docs/product/concepts.md](docs/product/concepts.md) for the concepts and their rules.
-- Read the page [docs/README.md](docs/README.md) names as the owner of what the task touches.
+- Read [contributing/product/overview.md](contributing/product/overview.md) for the problem, users, scope and non-goals.
+- Read [contributing/product/concepts.md](contributing/product/concepts.md) for the concepts and their rules.
+- Read the page [contributing/README.md](contributing/README.md) names as the owner of what the task touches.
 - Go services API, devices API, admin process, and the `kourou` and `kouadm` CLIs.
 - Cycle one has no worker and no runners: export and the model check wait for a later cycle.
 - Clients are software calling with a service account, never people: there is no UI.

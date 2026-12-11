@@ -10,4 +10,4 @@ Please report vulnerabilities privately through [GitHub private vulnerability re
 
 A useful report says what an attacker can do, the version or commit affected, and the steps to reproduce it.
 
-The boundaries Kourou is designed to keep are described in the [security model](docs/architecture/security.md).
+The boundaries Kourou is designed to keep are described in the [security model](contributing/architecture/security.md).

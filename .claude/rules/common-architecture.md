@@ -2,7 +2,7 @@
 
 ## Components
 
-- Components as in [docs/architecture/overview.md](../../docs/architecture/overview.md): the API, the devices process and the admin process in Go.
+- Components as in [contributing/architecture/overview.md](../../contributing/architecture/overview.md): the API, the devices process and the admin process in Go.
 - The API serves every client request, mints the signed links and streams every upload to the storage, a devices process serves the downloads those links open, and an admin process serves the admin API (ADR 0006).
 - The devices process reads the storage with read-only credentials, holds only the link public key, and reads no table but the migration history.
 - Cycle one has no worker and no runners: export and the model check, and the runner isolation they need, return in a later cycle (ADR 0003).
@@ -40,5 +40,5 @@ Record an ADR only for a strong architectural choice: one that shapes the whole 
 - Never one per feature: a feature, even large, follows the architecture rather than deciding it.
 - Skip it for choices that follow existing patterns, stay inside one package, or are cheap to change later.
 - When in doubt, no ADR: a rule or code comment is enough.
-- ADRs live in `docs/adr/`, are markdown, and are named `XXXX-kebab-title.md` with a zero-padded incrementing number.
+- ADRs live in `contributing/adr/`, are markdown, and are named `XXXX-kebab-title.md` with a zero-padded incrementing number.
 - One decision per file.

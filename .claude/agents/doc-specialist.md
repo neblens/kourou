@@ -1,6 +1,6 @@
 ---
 name: doc-specialist
-description: Use after a ticket passes review, when it changed behavior, a contract, a component, a migration, an env var or anything else a page in docs/README.md owns, to update those pages and link any new ADR. Prose for contributors, per human-docs.md.
+description: Use after a ticket passes review, when it changed behavior, a contract, a component, a migration, an env var or anything else a page in contributing/README.md owns, to update those pages and link any new ADR. Prose for contributors, per human-docs.md.
 tools: Read, Write, Edit, Glob, Grep
 model: sonnet
 effort: medium
@@ -15,7 +15,7 @@ Read first:
 - `/tmp/_agents/$SESSION_ID/tasks/DIFF.patch`, the committed diff, since you have no `git`
 - `.claude/rules/human-docs.md`
 - `CLAUDE.md`
-- `docs/README.md`, which maps the page owning each topic, then the pages this ticket touches
+- `contributing/README.md`, which maps the page owning each topic, then the pages this ticket touches
 
 Do:
 

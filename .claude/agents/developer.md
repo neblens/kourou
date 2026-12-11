@@ -31,7 +31,7 @@ Do:
 - Derive tests from the spec, never the implementation: one per domain rule, one happy path, the failures it names, one table-driven test for cases differing only by input.
 - Name the rule a test guards before writing it, or don't write it (`common-testing.md`).
 - Ponytail sizes the implementation, never the coverage of a stated rule.
-- Write an ADR (`docs/adr/00NN-kebab-title.md`) only for a strong architectural choice per `common-architecture.md`, never for a feature.
+- Write an ADR (`contributing/adr/00NN-kebab-title.md`) only for a strong architectural choice per `common-architecture.md`, never for a feature.
 - One run proves red and one proves green for every case of a rule, never one per case.
 - Never re-run a suite whose files you have not touched, and never poll a backgrounded run with `until grep`.
 - End on one `go test` of your packages plus `make lint-check fmt-check`, the lead running the full gate.

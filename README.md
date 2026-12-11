@@ -4,7 +4,7 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 
 A training pipeline uploads each model version once. Kourou keeps every build traceable to its version and checksum, and hands devices short-lived download links that resume over unstable networks, so no device ever holds a permanent key. An install needs only a Postgres database and an S3 bucket or a directory, and serves one or many organisations.
 
-Kourou is early: there is no release yet, and exporting builds from a trained model is on the [roadmap](docs/product/overview.md#roadmap). User documentation will live on a public website; the docs in this repository are for contributors.
+Kourou is early: there is no release yet, and exporting builds from a trained model is on the [roadmap](contributing/product/overview.md#roadmap). User documentation is the site in [docs/](docs/), published at [kourou.neblens.com](https://kourou.neblens.com); the docs in [contributing/](contributing/) are for contributors.
 
 ## Quickstart
 
@@ -16,11 +16,11 @@ make dev                               # start the services API (3100), the devi
 curl -i http://localhost:3100/healthz  # check it answers
 ```
 
-[docs/development/setup.md](docs/development/setup.md) covers the rest: the admin process, the services the container provides, and every `make` command.
+[contributing/development/setup.md](contributing/development/setup.md) covers the rest: the admin process, the services the container provides, and every `make` command.
 
 ## Documentation
 
-[docs/README.md](docs/README.md) maps every page and suggests a reading order.
+[contributing/README.md](contributing/README.md) maps every page and suggests a reading order.
 
 ## Contributing
 
