@@ -22,14 +22,14 @@ The people behind those clients are ML and MLOps engineers, who reach Kourou thr
 
 Devices never hold a key. They only download builds, over short-lived signed links that a trusted client hands them.
 
-Operators run the install. They create organisations, set their storage and monthly download limits, read their usage and register service accounts through the admin API, usually with the `kouadm` CLI.
+Operators run the install. They create organizations, set their storage and monthly download limits, read their usage and register service accounts through the admin API, usually with the `kouadm` CLI.
 
 ## Scope
 
 - **Storage**: model storage (safetensors, TensorFlow and PyTorch files), model deletion, model tags, resumable uploads.
 - **Delivery**: device downloads over signed links.
 - **Notifications**: webhooks when a build is stored.
-- **Access**: organisations, their usage and limits.
+- **Access**: organizations, their usage and limits.
 
 Today a build is a file the team uploads: Kourou stores it, checks its SHA-256 and serves it, but never opens it. See [concepts.md](concepts.md) for the vocabulary.
 
@@ -41,7 +41,7 @@ These are planned but not built yet:
 
 - **Export**: turning an uploaded model into builds for ONNX Runtime, LiteRT and ExecuTorch, quantized builds with or without calibration, reusable export profiles, and validation of the result.
 - **Model checks**: inspecting an uploaded model before it is exported.
-- **Deployment packaging**: a Helm chart for Kubernetes, and a Docker Compose file for small installs.
+- **Deployment packaging**: a Helm chart for Kubernetes.
 
 Export and model checks require opening uploaded files, which Kourou refuses to do today. They return once a worker can run them in isolated runners, see [the security model](../architecture/security.md#hostile-files) and [ADR 0003](../adr/0003-runner-jobs-volume.md).
 

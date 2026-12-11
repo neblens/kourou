@@ -1,0 +1,79 @@
+---
+title: Monitor an install
+description: Probe each Kourou process's health, and send its logs and traces to your OpenTelemetry collector.
+sidebar:
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, your orchestrator probes each process, and its logs and traces reach your collector.
+
+## Before you start
+
+- The three processes running, on ports 3100, 3101 and 3102 unless you changed `API_PORT`, `DEVICES_PORT` or `ADMIN_PORT`.
+- For logs and traces in a collector, an OpenTelemetry collector that receives OTLP over HTTP.
+
+With no setting, each process writes its logs as JSON records on standard output and exports no trace, so an install needs no collector to start.
+
+## Probe each process
+
+<Steps>
+
+1. Probe the services API and the devices API with `GET /healthz`, which needs no key:
+
+   ```sh
+   curl -i http://localhost:3101/healthz
+   ```
+
+   ```txt
+   HTTP/1.1 204 No Content
+   ```
+
+   Health probes never appear in the logs or the traces, so probe as often as your orchestrator needs.
+
+2. Probe the admin process with a TCP check on its port, since it has no `/healthz` and accepts only clients holding an admin certificate.
+
+</Steps>
+
+A process that cannot reach Postgres, or finds the database's migrations behind or ahead of its version, refuses to start rather than answering probes, see [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) or [Upgrade a custom install](/operate/guides/custom-deployment/upgrade-a-custom-install/).
+
+## Send logs and traces to your collector
+
+<Steps>
+
+1. Turn on the OTLP exporters, with the standard OpenTelemetry variables, shared by all three processes:
+
+   ```sh
+   OTEL_LOGS_EXPORTER=otlp
+   OTEL_TRACES_EXPORTER=otlp
+   OTEL_EXPORTER_OTLP_ENDPOINT=https://otel-collector.internal:4318
+   ```
+
+   Keep `console` in the list, as `OTEL_LOGS_EXPORTER=console,otlp`, to also keep the logs on standard output.
+
+2. If your collector needs credentials, pass them from your secret store:
+
+   ```sh
+   OTEL_EXPORTER_OTLP_HEADERS=authorization=<token>
+   ```
+
+   `<token>` is the credential your collector expects.
+
+3. Restart the processes.
+   Each one reports as `kourou-api`, `kourou-devices` or `kourou-admin`, whatever `OTEL_SERVICE_NAME` says.
+
+</Steps>
+
+Kourou exports OTLP over HTTP only: a process given `grpc` as its protocol stops at startup.
+
+## What the logs hold
+
+- One record per request, with its method, route, status, bytes sent, duration, client address, and the calling organization and service account, or on the admin process the operator's certificate.
+- One error record per request that failed on the server side, with its cause, while the client gets a generic answer.
+- Set `API_LOG_LEVEL`, `DEVICES_LOG_LEVEL` or `ADMIN_LOG_LEVEL` to `warn` to drop the per-request records and keep the failures.
+
+## Next steps
+
+- [Configuration](/operate/guides/custom-deployment/configuration/#telemetry) lists every telemetry variable Kourou reads.
+- [Track usage](/operate/guides/limits/track-usage/) to see what each organization stores and downloads.

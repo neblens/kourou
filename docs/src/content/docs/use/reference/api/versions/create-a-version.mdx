@@ -76,7 +76,7 @@ curl -X POST "$KOUROU_URL/v1/models/<model_id>/versions" \
 | Status | When                                                                   |
 | ------ | ---------------------------------------------------------------------- |
 | `400`  | The name breaks the rule above.                                        |
-| `404`  | No model of your organisation has this ID.                             |
+| `404`  | No model of your organization has this ID.                             |
 | `409`  | The model already has a version with this name, ignoring case.         |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

@@ -104,7 +104,7 @@ curl -X POST "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds" \
 | `expires_at`        | string | When the link stops working, 1 hour from now, in RFC 3339; [get the upload](/use/reference/api/builds/get-an-upload/) for a fresh one. |
 | `upload_expires_at` | string | When the whole upload stops being resumable, in RFC 3339.                                           |
 
-Until it is stored, cancelled or expired, the upload holds its runtime and quantization in the version, and the build is neither listed nor downloadable.
+Until it is stored, canceled or expired, the upload holds its runtime and quantization in the version, and the build is neither listed nor downloadable.
 
 ## Errors
 
@@ -112,7 +112,7 @@ Until it is stored, cancelled or expired, the upload holds its runtime and quant
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | The model does not declare the runtime and quantization, or a field breaks a rule above, and the body names which.                                              |
 | `409`  | The version already holds a build with this runtime and quantization; if it is still uploading, the body carries its `build_id`, so you resume or cancel it. |
-| `413`  | The size is over your organisation's file size cap, or the upload would pass a storage limit.                                                                   |
+| `413`  | The size is over your organization's file size cap, or the upload would pass a storage limit.                                                                   |
 
 A `409` for an unfinished upload looks like this, and the Go SDK returns it as a `*kourou.UploadError` carrying `BuildID`:
 

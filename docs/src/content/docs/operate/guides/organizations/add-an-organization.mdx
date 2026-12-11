@@ -1,0 +1,41 @@
+---
+title: Add an organization
+description: Create an organization for a company or a team, with kouadm.
+sidebar:
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, the organization exists, ready for its limits and service accounts.
+
+## Before you start
+
+- A `kouadm` profile that reaches the admin process, see [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#create-an-operator-profile).
+
+Every install starts with a `default` organization, so a single company can skip to [Hand out service accounts](/operate/guides/organizations/hand-out-service-accounts/).
+[Organizations and service accounts](/operate/guides/organizations/organizations-and-service-accounts/) explains what an organization keeps apart.
+
+## Create an organization
+
+<Steps>
+
+1. Create it with a name of 1 to 64 characters:
+
+   ```sh
+   kouadm organisations create acme-robotics
+   ```
+
+   ```txt
+   ID                                    NAME           CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  2026-12-11T10:46:40Z  default        unlimited      unlimited       0 B
+   ```
+
+2. Keep the ID: every other command names the organization by it.
+
+</Steps>
+
+## Next steps
+
+- [Set the organization's limits](/operate/guides/limits/set-organization-limits/) on what it stores and downloads.
+- [Hand out service accounts](/operate/guides/organizations/hand-out-service-accounts/) to the organization's software.

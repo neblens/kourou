@@ -1,0 +1,54 @@
+---
+title: Upgrade a Compose install
+description: Move a Compose install from kouadm compose init to a new release, keeping its passwords and settings.
+sidebar:
+  order: 3
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, the install runs the new release, with its database migrated and its passwords and settings kept.
+
+## Before you start
+
+- The install's folder, from [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or the [quickstart](/operate/quickstart/).
+- A window of downtime: clients and devices get no answer while the processes are stopped.
+
+The three processes upgrade together, never one at a time, since each refuses to start while the database's migrations are behind or ahead of it.
+
+## Upgrade
+
+<Steps>
+
+1. Install the new release's `kouadm`, see [Install kouadm](/operate/install-kouadm/), then update the install's folder with it:
+
+   ```sh
+   kouadm compose update kourou
+   ```
+
+   ```txt
+   Compose project kourou updated to Kourou v1.3.0.
+   Next:
+     cd kourou
+     docker compose stop
+     docker compose up -d
+   ```
+
+   It writes the new release's Compose file and sets the new tag in `.env`, keeping your passwords, your other settings and your `compose.override.yaml`.
+
+2. Stop every process, then start them again on the new images:
+
+   ```sh
+   cd kourou
+   docker compose stop
+   docker compose up -d
+   ```
+
+   `stop` keeps the containers, the database, the storage and the `kourou` network a proxy joins, and `up` applies the new migrations before it starts the three processes on the new images.
+
+</Steps>
+
+## Next steps
+
+- [Get the Kourou images](/operate/guides/custom-deployment/get-the-images/#tags) explains how release tags move.
+- [Monitor an install](/operate/guides/operations/monitor-an-install/) to check it runs.

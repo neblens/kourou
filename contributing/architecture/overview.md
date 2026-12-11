@@ -21,11 +21,11 @@ flowchart LR
 
 - The **API**, also called the services API, serves every client request and mints the signed links. It is the only process that writes to the storage.
 - The **devices API** serves the downloads that signed links open, and nothing else. It reads the storage and verifies links, but cannot mint one, see [ADR 0006](../adr/0006-device-api-and-asymmetric-links.md).
-- The **admin process** serves operators: organisations, limits and service accounts. It never sees a model or a file.
+- The **admin process** serves operators: organizations, limits and service accounts. It never sees a model or a file.
 - **Postgres** holds all metadata and the job queue. It is the only database Kourou supports.
 - The **storage** holds build files. It is never reachable from outside: every byte passes through the API or the devices API.
 
-Each surface lives under `/v1` on its own port: the services API on 3100 and the devices API on 3101 in development, with the admin process on 3102. In production only the devices port needs to face devices, see [deployment.md](../operations/deployment.md#network).
+Each surface lives under `/v1` on its own port: the services API on 3100 and the devices API on 3101 in development, with the admin process on 3102. In production only the devices port needs to face devices, see [requirements](https://kourou.neblens.com/operate/guides/custom-deployment/requirements/#network).
 
 Two things are deliberately absent. There is no worker and no runner, because nothing in Kourou opens an uploaded file yet; export and model checks bring them back later, see the [roadmap](../product/overview.md#roadmap). And there is no user interface, since every client is software.
 
@@ -72,7 +72,7 @@ What it does beyond serving routes, and why:
 - **Streaming.** It streams every upload to the storage, never holding a whole file in memory, so the storage stays private and a multi-gigabyte build costs no more memory than a small one.
 - **Slow clients.** It cuts an upload that stops moving, so a vanished client frees its connection.
 - **Signed links.** It signs upload and download links with its private key, see [security.md](security.md#signed-links).
-- **Sweeping.** It periodically cancels unfinished uploads past their lifetime, each instance skipping the uploads another one is cancelling, so several instances can run side by side.
+- **Sweeping.** It periodically cancels unfinished uploads past their lifetime, each instance skipping the uploads another one is canceling, so several instances can run side by side.
 - **Background jobs.** It drains the job queue, see [Job queue](#job-queue).
 - **Rate limits and webhook safety**, see [security.md](security.md#rate-limits).
 
@@ -85,11 +85,11 @@ The devices API serves a download link and nothing else, so the process facing t
 - **Least data.** It holds read-only storage credentials and reaches the database only through a few functions, see [database.md](database.md#functions-across-the-schemas).
 - **Download usage.** It counts the bytes it serves and flushes them to the database every few seconds and at shutdown, and it checks the monthly limit on each request, adding the bytes it has not yet flushed.
 - **No migrations.** It owns no schema, so it has no `migrate` command and refuses to start until the migration history is applied.
-- **Rate limit.** It limits per client IP only, since a link carries no key, see [configuration.md](../reference/configuration.md#rate-limits).
+- **Rate limit.** It limits per client IP only, since a link carries no key, see [configuration reference](https://kourou.neblens.com/operate/guides/custom-deployment/configuration/#rate-limits).
 
 ### Admin process
 
-The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). It is kept small on purpose, so that compromising it gives as little as possible: it holds no storage credentials and no link key, and reaches only the `admin` schema, plus each organisation's used storage and downloaded bytes through two functions, see [database.md](database.md). Its binary also carries `admin migrate`, which applies every migration of both schemas as the database owner, never as the admin process's own login. Running it is covered in [deployment.md](../operations/deployment.md#admin-certificates).
+The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). It is kept small on purpose, so that compromising it gives as little as possible: it holds no storage credentials and no link key, and reaches only the `admin` schema, plus each organization's used storage and downloaded bytes through two functions, see [database.md](database.md). Its binary also carries `admin migrate`, which applies every migration of both schemas as the database owner, never as the admin process's own login. Running it is covered in [deployment.md](../operations/deployment.md#keys-and-certificates).
 
 ### Clients
 
@@ -97,7 +97,7 @@ The repository ships the clients too: a Go SDK and the `kourou` CLI for the API,
 
 ### Storage
 
-Build files live in one bucket or one directory for every organisation, each organisation under its own key prefix. The prefix comes from the authenticated organisation, never from the request, so a client cannot address another organisation's files.
+Build files live in one bucket or one directory for every organization, each organization under its own key prefix. The prefix comes from the authenticated organization, never from the request, so a client cannot address another organization's files.
 
 There are two drivers. The S3 driver works with any S3-compatible backend, so customers self-host it on whatever they already run. The filesystem driver suits small single-host installs; it confines every key to its directory and writes each file atomically. Another driver, such as Azure Blob, is built only when a customer asks for it.
 
@@ -117,14 +117,14 @@ flowchart LR
 The design choices that matter when you add a job kind:
 
 - **At least once.** A claimed job holds a lease; if its consumer dies, the lease expires and another consumer retries it. Every job must therefore be idempotent, so a retry never fails on a file already removed.
-- **Fair between organisations.** A job carries its organisation from enqueue to claim, and only a few jobs of one kind and organisation run at once, so one organisation's backlog never starves the others.
-- **Isolated loops.** Notifications run in their own loops, apart from purges, so a dead subscriber delays neither purges nor other organisations.
+- **Fair between organizations.** A job carries its organization from enqueue to claim, and only a few jobs of one kind and organization run at once, so one organization's backlog never starves the others.
+- **Isolated loops.** Notifications run in their own loops, apart from purges, so a dead subscriber delays neither purges nor other organizations.
 - **Retries without a cap.** A failed job backs off exponentially and keeps its last error, unless its handler names its own delay or gives up.
 
 The two kinds today:
 
-- **`purge-files`** removes the files of cancelled uploads and deleted versions or models. The cancel or delete clears the database rows at once, so storage totals drop immediately, and only the job touches the storage.
-- **`notify-upload`** is one delivery of one event to one subscription. It is enqueued with the build's store, but in a savepoint, so a failure to enqueue is logged and never fails the store. It follows the delivery schedule in [the HTTP API reference](../reference/http-api.md#deliveries).
+- **`purge-files`** removes the files of canceled uploads and deleted versions or models. The cancel or delete clears the database rows at once, so storage totals drop immediately, and only the job touches the storage.
+- **`notify-upload`** is one delivery of one event to one subscription. It is enqueued with the build's store, but in a savepoint, so a failure to enqueue is logged and never fails the store. It follows the delivery schedule in [the HTTP API reference](https://kourou.neblens.com/use/reference/api/subscriptions/build-stored-event/).
 
 ### Observability
 
@@ -135,7 +135,7 @@ What a contributor must keep true:
 - Every request is logged as one `request` record and traced, with the caller's identity when known, and every response carries a `traceresponse` header whose trace ID a client quotes as its request ID.
 - Nothing that could leak a credential is ever exported: no query string (it can carry a signed link), no `Authorization` header, no body, no configuration, and no subscription URL or secret.
 - The API and the devices API never adopt a client's `traceparent` as the trace's parent, only link it, while the admin process does adopt it.
-- A dropped notification is logged with enough to find it: its organisation, subscription and event.
+- A dropped notification is logged with enough to find it: its organization, subscription and event.
 
 ## Decision records
 

@@ -1,0 +1,168 @@
+---
+title: Set up a client
+description: Point kouadm or your own Go program at the admin API with an operator's certificate, and make a first call.
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+By the end, `kouadm` or your Go program calls the admin API with an operator's certificate and lists the install's organizations.
+
+## Before you start
+
+- An operator profile in `$KOUADM_HOME`, from the [quickstart](/operate/quickstart/), [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or [Manage operator access](/operate/guides/operations/manage-operator-access/#add-an-operator).
+- For the Go library, Go 1.27 or later, and a profile of its own, so you can tell a program's calls from an operator's.
+
+## Make a first call
+
+<Steps>
+
+1. Install the client:
+
+   <Tabs syncKey="admin-client">
+   <TabItem label="CLI">
+
+   Install `kouadm`, see [Install kouadm](/operate/install-kouadm/).
+
+   </TabItem>
+   <TabItem label="Go">
+
+   Add the admin library to your module:
+
+   ```sh
+   go get github.com/neblens/kourou/client/admin
+   ```
+
+   </TabItem>
+   </Tabs>
+
+2. Put the profile where the client finds it.
+
+   A profile is a folder holding `url`, `client.pem`, `client.key` and `ca.pem`, which `kouadm` reads from `$KOUADM_HOME`, or by default from `kouadm` in your user config directory: `~/.config/kouadm` on Linux and `~/Library/Application Support/kouadm` on macOS.
+   A profile issued on another machine, such as the one keeping the CA, moves with its whole folder, readable by you only:
+
+   ```sh
+   mkdir -p -m 700 ~/.config/kouadm
+   scp -rp <ca_host>:.config/kouadm/<profile> ~/.config/kouadm/
+   ```
+
+   `<ca_host>` is the machine that issued it, and `<profile>` the profile's name, such as `admin`.
+
+3. Point the client at your profile:
+
+   <Tabs syncKey="admin-client">
+   <TabItem label="CLI">
+
+   ```sh
+   kouadm profiles use <profile>
+   ```
+
+   Every command now uses that profile, unless you pass `--profile` to pick another.
+
+   </TabItem>
+   <TabItem label="Go">
+
+   Make one client from the profile's files, and keep it for the life of your program:
+
+   ```go
+   home := os.Getenv("KOUADM_HOME")
+   if home == "" {
+   	config, err := os.UserConfigDir()
+   	if err != nil {
+   		log.Fatal(err)
+   	}
+   	home = filepath.Join(config, "kouadm")
+   }
+   profile := filepath.Join(home, "<profile>")
+   url, err := os.ReadFile(filepath.Join(profile, "url"))
+   if err != nil {
+   	log.Fatal(err)
+   }
+   client, err := admin.New(admin.Config{
+   	URL:      strings.TrimSpace(string(url)),
+   	CertFile: filepath.Join(profile, "client.pem"),
+   	KeyFile:  filepath.Join(profile, "client.key"),
+   	CAFile:   filepath.Join(profile, "ca.pem"),
+   })
+   if err != nil {
+   	log.Fatal(err)
+   }
+   ```
+
+   </TabItem>
+   </Tabs>
+
+4. List the organizations:
+
+   <Tabs syncKey="admin-client">
+   <TabItem label="CLI">
+
+   ```sh
+   kouadm organisations list
+   ```
+
+   ```txt
+   ID                                    NAME      CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+   01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default   2026-12-10T19:17:57Z  default        unlimited      unlimited       35.4 MiB
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   orgs, err := client.Organisations(ctx)
+   if err != nil {
+   	log.Fatal(err)
+   }
+   for _, o := range orgs {
+   	fmt.Println(o.ID, o.Name)
+   }
+   ```
+
+   ```txt
+   01a26164-0f3a-79e0-b2a9-cf4a8da87f82 default
+   ```
+
+   </TabItem>
+   </Tabs>
+
+</Steps>
+
+## Handle errors
+
+A refused call names its reason in one sentence:
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm service-accounts list 00000000-0000-0000-0000-000000000000
+```
+
+```txt
+organisation not found
+```
+
+`kouadm` prints it to standard error and exits with status `1`.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+_, err := client.ServiceAccounts(ctx, orgID)
+var apiErr *admin.Error
+if errors.As(err, &apiErr) {
+	fmt.Println(apiErr.Status, apiErr.Message)
+}
+```
+
+```txt
+404 organisation not found
+```
+
+</TabItem>
+</Tabs>
+
+## Next steps
+
+- [Add an organization](/operate/guides/organizations/add-an-organization/) for each company or team using the install.
+- [Client reference](/operate/reference/client/conventions/) gives every command and its Go call.

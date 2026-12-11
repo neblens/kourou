@@ -13,7 +13,7 @@ Accepted.
 
 ## Decision
 
-- Jobs live in one Postgres `jobs` table, each with a kind, an organisation and a JSON payload.
+- Jobs live in one Postgres `jobs` table, each with a kind, an organization and a JSON payload.
 - A job is enqueued in the same transaction as the change that needs it, so neither exists without the other.
 - A consumer claims one job of the kinds it handles with `FOR UPDATE SKIP LOCKED`.
 - A claim pushes the job's `run_after` forward by a lease, the only lock a running job holds.

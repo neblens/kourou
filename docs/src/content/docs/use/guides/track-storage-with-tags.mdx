@@ -1,14 +1,13 @@
 ---
 title: Track storage with tags
-description: Tag models by project or customer, cap the storage a tag may use, and read how much each tag and your organisation use.
+description: Tag models by project or customer, cap the storage a tag may use, and read how much each tag and your organization use.
 sidebar:
   order: 5
 ---
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-This guide is for developers who share one organisation across projects or customers and need to know, or cap, what each one stores.
-By the end, your models carry a tag, the tag has a storage limit, and you can read the storage each tag and your organisation use.
+By the end, your models carry a tag, the tag has a storage limit, and you can read the storage each tag and your organization use.
 
 ## Before you start
 
@@ -150,7 +149,7 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
 ## Read storage
 
 Storage counts every stored build and every unfinished upload at its declared size.
-Read it [per value of a tag key](/use/reference/api/storage/get-tag-key-storage/), [per model carrying one tag](/use/reference/api/storage/get-tag-storage/) or [for your whole organisation](/use/reference/api/storage/get-organisation-storage/).
+Read it [per value of a tag key](/use/reference/api/storage/get-tag-key-storage/), [per model carrying one tag](/use/reference/api/storage/get-tag-storage/) or [for your whole organization](/use/reference/api/storage/get-organization-storage/).
 
 ## Remove a tag
 

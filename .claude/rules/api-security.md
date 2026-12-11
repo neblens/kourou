@@ -11,9 +11,9 @@ The API is the trust boundary: every client uses a service account, and only the
 
 - Authenticate every services API route but the health check and signed upload links, and never read a key on the devices API.
 - Answer `401` with no detail to a missing, wrong or withdrawn key, so a refused request learns nothing about what exists.
-- Derive the organisation from the authenticated service account, never from the request.
-- Scope every query, and every object key's prefix, by that organisation, or for a signed link by the IDs its signature covers.
-- Answer `404` both for a missing resource and for another organisation's.
+- Derive the organization from the authenticated service account, never from the request.
+- Scope every query, and every object key's prefix, by that organization, or for a signed link by the IDs its signature covers.
+- Answer `404` both for a missing resource and for another organization's.
 - Recheck a service account's access on every request, so a withdrawn access stops at once.
 
 ## Admin API
@@ -24,7 +24,7 @@ The API is the trust boundary: every client uses a service account, and only the
 ## Input validation
 
 - Decode JSON with `DisallowUnknownFields`.
-- Validate request shape and organisation and service account names in `api` and `admin`, and domain values (model and version names, checksums, IDs) in their domain package, before any database or storage call.
+- Validate request shape and organization and service account names in `api` and `admin`, and domain values (model and version names, checksums, IDs) in their domain package, before any database or storage call.
 - Cap every request body with `http.MaxBytesReader`, and every uploaded file at its own size cap.
 - Verify an upload's checksum before marking it stored, and refuse it on mismatch.
 - Treat every uploaded file as hostile: nothing in Kourou opens it.
@@ -36,7 +36,7 @@ The API is the trust boundary: every client uses a service account, and only the
 
 ## Signed links
 
-- Sign upload and download links with ML-DSA-44 over the purpose, the organisation, the service account, the resource IDs and the expiry, so one kind never opens the other.
+- Sign upload and download links with ML-DSA-44 over the purpose, the organization, the service account, the resource IDs and the expiry, so one kind never opens the other.
 - Keep the private key in the API only: the devices process holds the public key and verifies, never signs.
 - Require canonical UUIDs before verifying, and answer every invalid link with the same `403`.
 - Refuse a link once its service account is withdrawn, checked on every request.

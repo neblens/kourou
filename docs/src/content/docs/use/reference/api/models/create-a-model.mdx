@@ -7,7 +7,7 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Registers a [model](/use/overview/#concepts) in your organisation and declares, once and for good, each runtime and the quantizations it accepts.
+Registers a [model](/use/overview/#concepts) in your organization and declares, once and for good, each runtime and the quantizations it accepts.
 
 ```http
 POST /v1/models
@@ -88,6 +88,6 @@ The model has the fields described in [get a model](/use/reference/api/models/ge
 | Status | When                                                                                                    |
 | ------ | ------------------------------------------------------------------------------------------------------- |
 | `400`  | The name or a declared build breaks a rule above, and the body names which.                             |
-| `409`  | Another model of your organisation has the same name, ignoring case, spaces, `_` and `-`.               |
+| `409`  | Another model of your organization has the same name, ignoring case, spaces, `_` and `-`.               |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

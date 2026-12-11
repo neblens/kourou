@@ -1,0 +1,73 @@
+---
+title: Set limits
+description: Set one or more of an organization's limits together.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Sets one or more of an organization's [limits](/operate/guides/limits/storage-and-download-limits/) together, leaving the others as they are.
+
+```sh
+kouadm limits set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>]
+```
+
+## Arguments
+
+| Argument or flag | Required         | Description                                                  |
+| ---------------- | ---------------- | ------------------------------------------------------------ |
+| `<org_id>`       | yes              | The organization's ID.                                       |
+| `--file-size`    | one of the three | The build file size cap, or `default` for the install's cap. |
+| `--storage`      | one of the three | The storage limit, or `unlimited`.                           |
+| `--download`     | one of the three | The monthly download limit, or `unlimited`.                  |
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm limits set 01a265dd-36b0-79af-bd8d-f7a44fbad72f --storage 50GB --download 2TB --file-size 4GB
+```
+
+```txt
+ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  3.7 GiB        46.6 GiB       1.8 TiB
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+storage, download, fileSize := int64(50_000_000_000), int64(2_000_000_000_000), int64(4_000_000_000)
+org, err := client.SetLimits(ctx, orgID, organisation.Patch{
+	StorageLimit:    &storage,
+	DownloadLimit:   &download,
+	SetsMaxFileSize: true,
+	MaxFileSize:     &fileSize,
+})
+```
+
+- A `nil` limit is left as it is, and `-1` lifts it.
+- `SetsMaxFileSize` with a `nil` `MaxFileSize` returns to the install's cap.
+
+</TabItem>
+</Tabs>
+
+## Output
+
+The organization's limits after the change, in the columns of [show limits](/operate/reference/client/limits/show-limits/#output).
+
+A size is written as the [client conventions](/operate/reference/client/conventions/#sizes) describe, so `50GB` shows as `46.6 GiB`.
+Lowering a limit below what is used deletes nothing, and refuses the next upload or download.
+
+## Errors
+
+| Message                                                             | When                                                  |
+| ------------------------------------------------------------------- | ----------------------------------------------------- |
+| `organisation not found`                                            | No organization has this ID.                          |
+| `set at least one of --file-size, --storage or --download`          | No flag is given.                                     |
+| `invalid argument "<value>" for "--storage" flag: invalid size ...` | A value is not a size, nor the word the flag accepts. |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

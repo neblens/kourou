@@ -11,6 +11,7 @@ paths:
 - DRY: extract on real repetition, not speculation.
 - YAGNI: don't build features before they're needed.
 - DDD: name types and functions after domain concepts (the entities, states and roles the business talks about).
+- en-US: spell identifiers, messages, JSON fields, CLI commands and SQL names in American English (`Organization`, `canceled_at`).
 - Functional: if a caller can observe a call's effects anywhere but its return value, remove the side effect or return the change, except `web.Identify` and `web.Fail`, which record the caller and the failure on the request context for the access log.
 - Composition over inheritance: compose small functions and types, no class hierarchies.
 - Least knowledge: a unit a caller cannot use from its signature alone, or that knows its callers, leaks a detail.

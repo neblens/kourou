@@ -6,7 +6,7 @@ Accepted.
 
 ## Context
 
-- The admin API creates organisations and service accounts, so whoever reaches it controls every client credential.
+- The admin API creates organizations and service accounts, so whoever reaches it controls every client credential.
 - It shared the API's process, which holds the storage credentials and faces the public network, and a shared bearer key guarded it.
 - A recorded handshake or a forged signature must not expose or replace an operator's credential years later.
 

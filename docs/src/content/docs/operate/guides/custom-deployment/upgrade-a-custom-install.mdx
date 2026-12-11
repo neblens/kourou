@@ -1,0 +1,52 @@
+---
+title: Upgrade a custom install
+description: Move an install deployed without kouadm compose init to a new version, by stopping every process, migrating the database, and starting the new images.
+sidebar:
+  order: 6
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will apply the new version's migrations and restart all three processes on it.
+
+## Before you start
+
+- The new release tag, such as `v1.3.0`.
+- The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
+- A window of downtime: clients and devices get no answer while the processes are stopped.
+
+The three processes upgrade together, never one at a time.
+Each one refuses to start while the database holds a migration it does not know, or lacks one it needs, so a rolling upgrade would leave old replicas unable to restart.
+
+A Compose install from `kouadm compose init` upgrades with one command instead, see [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/).
+
+## Upgrade
+
+<Steps>
+
+1. Stop every Kourou process: the services API, the devices API and the admin process, on every host.
+
+2. Apply the new version's migrations with its admin image:
+
+   ```sh
+   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate up
+   ```
+
+   `<tag>` is the new release tag.
+
+   When it finishes, a second run answers:
+
+   ```txt
+   no pending migration
+   ```
+
+3. Start all three processes on the new images.
+
+</Steps>
+
+A process started before the migrations ran refuses to start and tells you to run `admin migrate up`, the admin image's `migrate up`.
+
+## Next steps
+
+- [Get the Kourou images](/operate/guides/custom-deployment/get-the-images/#tags) explains how release tags move.
+- [Configuration](/operate/guides/custom-deployment/configuration/) lists every variable the processes read.

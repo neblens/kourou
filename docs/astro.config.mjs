@@ -12,6 +12,25 @@ const apiGroups = [
 	["Subscriptions", "subscriptions"],
 ];
 
+// The client reference has one page per kouadm command, grouped in the order an operator reaches for them.
+const clientGroups = [
+	["Profiles", "profiles"],
+	["Organizations", "organizations"],
+	["Service accounts", "service-accounts"],
+	["Limits", "limits"],
+	["Certificates", "certs"],
+	["Compose", "compose"],
+];
+
+// The operator guides follow a Compose install, then a custom one, then the organizations it serves, then its day-to-day running.
+const operateGuideGroups = [
+	["Deploy with Docker Compose", "install"],
+	["Custom deployment", "custom-deployment"],
+	["Organizations", "organizations"],
+	["Limits", "limits"],
+	["Operations", "operations"],
+];
+
 export default defineConfig({
 	site: "https://kourou.neblens.com",
 	// Listen on every address, like the Go services, so the dev container can forward the port.
@@ -117,16 +136,35 @@ export default defineConfig({
 					label: "Operate",
 					items: [
 						"operate/overview",
-						"operate/organisations-and-limits",
-						"operate/security",
-						"operate/requirements",
+						"operate/install-kouadm",
+						"operate/quickstart",
+						...operateGuideGroups.map(([label, directory]) => ({
+							label,
+							items: [
+								{ autogenerate: { directory: `operate/guides/${directory}` } },
+							],
+						})),
 						{
-							label: "Guides",
-							items: [{ autogenerate: { directory: "operate/guides" } }],
+							label: "Security",
+							items: [{ autogenerate: { directory: "operate/security" } }],
 						},
 						{
-							label: "Reference",
-							items: [{ autogenerate: { directory: "operate/reference" } }],
+							label: "Client reference",
+							items: [
+								"operate/reference/client/set-up-a-client",
+								"operate/reference/client/conventions",
+								...clientGroups.map(([label, directory]) => ({
+									label,
+									collapsed: true,
+									items: [
+										{
+											autogenerate: {
+												directory: `operate/reference/client/${directory}`,
+											},
+										},
+									],
+								})),
+							],
 						},
 					],
 				},

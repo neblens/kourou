@@ -65,7 +65,7 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 
 ### 2. Tasks
 
-- Honour the BA's cuts: no task for dropped scope, no scaffolding.
+- Honor the BA's cuts: no task for dropped scope, no scaffolding.
 - One dev task per component touched, spec at `/tmp/_agents/<session-id>/tasks/TASK-00N.md` with its goal, refinements, edge cases and test suite, linked from a task-list entry.
 - Dev tasks never depend on each other.
 - Name the paths each task owns, splitting none across two tasks.

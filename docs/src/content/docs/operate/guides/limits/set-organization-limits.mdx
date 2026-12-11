@@ -1,0 +1,52 @@
+---
+title: Set an organization's limits
+description: Cap what an organization can store and download, and the size of each build file, with kouadm.
+sidebar:
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, the organization has limits on its build files, its storage and its monthly downloads.
+
+## Before you start
+
+- A `kouadm` profile that reaches the admin process, see [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#create-an-operator-profile).
+- The organization's ID, from `kouadm organisations list`.
+
+## Set the limits
+
+[Storage and download limits](/operate/guides/limits/storage-and-download-limits/) explains why each limit exists and how it is counted.
+
+<Steps>
+
+1. Set one or more limits together, as bytes or a size such as `50GB` or `4GiB`:
+
+   ```sh
+   kouadm limits set <org_id> --storage 50GB --download 2TB --file-size 4GB
+   ```
+
+   - `<org_id>` is the organization's ID.
+   - `--storage` caps what its builds occupy, `unlimited` to lift it.
+   - `--download` caps the bytes its devices download per UTC month, `unlimited` to lift it.
+   - `--file-size` caps one build file, `default` to return to the install's cap.
+
+   ```txt
+   ID                                    NAME           MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT
+   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  3.7 GiB        46.6 GiB       1.8 TiB
+   ```
+
+   `GB` and `TB` count in powers of 1000 and the table prints powers of 1024, so `50GB` shows as `46.6 GiB`.
+
+2. Check every organization's limits at any time:
+
+   ```sh
+   kouadm limits show
+   ```
+
+</Steps>
+
+## Next steps
+
+- [Track usage](/operate/guides/limits/track-usage/) against the limits you set.
+- [Storage and download limits](/operate/guides/limits/storage-and-download-limits/) gives how each limit is counted.

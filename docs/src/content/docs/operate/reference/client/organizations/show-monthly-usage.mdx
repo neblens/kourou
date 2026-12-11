@@ -1,0 +1,70 @@
+---
+title: Show monthly usage
+description: Show the bytes each organization downloaded in a UTC month, against its download limit.
+sidebar:
+  order: 3
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Shows the bytes an organization's devices downloaded in a UTC month, against its [monthly download limit](/operate/guides/limits/storage-and-download-limits/#monthly-downloads), for one organization or every one.
+
+```sh
+kouadm organisations usage [<org_id>] [--month YYYY-MM]
+```
+
+## Arguments
+
+| Argument or flag | Required | Description                                             |
+| ---------------- | -------- | ------------------------------------------------------- |
+| `<org_id>`       | no       | The organization to show, every one if absent.          |
+| `--month`        | no       | The UTC month, as `YYYY-MM`, the current one if absent. |
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm organisations usage 01a265dd-36b0-79af-bd8d-f7a44fbad72f --month 2026-11
+```
+
+```txt
+ID                                    NAME      MONTH    DOWNLOADED  DOWNLOAD LIMIT
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  2026-11  0 B         1.8 TiB
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+usage, err := client.Usage(ctx, orgID, "2026-11")
+```
+
+`client.AllUsage(ctx, month)` returns every organization, and an empty month means the current one.
+
+</TabItem>
+</Tabs>
+
+## Output
+
+One row per organization, or JSON with `--json`, an object for one organization and an array for every one:
+
+| Column           | JSON field         | Description                                        |
+| ---------------- | ------------------ | -------------------------------------------------- |
+| `ID`             | `organisation_id`  | The organization's ID.                             |
+| `NAME`           | `name`             | Its name.                                          |
+| `MONTH`          | `month`            | The UTC month shown.                               |
+| `DOWNLOADED`     | `downloaded_bytes` | The bytes its devices downloaded that month.       |
+| `DOWNLOAD LIMIT` | `download_limit`   | Its monthly download limit, or `unlimited` (`-1`). |
+
+Totals are saved every few seconds, so the current month lags slightly behind.
+
+## Errors
+
+| Message                          | When                                   |
+| -------------------------------- | -------------------------------------- |
+| `organisation not found`         | No organization has this ID.           |
+| `invalid month: must be YYYY-MM` | `--month` is not a month as `YYYY-MM`. |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

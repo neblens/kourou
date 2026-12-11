@@ -1,0 +1,109 @@
+---
+title: Set up the storage
+description: Give the services API write access and the devices API read-only access to one S3-compatible bucket or one directory.
+sidebar:
+  order: 5
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+By the end, the services API writes builds to your bucket or directory, and the devices API can only read them.
+
+## Before you start
+
+- An S3-compatible bucket on a private network, or a directory on the single host that runs both APIs.
+- The [link keys](/operate/guides/custom-deployment/create-keys-and-certificates/) and the [database users](/operate/guides/custom-deployment/set-up-the-database/) of your install.
+
+A Docker Compose install sets up a storage folder for you, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/).
+Every organization shares this one bucket or directory, each under its own prefix, so you set it up once per install.
+The `s3` driver suits any install, and the `fs` driver a small install on one host.
+
+## Give each API its access
+
+<Tabs syncKey="storage">
+<TabItem label="S3">
+
+<Steps>
+
+1. Create two sets of credentials for the bucket:
+
+   - one for the services API, with read and write access to its objects and multipart uploads, plus the right to create the bucket if it does not exist yet;
+   - one for the devices API, with `s3:GetObject` only.
+
+2. Configure the services API:
+
+   ```sh
+   API_STORAGE_DRIVER=s3
+   API_S3_ENDPOINT=<endpoint>
+   API_S3_REGION=<region>
+   API_S3_BUCKET=<bucket>
+   API_S3_ACCESS_KEY_ID=<api_access_key_id>
+   API_S3_SECRET_ACCESS_KEY=<api_secret_access_key>
+   ```
+
+   - `<endpoint>` is your S3-compatible endpoint, left empty for AWS.
+   - `<region>` and `<bucket>` locate the bucket.
+   - `<api_access_key_id>` and `<api_secret_access_key>` are the write credentials, from your secret store.
+
+3. Configure the devices API with the same bucket and the read-only credentials:
+
+   ```sh
+   DEVICES_STORAGE_DRIVER=s3
+   DEVICES_S3_ENDPOINT=<endpoint>
+   DEVICES_S3_REGION=<region>
+   DEVICES_S3_BUCKET=<bucket>
+   DEVICES_S3_ACCESS_KEY_ID=<devices_access_key_id>
+   DEVICES_S3_SECRET_ACCESS_KEY=<devices_secret_access_key>
+   ```
+
+</Steps>
+
+</TabItem>
+<TabItem label="Directory">
+
+<Steps>
+
+1. Create a directory owned by user and group `65532`, which the [release images](/operate/guides/custom-deployment/get-the-images/#images) run as, since the services API writes files only their owner can read and the devices API must read them:
+
+   ```sh
+   sudo mkdir -p /srv/kourou/storage
+   sudo chown 65532:65532 /srv/kourou/storage
+   ```
+
+2. Mount the directory into both APIs, and point each at it:
+
+   ```sh
+   API_STORAGE_DRIVER=fs
+   API_STORAGE_DIR=/srv/kourou/storage
+   DEVICES_STORAGE_DRIVER=fs
+   DEVICES_STORAGE_DIR=/srv/kourou/storage
+   ```
+
+</Steps>
+
+</TabItem>
+</Tabs>
+
+Start the services API first: it creates the bucket or the directory if it is missing, which the devices API never does.
+Then start the devices API and the admin process, and check that your operator profile reaches the admin process:
+
+```sh
+kouadm organisations list
+```
+
+```txt
+ID                                    NAME     CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default  2026-12-10T19:17:57Z  default        unlimited      unlimited       0 B
+```
+
+The devices API checks its credentials only when it reads a file, so wrong ones show as a server error in its log on the first download.
+
+:::caution
+Keep the bucket or directory unreachable from outside: every byte must pass through the two APIs, which check the key or the link first.
+:::
+
+## Next steps
+
+- [Add an organization](/operate/guides/organizations/add-an-organization/) for each company or team using the install.
+- [Upgrade a custom install](/operate/guides/custom-deployment/upgrade-a-custom-install/) when a new version ships.
+- [Configuration](/operate/guides/custom-deployment/configuration/) lists every storage variable and its default.

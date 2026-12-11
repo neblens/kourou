@@ -1,0 +1,47 @@
+---
+title: Track usage
+description: Read what each organization stores and downloads, against its limits, with kouadm.
+sidebar:
+  order: 3
+---
+
+You will read each organization's used storage and monthly downloads against its limits.
+
+## Before you start
+
+- A `kouadm` profile that reaches the admin process, see [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#create-an-operator-profile).
+
+## Read used storage
+
+Show every organization with its limits and the storage its builds use:
+
+```sh
+kouadm organisations list
+```
+
+```txt
+ID                                    NAME     CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default  2026-12-10T19:17:57Z  default        unlimited      unlimited       0 B
+```
+
+`USED` counts stored builds and the space promised to unfinished uploads, as [storage and download limits](/operate/guides/limits/storage-and-download-limits/#storage) details.
+
+## Read monthly downloads
+
+Show the bytes each organization's devices downloaded this UTC month, against its download limit:
+
+```sh
+kouadm organisations usage
+```
+
+```txt
+ID                                    NAME           MONTH    DOWNLOADED  DOWNLOAD LIMIT
+01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  2026-12  0 B         1.8 TiB
+```
+
+Add an organization ID to show only that one, and `--month 2026-11` to show a past month.
+
+## Next steps
+
+- [Set an organization's limits](/operate/guides/limits/set-organization-limits/) to change a limit.
+- [Storage and download limits](/operate/guides/limits/storage-and-download-limits/) gives how each total is counted.

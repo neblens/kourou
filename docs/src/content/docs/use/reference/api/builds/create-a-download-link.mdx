@@ -89,6 +89,6 @@ curl -X POST "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds/$BUILD
 | Status | When                                                                                         |
 | ------ | -------------------------------------------------------------------------------------------- |
 | `400`  | `lifetime` is outside 60 to 86400 seconds.                                                   |
-| `404`  | The build does not exist in your organisation, or is still uploading.                        |
+| `404`  | The build does not exist in your organization, or is still uploading.                        |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

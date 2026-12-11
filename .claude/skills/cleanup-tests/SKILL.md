@@ -38,7 +38,7 @@ Delete:
 
 Keep: a conditional rule (a field required only when a sibling is set), a boundary, an error a client keys off, a policy the data does not state, a regression with a cause.
 
-Keep unconditionally, they are the trust boundary, not duplicates: an endpoint's invalid input, unauthenticated, withdrawn-access, other-organisation and missing-resource cases, even when two read like siblings.
+Keep unconditionally, they are the trust boundary, not duplicates: an endpoint's invalid input, unauthenticated, withdrawn-access, other-organization and missing-resource cases, even when two read like siblings.
 
 ### Collapse a parametrised invariant
 

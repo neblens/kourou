@@ -19,7 +19,7 @@ Accepted, suspended: cycle one has no runner, and the decision returns with expo
 - The runner sees `in` read-only as `/in` and `out` read-write as `/out`, on a read-only root, with nothing else writable.
 - The runner writes its outputs to `/out`, here `/out/verdict.json`, and exits 0 once it has.
 - The worker downloads the archive before it starts the runner, so the time limit covers only the runner, and a storage failure retries the job.
-- The time limit is carried by the job context, and cancelling it stops the runner.
+- The time limit is carried by the job context, and canceling it stops the runner.
 - The worker reads the verdict back through `os.Root`, as a regular file of at most 1 MiB, then makes every directory of the job writable and removes it.
 - The runner runs as the worker's user, or 65534 when the worker is root, so it is never root.
 - The Docker backend calls the Docker Engine API over the unix socket with the standard library, with no SDK.
