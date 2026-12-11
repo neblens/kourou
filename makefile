@@ -6,7 +6,7 @@ default: help
 help:									## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
-dev: admin-certs link-keys				## Start the services API on port 3100, the devices API on port 3101 and the admin process on port 3102 with the dev certificates and link keys
+dev: admin-certs link-keys				## Start the services API on port 3100, the devices API on port 3101, the admin process on port 3102 with the dev certificates and link keys, and the docs site on port 3103
 	@pnpm exec turbo run dev --continue
 
 admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev ML-DSA admin certificates and the default kouadm profile into .certs/ if missing

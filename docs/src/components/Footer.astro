@@ -1,0 +1,25 @@
+---
+import Default from "@astrojs/starlight/components/Footer.astro";
+---
+
+<Default />
+<p class="project-line">
+	Kourou is open source under the MIT license, built by <a href="https://www.neblens.com">Neblens</a>.
+</p>
+
+<style>
+	.project-line {
+		margin-top: 1.5rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+
+	.project-line a {
+		color: var(--sl-color-text-accent);
+		text-decoration: underline;
+	}
+
+	.project-line a:hover {
+		color: var(--kourou-link-hover);
+	}
+</style>

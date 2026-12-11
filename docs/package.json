@@ -1,0 +1,19 @@
+{
+	"name": "docs",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "astro dev",
+		"build": "astro build",
+		"preview": "astro preview"
+	},
+	"dependencies": {
+		"@astrojs/starlight": "catalog:",
+		"@fontsource-variable/inter": "catalog:",
+		"@fontsource-variable/jetbrains-mono": "catalog:",
+		"@fontsource-variable/manrope": "catalog:",
+		"astro": "catalog:",
+		"astro-mermaid": "catalog:",
+		"mermaid": "catalog:"
+	}
+}

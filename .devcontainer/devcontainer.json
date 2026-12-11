@@ -4,9 +4,10 @@
 	"service": "devcontainer",
 	"workspaceFolder": "/workspaces/kourou",
 	"postCreateCommand": "git config core.hooksPath .githooks",
-	"forwardPorts": [3100, 3101],
+	"forwardPorts": [3100, 3101, 3103],
 	"customizations": {
 		"vscode": {
+			"extensions": ["astro-build.astro-vscode"],
 			"settings": {
 				"remote.autoForwardPorts": false
 			}

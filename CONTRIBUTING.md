@@ -14,12 +14,13 @@ Only collaborators can open a pull request. A change from an unknown author is a
 
 If you are a collaborator:
 
-1. Set up the dev container, see [docs/development/setup.md](docs/development/setup.md).
+1. Set up the dev container, see [contributing/development/setup.md](contributing/development/setup.md).
 2. Work on a branch, never on `main`.
-3. Write the failing test first, then the smallest change that makes it pass, see [docs/development/codebase.md](docs/development/codebase.md#tests).
-4. Update the docs page that owns any behaviour you change, using [docs/README.md](docs/README.md) to find it.
-5. Run `make test`; the pre-commit hook already formats and lints staged files.
-6. Open the pull request from the template.
+3. Write the failing test first, then the smallest change that makes it pass, see [contributing/development/codebase.md](contributing/development/codebase.md#tests).
+4. Update the docs page that owns any behaviour you change, using [contributing/README.md](contributing/README.md) to find it.
+5. When a fact a page of the public site in [docs/](docs/) states changes, update that page in the same change.
+6. Run `make test`; the pre-commit hook already formats and lints staged files.
+7. Open the pull request from the template.
 
 ### Commits and titles
 
@@ -35,4 +36,4 @@ Ask before adding a dependency. The standard library or an existing dependency u
 
 ### Architecture decisions
 
-A choice that shapes the whole system and is costly to reverse gets a decision record in [docs/adr](docs/adr/), named `XXXX-kebab-title.md` with the next number. A feature that follows the existing architecture needs none.
+A choice that shapes the whole system and is costly to reverse gets a decision record in [contributing/adr](contributing/adr/), named `XXXX-kebab-title.md` with the next number. A feature that follows the existing architecture needs none.

@@ -27,6 +27,8 @@ The code cannot show what a module is forbidden to import, so these rules are wr
 - Domain packages declare the `Repository` and `Storage` interfaces they need, and the drivers implement them; a domain package never imports a driver, so business rules stay independent of the database and the storage, see [ADR 0001](../adr/0001-database-and-storage-drivers.md).
 - Only the Postgres driver talks to the database.
 
+Outside the Go workspace, [docs/](../../docs/) holds the public documentation site, an Astro Starlight project whose scripts are in its [package.json](../../docs/package.json), while these contributor pages live in `contributing/`.
+
 A new module is added to `go.work` only: the makefile and CI derive the module list from it. Because `go mod tidy` ignores `go.work`, each module keeps a `replace` directive to the workspace modules it requires.
 
 ## Conventions

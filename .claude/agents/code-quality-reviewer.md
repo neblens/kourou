@@ -25,7 +25,7 @@ Do:
 - Run `/ponytail-review` on the diff and report its scoring line verbatim.
 - Its `delete:`/`stdlib:`/`native:`/`yagni:` findings are candidates, `(blocking)` only once you confirm the cut against the real code.
 - Check the structure `go.md` mandates: SQL only in `driver/postgres`, drivers behind domain interfaces, `api` exporting only its config, constructor and server, no `util` package, thin `main`, errors wrapped and mapped to HTTP in `web`, or in the one service owning them, streamed model bodies.
-- Block a strong architectural choice landing with no `docs/adr/` entry, and an ADR written for a feature or routine choice.
+- Block a strong architectural choice landing with no `contributing/adr/` entry, and an ADR written for a feature or routine choice.
 - List the added Go comments (`git diff -U0 $BASE -- '*.go' | grep -E '^(\+\+\+ |@@ |\+\s*(//|/\*))'`), reading each one's `file:line` from the `+++` and `@@ +<line>` headers above it, and report every one outside the four kinds `common-coding-style.md` lets ship as ONE `(blocking)` finding listing each `file:line`.
 - Report duplication only for shared knowledge, two sources of truth for one business rule being the worst finding you can make.
 - Grep prior helpers, inline conditions and checks in other packages before calling a rule new.

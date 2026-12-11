@@ -139,4 +139,4 @@ What a contributor must keep true:
 
 ## Decision records
 
-The choices that shape the whole system, and the alternatives they rejected, are recorded one per file in [docs/adr](../adr/).
+The choices that shape the whole system, and the alternatives they rejected, are recorded one per file in [contributing/adr](../adr/).
