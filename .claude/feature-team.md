@@ -49,7 +49,8 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 | `L`  | new entity, endpoint, migration, auth/authz, or changed contract between components | full chain                                      |
 
 - Add `security-reviewer` at any size when the diff touches an endpoint, auth, secrets, or runner isolation.
-- Add `doc-specialist` only when the ticket changes something a page in `contributing/README.md` owns: behavior, a contract, a component, a migration or an env var.
+- Add `contributor-docs` only when the ticket changes something a page in `contributing/README.md` owns: behavior, a contract, a component, a migration or an env var.
+- Add `site-docs` only when the ticket changes something a user, operator or evaluator sees, or a fact a page in `docs/` states.
 - No role walks the e2e tests as a persona, so do it yourself at the gate, whatever the size.
 - Re-size the moment the diff outgrows your criteria (a second package or component, a new entity, endpoint, migration, or auth surface) and run the chain you now owe, the only thing catching a wrong `S` that skipped the BA.
 - The plan's type sets `$TYPE`, and its refinements, edge cases and test suite are the task specs' backbone.
@@ -68,7 +69,7 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 - One dev task per component touched, spec at `/tmp/_agents/<session-id>/tasks/TASK-00N.md` with its goal, refinements, edge cases and test suite, linked from a task-list entry.
 - Dev tasks never depend on each other.
 - Name the paths each task owns, splitting none across two tasks.
-- One task per reviewer depending on every dev task, and the `doc-specialist` task on all of them.
+- One task per reviewer depending on every dev task, and each docs task on all of them.
 
 ### 3. Developers
 
@@ -90,12 +91,13 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 
 ### 6. Docs, if your chain has them
 
-- It has no `Bash`, so dump the diff for it (`git diff $BASE > /tmp/_agents/<session-id>/tasks/DIFF.patch`) and commit its changeset yourself (`docs: <summary>`).
-- Point its spawn prompt at that path and the developers' `## Changes`, so it never greps for what changed.
+- Spawn `contributor-docs` and `site-docs` in parallel when both are in your chain, since they own disjoint paths.
+- They have no `Bash`, so dump the diff for them (`git diff $BASE > /tmp/_agents/<session-id>/tasks/DIFF.patch`) and commit each changeset yourself (`docs: <summary>`).
+- Point each spawn prompt at that path and the developers' `## Changes`, so neither greps for what changed.
 
 ### 7. Commit gate, once
 
-- Run `make lint-check fmt-check test`.
+- Run `make lint-check fmt-check test`, plus `pnpm --filter docs build` when `docs/` changed.
 - Walk the ticket's e2e tests yourself and report each.
 - Confirm `git status --porcelain` is empty, committing any leftover changeset as itself.
 - A failing gate goes back to its developer, whose fix is another commit, since you never commit red.
