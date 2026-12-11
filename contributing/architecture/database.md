@@ -8,7 +8,7 @@ Postgres is the only database Kourou supports, reached only from the Postgres dr
 
 The API and the admin process have very different privileges: the API faces the public network and holds the storage credentials, while the admin process controls every client credential. Each one owns its own schema, `api` and `admin`, so a compromised API cannot touch credentials or caps, and a compromised admin process cannot touch models.
 
-No foreign key crosses the schemas. The `api` tables keep the organisation ID that authentication returned, and that ID stays valid because organisations are never deleted.
+No foreign key crosses the schemas. The `api` tables keep the organization ID that authentication returned, and that ID stays valid because organizations are never deleted.
 
 ## Roles
 
@@ -25,13 +25,13 @@ Kourou recommends, but never checks, four database users: the owner, and one log
 
 The schemas share data only through `SECURITY DEFINER` functions, so a role never needs a table of the other schema. They are ordinary migration code, shipped and upgraded together with everything else:
 
-- **`admin.authenticate`**: the API checks a key, and gets the active service account with its organisation's size cap and storage limit.
+- **`admin.authenticate`**: the API checks a key, and gets the active service account with its organization's size cap and storage limit.
 - **`admin.service_account_active`**: the API and the devices API check, on every request, that the service account named by a signed link is not withdrawn, see [signed links](security.md#signed-links).
-- **`admin.download_limit`**: the devices API reads an organisation's monthly download limit when a download starts, see [download usage and limits](../product/concepts.md#download-usage-and-limits).
-- **`api.used_storage`**: the admin process reports an organisation's usage, through the one view that counts used storage, see [storage and limits](../product/concepts.md#storage-and-limits).
-- **`api.downloaded_bytes`**: the admin process and the devices API read an organisation's downloaded bytes for a month.
-- **`api.download_file`**: the devices API finds a build's file from its organisation, model, version and build, without reading any table.
-- **`api.add_downloaded_bytes`**: the devices API records the bytes it served for an organisation and month.
+- **`admin.download_limit`**: the devices API reads an organization's monthly download limit when a download starts, see [download usage and limits](../product/concepts.md#download-usage-and-limits).
+- **`api.used_storage`**: the admin process reports an organization's usage, through the one view that counts used storage, see [storage and limits](../product/concepts.md#storage-and-limits).
+- **`api.downloaded_bytes`**: the admin process and the devices API read an organization's downloaded bytes for a month.
+- **`api.download_file`**: the devices API finds a build's file from its organization, model, version and build, without reading any table.
+- **`api.add_downloaded_bytes`**: the devices API records the bytes it served for an organization and month.
 
 ## Migrations
 

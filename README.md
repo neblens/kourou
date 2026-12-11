@@ -2,7 +2,7 @@
 
 Kourou stores trained models and turns them into builds ready for embedded devices, self-hosted in your own cloud.
 
-A training pipeline uploads each model version once. Kourou keeps every build traceable to its version and checksum, and hands devices short-lived download links that resume over unstable networks, so no device ever holds a permanent key. An install needs only a Postgres database and an S3 bucket or a directory, and serves one or many organisations.
+A training pipeline uploads each model version once. Kourou keeps every build traceable to its version and checksum, and hands devices short-lived download links that resume over unstable networks, so no device ever holds a permanent key. An install needs only a Postgres database and an S3 bucket or a directory, and serves one or many organizations.
 
 Kourou is early: releases ship container images and the `kourou` and `kouadm` CLIs, and exporting builds from a trained model is on the [roadmap](contributing/product/overview.md#roadmap). User documentation is the site in [docs/](docs/), to be published at [kourou.neblens.com](https://kourou.neblens.com); the docs in [contributing/](contributing/) are for contributors.
 

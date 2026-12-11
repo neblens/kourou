@@ -12,6 +12,7 @@ paths:
 - Open each page with a short paragraph saying who it is for and what it covers.
 - Explain the why in prose, then list the rules: use lists for enumerations and tables for reference data, never for reasoning.
 - Lead with an example (a command, a request, a flow), then the edge cases.
+- Write American English (en-US), as `common-writing-style.md` does.
 - Define a term or an acronym on first use, then link to `contributing/product/concepts.md`.
 - No internal jargon: no cycles, cards, epics or tickets.
 - Bold only what a reader scans for, under a tenth of a page, and bold a term the same way on every page.

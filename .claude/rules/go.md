@@ -26,7 +26,7 @@ paths:
 
 ## Code
 
-- Accept `context.Context` as the first parameter of every function doing I/O, and honour its cancellation.
+- Accept `context.Context` as the first parameter of every function doing I/O, and honor its cancellation.
 - Wrap an error where it first appears (`fmt.Errorf("insert version: %w", err)`), add only context no wrap carries yet (such as which file), otherwise pass it up unchanged, and compare with `errors.Is` / `errors.As`.
 - Declare domain errors as package-level sentinels (`var ErrNotFound = errors.New("not found")`), mapped to HTTP status in `web` only, and a sentinel private to one service (`api`'s `errBusy`) in that service.
 - Accept interfaces, return structs, and declare any interface other than a driver's in the package that consumes it, only once it has two implementations or a test needs one.

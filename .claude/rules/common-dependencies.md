@@ -8,5 +8,5 @@
 
 ## But don't reinvent the wheel
 
-- Asking first is not licence to hand-roll.
+- Asking first is not license to hand-roll.
 - When the alternative is hundreds of lines re-implementing something hard to get right (date math, crypto, parsing, validation), a well-maintained library is the lazy choice.

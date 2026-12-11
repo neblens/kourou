@@ -15,7 +15,7 @@ paths:
 
 ## How many tests
 
-Coverage is a floor on the rules, not a licence to enumerate.
+Coverage is a floor on the rules, not a license to enumerate.
 
 - One test per domain rule, not per input, branch, line, or function.
 - One happy path, unless the spec states a different rule for the second.

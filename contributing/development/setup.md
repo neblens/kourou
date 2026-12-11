@@ -47,7 +47,7 @@ go run ./cli/kouadm organisations create acme
 go run ./cli/kouadm service-accounts create <org_id> pipeline
 ```
 
-`organisations create` prints the organisation's ID, which `service-accounts create` takes. `service-accounts create` prints the service account's key as the last line of its output, and shows it only once. Try it on the API:
+`organisations create` prints the organization's ID, which `service-accounts create` takes. `service-accounts create` prints the service account's key as the last line of its output, and shows it only once. Try it on the API:
 
 ```bash
 curl -H "Authorization: Bearer <key>" http://localhost:3100/v1/models

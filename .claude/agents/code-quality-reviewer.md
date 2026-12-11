@@ -33,7 +33,7 @@ Do:
 - Leave lookalike code encoding different rules alone, since unifying it couples what must evolve apart.
 - Prefer "call the existing one" to "extract a new abstraction".
 - Cut the excess tests `common-testing.md` (`## How many tests`) names, tests being code that counts in the diff.
-- Never cut an endpoint's rejection cases (invalid input, unauthenticated, withdrawn access, other organisation, missing resource), being the trust boundary.
+- Never cut an endpoint's rejection cases (invalid input, unauthenticated, withdrawn access, other organization, missing resource), being the trust boundary.
 - Leave missing coverage to the commit gate, excess coverage alone being yours to cut.
 
 Verdict:

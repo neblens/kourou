@@ -2,6 +2,7 @@
 
 Applies to rules, agents, skills, PR descriptions, commit messages and other prose, while `human-docs.md` governs README, CONTRIBUTING, SECURITY and `contributing/`.
 
+- Write American English (en-US): organization, canceled, color.
 - Be concise: say it in the fewest words that stay clear.
 - One point is one sentence; split anything longer into separate bullets.
 - No em dashes.
