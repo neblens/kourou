@@ -14,7 +14,7 @@ You will create Kourou's tables and give the services API, the devices API and t
 
 - A Postgres database, version 18 or later, on a private network.
 - Its owner's connection URL, with the `CREATEROLE` attribute, since the migrations create three roles.
-- The `admin` binary, which applies the migrations.
+- The `admin` binary, or the [admin image](/operate/guides/get-the-images/), which applies the migrations.
 
 Run one Kourou install per Postgres cluster: the roles Kourou creates are named the same in every install.
 

@@ -26,6 +26,7 @@ One install serves one or many organisations, starting with a `default` one.
 
 ## Next steps
 
+- [Get the Kourou images](/operate/guides/get-the-images/) of a release.
 - [Create the keys and certificates](/operate/guides/create-keys-and-certificates/) the install needs.
 - [Set up the database](/operate/guides/set-up-the-database/) and its users.
 - [Run Kourou behind a proxy](/operate/guides/run-behind-a-proxy/) to publish the devices API.

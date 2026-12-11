@@ -12,10 +12,48 @@ You will create the key pair that signs download links, the certificates the adm
 
 ## Before you start
 
-- The `kouadm` CLI on a machine you trust, which keeps the CA key.
+- The `kouadm` CLI on a machine you trust, which keeps the CA key, installed as below.
 - The DNS names or IP addresses your operators will use to reach the admin process.
 
 `kouadm certs` works offline, and it never overwrites a file or a profile that already exists.
+
+## Install kouadm
+
+<Steps>
+
+1. Download the archive for your system and `SHA256SUMS` from the same entry of the [Kourou releases](https://github.com/neblens/kourou/releases):
+
+   ```txt
+   kouadm_<tag>_<os>_<arch>.tar.gz
+   ```
+
+   `<tag>` is the release tag, such as `v1.2.0`, `<os>` is `linux` or `darwin`, and `<arch>` is `amd64` or `arm64`.
+
+2. Check the archive against the checksums:
+
+   ```sh
+   sha256sum --ignore-missing -c SHA256SUMS
+   ```
+
+   On macOS, run `shasum -a 256 -c --ignore-missing SHA256SUMS` instead.
+   The command prints `OK` after the archive's name.
+
+3. Unpack `kouadm` and move it to a folder on your `PATH`:
+
+   ```sh
+   tar -xzf kouadm_<tag>_<os>_<arch>.tar.gz kouadm
+   ```
+
+   `kouadm help` now starts with `Manage a Kourou install's organisations and service accounts through its admin API`.
+
+</Steps>
+
+:::note
+The macOS binaries are not notarized, so Gatekeeper quarantines an archive downloaded with a browser.
+Remove the mark with `xattr -d com.apple.quarantine kouadm`, or download with `curl`, which does not set it.
+:::
+
+With Go 1.27 or later, `go install github.com/neblens/kourou/cli/kouadm@latest` works too.
 
 ## Create the link key pair
 
