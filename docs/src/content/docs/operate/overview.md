@@ -46,7 +46,7 @@ The files stay in your own bucket or directory, which no caller ever reaches dir
 | Limit           | A cap you set per organization on build file size, storage or monthly downloads.                        |
 | Link key pair   | The pair that signs links in the services API and checks them in the devices API.                       |
 | Admin CA        | Your own certificate authority, which issues the admin server's certificate and every operator's.       |
-| Operator        | A person running the install, holding a `kouadm` profile with their own client certificate.             |
+| Operator        | A person running the install, holding a `kouadm` profile with their own registered client certificate.  |
 | Migration       | A change to the database's tables, applied by the admin image before the processes start on a version.  |
 
 [Organizations and service accounts](/operate/guides/organizations/organizations-and-service-accounts/) and [storage and download limits](/operate/guides/limits/storage-and-download-limits/) explain why these exist, and [the security model](/operate/security/) why the keys and certificates are split this way.
@@ -55,7 +55,7 @@ The files stay in your own bucket or directory, which no caller ever reaches dir
 
 - There is no Helm chart for Kubernetes yet: today, [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) covers a single host.
 - Kourou does not convert models into builds: export and model checks are planned, and need isolated runners that open uploaded files away from the API and its credentials.
-- Admin certificates cannot be renewed yet, see their validity in the [client conventions](/operate/reference/client/conventions/#profiles).
+- Admin certificates cannot be renewed yet, see their validity in the [client conventions](/operate/reference/client/conventions/#profiles): you can [revoke an operator](/operate/guides/operations/manage-operator-access/#cut-off-an-operator) at once, but not extend a certificate.
 
 Planned work and its discussion live in the [GitHub issues](https://github.com/neblens/kourou/issues).
 

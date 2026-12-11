@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-import { Steps } from '@astrojs/starlight/components';
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
 Production changes three things from the [quickstart](/operate/quickstart/): the CA stays off the Docker host, the services API and the admin process listen on a private address, and devices download through a proxy over `https`.
 
@@ -38,15 +38,22 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
 
 2. Copy the folder to the Docker host, keeping its file modes:
 
-   ```sh
-   rsync -a kourou <docker_host>:
-   ```
+   <Tabs syncKey="copy-tool">
+     <TabItem label="rsync">
 
-   Or, where `rsync` is missing:
+     ```sh
+     rsync -a kourou <docker_host>:
+     ```
 
-   ```sh
-   scp -rp kourou <docker_host>:
-   ```
+     </TabItem>
+     <TabItem label="scp">
+
+     ```sh
+     scp -rp kourou <docker_host>:
+     ```
+
+     </TabItem>
+   </Tabs>
 
    `<docker_host>` is the Docker host's address.
 
@@ -92,7 +99,39 @@ sudo chown -R 65532:65532 secrets storage
 docker compose up -d
 ```
 
-Then check the install from an operator's machine:
+## Register the first operator
+
+The admin process refuses every certificate not registered as an operator, so register your profile once the install runs.
+
+<Tabs>
+<TabItem label="Compose">
+
+On a machine holding both your profile and the install's folder, with Docker reaching the install, run from that folder:
+
+```sh
+kouadm operators link <name>
+```
+
+It runs the registration in the install's `postgres` service through `docker compose`.
+
+</TabItem>
+<TabItem label="SQL">
+
+When your profile stays on the machine that keeps the CA, print the registration statement there, and run it in the database on the Docker host:
+
+```sh
+kouadm operators link <name> --output sql --ca <ca_dir>/ca.pem \
+  | ssh <docker_host> 'cd kourou && docker compose exec -T postgres psql -U kourou -d kourou -v ON_ERROR_STOP=1'
+```
+
+</TabItem>
+</Tabs>
+
+Each other operator is registered when you [issue their profile](/operate/guides/operations/manage-operator-access/).
+
+## Check the install
+
+Check the install from an operator's machine:
 
 ```sh
 curl -i https://apis.example.com/kourou/devices/healthz

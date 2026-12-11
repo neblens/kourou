@@ -38,7 +38,7 @@ Each process checks its environment at startup and stops rather than run half-co
 
 ## Try the admin API
 
-`make dev` already started the admin process beside the API. The first run issues development ML-DSA certificates and the development link key pair into `.certs/` with `kouadm certs`, and writes a `dev` profile for the `kouadm` CLI into `.certs/kouadm/`, which the container's `KOUADM_HOME` points to and which becomes the default profile.
+`make dev` already started the admin process beside the API. The first run issues development ML-DSA certificates and the development link key pair into `.certs/` with `kouadm certs`, and writes a `dev` profile for the `kouadm` CLI into `.certs/kouadm/`, which the container's `KOUADM_HOME` points to and which becomes the default profile. The admin process serves only registered operators, so `make migrate-up` and `make migrate-reset` also register the `dev` operator in the database, again harmlessly if it is already there.
 
 You cannot call the admin API with curl: it accepts only post-quantum mutual TLS, and curl and other OpenSSL clients never present an ML-DSA certificate, see [security.md](../architecture/security.md#the-admin-api). Use `kouadm` instead:
 

@@ -27,7 +27,7 @@ Accepted.
 - Clients must be Go 1.27 or later for now: Go 1.27 servers leave ML-DSA out of `signature_algorithms_cert` (go.dev/issue/82536), so curl and other OpenSSL clients never present an ML-DSA certificate.
 - Revisit when Go advertises ML-DSA again.
 - A hosted offering and the `kouadm` CLI need an ML-DSA client certificate.
-- There is no CRL: revoke a certificate by removing it from the bundle, or rotating the CA, and restarting.
+- There is no CRL: an operator is revoked in the database and refused on its next request, see [the admin API](../architecture/security.md#the-admin-api).
 - Certificates are read at startup only.
 - There is no `/healthz` on the admin port, so probes use TCP.
 - ML-DSA keys must be PKCS#8 seed-only, since Go refuses OpenSSL's default format.

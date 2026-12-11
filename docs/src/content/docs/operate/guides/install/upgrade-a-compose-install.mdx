@@ -46,6 +46,16 @@ The three processes upgrade together, never one at a time, since each refuses to
 
    `stop` keeps the containers, the database, the storage and the `kourou` network a proxy joins, and `up` applies the new migrations before it starts the three processes on the new images.
 
+3. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do:
+
+   ```sh
+   kouadm operators link <name>
+   ```
+
+   `<name>` is the operator's profile name, and the command runs in the install's folder, on a machine holding that profile's `client.pem`.
+
+   A profile whose name breaks the [operator name rule](/operate/reference/client/conventions/#operator-names), such as `ops@corp`, cannot be registered: issue a new profile under a valid name with `kouadm operators add ... --no-link`, which needs the CA key, and register that one instead.
+
 </Steps>
 
 ## Next steps

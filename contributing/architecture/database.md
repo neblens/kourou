@@ -15,7 +15,7 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
 - `kourou_api` reads and writes the `api` tables, reads the migration history, and may run `admin.authenticate` and `admin.service_account_active` and nothing else in `admin`.
-- `kourou_admin` reads and writes the `admin` tables, and may run `api.used_storage` and `api.downloaded_bytes` and nothing else in `api`.
+- `kourou_admin` reads and writes the `admin` tables (the registered operators it can only add and revoke, never delete), and may run `api.used_storage` and `api.downloaded_bytes` and nothing else in `api`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.downloaded_bytes`, `admin.service_account_active` and `admin.download_limit` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
 
@@ -32,6 +32,8 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 - **`api.downloaded_bytes`**: the admin process and the devices API read an organization's downloaded bytes for a month.
 - **`api.download_file`**: the devices API finds a build's file from its organization, model, version and build, without reading any table.
 - **`api.add_downloaded_bytes`**: the devices API records the bytes it served for an organization and month.
+
+`admin.register_operator` is the one function that is not `SECURITY DEFINER`: it runs with the caller's rights, so only a database login that can insert into the operators table can register an operator, see [the admin API](security.md#the-admin-api). The API and devices roles have no access to operators at all.
 
 ## Migrations
 

@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Writes a Docker Compose install for one host into a new folder, with its settings, keys and certificates, and adds an operator profile that reaches it. It works offline, and writes nothing until every check passes.
+Writes a Docker Compose install for one host into a new folder, with its settings, keys and certificates, and adds an operator profile that reaches it, to register once the install runs. It works offline, and writes nothing until every check passes.
 
 ```sh
 kouadm compose init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>]
@@ -13,15 +13,15 @@ kouadm compose init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--adm
 
 ## Arguments
 
-| Argument or flag | Required | Description                                                                                                                                       |
-| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<dir>`          | yes      | The install's folder, created if missing, refused unless empty.                                                                                   |
-| `--ca`           | yes      | The folder holding `ca.pem` and `ca.key`, outside `<dir>`.                                                                                        |
-| `--with-ca`      | no       | Issue a new CA into `--ca` first, as [issue a CA](/operate/reference/client/certs/issue-a-ca/) does.                                              |
-| `--devices-url`  | no       | The public devices root that download links point at, `https://<host>[/<path>]` or `http://` to localhost, `http://localhost:3101` by default.    |
-| `--admin-host`   | no       | A DNS name or IP address on the admin server certificate, repeated for each one, `localhost` by default. The first one goes in the profile's URL. |
-| `--operator`     | no       | The name of the profile to add to `$KOUADM_HOME`, `admin` by default.                                                                             |
-| `--version`      | no       | The release tag the images use, `kouadm`'s own release by default.                                                                                |
+| Argument or flag | Required | Description                                                                                                                                                |
+| ---------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<dir>`          | yes      | The install's folder, created if missing, refused unless empty.                                                                                            |
+| `--ca`           | yes      | The folder holding `ca.pem` and `ca.key`, outside `<dir>`.                                                                                                 |
+| `--with-ca`      | no       | Issue a new CA into `--ca` first, as [issue a CA](/operate/reference/client/certs/issue-a-ca/) does.                                                       |
+| `--devices-url`  | no       | The public devices root that download links point at, `https://<host>[/<path>]` or `http://` to localhost, `http://localhost:3101` by default.             |
+| `--admin-host`   | no       | A DNS name or IP address on the admin server certificate, repeated for each one, `localhost` by default. The first one goes in the profile's URL.          |
+| `--operator`     | no       | The name of the profile to add to the home, `admin` by default, following the [operator name rule](/operate/reference/client/conventions/#operator-names). |
+| `--version`      | no       | The release tag the images use, `kouadm`'s own release by default.                                                                                         |
 
 ## Example
 
@@ -35,8 +35,11 @@ Next:
   cd kourou
   sudo chown -R 65532:65532 secrets storage
   docker compose up -d
+  kouadm operators link admin
   kouadm --profile admin organizations list
 ```
+
+When a home was set with `--home`, the last two lines carry `--home <absolute path>`.
 
 ## Output
 
@@ -49,7 +52,7 @@ The next steps on standard output, and these files in `<dir>`:
 | `secrets/`     | 0700 | The link key pair, the admin server certificate and key, and `ca.pem`, never the CA key.                                                                                                                   |
 | `storage/`     | 0700 | Empty, for the builds.                                                                                                                                                                                     |
 
-The profile is written as [issue an operator profile](/operate/reference/client/certs/issue-an-operator-profile/) does, with the URL `https://<first admin host>:3102`.
+The profile is written as [issue an operator profile](/operate/reference/client/operators/add-an-operator/) does, with the URL `https://<first admin host>:3102`, but not registered: the admin process refuses it until you run [`kouadm operators link`](/operate/reference/client/operators/link-an-operator/) from `<dir>`, after `docker compose up -d`.
 If a step fails after writing started, the folder is removed, and a CA created by `--with-ca` stays.
 
 ## Errors
@@ -59,7 +62,8 @@ If a step fails after writing started, the folder is removed, and a CA created b
 | `<dir> is not an empty directory`                                               | `<dir>` holds a file, or is a file.                                          |
 | `load the CA from <ca_dir>: ...`                                                | `--ca` holds no CA and `--with-ca` is absent.                                |
 | `--ca <ca_dir> is inside <dir>, keep the CA out of the project`                 | `--ca` is `<dir>` or inside it.                                              |
-| `<KOUADM_HOME>/<name> already exists, refusing to overwrite it`                 | A profile named as `--operator` exists, or `--with-ca` meets an existing CA. |
+| `invalid operator name: ..., not "<name>"`                                      | `--operator` breaks the operator name rule.                                  |
+| `<home>/<name> already exists, refusing to overwrite it`                        | A profile named as `--operator` exists, or `--with-ca` meets an existing CA. |
 | `--devices-url "<url>" is not https://<host>[/<path>], or http:// to localhost` | The devices URL breaks the rule above.                                       |
 | `--devices-url "<url>" holds a $, which Compose would read as a variable`       | The devices URL holds a `$`.                                                 |
 | `kouadm is not a release build, so pass --version ...`                          | This `kouadm` carries no release tag and `--version` is absent.              |

@@ -28,6 +28,7 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
      cd kourou
      sudo chown -R 65532:65532 secrets storage
      docker compose up -d
+     kouadm operators link admin
      kouadm --profile admin organizations list
    ```
 
@@ -56,7 +57,15 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
    Compose starts Postgres, applies the migrations, creates one database login per process, then starts the services API, the devices API and the admin process.
    `docker compose ps` then lists `postgres`, `api`, `devices` and `admin` as running.
 
-5. Check that both APIs answer:
+5. Register your `admin` profile as the install's first operator, since the admin process refuses every certificate not registered:
+
+   ```sh
+   kouadm operators link admin
+   ```
+
+   The command runs in the install's folder, and registers the profile's certificate in the database through the `postgres` service.
+
+6. Check that both APIs answer:
 
    ```sh
    curl -i http://localhost:3100/healthz
@@ -66,7 +75,7 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
    Each answers `HTTP/1.1 204 No Content`.
    If one does not, `docker compose logs api` or `docker compose logs devices` says why it refused to start.
 
-6. Check that your profile reaches the admin process, and keep the `default` organization's ID:
+7. Check that your profile reaches the admin process, and keep the `default` organization's ID:
 
    ```sh
    kouadm organizations list
@@ -80,7 +89,7 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
 
    Every install starts with this `default` organization.
 
-7. Create a service account in it, keeping its key, the last line of the output:
+8. Create a service account in it, keeping its key, the last line of the output:
 
    ```sh
    KOUROU_KEY=$(kouadm service-accounts create "$ORG_ID" quickstart | tail -n 1)
@@ -92,7 +101,7 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
 
    The warning goes to standard error, so only the table and the key go through the pipe.
 
-8. Call the services API with the key, as the teams calling Kourou will:
+9. Call the services API with the key, as the teams calling Kourou will:
 
    ```sh
    curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3100/v1/models \

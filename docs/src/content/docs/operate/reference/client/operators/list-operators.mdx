@@ -1,0 +1,48 @@
+---
+title: List operators
+description: List every operator of the install, revoked ones included.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Lists every operator of the install, with the fingerprint of its certificate and when it was registered and revoked, revoked ones included.
+
+```sh
+kouadm operators list
+```
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm operators list
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+operators, err := client.Operators(ctx)
+```
+
+</TabItem>
+</Tabs>
+
+## Output
+
+One row per operator, oldest first, or a JSON array with `--json`:
+
+| Column        | JSON field    | Description                                                        |
+| ------------- | ------------- | ------------------------------------------------------------------ |
+| `NAME`        | `name`        | The operator's name, also its profile's name.                      |
+| `FINGERPRINT` | `fingerprint` | The hex SHA-256 of its client certificate.                         |
+| `CREATED`     | `created_at`  | When it was registered, in UTC.                                    |
+| `REVOKED`     | `revoked_at`  | When it was revoked, in UTC, or `-` (`null`) while it has access. |
+
+## Errors
+
+Every error follows the [client conventions](/operate/reference/client/conventions/#errors).
