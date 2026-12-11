@@ -6,7 +6,7 @@ This page describes what a real Kourou install needs and how to run it: the serv
 
 An install needs one Postgres database (version 18 or later, for `uuidv7()`), one S3 bucket or one directory, a link key pair and the admin TLS certificates, and nothing else. Keeping the list that short is deliberate: a customer self-hosts Kourou in their own cloud, and every extra service is one more thing they must run and secure.
 
-- Small installs run on one Docker host with `cli/kouadm/cmd/compose.yaml`, which bundles Postgres and the `fs` driver, and which `kouadm compose init` embeds and writes with its secrets, so the file always matches the operator's `kouadm` release; larger installs are meant to run on Kubernetes through a Helm chart, see the [roadmap](../product/overview.md#roadmap).
+- Small installs run on one Docker host with `cli/kouadm/cmd/compose.yaml`, which bundles Postgres and the `fs` driver, and which `kouadm compose init` embeds and writes with its secrets and `kouadm compose update` rewrites on upgrade, so the file always matches the operator's `kouadm` release; larger installs are meant to run on Kubernetes through a Helm chart, see the [roadmap](../product/overview.md#roadmap).
 - The `fs` storage driver suits small single-host installs; the `API_STORAGE_DIR` directory must belong to the API's user, since the driver writes files readable by their owner only, see [storage](../architecture/overview.md#storage), and the devices process must be able to read it. The published images run as uid and gid 65532, so in them the directory must belong to that user.
 
 ## Images

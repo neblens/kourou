@@ -59,7 +59,8 @@ func composeCommand(s *session) *cobra.Command {
 	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to $KOUADM_HOME")
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	_ = command.MarkFlagRequired("ca")
-	return cmdline.Group("compose", "Write a Docker Compose project for one host, offline", command,
+	return cmdline.Group("compose", "Write or update a Docker Compose project for one host, offline", command,
+		updateCommand(s),
 		leaf(s, "file", "Print the Compose file of this kouadm's release", printComposeFile, cmdline.ExactArgs()),
 	)
 }
