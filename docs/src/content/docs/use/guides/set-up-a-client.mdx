@@ -30,6 +30,35 @@ Store it in your secret store, never in a script, a repository or your shell his
    <Tabs syncKey="client">
    <TabItem label="CLI">
 
+   1. Download the archive for your system and `SHA256SUMS` from the same entry of the [Kourou releases](https://github.com/neblens/kourou/releases):
+
+      ```txt
+      kourou_<tag>_<os>_<arch>.tar.gz
+      ```
+
+      `<tag>` is the release tag, such as `v1.2.0`, `<os>` is `linux` or `darwin`, and `<arch>` is `amd64` or `arm64`.
+
+   2. Check the archive against the checksums:
+
+      ```sh
+      sha256sum --ignore-missing -c SHA256SUMS
+      ```
+
+      On macOS, run `shasum -a 256 -c --ignore-missing SHA256SUMS` instead.
+      The command prints `OK` after the archive's name.
+
+   3. Unpack `kourou` and move it to a folder on your `PATH`:
+
+      ```sh
+      tar -xzf kourou_<tag>_<os>_<arch>.tar.gz kourou
+      ```
+
+      `kourou help` now starts with `Store models and their builds in a Kourou install through its API`.
+
+   The macOS binaries are not notarized, so Gatekeeper quarantines an archive downloaded with a browser: remove the mark with `xattr -d com.apple.quarantine kourou`, or download with `curl`, which does not set it.
+
+   Or install it with Go:
+
    ```sh
    go install github.com/neblens/kourou/cli/kourou@latest
    ```

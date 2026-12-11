@@ -12,7 +12,7 @@ You will apply the new version's migrations and restart all three processes on i
 
 ## Before you start
 
-- The new `api`, `devices` and `admin` binaries, all from the same version.
+- The new `api`, `devices` and `admin` binaries, or the three [images](/operate/guides/get-the-images/) at the new release tag, all from the same version.
 - The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/set-up-the-database/).
 - A window of downtime: clients and devices get no answer while the processes are stopped.
 
@@ -37,7 +37,9 @@ Each one refuses to start while the database holds a migration it does not know,
    No pending migration
    ```
 
-3. Start the new binaries of all three processes.
+   With the images, [run the admin image](/operate/guides/get-the-images/#apply-the-migrations) at the new release tag instead.
+
+3. Start the new binaries or images of all three processes.
 
 </Steps>
 
