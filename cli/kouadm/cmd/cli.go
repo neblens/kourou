@@ -2,13 +2,16 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/admin"
 	"github.com/neblens/kourou/core/domain/organization"
+	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
 const (
@@ -24,6 +27,7 @@ type session struct {
 	json    bool
 	month   string
 	limits  organization.Patch
+	grace   time.Duration
 	compose composeFlags
 	client  *admin.Client
 	stdout  io.Writer
@@ -40,11 +44,15 @@ func Run(ctx context.Context, args []string, home string, stdout, stderr io.Writ
 	return root.ExecuteContext(ctx)
 }
 
+var maxGrace = fmt.Sprintf("%dh", serviceaccount.MaxGrace/3600)
+
 func newRoot(s *session) *cobra.Command {
 	setLimits := leaf(s, "set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>]", "Set one or more of an organization's limits together, as bytes or a size such as 10GB", setLimits, cmdline.ExactArgs("org_id"))
 	setLimits.Flags().Func("file-size", "The build file size cap, or default for the install default", parseFileSize(&s.limits))
 	setLimits.Flags().Func("storage", "The storage limit, or unlimited", parseLimit(&s.limits.StorageLimit))
 	setLimits.Flags().Func("download", "The monthly download limit, or unlimited", parseLimit(&s.limits.DownloadLimit))
+	rotate := leaf(s, "rotate <org_id> <service_account_id> [--grace <duration>]", "Rotate a service account's key and print the new one, shown once; the old key works for the grace", rotateServiceAccountKey, cmdline.ExactArgs("org_id", "service_account_id"))
+	rotate.Flags().DurationVar(&s.grace, "grace", time.Duration(serviceaccount.DefaultGrace)*time.Second, "How long the old key keeps working, from 0 to "+maxGrace)
 	usage := leaf(s, "usage [<org_id>]", "Show the bytes downloaded in a month and the download limit, for one organization or every one", showUsage, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id")))
 	usage.Flags().StringVar(&s.month, "month", "", "The UTC month to show, as YYYY-MM, the current one if unset")
 	return cmdline.Root(app, "Manage a Kourou install's organizations and service accounts through its admin API", profilesHelp, &s.profile, &s.json,
@@ -57,9 +65,10 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "show [<org_id>]", "Show the limits of one organization or every one", showLimits, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id"))),
 			setLimits,
 		)),
-		online(s, cmdline.Group("service-accounts", "List, create and withdraw an organization's service accounts",
+		online(s, cmdline.Group("service-accounts", "List, create, rotate and withdraw an organization's service accounts",
 			leaf(s, "list <org_id>", "List an organization's service accounts", listServiceAccounts, cmdline.ExactArgs("org_id")),
 			leaf(s, "create <org_id> <name>", "Create a service account and print its key, shown once", createServiceAccount, cmdline.ExactArgs("org_id", "name")),
+			rotate,
 			leaf(s, "withdraw <org_id> <service_account_id>", "Withdraw a service account, refusing its key from then on", withdrawServiceAccount, cmdline.ExactArgs("org_id", "service_account_id")),
 		)),
 		cmdline.Group("profiles", "Pick the default profile",

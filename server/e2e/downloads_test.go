@@ -15,6 +15,7 @@ import (
 	"github.com/neblens/kourou/cli/kourou/cmd"
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
 func newSDK(t *testing.T, key string) *kourou.Client {
@@ -88,6 +89,25 @@ func TestSDKDownloadLinkDownloadsTheBuildWithAPlainGet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	status, body := get(t, link.URL)
+
+	if status != http.StatusOK || !bytes.Equal(body, archive) {
+		t.Fatalf("GET %s = %d with %d bytes, want 200 with the %d uploaded", link.URL, status, len(body), len(archive))
+	}
+}
+
+func TestDownloadLinkMintedBeforeAKeyRotationStillDownloadsAfterIt(t *testing.T) {
+	org := newTenant(t)
+	archive := newArchive()
+	m, v, stored := uploadBuild(t, newSDK(t, org.key), archive)
+	link, err := newSDK(t, org.key).DownloadLink(t.Context(), m.ID, v.ID, stored.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := serviceaccount.Rotate(t.Context(), testOwner.ServiceAccounts(), org.id, org.serviceAccountID, 0); err != nil {
+		t.Fatal(err)
+	}
+
 	status, body := get(t, link.URL)
 
 	if status != http.StatusOK || !bytes.Equal(body, archive) {

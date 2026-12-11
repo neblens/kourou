@@ -22,7 +22,7 @@ var (
 	organizationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED"}
 	usageHeader           = []string{"ID", "NAME", "MONTH", "DOWNLOADED", "DOWNLOAD", "LIMIT"}
 	limitsHeader          = []string{"ID", "NAME", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}
-	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN"}
+	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN", "OLD", "KEY", "UNTIL"}
 )
 
 type operator struct {
@@ -153,12 +153,12 @@ func TestOperatorManagesAnOrganizationAndItsServiceAccounts(t *testing.T) {
 	if !strings.HasPrefix(key, "kou_") {
 		t.Fatalf("key = %q, want a kou_ key", key)
 	}
-	wantEqual(t, created, map[string]any{"id": id, "name": "pipeline", "created_at": accountCreated, "withdrawn_at": nil, "key": key})
+	wantEqual(t, created, map[string]any{"id": id, "name": "pipeline", "created_at": accountCreated, "withdrawn_at": nil, "previous_key_expires_at": nil, "key": key})
 
 	listed := stdoutJSON[[]map[string]any](t, op.succeed(t, "--json", "service-accounts", "list", orgID))
-	wantEqual(t, listed, []map[string]any{{"id": id, "name": "pipeline", "created_at": accountCreated, "withdrawn_at": nil}})
+	wantEqual(t, listed, []map[string]any{{"id": id, "name": "pipeline", "created_at": accountCreated, "withdrawn_at": nil, "previous_key_expires_at": nil}})
 	rows := table(op.succeed(t, "service-accounts", "list", orgID).stdout)
-	wantEqual(t, rows, [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, accountCreated), "-"}})
+	wantEqual(t, rows, [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, accountCreated), "-", "-"}})
 
 	withdrawnOut := op.succeed(t, "service-accounts", "withdraw", orgID, id)
 	wantEqual(t, withdrawnOut, output{})
@@ -168,9 +168,9 @@ func TestOperatorManagesAnOrganizationAndItsServiceAccounts(t *testing.T) {
 		t.Fatalf("service accounts = %v, want the withdrawn one", listed)
 	}
 	withdrawn, _ := listed[0]["withdrawn_at"].(string)
-	wantEqual(t, listed, []map[string]any{{"id": id, "name": "pipeline", "created_at": accountCreated, "withdrawn_at": withdrawn}})
+	wantEqual(t, listed, []map[string]any{{"id": id, "name": "pipeline", "created_at": accountCreated, "withdrawn_at": withdrawn, "previous_key_expires_at": nil}})
 	rows = table(op.succeed(t, "service-accounts", "list", orgID).stdout)
-	wantEqual(t, rows, [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, accountCreated), tableTime(t, withdrawn)}})
+	wantEqual(t, rows, [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, accountCreated), tableTime(t, withdrawn), "-"}})
 }
 
 func TestOperatorSetsTheGivenLimitsTogetherAndKeepsTheOthers(t *testing.T) {
@@ -278,9 +278,71 @@ func TestServiceAccountCreatedAsATableEndsWithItsKeyAloneAndNotesItOnStderr(t *t
 	if !strings.HasPrefix(key, "kou_") {
 		t.Fatalf("last line = %q, want the kou_ key alone", key)
 	}
-	wantEqual(t, table(out.stdout), [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, created), "-"}, {key}})
+	wantEqual(t, table(out.stdout), [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, created), "-", "-"}, {key}})
 	if out.stderr == "" || strings.Contains(out.stderr, key) {
 		t.Fatalf("stderr = %q, want the shown-once note without the key", out.stderr)
+	}
+}
+
+func TestRotatedKeyIsPrintedOnceWithWhenTheOldKeyStops(t *testing.T) {
+	op := newOperator(t)
+	tests := []struct {
+		name       string
+		flags      []string
+		oldKeyLive bool
+	}{
+		{"default grace of an hour", nil, true},
+		{"no grace", []string{"--grace", "0"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			orgID := op.newOrganization(t)
+			id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "service-accounts", "create", orgID, "pipeline")))
+
+			out := op.succeed(t, append([]string{"service-accounts", "rotate", orgID, id}, tt.flags...)...)
+
+			listed := stdoutJSON[[]map[string]any](t, op.succeed(t, "--json", "service-accounts", "list", orgID))
+			until, _ := listed[0]["previous_key_expires_at"].(string)
+			oldKeyColumn, oldKeyNote := "-", "The old key is refused from now on."
+			if tt.oldKeyLive {
+				oldKeyColumn = tableTime(t, until)
+				oldKeyNote = "The old key works until " + oldKeyColumn + "."
+				parsed, _ := time.Parse(time.RFC3339Nano, until)
+				if left := time.Until(parsed).Round(time.Minute); left != time.Hour {
+					t.Fatalf("old key works for %s more, want about an hour", left)
+				}
+			}
+			rows := table(out.stdout)
+			key := rows[len(rows)-1][0]
+			if !strings.HasPrefix(key, "kou_") {
+				t.Fatalf("last line = %q, want the new kou_ key alone", key)
+			}
+			wantEqual(t, rows, [][]string{serviceAccountsHeader, {id, "pipeline", tableTime(t, created), "-", oldKeyColumn}, {key}})
+			wantEqual(t, out.stderr, "This key is shown once: store it now.\n"+oldKeyNote+"\n")
+		})
+	}
+}
+
+func TestGraceOutsideZeroToSevenDaysIsRefusedBeforeCallingTheServer(t *testing.T) {
+	op := newOperator(t)
+	for _, grace := range []string{"-1s", "169h"} {
+		out := runCLI(t, op.home, "service-accounts", "rotate", uuid.NewV7().String(), uuid.NewV7().String(), "--grace", grace)
+
+		if out.err == nil || out.err.Error() != "--grace must be from 0 to 168h" {
+			t.Fatalf("--grace %s: err = %v, want the range as a duration", grace, out.err)
+		}
+	}
+}
+
+func TestPartialSecondOfGraceIsRoundedUpNotDropped(t *testing.T) {
+	op := newOperator(t)
+	orgID := op.newOrganization(t)
+	id, _ := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "service-accounts", "create", orgID, "pipeline")))
+
+	rotated := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "service-accounts", "rotate", orgID, id, "--grace", "500ms"))
+
+	if rotated["previous_key_expires_at"] == nil {
+		t.Fatal("--grace 500ms refused the old key at once, want it to work for a second")
 	}
 }
 
@@ -353,12 +415,16 @@ func TestLibraryServiceAccountsCarryTheirOrganization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rotated, err := client.RotateServiceAccountKey(t.Context(), orgID, created.ID, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
 	listed, err := client.ServiceAccounts(t.Context(), orgID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	wantEqual(t, []string{created.OrganizationID, listed[0].OrganizationID}, []string{orgID, orgID})
+	wantEqual(t, []string{created.OrganizationID, rotated.OrganizationID, listed[0].OrganizationID}, []string{orgID, orgID, orgID})
 }
 
 func TestProfileFlagWinsOverABrokenDefault(t *testing.T) {

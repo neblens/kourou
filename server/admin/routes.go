@@ -2,6 +2,7 @@ package admin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -26,6 +27,7 @@ func newHandler(cfg Config, limits limits) http.Handler {
 	mux.Handle("POST /admin/organizations/{org_id}/service-accounts", rt.requireCert(rt.limits.write, rt.registerServiceAccount))
 	mux.Handle("GET /admin/organizations/{org_id}/service-accounts", rt.requireCert(rt.limits.read, rt.listServiceAccounts))
 	mux.Handle("DELETE /admin/organizations/{org_id}/service-accounts/{service_account_id}", rt.requireCert(rt.limits.write, rt.withdrawServiceAccount))
+	mux.Handle("POST /admin/organizations/{org_id}/service-accounts/{service_account_id}/key", rt.requireCert(rt.limits.write, rt.rotateServiceAccountKey))
 	return web.Observe(web.Telemetry{Logs: cfg.Logs, Traces: cfg.Traces}, mux)
 }
 
@@ -107,6 +109,30 @@ func (a routes) withdrawServiceAccount(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+type rotateRequest struct {
+	Grace int64 `json:"grace"`
+}
+
+func (a routes) rotateServiceAccountKey(w http.ResponseWriter, r *http.Request) error {
+	req := rotateRequest{Grace: serviceaccount.DefaultGrace}
+	if err := web.DecodeJSON(w, r, &req); err != nil && !errors.Is(err, web.ErrEmptyBody) {
+		return err
+	}
+	if err := serviceaccount.CheckRotation(r.PathValue("service_account_id"), req.Grace); err != nil {
+		return err
+	}
+	o, err := organization.Find(r.Context(), a.Organizations, r.PathValue("org_id"))
+	if err != nil {
+		return err
+	}
+	s, key, err := serviceaccount.Rotate(r.Context(), a.ServiceAccounts, o.ID, r.PathValue("service_account_id"), req.Grace)
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, r, http.StatusOK, serviceaccount.Registered{ServiceAccount: s, Key: key})
 	return nil
 }
 

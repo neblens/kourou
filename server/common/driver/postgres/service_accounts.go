@@ -12,7 +12,7 @@ import (
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
-const serviceAccountColumns = "id, organization_id, name, created_at, withdrawn_at"
+const serviceAccountColumns = "id, organization_id, name, created_at, withdrawn_at, CASE WHEN withdrawn_at IS NULL AND previous_key_expires_at > now() THEN previous_key_expires_at END"
 
 type serviceAccounts struct {
 	pool *pgxpool.Pool
@@ -51,6 +51,21 @@ func (r serviceAccounts) Withdraw(ctx context.Context, organizationID, id string
 		return serviceaccount.ErrNotFound
 	}
 	return nil
+}
+
+func (r serviceAccounts) Rotate(ctx context.Context, organizationID, id string, keyHash []byte, graceSeconds int64) (serviceaccount.ServiceAccount, error) {
+	rows, err := r.pool.Query(ctx, "UPDATE service_accounts SET previous_key_hash = key_hash, previous_key_expires_at = now() + $4 * interval '1 second', key_hash = $3 WHERE id = $1 AND organization_id = $2 AND withdrawn_at IS NULL RETURNING "+serviceAccountColumns, id, organizationID, keyHash, graceSeconds)
+	if err != nil {
+		return serviceaccount.ServiceAccount{}, fmt.Errorf("rotate service account %s: %w", id, err)
+	}
+	s, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[serviceaccount.ServiceAccount])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return serviceaccount.ServiceAccount{}, serviceaccount.ErrNotFound
+	}
+	if err != nil {
+		return serviceaccount.ServiceAccount{}, fmt.Errorf("rotate service account %s: %w", id, err)
+	}
+	return s, nil
 }
 
 func (r serviceAccounts) ActiveByKeyHash(ctx context.Context, keyHash []byte) (serviceaccount.Authenticated, error) {

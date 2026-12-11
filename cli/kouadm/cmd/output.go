@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/core/domain/organization"
@@ -11,6 +13,21 @@ import (
 
 func (s session) show(value any, table func() error) error {
 	return cmdline.Show(s.stdout, s.json, value, table)
+}
+
+func (s session) showKey(r serviceaccount.Registered, notes ...string) error {
+	return s.show(r, func() error {
+		if err := writeServiceAccounts(s.stdout, r.ServiceAccount); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(s.stdout, r.Key); err != nil {
+			return err
+		}
+		for _, note := range append([]string{"This key is shown once: store it now."}, notes...) {
+			_, _ = fmt.Fprintln(s.stderr, note)
+		}
+		return nil
+	})
 }
 
 func writeOrganizations(w io.Writer, list ...organization.Organization) error {
@@ -45,13 +62,16 @@ func writeUsage(w io.Writer, list ...organization.Usage) error {
 }
 
 func writeServiceAccounts(w io.Writer, list ...serviceaccount.ServiceAccount) error {
-	rows := []string{"ID\tNAME\tCREATED\tWITHDRAWN"}
+	rows := []string{"ID\tNAME\tCREATED\tWITHDRAWN\tOLD KEY UNTIL"}
 	for _, s := range list {
-		withdrawn := "-"
-		if s.WithdrawnAt != nil {
-			withdrawn = cmdline.Timestamp(*s.WithdrawnAt)
-		}
-		rows = append(rows, strings.Join([]string{s.ID, s.Name, cmdline.Timestamp(s.CreatedAt), withdrawn}, "\t"))
+		rows = append(rows, strings.Join([]string{s.ID, s.Name, cmdline.Timestamp(s.CreatedAt), optionalTimestamp(s.WithdrawnAt), optionalTimestamp(s.PreviousKeyExpiresAt)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
+}
+
+func optionalTimestamp(t *time.Time) string {
+	if t == nil {
+		return "-"
+	}
+	return cmdline.Timestamp(*t)
 }

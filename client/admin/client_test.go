@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/organization"
@@ -37,6 +38,14 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 		}},
 		{"withdraw service account", func(ctx context.Context, id string) error {
 			return client.WithdrawServiceAccount(ctx, "0190a7f4-0000-7000-8000-000000000000", id)
+		}},
+		{"rotate from organization", func(ctx context.Context, id string) error {
+			_, err := client.RotateServiceAccountKey(ctx, id, "0190a7f4-0000-7000-8000-000000000000", time.Hour)
+			return err
+		}},
+		{"rotate service account", func(ctx context.Context, id string) error {
+			_, err := client.RotateServiceAccountKey(ctx, "0190a7f4-0000-7000-8000-000000000000", id, time.Hour)
+			return err
 		}},
 	}
 	var sent []string

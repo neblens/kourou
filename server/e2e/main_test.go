@@ -253,8 +253,9 @@ func runKouadm(t *testing.T, home string, args ...string) []byte {
 }
 
 type tenant struct {
-	id  string
-	key string
+	id               string
+	serviceAccountID string
+	key              string
 }
 
 func newTenant(t *testing.T) tenant {
@@ -264,11 +265,11 @@ func newTenant(t *testing.T) tenant {
 		t.Fatal(err)
 	}
 	s3test.CleanupOrganization(t, org.ID)
-	_, key, err := serviceaccount.Register(t.Context(), testOwner.ServiceAccounts(), org.ID, "pipeline")
+	s, key, err := serviceaccount.Register(t.Context(), testOwner.ServiceAccounts(), org.ID, "pipeline")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tenant{id: org.ID, key: key}
+	return tenant{id: org.ID, serviceAccountID: s.ID, key: key}
 }
 
 func newArchive() []byte {

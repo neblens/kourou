@@ -3,6 +3,10 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"time"
+
+	"github.com/neblens/kourou/cli/internal/cmdline"
+	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
 func listOrganizations(ctx context.Context, s session, _ []string) error {
@@ -49,16 +53,22 @@ func createServiceAccount(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	return s.show(created, func() error {
-		if err := writeServiceAccounts(s.stdout, created.ServiceAccount); err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintln(s.stdout, created.Key); err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintln(s.stderr, "This key is shown once: store it now.")
-		return nil
-	})
+	return s.showKey(created)
+}
+
+func rotateServiceAccountKey(ctx context.Context, s session, args []string) error {
+	if s.grace < 0 || s.grace > time.Duration(serviceaccount.MaxGrace)*time.Second {
+		return fmt.Errorf("--grace must be from 0 to %s", maxGrace)
+	}
+	rotated, err := s.client.RotateServiceAccountKey(ctx, args[0], args[1], s.grace)
+	if err != nil {
+		return err
+	}
+	note := "The old key is refused from now on."
+	if rotated.PreviousKeyExpiresAt != nil {
+		note = "The old key works until " + cmdline.Timestamp(*rotated.PreviousKeyExpiresAt) + "."
+	}
+	return s.showKey(rotated, note)
 }
 
 func withdrawServiceAccount(ctx context.Context, s session, args []string) error {
