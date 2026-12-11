@@ -1,0 +1,183 @@
+---
+title: Receive build notifications
+description: Subscribe an https endpoint to every stored build, verify each delivery's signature, and drop duplicates.
+sidebar:
+  order: 4
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+This guide is for developers whose platform must react when a build is stored, for example to roll it out to a fleet.
+By the end, Kourou posts a signed event to your endpoint for every build stored in your organisation, and your endpoint accepts only genuine ones.
+
+## Before you start
+
+- A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
+- An `https` endpoint with a publicly trusted certificate, reachable from your Kourou install, that answers within the [delivery timeout](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
+
+A subscription is an `https` URL that Kourou calls once for each build stored in your organisation, see [build stored event](/use/reference/api/subscriptions/build-stored-event/).
+
+## Subscribe and verify
+
+<Steps>
+
+1. Subscribe your endpoint.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou subscriptions create https://fleet.example.com/hooks/kourou
+   ```
+
+   ```
+   ID                                    URL                                     SECRET    CREATED
+   01a264b7-9d8c-7df6-8870-725783718f55  https://fleet.example.com/hooks/kourou  <secret>  2026-12-11T10:48:04Z
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   sub, err := client.CreateSubscription(ctx, "https://fleet.example.com/hooks/kourou")
+   if err != nil {
+   	log.Fatal(err)
+   }
+   fmt.Println(sub.ID, sub.Secret)
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s -X POST "$KOUROU_URL/v1/subscriptions" \
+     -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
+     -d '{"url":"https://fleet.example.com/hooks/kourou"}'
+   ```
+
+   ```json
+   {
+   	"id": "01a264b7-9da8-726d-8dcc-27ddb7b8ea5a",
+   	"url": "https://fleet.example.com/hooks/kourou",
+   	"secret": "<secret>",
+   	"created_at": "2026-12-11T10:48:04.775928Z"
+   }
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   `<secret>` stands for the 64-character signing secret Kourou returns.
+
+   :::caution
+   Kourou shows the secret once, in this answer.
+   Store it in your endpoint's secret store: a lost secret means deleting the subscription and creating a new one.
+   :::
+
+2. Verify the signature of every delivery.
+
+   Each delivery is a `POST` with a JSON body and two headers:
+
+   ```http
+   POST /hooks/kourou
+   Content-Type: application/json
+   Kourou-Event-Id: 01a264c0-1d4a-7019-957e-d1c8e749186e
+   Kourou-Signature: t=1796986826,v1=5f0c...
+   ```
+
+   `v1` is the hex HMAC-SHA256 of `<t>.<raw body>`, keyed with the secret exactly as Kourou returned it.
+   Recompute it over the raw bytes you received, before parsing them, compare it in constant time, and refuse a `t` too far from your clock:
+
+   ```go
+   package main
+
+   import (
+   	"crypto/hmac"
+   	"crypto/sha256"
+   	"encoding/hex"
+   	"io"
+   	"log"
+   	"net/http"
+   	"os"
+   	"strconv"
+   	"strings"
+   	"time"
+   )
+
+   const maxSkew = 5 * time.Minute
+
+   func verify(secret, header string, body []byte, now time.Time) bool {
+   	var stamp, sig string
+   	for part := range strings.SplitSeq(header, ",") {
+   		k, v, _ := strings.Cut(part, "=")
+   		switch k {
+   		case "t":
+   			stamp = v
+   		case "v1":
+   			sig = v
+   		}
+   	}
+   	t, err := strconv.ParseInt(stamp, 10, 64)
+   	if err != nil || now.Sub(time.Unix(t, 0)).Abs() > maxSkew {
+   		return false
+   	}
+   	got, err := hex.DecodeString(sig)
+   	if err != nil {
+   		return false
+   	}
+   	mac := hmac.New(sha256.New, []byte(secret))
+   	mac.Write([]byte(stamp + "."))
+   	mac.Write(body)
+   	return hmac.Equal(got, mac.Sum(nil))
+   }
+
+   func main() {
+   	secret := os.Getenv("KOUROU_WEBHOOK_SECRET")
+   	http.HandleFunc("POST /hooks/kourou", func(w http.ResponseWriter, r *http.Request) {
+   		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+   		if err != nil || !verify(secret, r.Header.Get("Kourou-Signature"), body, time.Now()) {
+   			http.Error(w, "bad signature", http.StatusUnauthorized)
+   			return
+   		}
+   		log.Printf("event %s: %s", r.Header.Get("Kourou-Event-Id"), body)
+   		w.WriteHeader(http.StatusNoContent)
+   	})
+   	log.Fatal(http.ListenAndServe(":8099", nil))
+   }
+   ```
+
+   Serve it behind your `https` front end.
+
+3. Answer fast, then process.
+
+   Answer any `2xx` quickly, and do the slow work, such as minting links for your fleet, after answering.
+   Any other answer, a redirect included, counts as a failure, and Kourou retries it, see the [delivery rules](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
+
+4. Drop duplicates by event ID.
+
+   Kourou delivers each event at least once, so the same event can arrive twice.
+   Keep the `Kourou-Event-Id` values you processed, and answer `2xx` without acting on one you have seen.
+
+</Steps>
+
+## What an event tells you
+
+A `build.stored` event names the model, the version and the build, with its runtime, quantization, size and SHA-256, so you can mint a link without another call, see [Send a build to a device](/use/guides/send-a-build-to-a-device/).
+It also carries the model's storage and its tags' usage and limits, so you can track storage without polling.
+The full event body is in [build stored event](/use/reference/api/subscriptions/build-stored-event/).
+
+## Manage subscriptions
+
+[List your subscriptions](/use/reference/api/subscriptions/list-subscriptions/) to find one, and [delete a subscription](/use/reference/api/subscriptions/delete-a-subscription/) to stop its deliveries.
+
+## If deliveries do not arrive
+
+- Kourou refuses an endpoint on a private or loopback address unless your operator allows its range.
+- A certificate that is self-signed or from a private authority fails every delivery.
+- An endpoint that keeps failing piles up pending deliveries, and past a cap it receives no new events until they drain, see the [delivery rules](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
+
+## Next steps
+
+- [Send a build to a device](/use/guides/send-a-build-to-a-device/): mint links for the build an event names.
+- [Build stored event](/use/reference/api/subscriptions/build-stored-event/): the event body and every delivery rule.
+- [Track storage with tags](/use/guides/track-storage-with-tags/): group models by project or customer.

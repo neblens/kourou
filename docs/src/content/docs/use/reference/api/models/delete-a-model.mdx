@@ -1,0 +1,68 @@
+---
+title: Delete a model
+description: Delete a model with its versions, builds, unfinished uploads and tags.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Deletes a [model](/use/overview/#concepts) with its versions, builds, unfinished uploads and tags, at once and for good.
+
+```http
+DELETE /v1/models/<model_id>
+```
+
+## Request
+
+| Field      | Type   | Required | Description         |
+| ---------- | ------ | -------- | ------------------- |
+| `model_id` | path   | yes      | The model's ID.     |
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou models delete <model_id>
+```
+
+It prints nothing on success.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.DeleteModel(ctx, modelID)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X DELETE "$KOUROU_URL/v1/models/<model_id>" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`204 No Content`, with no body.
+
+- The model, its versions and builds disappear from every route at once, and their space counts toward no limit from then on.
+- Their files leave the storage in the background.
+- An upload in progress for the model answers `404` from its next chunk.
+- The name is free again, and a model registered with it gets a new ID, with no versions or tags.
+
+## Errors
+
+| Status | When                                                                     |
+| ------ | ------------------------------------------------------------------------ |
+| `404`  | No model of your organisation has this ID, or it was already deleted.    |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

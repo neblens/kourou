@@ -1,0 +1,271 @@
+---
+title: Quickstart
+description: Store a model, upload its first build and download it the way a device does, in about ten minutes.
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+This tutorial is for developers who will call Kourou from a training pipeline or a fleet platform.
+By the end, you will have registered a model, uploaded a build of its first version, and downloaded that build with a signed link and no key, as a device does.
+
+## Before you start
+
+- The URL of your install's services API and a service account key, both from your operator.
+- Go 1.27 or later for the `kourou` CLI or the Go SDK, or `curl` and [jq](https://jqlang.org/).
+- Any file to stand in for a build, such as `defect-detector.onnx`: Kourou never opens it, so its format does not matter.
+
+The examples read the URL and the key from two environment variables, so no secret lands in your shell history:
+
+```sh
+export KOUROU_URL=https://kourou.example.com
+read -rs KOUROU_KEY && export KOUROU_KEY
+```
+
+## Store your first build
+
+<Steps>
+
+1. Connect to your install.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   Install the `kourou` CLI with Go, then add a profile:
+
+   ```sh
+   go install github.com/neblens/kourou/cli/kourou@latest
+   printf '%s' "$KOUROU_KEY" | kourou profiles add prod "$KOUROU_URL"
+   kourou profiles use prod
+   ```
+
+   The CLI stores the key in a profile, and every later command uses that profile.
+
+   </TabItem>
+   <TabItem label="Go">
+
+   The Go SDK is the package `github.com/neblens/kourou/client/kourou`, in the [Kourou repository](https://github.com/neblens/kourou).
+   Add it to your module:
+
+   ```sh
+   go get github.com/neblens/kourou/client
+   ```
+
+   Then import `github.com/neblens/kourou/client/kourou`, and `github.com/neblens/kourou/core/domain/model` for the types it returns, and create a client:
+
+   ```go
+   client, err := kourou.New(kourou.Config{
+   	URL: os.Getenv("KOUROU_URL"),
+   	Key: os.Getenv("KOUROU_KEY"),
+   })
+   if err != nil {
+   	log.Fatal(err)
+   }
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -sf "$KOUROU_URL/healthz" && echo reachable
+   ```
+
+   Every later request sends the key as `Authorization: Bearer $KOUROU_KEY`.
+
+   </TabItem>
+   </Tabs>
+
+2. Register a model, declaring the builds it accepts: here `onnxruntime` in `fp32` or `int8`, and `litert` in `int8`.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou models create "Defect detector" --build onnxruntime:fp32,int8 --build litert:int8
+   ```
+
+   ```txt
+   ID                                    NAME             CREATED               BUILDS                             TAGS
+   01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  2026-12-11T10:45:03Z  onnxruntime:fp32,int8;litert:int8  -
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   m, err := client.CreateModel(ctx, "Defect detector", []model.DeclaredBuild{
+   	{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}},
+   	{Runtime: "litert", Quantizations: []string{"int8"}},
+   })
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   MODEL=$(curl -sf -X POST "$KOUROU_URL/v1/models" \
+     -H "Authorization: Bearer $KOUROU_KEY" \
+     -d '{"name": "Defect detector", "builds": [
+           {"runtime": "onnxruntime", "quantizations": ["fp32", "int8"]},
+           {"runtime": "litert", "quantizations": ["int8"]}]}' | jq -r .id)
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   Copy the model's ID: the next steps call it `<model_id>`.
+   The declaration never changes, so a pipeline can never upload a build nobody planned for.
+
+3. Create the model's first version.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou versions create <model_id> 1.0.0
+   ```
+
+   ```txt
+   ID                                    NAME   CREATED
+   01a264b4-e8c5-77e3-a46d-b4d006badde2  1.0.0  2026-12-11T10:45:07Z
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   v, err := client.CreateVersion(ctx, m.ID, "1.0.0")
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   VERSION=$(curl -sf -X POST "$KOUROU_URL/v1/models/$MODEL/versions" \
+     -H "Authorization: Bearer $KOUROU_KEY" \
+     -d '{"name": "1.0.0"}' | jq -r .id)
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   The next steps call its ID `<version_id>`.
+
+4. Upload your file as the version's `onnxruntime` `int8` build.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou builds upload <model_id> <version_id> onnxruntime defect-detector.onnx --quantization int8
+   ```
+
+   ```txt
+   ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED
+   01a264b4-e8fd-78d9-80cb-cce45665fd38  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T10:45:07Z
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   f, err := os.Open("defect-detector.onnx")
+   if err != nil {
+   	log.Fatal(err)
+   }
+   defer f.Close()
+   info, err := f.Stat()
+   if err != nil {
+   	log.Fatal(err)
+   }
+   b, err := client.UploadBuild(ctx, m.ID, v.ID,
+   	kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, f, info.Size())
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   Declare the file's size and SHA-256, then send it to the signed link Kourou answers with:
+
+   ```sh
+   SIZE=$(wc -c < defect-detector.onnx)
+   SHA=$(sha256sum defect-detector.onnx | cut -d' ' -f1)
+   curl -sf -X POST "$KOUROU_URL/v1/models/$MODEL/versions/$VERSION/builds" \
+     -H "Authorization: Bearer $KOUROU_KEY" \
+     -d "{\"runtime\": \"onnxruntime\", \"quantization\": \"int8\", \"sha256\": \"$SHA\", \"size\": $SIZE}" > upload.json
+   BUILD=$(jq -r .id upload.json)
+   curl -sf -X PUT "$KOUROU_URL$(jq -r .url upload.json)" \
+     -H "Content-Range: bytes 0-$((SIZE - 1))/$SIZE" \
+     --data-binary @defect-detector.onnx
+   ```
+
+   ```json
+   {"id":"01a264b4-e8fd-78d9-80cb-cce45665fd38","runtime":"onnxruntime","quantization":"int8","size":3000000,"sha256":"def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d","created_at":"2026-12-11T10:45:07.738331Z"}
+   ```
+
+   A file under 5 MiB goes in one chunk; [upload a build](/use/guides/upload-a-build/) sends a larger one in several.
+
+   </TabItem>
+   </Tabs>
+
+   Kourou checks the SHA-256 before storing the build, and refuses the file if a byte differs.
+   The next step calls the build's ID `<build_id>`.
+
+5. Mint a download link that works for 15 minutes.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou builds link <model_id> <version_id> <build_id> --lifetime 15m
+   ```
+
+   ```txt
+   URL                                                                     EXPIRES
+   https://kourou.example.com/devices/v1/models/.../file?...&signature=...  2026-12-11T11:00:26Z
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   link, err := client.DownloadLink(ctx, m.ID, v.ID, b.ID, 15*time.Minute)
+   fmt.Println(link.URL)
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -sf -X POST "$KOUROU_URL/v1/models/$MODEL/versions/$VERSION/builds/$BUILD/links" \
+     -H "Authorization: Bearer $KOUROU_KEY" \
+     -d '{"lifetime": 900}' | jq -r .url
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   The link opens this one build on the devices API, and carries its own signature instead of a key.
+
+6. Download the build as a device would, with the link and nothing else:
+
+   ```sh
+   curl -sf -C - -o build.onnx '<link>'
+   sha256sum build.onnx
+   ```
+
+   ```txt
+   def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  build.onnx
+   ```
+
+   `<link>` is the URL from the previous step, in single quotes since it holds `&`.
+   If the connection drops, run the same command again: `-C -` resumes from the bytes already received.
+
+</Steps>
+
+You stored a model, a version and a build, and a keyless client downloaded it through a link that stops working in 15 minutes.
+
+## Next steps
+
+- [Upload a build](/use/guides/upload-a-build/) of any size, and resume one that was cut.
+- [Send a build to a device](/use/guides/send-a-build-to-a-device/), and verify what it received.
+- [Receive build notifications](/use/guides/receive-build-notifications/), so your fleet platform learns of each new build.

@@ -1,0 +1,162 @@
+---
+title: Track storage with tags
+description: Tag models by project or customer, cap the storage a tag may use, and read how much each tag and your organisation use.
+sidebar:
+  order: 5
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+This guide is for developers who share one organisation across projects or customers and need to know, or cap, what each one stores.
+By the end, your models carry a tag, the tag has a storage limit, and you can read the storage each tag and your organisation use.
+
+## Before you start
+
+- A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
+- At least one model, see [Upload a build](/use/guides/upload-a-build/).
+
+A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value can carry its own storage limit.
+
+## Tag and limit models
+
+<Steps>
+
+1. Tag a model.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou tags set <model_id> project acme
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   if err := client.SetTag(ctx, modelID, "project", "acme"); err != nil {
+   	log.Fatal(err)
+   }
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s -X PUT "$KOUROU_URL/v1/models/<model_id>/tags/project" \
+     -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
+     -d '{"value":"acme"}'
+   ```
+
+   Kourou answers `204`.
+
+   </TabItem>
+   </Tabs>
+
+   `<model_id>` is the model to tag.
+   A model holds one value per key, so setting `project` again replaces its value.
+   A key is lowercase letters, digits, `.`, `_` and `-`, starting with a letter or a digit.
+
+2. List the models carrying the tag.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou models list --tag project=acme
+   ```
+
+   ```
+   ID                                    NAME             CREATED               BUILDS                             TAGS
+   01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  2026-12-11T10:45:03Z  onnxruntime:fp32,int8;litert:int8  project=acme
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   acme := model.Tag{Key: "project", Value: "acme"}
+   models, err := client.Models(ctx, &acme)
+   if err != nil {
+   	log.Fatal(err)
+   }
+   fmt.Println(len(models), "models tagged project=acme")
+   ```
+
+   ```
+   1 models tagged project=acme
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s "$KOUROU_URL/v1/models?tag=project=acme" \
+     -H "Authorization: Bearer $KOUROU_KEY" | jq -r '.[].name'
+   ```
+
+   ```
+   Defect detector
+   ```
+
+   </TabItem>
+   </Tabs>
+
+3. Set the tag's storage limit.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou tags set-limit project acme 10GiB
+   ```
+
+   The size is bytes or a unit such as `10GB` (10<sup>10</sup> bytes) or `10GiB` (10 × 2<sup>30</sup> bytes), and `unlimited` lifts the limit.
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   if err := client.SetTagLimit(ctx, acme, 10<<30); err != nil {
+   	log.Fatal(err)
+   }
+   ```
+
+   The limit is in bytes, and `-1` lifts it.
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s -X PUT "$KOUROU_URL/v1/tags/project/acme/storage-limit" \
+     -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
+     -d '{"storage_limit":10737418240}'
+   ```
+
+   The limit is in bytes, and `-1` lifts it.
+   Kourou answers `204`.
+
+   </TabItem>
+   </Tabs>
+
+   From then on, Kourou refuses an upload to a model with that tag when its declared size would pass the limit, before any byte is sent:
+
+   ```
+   not enough storage: tag project=acme has a storage limit of 4000000 bytes, 1000000 left
+   ```
+
+</Steps>
+
+## Read storage
+
+Storage counts every stored build and every unfinished upload at its declared size.
+Read it [per value of a tag key](/use/reference/api/storage/get-tag-key-storage/), [per model carrying one tag](/use/reference/api/storage/get-tag-storage/) or [for your whole organisation](/use/reference/api/storage/get-organisation-storage/).
+
+## Remove a tag
+
+[Remove a tag](/use/reference/api/tags/remove-a-tag/) from a model once it no longer belongs to that project or customer: the tag's storage limit stays set for the next model you tag with that value.
+
+## Next steps
+
+- [Receive build notifications](/use/guides/receive-build-notifications/): each event carries the tags' usage.
+- [Set a tag storage limit](/use/reference/api/storage/set-a-tag-storage-limit/): the route behind `kourou tags set-limit`.

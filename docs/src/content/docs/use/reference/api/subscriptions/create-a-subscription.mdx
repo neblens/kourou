@@ -1,0 +1,85 @@
+---
+title: Create a subscription
+description: Subscribe an https URL to a signed notification for every build stored in your organisation.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Subscribes an `https` URL to a [build stored event](/use/reference/api/subscriptions/build-stored-event/), sent each time a build is stored in your organisation, and returns the secret that signs every delivery.
+
+```http
+POST /v1/subscriptions
+```
+
+## Request
+
+| Field | Type   | Required | Description                                                                        |
+| ----- | ------ | -------- | ---------------------------------------------------------------------------------- |
+| `url` | string | yes      | An absolute `https` URL with no credentials in it, of at most 2,048 characters. |
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou subscriptions create https://fleet.example.com/kourou/events
+```
+
+```txt
+ID                                    URL                                      SECRET    CREATED
+01a264cb-c0b8-7c56-89b3-b3e461b65e8c  https://fleet.example.com/kourou/events  <secret>  2026-12-11T11:10:04Z
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+sub, err := client.CreateSubscription(ctx, "https://fleet.example.com/kourou/events")
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X POST "$KOUROU_URL/v1/subscriptions" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{"url": "https://fleet.example.com/kourou/events"}'
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`201 Created` with the subscription and its secret:
+
+```json
+{
+  "id": "01a264bd-96f1-7475-9f3f-986d495edf70",
+  "url": "https://fleet.example.com/kourou/events",
+  "secret": "<64 hex characters>",
+  "created_at": "2026-12-11T10:54:36.273107Z"
+}
+```
+
+| Field        | Type   | Description                                                                  |
+| ------------ | ------ | ---------------------------------------------------------------------------- |
+| `id`         | string | The subscription's ID, which [delete a subscription](/use/reference/api/subscriptions/delete-a-subscription/) uses. |
+| `url`        | string | The URL as sent.                                                             |
+| `secret`     | string | The key that signs every delivery, returned only in this response.          |
+| `created_at` | string | When the subscription was created, in RFC 3339.                              |
+
+:::caution
+Store `secret` now: Kourou never shows it again, and the only way to get a new one is to delete the subscription and create it again.
+:::
+
+## Errors
+
+| Status | When                                                                                     |
+| ------ | ---------------------------------------------------------------------------------------- |
+| `400`  | The URL breaks the rule above, or your organisation already has 10 subscriptions. |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

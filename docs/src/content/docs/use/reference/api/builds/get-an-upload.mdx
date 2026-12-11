@@ -1,0 +1,99 @@
+---
+title: Get an upload
+description: Read how far an upload got and get a fresh link, to resume it from the last byte received.
+sidebar:
+  order: 3
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Answers how many bytes of a [build](/use/overview/#concepts) upload Kourou holds, with a fresh signed link, so you resume from there after a cut connection or an expired link.
+
+```http
+GET /v1/models/<model_id>/versions/<version_id>/builds/<build_id>/upload
+```
+
+## Request
+
+| Path parameter | Description                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| `<model_id>`   | The model's ID, `$MODEL_ID` in the curl example.                                                     |
+| `<version_id>` | The version's ID, `$VERSION_ID` in the curl example.                                                 |
+| `<build_id>`   | The build's ID, from [starting the upload](/use/reference/api/builds/start-an-upload/), `$BUILD_ID` in the curl example. |
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou builds status <model_id> <version_id> <build_id>
+```
+
+```txt
+ID                                    STATE   RECEIVED  SIZE     EXPIRES
+01a264cb-9b64-7172-abbb-2e25586353c9  stored  2.9 MiB   2.9 MiB  2026-12-12T11:09:54Z
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+status, err := client.UploadState(ctx, modelID, versionID, buildID)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(status.State, status.Received, "of", status.Size)
+
+// ResumeUpload asks the same question, then sends only the missing bytes.
+b, err := client.ResumeUpload(ctx, modelID, versionID, buildID, f, info.Size())
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds/$BUILD_ID/upload" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the upload's state:
+
+```json
+{
+  "id": "01a264bd-4e38-7c92-bf7a-c8d55be88f2e",
+  "state": "uploading",
+  "upload_expires_at": "2026-12-12T10:54:17Z",
+  "size": 12582912,
+  "received": 6291456,
+  "url": "/v1/models/01a264b4-d9c2-7915-a14d-a916e11471d5/versions/01a264bd-4df2-711b-97ab-c3899c16ca0b/builds/01a264bd-4e38-7c92-bf7a-c8d55be88f2e/file?account=01a264b4-c437-70f6-a210-bfd6f9cf6910&expires=1796990063&org=01a26164-0f3a-79e0-b2a9-cf4a8da87f82&signature=...",
+  "expires_at": "2026-12-11T11:54:23Z"
+}
+```
+
+| Field               | Type    | Description                                                                                   |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `id`                | string  | The build's ID.                                                                               |
+| `state`             | string  | `uploading`, or `stored` once the SHA-256 matched.                                            |
+| `upload_expires_at` | string  | When the upload stops being resumable, in RFC 3339.                                           |
+| `size`              | integer | The size you declared, in bytes.                                                              |
+| `received`          | integer | The bytes Kourou holds: [send the next chunk](/use/reference/api/builds/send-a-chunk/) from this byte. |
+| `url`               | string  | A fresh signed upload link, relative to the services API.                                     |
+| `expires_at`        | string  | When that link stops working, 1 hour from now, in RFC 3339.                                   |
+
+If every byte arrived but the last chunk answered `500`, this request stores the build and answers `stored`, without you sending the bytes again.
+
+## Errors
+
+| Status | When                                                              |
+| ------ | ----------------------------------------------------------------- |
+| `410`  | The upload was cancelled or its lifetime ended: start a new one.  |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

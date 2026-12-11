@@ -1,0 +1,44 @@
+---
+import Default from "@astrojs/starlight/components/SocialIcons.astro";
+
+// The only switch between the two trees, see src/routeData.ts.
+const trees = [
+	{ label: "Use", href: "/use/overview/" },
+	{ label: "Operate", href: "/operate/overview/" },
+];
+const tree = (path: string) => path.split("/")[1];
+const current = tree(Astro.url.pathname);
+---
+
+<nav class="trees" aria-label="Documentation">
+	{
+		trees.map(({ label, href }) => (
+			<a href={href} aria-current={tree(href) === current ? "page" : undefined}>
+				{label}
+			</a>
+		))
+	}
+</nav>
+<Default><slot /></Default>
+
+<style>
+	.trees {
+		display: flex;
+		gap: 1.25rem;
+		margin-inline-end: 0.5rem;
+	}
+
+	.trees a {
+		color: var(--sl-color-gray-2);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.trees a:hover {
+		color: var(--kourou-link-hover);
+	}
+
+	.trees a[aria-current="page"] {
+		color: var(--sl-color-text-accent);
+	}
+</style>

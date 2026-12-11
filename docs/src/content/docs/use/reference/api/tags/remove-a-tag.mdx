@@ -1,0 +1,67 @@
+---
+title: Remove a tag
+description: Remove a tag from a model.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Removes the tag with this key from a [model](/use/overview/#concepts), whatever its value.
+
+```http
+DELETE /v1/models/<model_id>/tags/<key>
+```
+
+## Request
+
+| Field      | Type   | Required | Description                                                                                     |
+| ---------- | ------ | -------- | ----------------------------------------------------------------------------------------------- |
+| `model_id` | path   | yes      | The model's ID.                                                                                 |
+| `key`      | path   | yes      | The tag's key, following the [key rule](/use/reference/api/tags/set-a-tag/#request).                |
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou tags remove <model_id> project
+```
+
+It prints nothing on success.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.RemoveTag(ctx, modelID, "project")
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X DELETE "$KOUROU_URL/v1/models/<model_id>/tags/project" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`204 No Content`, with no body, also when the model carried no tag with this key.
+
+A storage limit set on the tag stays, and applies again once a model carries the tag.
+
+## Errors
+
+| Status | When                                                   |
+| ------ | ------------------------------------------------------ |
+| `400`  | The key breaks the key rule.                           |
+| `404`  | No model of your organisation has this ID.             |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

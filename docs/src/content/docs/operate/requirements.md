@@ -3,6 +3,9 @@ title: Requirements
 description: What a Kourou install needs, and which parts face which network.
 ---
 
+This page is for operators planning a Kourou install.
+It lists what the install needs and which network each part faces.
+
 A Kourou install needs four things, and nothing else to run.
 
 - One Postgres database, version 18 or later.
@@ -19,6 +22,10 @@ One install serves one or many organisations, starting with a `default` one.
 - The admin process should stay on a private network, and it accepts only clients with an admin certificate.
 - Postgres and the storage stay on a private network and are never reachable from outside.
 
-## Packaging
+[What you deploy](/operate/overview/#what-you-deploy) shows what each process does and who calls it.
 
-Kourou has no release yet, and the Helm chart and the Docker Compose file are not built.
+## Next steps
+
+- [Create the keys and certificates](/operate/guides/create-keys-and-certificates/) the install needs.
+- [Set up the database](/operate/guides/set-up-the-database/) and its users.
+- [Run Kourou behind a proxy](/operate/guides/run-behind-a-proxy/) to publish the devices API.

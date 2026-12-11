@@ -1,0 +1,205 @@
+---
+title: Set up a client
+description: Install the kourou CLI or the Go SDK, or prepare curl, and make a first authenticated call to the services API.
+sidebar:
+  order: 1
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+This guide is for developers connecting a pipeline, a platform or a shell to Kourou.
+By the end, your client holds a service account key and lists your organisation's models.
+
+## Before you start
+
+- The URL of your install's services API, such as `https://kourou.example.com`.
+- A service account key, which your operator creates for you and which starts with `kou_`, see [service accounts](/use/overview/#concepts).
+- For the CLI or the Go SDK, Go 1.27 or later.
+
+:::caution
+Your operator shows the key once.
+Store it in your secret store, never in a script, a repository or your shell history.
+:::
+
+## Set up your client
+
+<Steps>
+
+1. Install the client.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   go install github.com/neblens/kourou/cli/kourou@latest
+   ```
+
+   Go puts `kourou` in `$(go env GOPATH)/bin`, which must be on your `PATH`.
+
+   </TabItem>
+   <TabItem label="Go">
+
+   Add the SDK to your module:
+
+   ```sh
+   go get github.com/neblens/kourou/client
+   ```
+
+   The `core` module carries the types the SDK returns, such as `model.Build`.
+
+   </TabItem>
+   <TabItem label="curl">
+
+   Any HTTP client works.
+   The examples on this site use curl and [jq](https://jqlang.org/), and read the URL and the key from two variables:
+
+   ```sh
+   export KOUROU_URL=https://kourou.example.com
+   read -rs KOUROU_KEY && export KOUROU_KEY
+   ```
+
+   </TabItem>
+   </Tabs>
+
+2. Give the client your URL and key.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   Pipe the key into a new profile, then make it the default:
+
+   ```sh
+   kourou profiles add prod https://kourou.example.com < kourou.key
+   kourou profiles use prod
+   ```
+
+   The CLI reads the key from standard input only, and refuses to read it from a terminal, so it never lands in your shell history.
+   It keeps profiles in `$KOUROU_HOME`, and never overwrites one.
+   Pass `--profile <name>` to any command to use another profile.
+
+   </TabItem>
+   <TabItem label="Go">
+
+   Read the URL and the key from your configuration, and make one client for your program:
+
+   ```go
+   client, err := kourou.New(kourou.Config{
+   	URL: os.Getenv("KOUROU_URL"),
+   	Key: os.Getenv("KOUROU_KEY"),
+   })
+   if err != nil {
+   	log.Fatal(err)
+   }
+   ```
+
+   `kourou.New` checks the URL and the key's format before any call.
+   The other guides use this `client`, and a `ctx` from `context.Background()` or your request.
+
+   </TabItem>
+   <TabItem label="curl">
+
+   Send the key as a bearer token on every request to the services API:
+
+   ```sh
+   curl -s "$KOUROU_URL/v1/models" -H "Authorization: Bearer $KOUROU_KEY"
+   ```
+
+   A signed link is the one exception: it carries its own signature, so you send it without the key.
+
+   </TabItem>
+   </Tabs>
+
+3. Make a first call.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou models list
+   ```
+
+   ```
+   ID                                    NAME             CREATED               BUILDS                             TAGS
+   01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  2026-12-11T10:45:03Z  onnxruntime:fp32,int8;litert:int8  -
+   ```
+
+   Add `--json` to any command to print JSON instead of a table.
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   package main
+
+   import (
+   	"context"
+   	"fmt"
+   	"log"
+   	"os"
+
+   	"github.com/neblens/kourou/client/kourou"
+   )
+
+   func main() {
+   	ctx := context.Background()
+   	client, err := kourou.New(kourou.Config{
+   		URL: os.Getenv("KOUROU_URL"),
+   		Key: os.Getenv("KOUROU_KEY"),
+   	})
+   	if err != nil {
+   		log.Fatal(err)
+   	}
+   	models, err := client.Models(ctx, nil)
+   	if err != nil {
+   		log.Fatal(err)
+   	}
+   	for _, m := range models {
+   		fmt.Println(m.ID, m.Name)
+   	}
+   }
+   ```
+
+   ```
+   01a264b4-d9c2-7915-a14d-a916e11471d5 Defect detector
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s "$KOUROU_URL/v1/models" -H "Authorization: Bearer $KOUROU_KEY" | jq -r '.[] | "\(.id) \(.name)"'
+   ```
+
+   ```
+   01a264b4-d9c2-7915-a14d-a916e11471d5 Defect detector
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   A new organisation has no models yet, so an empty list also means your client works.
+
+</Steps>
+
+## If the call fails
+
+- A `401` with an empty body means the key is missing, mistyped or withdrawn: check it with your operator.
+- The CLI and the SDK refuse a plain `http` URL, except to `localhost`, so a key never crosses a network in clear.
+- They never follow a redirect, so point them at the services API itself, not at an address that redirects to it.
+
+Every status and what to do about it is in [API conventions](/use/reference/api-conventions/).
+
+## What the CLI and the SDK do for you
+
+- They resume a cut upload on their own, sending only the bytes Kourou is missing.
+- When an upload still fails, the CLI prints the command that resumes or cancels it, and the SDK returns a `*kourou.UploadError` carrying the build's ID for `ResumeUpload` or `CancelUpload`.
+- They check a download's size and SHA-256 as they read it, and the CLI writes the file only once both match.
+- They wait out a short `429` and retry, and return a long one at once.
+- Each page of the API reference shows the `kourou` command and the Go method for its route.
+- `kourou help <command>` lists a command's flags, and `go doc github.com/neblens/kourou/client/kourou` every SDK method.
+
+## Next steps
+
+- [Quickstart](/use/quickstart/): take one build from upload to a device download.
+- [Upload a build](/use/guides/upload-a-build/): send large files that resume after a cut.
+- [API conventions](/use/reference/api-conventions/): authentication, errors and rate limits for every route.

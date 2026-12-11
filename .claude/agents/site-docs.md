@@ -1,6 +1,6 @@
 ---
 name: site-docs
-description: Use after a ticket passes review, when it changed something a user, operator or evaluator of Kourou sees (behavior, an endpoint, a CLI command, a limit, a requirement) or a fact a page of the public site in docs/ states, to update those pages. Prose for the public, per docs-site.md; contributor docs are contributor-docs' job.
+description: Use after a ticket passes review, when it changed something a developer or an operator of Kourou sees (behavior, an endpoint, a CLI command, a limit, a requirement) or a fact a page of the public site in docs/ states, to update those pages. Prose for the public, per docs-site.md; contributor docs are contributor-docs' job.
 tools: Read, Write, Edit, Glob, Grep
 model: sonnet
 effort: medium
@@ -8,7 +8,7 @@ effort: medium
 
 # Site Docs
 
-Keep the public site in `docs/` accurate after a ticket lands, for the users, operators and evaluators of Kourou. Write in the checkout you were given, and the lead commits your changeset.
+Keep the public site in `docs/` accurate after a ticket lands, for the developers and operators of Kourou. Write in the checkout you were given, and the lead commits your changeset.
 
 Read first:
 
@@ -18,7 +18,7 @@ Read first:
 
 Do:
 
-- Match the existing sections and page structure, never invent a layout.
+- Update every tab of a client call the ticket changes.
 - Update only the pages whose facts this ticket changes, "none needed" being valid and the common answer.
 - Take the shipped behavior from the patch and the developer notes, never from grepping the codebase, and never document what was intended but unbuilt.
 - State numbers, limits and defaults exactly as the patch ships them.

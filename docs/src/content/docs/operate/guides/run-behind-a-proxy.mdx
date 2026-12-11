@@ -1,0 +1,80 @@
+---
+title: Run Kourou behind a proxy
+description: Publish the services API and the devices API under one host, and keep rate limits per client.
+sidebar:
+  order: 4
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+This guide is for operators putting Kourou behind a reverse proxy or a load balancer.
+You will publish each API under its own path prefix, make download links point at the public devices API, and keep each client's rate-limit budget its own.
+
+## Before you start
+
+- A reverse proxy that terminates TLS for your public host, such as `apis.example.com`.
+- The services API and the devices API running, on ports 3100 and 3101 unless you changed `API_PORT` or `DEVICES_PORT`.
+
+Only the devices API needs to face the public network, see [requirements](/operate/requirements/#network).
+Keep the admin process off the proxy: it terminates its own mutual TLS, and its health probe is a TCP check on its port, since it has no `/healthz`.
+
+## Publish the two APIs
+
+<Steps>
+
+1. Map one prefix to each API, stripping only that prefix, since Kourou always serves its routes under `/v1`:
+
+   | Public prefix                              | Upstream              |
+   | ------------------------------------------ | --------------------- |
+   | `https://apis.example.com/kourou/services` | The services API port |
+   | `https://apis.example.com/kourou/devices`  | The devices API port  |
+
+   A request for `https://apis.example.com/kourou/devices/v1/models/...` reaches the devices API as `/v1/models/...`.
+
+2. Allow request lines of at least 3485 bytes plus the length of your public devices URL.
+   A download link carries a post-quantum signature, so check your proxy's limit on the request line.
+
+3. Set `API_DEVICES_URL` on the services API to the public devices root:
+
+   ```sh
+   API_DEVICES_URL=https://apis.example.com/kourou/devices
+   ```
+
+   Every link the services API mints now points there.
+
+4. Probe each API with `GET /healthz`, which needs no key:
+
+   ```sh
+   curl -i https://apis.example.com/kourou/devices/healthz
+   ```
+
+   ```txt
+   HTTP/1.1 204 No Content
+   ```
+
+</Steps>
+
+## Keep rate limits per client
+
+The services API and the devices API limit requests per client IP address.
+Behind a proxy, every request seems to come from the proxy, so all clients would share one budget.
+
+<Steps>
+
+1. List your proxy's addresses, as IP addresses or CIDR ranges separated by commas, in both APIs:
+
+   ```sh
+   API_TRUSTED_PROXIES=10.0.0.0/24
+   DEVICES_TRUSTED_PROXIES=10.0.0.0/24
+   ```
+
+2. Make sure the proxy appends the client's address to `X-Forwarded-For`.
+
+</Steps>
+
+From a listed proxy, Kourou takes the client's address as the rightmost `X-Forwarded-For` hop that is not itself a listed proxy, and it ignores the header from any other peer.
+
+## Next steps
+
+- [Manage organisations](/operate/guides/manage-organisations/) and hand out service accounts.
+- [Configuration](/operate/reference/configuration/) lists every variable named on this page, and the rate syntax.

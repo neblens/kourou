@@ -1,0 +1,78 @@
+---
+title: List subscriptions
+description: List your organisation's subscriptions, without their secrets.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Lists every [subscription](/use/reference/api/subscriptions/create-a-subscription/) of your organisation, whichever service account created it.
+
+```http
+GET /v1/subscriptions
+```
+
+## Request
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou subscriptions list
+```
+
+```txt
+ID                                    URL                                      CREATED
+01a264cb-c0b8-7c56-89b3-b3e461b65e8c  https://fleet.example.com/kourou/events  2026-12-11T11:10:04Z
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+subs, err := client.ListSubscriptions(ctx)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl "$KOUROU_URL/v1/subscriptions" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the subscriptions, oldest first, or `[]` when there is none:
+
+```json
+[
+  {
+    "id": "01a264bd-96f1-7475-9f3f-986d495edf70",
+    "url": "https://fleet.example.com/kourou/events",
+    "created_at": "2026-12-11T10:54:36.273107Z"
+  }
+]
+```
+
+| Field        | Type   | Description                                     |
+| ------------ | ------ | ----------------------------------------------- |
+| `id`         | string | The subscription's ID.                          |
+| `url`        | string | The URL Kourou delivers to.                     |
+| `created_at` | string | When the subscription was created, in RFC 3339. |
+
+The secret is never listed: only [create a subscription](/use/reference/api/subscriptions/create-a-subscription/) returns it.
+
+## Errors
+
+This route has no error of its own.
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

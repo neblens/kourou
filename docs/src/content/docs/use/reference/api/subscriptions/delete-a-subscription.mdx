@@ -1,0 +1,61 @@
+---
+title: Delete a subscription
+description: Stop notifications to a URL and drop the deliveries still pending for it.
+sidebar:
+  order: 3
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Deletes a [subscription](/use/reference/api/subscriptions/create-a-subscription/), so its URL gets no further event, and drops its deliveries still pending or waiting for a retry.
+
+```http
+DELETE /v1/subscriptions/<subscription_id>
+```
+
+`<subscription_id>` is the ID that [create a subscription](/use/reference/api/subscriptions/create-a-subscription/) returned.
+
+## Request
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou subscriptions delete <subscription_id>
+```
+
+It prints nothing on success.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.DeleteSubscription(ctx, subscriptionID)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X DELETE "$KOUROU_URL/v1/subscriptions/<subscription_id>" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`204 No Content`, with no body.
+
+## Errors
+
+| Status | When                                                                  |
+| ------ | --------------------------------------------------------------------- |
+| `404`  | No subscription of your organisation has this ID, or it is already deleted. |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

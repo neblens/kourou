@@ -1,0 +1,94 @@
+---
+title: Create a download link
+description: Mint a signed link a device downloads one build with, no key needed.
+sidebar:
+  order: 6
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Mints a [signed link](/use/guides/send-a-build-to-a-device/) that opens one stored [build](/use/overview/#concepts) on the devices API for a limited time, so the device that receives it never holds a key.
+
+```http
+POST /v1/models/<model_id>/versions/<version_id>/builds/<build_id>/links
+```
+
+## Request
+
+| Path parameter | Description                                          |
+| -------------- | ---------------------------------------------------- |
+| `<model_id>`   | The model's ID, `$MODEL_ID` in the curl example.     |
+| `<version_id>` | The version's ID, `$VERSION_ID` in the curl example. |
+| `<build_id>`   | The build's ID, `$BUILD_ID` in the curl example.     |
+
+| Field      | Type    | Required | Description                                                                  |
+| ---------- | ------- | -------- | ---------------------------------------------------------------------------- |
+| `lifetime` | integer | no       | How long the link works, in seconds, from 60 to 86400, 3600 if unset.        |
+
+The body is optional: an empty one mints a 1-hour link.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou builds link <model_id> <version_id> <build_id> --lifetime 15m
+```
+
+```txt
+URL                                                                     EXPIRES
+https://kourou.example.com/devices/v1/models/.../file?...&signature=...  2026-12-11T11:00:26Z
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+link, err := client.DownloadLink(ctx, modelID, versionID, buildID, 15*time.Minute)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(link.URL, link.ExpiresAt)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X POST "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds/$BUILD_ID/links" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{"lifetime": 900}'
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`201 Created` with the link:
+
+```json
+{
+  "url": "http://localhost:3101/v1/models/01a264b4-d9c2-7915-a14d-a916e11471d5/versions/01a264bd-4df2-711b-97ab-c3899c16ca0b/builds/01a264bd-4e38-7c92-bf7a-c8d55be88f2e/file?account=01a264b4-c437-70f6-a210-bfd6f9cf6910&expires=1796987382&org=01a26164-0f3a-79e0-b2a9-cf4a8da87f82&signature=...",
+  "expires_at": "2026-12-11T11:09:42Z"
+}
+```
+
+| Field        | Type   | Description                                                                                                  |
+| ------------ | ------ | ------------------------------------------------------------------------------------------------------------ |
+| `url`        | string | The absolute link on your install's devices API, which a device [downloads the build](/use/reference/api/builds/download-a-build/) with. |
+| `expires_at` | string | When the link stops working, in RFC 3339.                                                                    |
+
+- The link is 3485 bytes plus the length of the devices API's address, because of its post-quantum signature.
+- Treat it as a secret until it expires: whoever holds it can download that one build.
+- It stops working early if the service account that minted it is withdrawn, or the build is deleted.
+
+## Errors
+
+| Status | When                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------- |
+| `400`  | `lifetime` is outside 60 to 86400 seconds.                                                   |
+| `404`  | The build does not exist in your organisation, or is still uploading.                        |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

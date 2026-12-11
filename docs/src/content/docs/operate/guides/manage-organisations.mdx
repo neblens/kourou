@@ -1,0 +1,156 @@
+---
+title: Manage organisations
+description: Create organisations, set their limits, hand out and withdraw service accounts, and read monthly downloads with kouadm.
+sidebar:
+  order: 5
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+This guide is for operators running a Kourou install.
+You will create an organisation, limit what it can store and download, give its software a service account, and withdraw that account when it is no longer needed.
+
+## Before you start
+
+- A `kouadm` profile that reaches the admin process, see [Create the keys and certificates](/operate/guides/create-keys-and-certificates/).
+
+Every install starts with a `default` organisation, so a single company can skip straight to [creating a service account](#create-a-service-account).
+[Organisations and models](/operate/organisations-and-limits/) explains what an organisation and a service account are.
+
+## Create an organisation
+
+<Steps>
+
+1. Create it with a name of 1 to 64 characters:
+
+   ```sh
+   kouadm organisations create acme-robotics
+   ```
+
+   ```txt
+   ID                                    NAME           CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED
+   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  2026-12-11T10:46:40Z  default        unlimited      unlimited       0 B
+   ```
+
+2. Keep the ID: every other command names the organisation by it.
+
+</Steps>
+
+Organisations are never deleted, and names need not be unique.
+
+## Set its limits
+
+An organisation starts with no storage or download limit, and with the install's default file size cap.
+[Organisations and limits](/operate/organisations-and-limits/#limits) explains how each limit is counted.
+
+<Steps>
+
+1. Set one or more limits together, as bytes or a size such as `50GB` or `4GiB`:
+
+   ```sh
+   kouadm limits set <org_id> --storage 50GB --download 2TB --file-size 4GB
+   ```
+
+   - `<org_id>` is the organisation's ID.
+   - `--storage` caps what its builds occupy, `unlimited` to lift it.
+   - `--download` caps the bytes its devices download per UTC month, `unlimited` to lift it.
+   - `--file-size` caps one build file, `default` to return to the install's cap.
+
+   ```txt
+   ID                                    NAME           MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT
+   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  3.7 GiB        46.6 GiB       1.8 TiB
+   ```
+
+   `GB` and `TB` count in powers of 1000 and the table prints powers of 1024, so `50GB` shows as `46.6 GiB`.
+
+2. Check every organisation's limits at any time:
+
+   ```sh
+   kouadm limits show
+   ```
+
+</Steps>
+
+Lowering a limit below what is already used deletes nothing: it refuses the next upload or download.
+
+## Create a service account
+
+A service account is the identity one piece of software calls the services API with, such as a training pipeline or a fleet platform.
+
+<Steps>
+
+1. Create it in the organisation, named after the software that will use it:
+
+   ```sh
+   kouadm service-accounts create <org_id> training-pipeline
+   ```
+
+   ```txt
+   This key is shown once: store it now.
+   ID                                    NAME               CREATED               WITHDRAWN
+   01a264b4-c437-70f6-a210-bfd6f9cf6910  training-pipeline  2026-12-11T10:44:58Z  -
+   kou_<64 hex characters>
+   ```
+
+2. Put the key in the software's secret store, and give it the URL of your services API.
+
+</Steps>
+
+:::danger
+Kourou shows the key once and keeps only a hash of it.
+If you lose it, create a new service account and withdraw the old one.
+:::
+
+Hand the key to the team running that software, through your secret store, never by chat or email.
+
+## Withdraw a service account
+
+Withdraw a service account when its software is retired or its key may have leaked.
+
+<Steps>
+
+1. Find its ID:
+
+   ```sh
+   kouadm service-accounts list <org_id>
+   ```
+
+2. Withdraw it:
+
+   ```sh
+   kouadm service-accounts withdraw <org_id> <service_account_id>
+   ```
+
+   - `<service_account_id>` is the ID from the list.
+
+   The list now shows when it was withdrawn:
+
+   ```txt
+   ID                                    NAME            CREATED               WITHDRAWN
+   01a264b6-555d-7a40-b352-ab515c50e233  fleet-platform  2026-12-11T10:46:40Z  2026-12-11T10:46:47Z
+   ```
+
+</Steps>
+
+From then on, its key is refused and the links it minted stop working, though a download already running finishes.
+What it created stays with the organisation.
+
+## Read monthly downloads
+
+Show the bytes each organisation's devices downloaded this UTC month, against its download limit:
+
+```sh
+kouadm organisations usage
+```
+
+```txt
+ID                                    NAME           MONTH    DOWNLOADED  DOWNLOAD LIMIT
+01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  2026-12  0 B         1.8 TiB
+```
+
+Add an organisation ID to show only that one, and `--month 2026-11` to show a past month.
+
+## Next steps
+
+- [Configuration](/operate/reference/configuration/) sets the install-wide build file size cap and the rate limits.
+- [kouadm CLI](/operate/reference/kouadm-cli/) lists every `kouadm` command.

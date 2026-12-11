@@ -1,0 +1,401 @@
+---
+title: Upload a build
+description: Declare the builds a model accepts, upload a build file in chunks, and resume or cancel an upload that was cut.
+sidebar:
+  order: 2
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+This guide is for developers whose pipeline stores builds in Kourou.
+By the end, a build file is stored under a version of a model, and you know how to resume an upload after a dropped connection.
+
+## Before you start
+
+- A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
+- A build file, such as `defect-detector.onnx`.
+- The runtime and quantization of that file: the runtimes are `onnxruntime`, `litert` and `executorch`, the quantizations `fp32`, `fp16`, `int8` and `int4`.
+
+A [build](/use/overview/#concepts) is one file for one version of a model, in one runtime and quantization.
+
+## Upload a build
+
+<Steps>
+
+1. Create the model, declaring every runtime and quantization it accepts.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou models create "Defect detector" --build onnxruntime:fp32,int8 --build litert:int8
+   ```
+
+   ```
+   ID                                    NAME             CREATED               BUILDS                             TAGS
+   01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  2026-12-11T10:45:03Z  onnxruntime:fp32,int8;litert:int8  -
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   m, err := client.CreateModel(ctx, "Defect detector", []model.DeclaredBuild{
+   	{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}},
+   	{Runtime: "litert", Quantizations: []string{"int8"}},
+   })
+   if err != nil {
+   	log.Fatal(err)
+   }
+   ```
+
+   `model` is `github.com/neblens/kourou/core/domain/model`.
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s -X POST "$KOUROU_URL/v1/models" \
+     -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
+     -d '{"name":"Defect detector","builds":[{"runtime":"onnxruntime","quantizations":["fp32","int8"]},{"runtime":"litert","quantizations":["int8"]}]}' | jq -r .id
+   ```
+
+   ```
+   01a264b4-d9c2-7915-a14d-a916e11471d5
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   The declaration never changes, so plan every build the model will need.
+   Skip this step when the model exists.
+
+2. Create a version of the model.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou versions create <model_id> 1.1.0
+   ```
+
+   ```
+   ID                                    NAME   CREATED
+   01a264b6-6c24-7335-9b6e-e72acb45f312  1.1.0  2026-12-11T10:46:46Z
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   v, err := client.CreateVersion(ctx, m.ID, "1.1.0")
+   if err != nil {
+   	log.Fatal(err)
+   }
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s -X POST "$KOUROU_URL/v1/models/<model_id>/versions" \
+     -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
+     -d '{"name":"1.1.0"}' | jq -r .id
+   ```
+
+   ```
+   01a264b6-6c24-7335-9b6e-e72acb45f312
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   `<model_id>` is the ID the previous step printed.
+
+3. Upload the file as a build of that version.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou builds upload <model_id> <version_id> onnxruntime defect-detector.onnx --quantization int8
+   ```
+
+   ```
+   ID                                    RUNTIME      QUANTIZATION  SIZE    SHA256                                                            CREATED
+   01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7  onnxruntime  int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:46Z
+   ```
+
+   The CLI computes the SHA-256, sends the file in chunks, and retries a failed chunk from the last byte Kourou received.
+   Without `--quantization`, the build is `fp32`.
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   f, err := os.Open("defect-detector.onnx")
+   if err != nil {
+   	log.Fatal(err)
+   }
+   defer f.Close()
+   info, err := f.Stat()
+   if err != nil {
+   	log.Fatal(err)
+   }
+   b, err := client.UploadBuild(ctx, m.ID, v.ID, kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, f, info.Size())
+   if err != nil {
+   	log.Fatal(err)
+   }
+   fmt.Println(b.ID, b.SHA256)
+   ```
+
+   ```
+   01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7 500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d
+   ```
+
+   `UploadBuild` computes the SHA-256 when `NewBuild.SHA256` is empty, and sends the file in chunks, retrying from the last byte Kourou received.
+
+   </TabItem>
+   <TabItem label="curl">
+
+   Declare the file's size and SHA-256 first, and keep the build ID and the signed upload URL Kourou answers:
+
+   ```sh
+   FILE=defect-detector.onnx
+   SIZE=$(stat -c %s "$FILE")
+   SHA=$(sha256sum "$FILE" | cut -d' ' -f1)
+   curl -s -X POST "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>/builds" \
+     -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
+     -d "{\"runtime\":\"onnxruntime\",\"quantization\":\"int8\",\"sha256\":\"$SHA\",\"size\":$SIZE}" > upload.json
+   BUILD_ID=$(jq -r .id upload.json)
+   UPLOAD_URL=$(jq -r .url upload.json)
+   ```
+
+   Then send the file in ordered chunks, sized as [send a chunk](/use/reference/api/builds/send-a-chunk/) requires, to that URL, with no key:
+
+   ```sh
+   split -b 5M -d "$FILE" chunk.
+   START=0
+   for CHUNK in chunk.*; do
+     END=$((START + $(stat -c %s "$CHUNK") - 1))
+     curl -s -o response.json -w "%{http_code}\n" -X PUT "$KOUROU_URL$UPLOAD_URL" \
+       -H "Content-Range: bytes $START-$END/$SIZE" --data-binary @"$CHUNK"
+     START=$((END + 1))
+   done
+   ```
+
+   ```
+   204
+   204
+   201
+   ```
+
+   Each chunk but the last answers `204`, and the last answers `201` with the stored build in `response.json`.
+   These commands use GNU coreutils, as on Linux.
+
+   </TabItem>
+   </Tabs>
+
+   `<version_id>` is the ID the previous step printed.
+   Kourou stores the build only if the file matches the SHA-256, and refuses it with `422` otherwise.
+
+4. Check that the version lists the build.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou versions get <model_id> <version_id>
+   ```
+
+   ```
+   ID                                    NAME   CREATED
+   01a264b6-6c24-7335-9b6e-e72acb45f312  1.1.0  2026-12-11T10:46:46Z
+
+   ID                                    RUNTIME      QUANTIZATION  SIZE    SHA256                                                            CREATED
+   01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7  onnxruntime  int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:46Z
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   detail, err := client.Version(ctx, m.ID, v.ID)
+   if err != nil {
+   	log.Fatal(err)
+   }
+   fmt.Println(len(detail.Builds), "build(s)")
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
+     -H "Authorization: Bearer $KOUROU_KEY" | jq -r '.builds[] | "\(.runtime) \(.quantization) \(.size)"'
+   ```
+
+   ```
+   onnxruntime int8 12582912
+   ```
+
+   </TabItem>
+   </Tabs>
+
+</Steps>
+
+Kourou refuses an upload before any byte is sent when the model does not declare its runtime and quantization (`400`), when the version already holds that build (`409`), or when the file would pass a size cap or a storage limit (`413`).
+
+## Resume a cut upload
+
+An upload stays resumable for its whole [upload lifetime](/use/reference/api/builds/start-an-upload/), so a dropped connection or an expired link costs only the chunk in flight.
+
+<Steps>
+
+1. Find the build ID of the cut upload.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   When an upload fails, the CLI prints the commands that resume or cancel it:
+
+   ```
+   Resume with: kourou builds resume <model_id> <version_id> <build_id> defect-detector.onnx
+   Cancel with: kourou builds cancel <model_id> <version_id> <build_id>
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   A failed upload returns a `*kourou.UploadError` carrying the build ID, also when another upload of the same build is already in progress:
+
+   ```go
+   b, err := client.UploadBuild(ctx, m.ID, v.ID, kourou.NewBuild{Runtime: "litert", Quantization: "int8"}, f, info.Size())
+   if cut, ok := errors.AsType[*kourou.UploadError](err); ok {
+   	b, err = client.ResumeUpload(ctx, m.ID, v.ID, cut.BuildID, f, info.Size())
+   }
+   if err != nil {
+   	log.Fatal(err)
+   }
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   Keep the `id` that starting the upload returned.
+   If that answer was lost, starting again answers `409` with the ID of the upload in progress:
+
+   ```json
+   {
+   	"build_id": "01a264b6-8f60-7062-b0db-862158c5380a",
+   	"error": "a build with this runtime and quantization already exists"
+   }
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   `<build_id>` is the build ID of the cut upload.
+
+2. Ask how far the upload got.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou builds status <model_id> <version_id> <build_id>
+   ```
+
+   ```
+   ID                                    STATE      RECEIVED  SIZE    EXPIRES
+   01a264b6-8f60-7062-b0db-862158c5380a  uploading  5 MiB     12 MiB  2026-12-12T10:46:55Z
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   status, err := client.UploadState(ctx, m.ID, v.ID, cut.BuildID)
+   if err != nil {
+   	log.Fatal(err)
+   }
+   fmt.Printf("%s, %d of %d bytes\n", status.State, status.Received, status.Size)
+   ```
+
+   ```
+   uploading, 5242880 of 12582912 bytes
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -s "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>/builds/<build_id>/upload" \
+     -H "Authorization: Bearer $KOUROU_KEY" > upload.json
+   jq '{state, received, size}' upload.json
+   ```
+
+   ```json
+   {
+   	"state": "uploading",
+   	"received": 5242880,
+   	"size": 12582912
+   }
+   ```
+
+   The answer also carries a fresh upload `url`.
+
+   </TabItem>
+   </Tabs>
+
+3. Send the rest of the file.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou builds resume <model_id> <version_id> <build_id> defect-detector.onnx
+   ```
+
+   ```
+   ID                                    RUNTIME  QUANTIZATION  SIZE    SHA256                                                            CREATED
+   01a264b6-8f60-7062-b0db-862158c5380a  litert   int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:55Z
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   `ResumeUpload` in the first step asks the same question and sends only the missing bytes.
+
+   ```go
+   fmt.Println("stored", b.ID, b.Runtime, b.Quantization, b.Size)
+   ```
+
+   ```
+   stored 01a264b6-8f60-7062-b0db-862158c5380a litert int8 12582912
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   Send the chunks from byte `received` onwards to the fresh URL, as in the upload step.
+   A chunk that starts anywhere else answers `409` naming the next expected byte:
+
+   ```json
+   { "error": "wrong offset: next expected byte is 5242880" }
+   ```
+
+   </TabItem>
+   </Tabs>
+
+</Steps>
+
+## Cancel an upload or delete a build
+
+[Cancel an upload](/use/reference/api/builds/cancel-an-upload/) you no longer need, so its declared size stops counting against your storage, and [delete a build](/use/reference/api/builds/delete-a-build/) to free its storage.
+
+## Next steps
+
+- [Send a build to a device](/use/guides/send-a-build-to-a-device/): mint the link a device downloads with.
+- [Receive build notifications](/use/guides/receive-build-notifications/): let your platform learn when a build is stored.
+- [Start an upload](/use/reference/api/builds/start-an-upload/) and [send a chunk](/use/reference/api/builds/send-a-chunk/): lifetimes, chunk sizes and every answer.

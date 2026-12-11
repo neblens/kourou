@@ -1,0 +1,67 @@
+---
+title: Cancel an upload
+description: Stop an unfinished upload and free the runtime and quantization it holds.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Stops an unfinished [build](/use/overview/#concepts) upload, frees the storage it counted against at once, and lets the version take a new upload for that runtime and quantization.
+
+```http
+DELETE /v1/models/<model_id>/versions/<version_id>/builds/<build_id>/upload
+```
+
+## Request
+
+| Path parameter | Description                                               |
+| -------------- | --------------------------------------------------------- |
+| `<model_id>`   | The model's ID, `$MODEL_ID` in the curl example.          |
+| `<version_id>` | The version's ID, `$VERSION_ID` in the curl example.      |
+| `<build_id>`   | The upload's build ID, `$BUILD_ID` in the curl example.   |
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou builds cancel <model_id> <version_id> <build_id>
+```
+
+It prints nothing on success.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.CancelUpload(ctx, modelID, versionID, buildID)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X DELETE "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds/$BUILD_ID/upload" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`204 No Content`, with no body.
+Nothing is stored, even when the last chunk was completing, and the upload answers `410` from then on.
+
+## Errors
+
+| Status | When                                                                                                |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| `409`  | The file is already stored: [delete the build](/use/reference/api/builds/delete-a-build/) instead.      |
+| `410`  | The upload was already cancelled, or its lifetime ended.                                            |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

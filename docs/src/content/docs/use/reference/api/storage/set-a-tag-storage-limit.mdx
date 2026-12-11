@@ -1,0 +1,67 @@
+---
+title: Set a tag storage limit
+description: Cap the storage the models carrying one tag may use, or lift the cap.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Caps the storage all models carrying one [tag](/use/overview/#concepts) may use together, such as 10 GB for `project=acme`, or lifts the cap with `-1`.
+
+```http
+PUT /v1/tags/<key>/<value>/storage-limit
+```
+
+`<key>` and `<value>` are the tag's key and value, URL-encoded, following the rules in [get tag storage](/use/reference/api/storage/get-tag-storage/).
+The tag needs no model carrying it yet.
+
+## Request
+
+| Field           | Type    | Required | Description                                       |
+| --------------- | ------- | -------- | ------------------------------------------------- |
+| `storage_limit` | integer | yes      | The limit in bytes, at least `0`, or `-1` for no limit. |
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou tags set-limit project acme 10GB
+```
+
+It prints nothing on success, and `unlimited` instead of a size lifts the limit.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.SetTagLimit(ctx, model.Tag{Key: "project", Value: "acme"}, 10_000_000_000)
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X PUT "$KOUROU_URL/v1/tags/project/acme/storage-limit" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{"storage_limit": 10000000000}'
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`204 No Content`, with no body.
+
+An upload that would take a tag past its limit is refused with `413` when it starts, before any byte is sent, see [track storage with tags](/use/guides/track-storage-with-tags/).
+
+## Errors
+
+| Status | When                                                                                                       |
+| ------ | ---------------------------------------------------------------------------------------------------------- |
+| `400`  | The key or the value breaks a tag rule, the limit is not an integer of at least `-1`, or your organisation already limits 1,000 other tags. |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).
