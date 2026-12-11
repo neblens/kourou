@@ -21,7 +21,7 @@ func migrateCommand() *cobra.Command {
 		},
 	}
 	migrate.AddCommand(
-		&cobra.Command{Use: "up", Short: "Apply pending migrations", Args: cobra.NoArgs, RunE: withDB(up)},
+		&cobra.Command{Use: "up", Short: "Apply pending migrations, then set each process login whose MIGRATE_<PROCESS>_PASSWORD is set", Args: cobra.NoArgs, RunE: withDB(up(processLogins()))},
 		confirmed(&cobra.Command{Use: "down", Short: "Revert the latest migration"}, down),
 		confirmed(&cobra.Command{Use: "reset", Short: "Revert every migration and reapply them"}, resetMigrations),
 	)
@@ -52,9 +52,33 @@ func withDB(step func(context.Context, func(string, ...any), *postgres.DB) error
 	}
 }
 
-func up(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
-	applied, err := db.Up(ctx)
-	return printApplied(printf, applied, err)
+type login struct{ name, role, password string }
+
+func up(logins []login) func(context.Context, func(string, ...any), *postgres.DB) error {
+	return func(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
+		applied, err := db.Up(ctx)
+		if err := printApplied(printf, applied, err); err != nil {
+			return err
+		}
+		for _, l := range logins {
+			if l.password == "" {
+				continue
+			}
+			if err := db.SetLogin(ctx, l.name, l.role, l.password); err != nil {
+				return err
+			}
+			printf("login set: %s\n", l.name)
+		}
+		return nil
+	}
+}
+
+func processLogins() []login {
+	return []login{
+		{"kourou_api_login", postgres.APIRole, os.Getenv("MIGRATE_API_PASSWORD")},
+		{"kourou_devices_login", postgres.DevicesRole, os.Getenv("MIGRATE_DEVICES_PASSWORD")},
+		{"kourou_admin_login", postgres.AdminRole, os.Getenv("MIGRATE_ADMIN_PASSWORD")},
+	}
 }
 
 func resetMigrations(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
