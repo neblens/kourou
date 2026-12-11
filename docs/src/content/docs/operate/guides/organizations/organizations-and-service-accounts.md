@@ -25,7 +25,7 @@ The `training-pipeline` and `fleet-platform` service accounts of `acme-robotics`
 
 - A service account is the identity of one program, such as a training pipeline or a fleet platform, never of a person.
 - It belongs to one organization, and sees and changes only that organization's models.
-- Its key is shown once, then Kourou keeps only a hash of it, so a lost key means a new service account.
+- Its key is shown once, then Kourou keeps only a hash of it, so a lost key means rotating it for a new one.
 - Give each program its own service account, so withdrawing one cuts off that program alone.
 - Withdrawing it refuses its key and every link it minted at once, and the models it created stay with the organization.
 

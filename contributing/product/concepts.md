@@ -33,12 +33,15 @@ A typical flow: an operator registers a service account for the training pipelin
 
 An organization is the unit of isolation. Everything a client creates belongs to the organization of the service account it calls with, and Kourou never lets one organization see another's data, not even to confirm that something exists.
 
-An install starts with one `default` organization, so a single company needs no setup. Larger installs, or a hosted offering, create more through the admin API, which is the only way to create organizations, set their limits, and register or withdraw service accounts.
+An install starts with one `default` organization, so a single company needs no setup. Larger installs, or a hosted offering, create more through the admin API, which is the only way to create organizations, set their limits, and register, rotate or withdraw service accounts.
 
 - A service account sees and changes only its organization's resources, and another organization's resource answers like a missing one.
 - A request without a valid key is refused, learning nothing about what exists.
-- A service account's key is shown once, when it is registered.
-- A service account can be withdrawn at any time: its key is refused from then on, and what it created stays with the organization.
+- A service account's key is shown once, when it is registered or rotated.
+- An operator rotates a service account's key in place: the account, its ID, what it created and the links it minted all stay, since a link is bound to the account and not to the key.
+- The old key keeps working for a grace of 0 to 7 days, 1 hour by default, and a grace of 0 refuses it at once, for a leaked key.
+- At most two keys work: rotating again during a grace refuses the oldest key at once.
+- A service account can be withdrawn at any time: its keys are refused from then on, it cannot be rotated, and what it created stays with the organization.
 - Organizations are never deleted.
 
 ## Models

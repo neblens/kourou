@@ -25,7 +25,7 @@ Kourou recommends, but never checks, four database users: the owner, and one log
 
 The schemas share data only through `SECURITY DEFINER` functions, so a role never needs a table of the other schema. They are ordinary migration code, shipped and upgraded together with everything else:
 
-- **`admin.authenticate`**: the API checks a key, and gets the active service account with its organization's size cap and storage limit.
+- **`admin.authenticate`**: the API checks a key, current or previous until its grace ends, and gets the active service account with its organization's size cap and storage limit.
 - **`admin.service_account_active`**: the API and the devices API check, on every request, that the service account named by a signed link is not withdrawn, see [signed links](security.md#signed-links).
 - **`admin.download_limit`**: the devices API reads an organization's monthly download limit when a download starts, see [download usage and limits](../product/concepts.md#download-usage-and-limits).
 - **`api.used_storage`**: the admin process reports an organization's usage, through the one view that counts used storage, see [storage and limits](../product/concepts.md#storage-and-limits).

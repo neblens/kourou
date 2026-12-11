@@ -9,7 +9,7 @@ A key on a device would expose every model the day one device is stolen, so devi
 
 - A client with a key mints a link for one build, valid from 1 minute to 1 day, and hands it to the device.
 - A link opens only the file it names, for download only, and an upload link never downloads.
-- A link is bound to the service account that minted it, and stops working once that account is withdrawn.
+- A link is bound to the service account that minted it, and stops working once that account is withdrawn, but a key rotation leaves it working.
 - Every invalid link answers the same `403`, whatever is wrong with it.
 - A download refused for the monthly limit states the limit and the month's total, so a link holder can read those two figures.
 
