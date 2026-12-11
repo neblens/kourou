@@ -4,20 +4,20 @@ This page defines the vocabulary used across Kourou and the business rules attac
 
 ```mermaid
 erDiagram
-  ORGANISATION ||--o{ SERVICE_ACCOUNT : registers
-  ORGANISATION ||--o{ MODEL : owns
+  ORGANIZATION ||--o{ SERVICE_ACCOUNT : registers
+  ORGANIZATION ||--o{ MODEL : owns
   MODEL ||--o{ VERSION : has
   VERSION ||--o{ BUILD : has
   MODEL ||--o{ TAG : "is labelled by"
   UPLOAD |o--|| BUILD : "stores"
-  ORGANISATION ||--o{ SUBSCRIPTION : holds
+  ORGANIZATION ||--o{ SUBSCRIPTION : holds
 ```
 
 ## At a glance
 
 | Concept         | Definition                                                              | Example                                                        |
 | --------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Organisation    | A company or team using Kourou, owning its service accounts and models  | A machine maker, or one of its divisions                       |
+| Organization    | A company or team using Kourou, owning its service accounts and models  | A machine maker, or one of its divisions                       |
 | Service account | The identity a client calls with, holding its own key                   | The training pipeline's account                                |
 | Model           | A named trained model, declaring at creation which builds it accepts    | A person detector declaring `onnxruntime` in `fp32` and `int8` |
 | Version         | A trained iteration of a model, a label that gathers its builds         | The detector's version `1.2.0`                                 |
@@ -25,21 +25,21 @@ erDiagram
 | Upload          | A build's file sent in byte ranges, resumable until it completes        | A 4 GB build cut halfway and resumed                           |
 | Signed link     | A short-lived URL opening one build's file, to upload or download it    | A link a device downloads a build with, valid an hour          |
 | Tag             | A key with one value set on a model, to group models and report on them | `project=acme`                                                 |
-| Subscription    | An organisation's webhook, called each time a build is stored           | The fleet platform's webhook endpoint                          |
+| Subscription    | An organization's webhook, called each time a build is stored           | The fleet platform's webhook endpoint                          |
 
 A typical flow: an operator registers a service account for the training pipeline; the pipeline registers a model once, creates a version for each training run, and uploads one build per runtime and quantization; the fleet platform, notified by webhook, mints a signed link for each device that needs the build.
 
-## Organisations and service accounts
+## Organizations and service accounts
 
-An organisation is the unit of isolation. Everything a client creates belongs to the organisation of the service account it calls with, and Kourou never lets one organisation see another's data, not even to confirm that something exists.
+An organization is the unit of isolation. Everything a client creates belongs to the organization of the service account it calls with, and Kourou never lets one organization see another's data, not even to confirm that something exists.
 
-An install starts with one `default` organisation, so a single company needs no setup. Larger installs, or a hosted offering, create more through the admin API, which is the only way to create organisations, set their limits, and register or withdraw service accounts.
+An install starts with one `default` organization, so a single company needs no setup. Larger installs, or a hosted offering, create more through the admin API, which is the only way to create organizations, set their limits, and register or withdraw service accounts.
 
-- A service account sees and changes only its organisation's resources, and another organisation's resource answers like a missing one.
+- A service account sees and changes only its organization's resources, and another organization's resource answers like a missing one.
 - A request without a valid key is refused, learning nothing about what exists.
 - A service account's key is shown once, when it is registered.
-- A service account can be withdrawn at any time: its key is refused from then on, and what it created stays with the organisation.
-- Organisations are never deleted.
+- A service account can be withdrawn at any time: its key is refused from then on, and what it created stays with the organization.
+- Organizations are never deleted.
 
 ## Models
 
@@ -66,20 +66,20 @@ Kourou treats the file as opaque and hostile. It checks the SHA-256 the client d
 
 - A build is accepted only for a runtime and quantization its model declares.
 - A build is uploaded under an existing version.
-- A build file over its organisation's size cap is refused, naming the cap.
-- The size cap is the install's `API_MAX_FILE_SIZE`, 2 GiB by default, unless the operator sets one for the organisation with `kouadm limits set <org_id> --file-size`, see [configuration](../reference/configuration.md) and [clients](../reference/clients.md).
+- A build file over its organization's size cap is refused, naming the cap.
+- The size cap is the install's `API_MAX_FILE_SIZE`, 2 GiB by default, unless the operator sets one for the organization with `kouadm limits set <org_id> --file-size`, see [configuration](../reference/configuration.md) and [clients](../reference/clients.md).
 
 ## Uploads
 
 Build files can be several gigabytes and travel over unreliable networks, so an upload is a resumable session rather than a single request. The client declares the file's size and SHA-256, receives a signed upload link, and sends the file in ordered chunks. If the connection drops, it asks how far the upload got and continues from there.
 
-An upload is in one of three states: uploading, stored or cancelled.
+An upload is in one of three states: uploading, stored or canceled.
 
 - An unfinished build is neither listed nor fetchable.
-- An unfinished upload holds its runtime and quantization pair in its version until it is stored, cancelled or swept.
+- An unfinished upload holds its runtime and quantization pair in its version until it is stored, canceled or swept.
 - A damaged upload, whose SHA-256 differs from the one declared, is refused with a clear reason.
 - An upload stays resumable for the lifetime chosen as it starts, from 1 hour to 30 days, 24 hours by default.
-- An unfinished upload is cancelled when the lifetime chosen as it starts ends, and its parts are removed.
+- An unfinished upload is canceled when the lifetime chosen as it starts ends, and its parts are removed.
 - An upload link lasts one hour, and asking for the upload's state returns a fresh one.
 
 ## Signed links
@@ -97,42 +97,42 @@ A signed link lets something without a key, such as a device or a site relay, tr
 
 Tags group models for filtering and for reporting storage: by project, team, site or customer.
 
-Each tag can also carry its own storage limit, which lets an organisation share its storage between projects without asking the operator for more organisations.
+Each tag can also carry its own storage limit, which lets an organization share its storage between projects without asking the operator for more organizations.
 
 - A model carries one value per tag key, so setting `team=vision` replaces any earlier `team` value.
 - A model carries at most 20 tags.
 - A tag key matches `^[a-z0-9][a-z0-9._-]{0,62}$`: 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit.
 - A tag value is 1 to 255 characters of valid UTF-8 other than `.` or `..`, with no control character, bidi control, zero-width space or surrounding space.
 - A model's used storage counts in full toward each of its tags.
-- A tag has a storage limit of its own, unlimited by default, set by any service account of the organisation.
-- An organisation limits at most 1000 tags.
+- A tag has a storage limit of its own, unlimited by default, set by any service account of the organization.
+- An organization limits at most 1000 tags.
 - A tag limit outlives the last model carrying the tag, and applies again once a model carries it.
 - Tagging a model is never refused by a limit.
 
 ## Storage and limits
 
-Each organisation can be given a storage limit by the operator, and each tag by the organisation itself. Kourou checks limits when an upload starts, using the size the client declares, so a client learns before sending a single byte that the file will not fit.
+Each organization can be given a storage limit by the operator, and each tag by the organization itself. Kourou checks limits when an upload starts, using the size the client declares, so a client learns before sending a single byte that the file will not fit.
 
 Used storage therefore counts space that is promised as well as space that is filled:
 
-- An organisation's used storage counts its builds, the declared size of each unfinished upload not yet expired, and the bytes an expired upload received until the sweep cancels it.
+- An organization's used storage counts its builds, the declared size of each unfinished upload not yet expired, and the bytes an expired upload received until the sweep cancels it.
 - A model's used storage counts the same way, over its own builds and uploads.
 - Remaining storage is the limit minus the used storage, never below 0.
-- A storage limit of `-1` means unlimited, and every organisation, the default one included, starts at `-1`.
-- An upload that would push an organisation past its storage limit is refused, naming the limit.
+- A storage limit of `-1` means unlimited, and every organization, the default one included, starts at `-1`.
+- An upload that would push an organization past its storage limit is refused, naming the limit.
 - An upload is also refused when it would exceed the limit of any tag its model carries.
 - Lowering a limit below what is used deletes nothing, and refuses the next upload.
-- Cancelling or sweeping an upload, and deleting a build, version or model, free their space at once.
+- Canceling or sweeping an upload, and deleting a build, version or model, free their space at once.
 
 ## Download usage and limits
 
-Each organisation can also be given a monthly download limit by the operator, so one organisation cannot consume the bandwidth of the install. Unlike storage, it counts bytes actually sent, and a limit is checked when a download starts.
+Each organization can also be given a monthly download limit by the operator, so one organization cannot consume the bandwidth of the install. Unlike storage, it counts bytes actually sent, and a limit is checked when a download starts.
 
-- An organisation's downloaded bytes are counted per UTC calendar month, and a byte belongs to the month in which it is written.
+- An organization's downloaded bytes are counted per UTC calendar month, and a byte belongs to the month in which it is written.
 - Every body byte written for a build counts, whether the download is a full `200` or a ranged `206`, and whether it uses a key or a signed link.
 - Error bodies, `HEAD`, `304`, `412` and `416` count nothing.
 - A connection cut mid-file counts the bytes the API wrote to it, which can exceed what the device received by what the network buffers held at the cut.
-- A download limit of `-1` means unlimited, `0` refuses every download, and every organisation, the default one included, starts at `-1`.
+- A download limit of `-1` means unlimited, `0` refuses every download, and every organization, the default one included, starts at `-1`.
 - A new download request, a `Range` resume included, is refused when the month's downloaded bytes have reached the limit, before the file is opened.
 - `HEAD`, and any `GET` answered without a body (`304`, `412` or `416`), are never refused; only a request that would send bytes is checked.
 - A download already streaming finishes even past the limit, so the month's total can exceed it.
@@ -141,16 +141,16 @@ Each organisation can also be given a monthly download limit by the operator, so
 - Several API replicas add to the same total.
 - A save that fails after it may have reached the database drops its bytes and logs them as possibly lost, so a total can undercount but never counts a byte twice.
 - Lowering a limit below what is downloaded refuses the next download, and a new month starts from 0.
-- The refusal is a `429` whose `Retry-After` is the time until the next UTC month, see [errors](../reference/http-api.md#errors).
+- The refusal is a `429` whose `Retry-After` is the time until the next UTC month, see [errors](https://kourou.neblens.com/use/reference/api-conventions/#reading-an-error).
 
 ## Subscriptions and notifications
 
-A subscription lets a client react when a build is stored instead of polling for it. The organisation registers an `https` URL, and Kourou sends it a signed notification for every build stored in that organisation, carrying the model's storage usage so a receiver can track quotas without another call.
+A subscription lets a client react when a build is stored instead of polling for it. The organization registers an `https` URL, and Kourou sends it a signed notification for every build stored in that organization, carrying the model's storage usage so a receiver can track quotas without another call.
 
 Delivery is at least once: a notification can arrive twice, and receivers drop duplicates by event id.
 
-- A subscription belongs to an organisation, and every service account of it can create, list and delete its subscriptions.
-- An organisation has at most 10 subscriptions.
+- A subscription belongs to an organization, and every service account of it can create, list and delete its subscriptions.
+- An organization has at most 10 subscriptions.
 - A subscription's URL is `https` only.
 - A subscription's secret signs its notifications, is shown once when it is created, and changes only by creating the subscription again.
 - Every upload notification carries the model's used storage, per build and in total.
@@ -159,15 +159,15 @@ Delivery is at least once: a notification can arrive twice, and receivers drop d
 - A subscription with 100 notifications pending is paused for new builds until it drains, and other subscriptions are unaffected.
 - Deleting a subscription stops its pending notifications.
 
-The wire format, signature and retry schedule are in [the HTTP API reference](../reference/http-api.md#deliveries), and how a dropped notification is logged in [observability](../architecture/overview.md#observability).
+The wire format, signature and retry schedule are in [the HTTP API reference](https://kourou.neblens.com/use/reference/api/subscriptions/build-stored-event/), and how a dropped notification is logged in [observability](../architecture/overview.md#observability).
 
 ## Names
 
 Names are what people type and read, so the rules aim to prevent look-alike names and invisible characters while staying permissive.
 
-- Organisation and service account names are 1 to 64 characters, with no control character, bidi control (such as an override), zero-width space or surrounding space, and are not unique.
+- Organization and service account names are 1 to 64 characters, with no control character, bidi control (such as an override), zero-width space or surrounding space, and are not unique.
 - A model name is trimmed, then 1 to 64 characters of `A-Z`, `a-z`, `0-9`, space, `_` or `-`, with at least one letter or digit.
-- A model name is unique in its organisation by its slug: lowercase, each run of spaces, `_` and `-` becoming one `-`, and none at the ends, so `My Model`, `my_model` and `my--model` collide.
+- A model name is unique in its organization by its slug: lowercase, each run of spaces, `_` and `-` becoming one `-`, and none at the ends, so `My Model`, `my_model` and `my--model` collide.
 - A version name is trimmed, then 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.` or `-`, and is unique in its model ignoring case, though stored as typed.
 - A deleted model or version frees its name.
 - Resources are found by their ID, never by name.

@@ -1,6 +1,6 @@
 # Codebase
 
-This page explains how the repository's Go code is organised: what each module is for, what it may import and why, and where a new piece of code belongs. It assumes you have read the [architecture overview](../architecture/overview.md).
+This page explains how the repository's Go code is organized: what each module is for, what it may import and why, and where a new piece of code belongs. It assumes you have read the [architecture overview](../architecture/overview.md).
 
 ## Modules
 
@@ -54,12 +54,12 @@ These rules are not visible from any one file, but every change is expected to k
 
 ## Tests
 
-Tests exercise behaviour through the real stack: HTTP endpoints are tested against the real handler, the real Postgres and the real S3 storage from the dev container, never mocks of them, so a test fails the way production would.
+Tests exercise behavior through the real stack: HTTP endpoints are tested against the real handler, the real Postgres and the real S3 storage from the dev container, never mocks of them, so a test fails the way production would.
 
 - Each test guards one business rule and is named after it, such as `TestUploadWithAWrongChecksumIsRefusedAsDamaged`.
 - Cases that differ only by input collapse into one table-driven test.
 - Each test owns the data it creates, and never relies on another test's rows or files.
-- Each test removes the files it wrote when it ends, through its organisation fixture, so the storage stays empty between runs.
+- Each test removes the files it wrote when it ends, through its organization fixture, so the storage stays empty between runs.
 - Tests write to their own bucket, set in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml), and fail rather than fall back to the development bucket, so a test that crashes before cleaning up never leaves files among development data.
 - CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
 
@@ -67,8 +67,8 @@ Run `make test` for everything, or `go test ./<package>/...` for one package.
 
 ## Releasing
 
-A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [deployment](../operations/deployment.md#images)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`.
+A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [deployment](../operations/deployment.md#releases)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`.
 
-To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release, see [images](../operations/deployment.md#images).
+To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release, see [images](../operations/deployment.md#releases).
 
 Once, after the first release, set each of the three GHCR packages to Public in its package settings, since a new package is private and operators could not pull it.
