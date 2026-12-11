@@ -267,11 +267,12 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    </TabItem>
    <TabItem label="Go">
 
-   A failed upload returns a `*kourou.UploadError` carrying the build ID, also when another upload of the same build is already in progress:
+   A failed upload returns a `*kourou.UploadError` carrying the build ID, also when another upload of the same build is already in progress, unless your storage can no longer hold the file:
 
    ```go
    b, err := client.UploadBuild(ctx, m.ID, v.ID, kourou.NewBuild{Runtime: "litert", Quantization: "int8"}, f, info.Size())
-   if cut, ok := errors.AsType[*kourou.UploadError](err); ok {
+   cut, isCut := errors.AsType[*kourou.UploadError](err)
+   if isCut {
    	b, err = client.ResumeUpload(ctx, m.ID, v.ID, cut.BuildID, f, info.Size())
    }
    if err != nil {
@@ -283,7 +284,7 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    <TabItem label="curl">
 
    Keep the `id` that starting the upload returned.
-   If that answer was lost, starting again answers `409` with the ID of the upload in progress:
+   If that answer was lost, starting again answers `409` with the ID of the upload in progress, unless your storage can no longer hold the file, which answers `413` without it:
 
    ```json
    {

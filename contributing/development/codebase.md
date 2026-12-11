@@ -67,7 +67,7 @@ Run `make test` for everything, or `go test ./<package>/...` for one package.
 
 ## Releasing
 
-A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [deployment](../operations/deployment.md#images)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file.
+A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [deployment](../operations/deployment.md#images)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`.
 
 To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release, see [images](../operations/deployment.md#images).
 

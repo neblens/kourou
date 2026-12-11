@@ -40,14 +40,14 @@ You will pull the three images of one release and apply its migrations with the 
    When it finishes, a second run answers:
 
    ```txt
-   No pending migration
+   no pending migration
    ```
 
 </Steps>
 
 Run the three images at the same tag, never `latest` in production, since the three processes must always run the same version.
 Pass each its configuration as [environment variables](/operate/reference/configuration/).
-The [images reference](/operate/reference/images/) gives their user, ports and tags, which matters for an `fs` storage directory: the services API must be able to write it, and the devices API to read it.
+The [images reference](/operate/reference/images/) gives their user, ports and tags, which matters for an `fs` storage directory: the services API writes files only its own user can read, so both run as user `65532` and the directory must be writable by it.
 
 ## Next steps
 

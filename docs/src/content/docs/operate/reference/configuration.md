@@ -6,7 +6,7 @@ sidebar:
 ---
 
 This page is for operators configuring a Kourou install.
-Each process reads its settings from environment variables at startup, and refuses to start on an invalid value, naming the variable.
+Each process reads its settings from environment variables at startup, and refuses to start on an invalid value.
 
 Each variable is prefixed with its process (`API_`, `DEVICES_`, `ADMIN_`, or `MIGRATE_` for `admin migrate`), so all processes can share one environment.
 A variable marked secret belongs in your secret store, never in a file checked into a repository.
@@ -51,7 +51,7 @@ An operator can set a different file size cap per organisation, see [manage orga
 | `DEVICES_S3_BUCKET`            |        | Bucket name, the same as the API's                              |             |
 | `DEVICES_S3_ACCESS_KEY_ID`     | yes    | Read-only storage credentials                                   |             |
 | `DEVICES_S3_SECRET_ACCESS_KEY` | yes    | Read-only storage credentials                                   |             |
-| `DEVICES_STORAGE_DIR`          |        | Directory for the `fs` driver, readable by the devices process  |             |
+| `DEVICES_STORAGE_DIR`          |        | Same directory as `API_STORAGE_DIR`, run as the API's user      |             |
 | `DEVICES_TRUSTED_PROXIES`      |        | Comma-separated IP addresses or CIDRs of your proxies           | none        |
 | `DEVICES_RATE_LIMIT_IP`        |        | Budget per client IP address                                    | `1200/m`    |
 | `DEVICES_LOG_LEVEL`            |        | `debug`, `info`, `warn` or `error`                              | `info`      |
@@ -84,13 +84,15 @@ See [set up the database](/operate/guides/set-up-the-database/) for the four dat
 
 Every process reads the standard OpenTelemetry variables, unprefixed and shared.
 
-| Variable                     | Secret | Meaning                                               | Default   |
-| ---------------------------- | ------ | ----------------------------------------------------- | --------- |
-| `OTEL_LOGS_EXPORTER`         |        | `console`, `otlp` or `none`, comma-separated          | `console` |
-| `OTEL_TRACES_EXPORTER`       |        | `console`, `otlp` or `none`, comma-separated          | `none`    |
-| `OTEL_EXPORTER_OTLP_HEADERS` | often  | Headers sent to your collector, often its credentials |           |
+| Variable                      | Secret | Meaning                                                                  | Default         |
+| ----------------------------- | ------ | ------------------------------------------------------------------------ | --------------- |
+| `OTEL_LOGS_EXPORTER`          |        | `console`, `otlp` or `none`, comma-separated                             | `console`       |
+| `OTEL_TRACES_EXPORTER`        |        | `console`, `otlp` or `none`, comma-separated                             | `none`          |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | often  | Headers sent to your collector, often its credentials                    |                 |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` |        | `http/protobuf` only: any other value, such as `grpc`, stops the process | `http/protobuf` |
 
 - Each process always reports as `kourou-api`, `kourou-devices` or `kourou-admin`, and ignores a service name set through `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES`.
+- `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` accept `http/protobuf` only too.
 - The other `OTEL_*` variables, such as the collector's endpoint, follow the OpenTelemetry specification.
 
 ## Rate limits

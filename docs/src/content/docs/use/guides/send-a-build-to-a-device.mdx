@@ -16,7 +16,7 @@ By the end, a device has downloaded a build with a signed link, resumed it after
 - A stored build, and its model, version and build IDs, see [Upload a build](/use/guides/upload-a-build/).
 - A way to pass a URL to the device, such as your platform's device channel.
 
-A device never holds a service account key: a trusted client mints a signed link for one build and hands it on, so one lost device exposes one file for a short while, not every model, see [security](/use/guides/send-a-build-to-a-device/).
+A device never holds a service account key: a trusted client mints a signed link for one build and hands it on, so one lost device exposes one file for a short while, not every model.
 
 ## Send a build
 
@@ -32,8 +32,8 @@ A device never holds a service account key: a trusted client mints a signed link
    ```
 
    ```
-   URL                                                                              EXPIRES
-   https://kourou.example.com/kourou/devices/v1/models/01a264b4-.../file?account=...  2026-12-11T11:02:48Z
+   URL                                                                       EXPIRES
+   https://kourou.example.com/devices/v1/models/01a264b4-.../file?account=...  2026-12-11T11:02:48Z
    ```
 
    Add `--json` to read the `url` and `expires_at` fields from a script.
@@ -64,7 +64,8 @@ A device never holds a service account key: a trusted client mints a signed link
    </Tabs>
 
    `<model_id>`, `<version_id>` and `<build_id>` name the build to send.
-   The link opens that one file on the devices API until it expires, within the bounds of [create a download link](/use/reference/api/builds/create-a-download-link/).
+   The link starts with your install's devices API address, which your operator sets and which may differ from `KOUROU_URL`.
+   It opens that one file until it expires, within the bounds of [create a download link](/use/reference/api/builds/create-a-download-link/).
 
 2. Hand the link to the device.
 
@@ -176,7 +177,7 @@ The devices API never reads a key, and answers `403` to a request carrying one w
 
 - `403` means the link is expired, altered, for another build, or minted by a withdrawn service account: mint a new one.
 - `416` means the `Range` asks for bytes past the end of the file: the device already holds the whole file.
-- `429` means your organisation reached its monthly download limit: wait for the `Retry-After` seconds, or ask your operator for a higher limit.
+- `429` means your organisation spent its monthly download limit, which only your operator can raise, or the device's IP address is over its rate limit, which a fleet behind one address reaches first: wait for the `Retry-After` seconds, and tell them apart by the body, see [download a build](/use/reference/api/builds/download-a-build/).
 
 ## Next steps
 
