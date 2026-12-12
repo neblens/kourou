@@ -72,3 +72,19 @@ A release is published by hand on GitHub, and publishing it runs the [release wo
 To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release, see [images](../operations/deployment.md#releases).
 
 Once, after the first release, set each of the three GHCR packages to Public in its package settings, since a new package is private and operators could not pull it.
+
+### Docs site
+
+The public `docs/` site is a Cloudflare Worker named `kourou` serving static assets at kourou.neblens.com, configured in [docs/wrangler.jsonc](../../docs/wrangler.jsonc) and deployed by the [site workflow](../../.github/workflows/site.yml).
+
+- Turning a release into a full release deploys production, always from the highest stable `vX.Y.Z` tag rather than the event's tag, so a patch of an older line never rolls the site back.
+- With no stable release, a release event deploys nothing.
+- A manual run of the workflow deploys the ref picked in the run form, for a doc fix between releases.
+- A tag created before `docs/wrangler.jsonc` existed cannot be deployed.
+- Each push to `main` touching the docs uploads a preview at `next-kourou.neblens.workers.dev`, with a banner on every page.
+- Cloudflare marks workers.dev previews `noindex`, and the config turns workers.dev off for production so no indexable copy of it exists there.
+
+Once, the Worker `kourou` must exist with the custom domain connected, and the repository needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
+- Scope the token to the `kourou` Worker only, with the `Editor` role and no zone permission, so CI can deploy but not create Workers or change the domain.
+- To change the domain, edit it in the Cloudflare dashboard and the `routes` in `docs/wrangler.jsonc`, since a CI deploy that changed it would be refused.
