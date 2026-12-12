@@ -5,7 +5,13 @@
 		"directory": "./dist",
 		"not_found_handling": "404-page"
 	},
-	"routes": [{ "pattern": "kourou.neblens.com", "custom_domain": true }],
+	"routes": [
+		{
+			"pattern": "kourou.neblens.com",
+			"custom_domain": true,
+			"previews_enabled": true
+		}
+	],
 	"workers_dev": false,
 	"preview_urls": true
 }
