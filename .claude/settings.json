@@ -5,6 +5,13 @@
 		"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
 	},
 	"outputStyle": "concise",
+	"skillOverrides": {
+		"claude-api": "off",
+		"claude-approvals": "off",
+		"dataviz": "off",
+		"plugin-authoring": "off",
+		"keybindings-help": "off"
+	},
 	"attribution": {
 		"commit": "",
 		"pr": ""

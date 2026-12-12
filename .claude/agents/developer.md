@@ -26,6 +26,10 @@ Do:
 
 - TDD: red, green, refactor, one step at a time.
 - Grep the owning module first, since shared logic lives there exactly once.
+- Read files with `Read`, only the lines you need, and search with `Grep` or `Glob`, never `cat`, `sed -n` or `grep` in `Bash`.
+- Change files with `Edit` and create them with `Write`, never `sed -i`, `perl -pi`, `python3` or a heredoc.
+- Keep `Bash` for `go test`, `make`, `gofmt` and `git`.
+- Send independent reads and edits together in one turn, never one call per turn.
 - Ask the lead before adding a dependency.
 - Add zero comments, the exception being one whose proof you can name from `common-coding-style.md` (`## Comments`).
 - Derive tests from the spec, never the implementation: one per domain rule, one happy path, the failures it names, one table-driven test for cases differing only by input.
