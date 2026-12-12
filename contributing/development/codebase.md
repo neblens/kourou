@@ -81,10 +81,10 @@ The public `docs/` site is a Cloudflare Worker named `kourou` serving static ass
 - With no stable release, a release event deploys nothing.
 - A manual run of the workflow deploys the ref picked in the run form, for a doc fix between releases.
 - A tag created before `docs/wrangler.jsonc` existed cannot be deployed.
-- Each push to `main` touching the docs uploads a preview at `next-kourou.neblens.workers.dev`, with a banner on every page.
-- Cloudflare marks workers.dev previews `noindex`, and the config turns workers.dev off for production so no indexable copy of it exists there.
+- Each push to `main` touching the docs uploads a preview at `next.kourou.neblens.com`, with a banner on every page.
+- Cloudflare marks no custom-domain preview `noindex`, so `docs/public/_headers` does it for every subdomain of `kourou.neblens.com`, and the config turns workers.dev off for production so no indexable copy of it exists there.
 
-Once, the Worker `kourou` must exist with the custom domain connected, and the repository needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+Once, the Worker `kourou` must exist with the custom domain connected and its previews turned on, and the repository needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 - Scope the token to the `kourou` Worker only, with the `Editor` role and no zone permission, so CI can deploy but not create Workers or change the domain.
 - To change the domain, edit it in the Cloudflare dashboard and the `routes` in `docs/wrangler.jsonc`, since a CI deploy that changed it would be refused.
