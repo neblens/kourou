@@ -64,8 +64,8 @@ The body is the event, which also carries the model's storage, so you can track 
 | `model`, `version`            | object  | The `id` and `name` of the build's model and version.                                     |
 | `build`                       | object  | The stored build: `id`, `runtime`, `quantization`, `size` in bytes and `sha256`.          |
 | `storage.computed_at`         | string  | When the storage figures below were read.                                                 |
-| `storage.model_used_storage`  | integer | Bytes used by every build of the model.                                                   |
-| `storage.versions`            | array   | The model's versions, newest first, each with its `used_storage` and its `builds`.        |
+| `storage.model_used_storage`  | integer | Bytes used by every build of every version of the model, even those `storage.versions` leaves out. |
+| `storage.versions`            | array   | The model's 100 newest versions at most, newest first, each with its `used_storage` and its `builds`. |
 | `storage.tags`                | array   | Each tag of the model with its `used_storage` and `storage_limit`, `-1` for no limit, or `[]`. |
 
 Storage counts unfinished uploads at their declared size.

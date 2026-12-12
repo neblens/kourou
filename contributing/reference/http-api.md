@@ -18,6 +18,11 @@ Each route, its request and its response are defined where it is registered, in 
 - Two `PUT`s of the same chunk at once with different bytes end like a checksum mismatch: the file restarts from byte 0 on the same link.
 - A canceled upload stores nothing, even when its last chunk was completing.
 - The monthly download limit check adds the bytes the devices process has served but not yet saved, so one process never overshoots between saves.
+- The model, version, organization, service account and operator lists answer pages, as [reading a list](https://kourou.neblens.com/use/reference/api-conventions/#reading-a-list) publishes, while subscriptions, tag storage and `/admin/usage` still answer every row at once.
+- A page is a keyset scan, never an offset, so a deep page costs the same as the first and a concurrent insert never shifts it.
+- The four id-keyed lists sort on the UUIDv7 id the API stamps from its own clock, so items created within the clock skew of two API replicas may list in a different order than they were committed, which is accepted.
+- Operators sort on creation time then fingerprint, since a revoked name can come back, and an `after` naming no operator answers `400`, operators never being deleted.
+- `after` only positions the other scans: a well-formed key from another organization or of a deleted item reveals nothing, since the scan stays inside the caller's own list, and refusing it would break a walk whose cursor item was deleted.
 - How deliveries are queued and retried is in [the job queue](../architecture/overview.md#job-queue).
 
 ## Admin routes

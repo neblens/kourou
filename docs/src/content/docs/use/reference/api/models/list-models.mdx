@@ -7,7 +7,7 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Lists the [models](/use/overview/#concepts) of your organization, sorted by name, or only those carrying one [tag](/use/overview/#concepts).
+Lists the [models](/use/overview/#concepts) of your organization, in creation order, one page at a time, or only those carrying one [tag](/use/overview/#concepts).
 
 ```http
 GET /v1/models
@@ -15,9 +15,11 @@ GET /v1/models
 
 ## Request
 
-| Field | Type   | Required | Description                                                                                         |
-| ----- | ------ | -------- | --------------------------------------------------------------------------------------------------- |
-| `tag` | query  | no       | Only the models carrying this tag, as `key=value`, such as `project=acme`. URL-encode the value.    |
+| Field   | Type   | Required | Description                                                                                         |
+| ------- | ------ | -------- | --------------------------------------------------------------------------------------------------- |
+| `tag`   | query  | no       | Only the models carrying this tag, as `key=value`, such as `project=acme`. URL-encode the value.    |
+| `limit` | query  | no       | The page size, 100 by default, clamped to 1000.                                                     |
+| `after` | query  | no       | The `next` of the previous page, to get the page that follows.                                      |
 
 No body.
 
@@ -36,6 +38,7 @@ ID                                    NAME             CREATED               BUI
 ```
 
 Leave out `--tag` to list every model.
+The command follows every page, so it prints all the models, in creation order.
 
 </TabItem>
 <TabItem label="Go">
@@ -45,6 +48,7 @@ models, err := client.Models(ctx, &model.Tag{Key: "project", Value: "acme"})
 ```
 
 Pass `nil` instead of a tag to list every model.
+The call follows every page and returns all the models.
 
 </TabItem>
 <TabItem label="curl">
@@ -60,23 +64,31 @@ curl -G "$KOUROU_URL/v1/models" \
 
 ## Response
 
-`200 OK` with an array of models, empty when none match:
+`200 OK` with one page of models, in creation order:
 
 ```json
-[
-  {
-    "id": "01a264b4-d9c2-7915-a14d-a916e11471d5",
-    "name": "Defect detector",
-    "created_at": "2026-12-11T10:45:03.554941Z",
-    "tags": { "project": "acme" },
-    "builds": [
-      { "runtime": "onnxruntime", "quantizations": ["fp32", "int8"] },
-      { "runtime": "litert", "quantizations": ["int8"] }
-    ]
-  }
-]
+{
+  "items": [
+    {
+      "id": "01a264b4-d9c2-7915-a14d-a916e11471d5",
+      "name": "Defect detector",
+      "created_at": "2026-12-11T10:45:03.554941Z",
+      "tags": { "project": "acme" },
+      "builds": [
+        { "runtime": "onnxruntime", "quantizations": ["fp32", "int8"] },
+        { "runtime": "litert", "quantizations": ["int8"] }
+      ]
+    }
+  ]
+}
 ```
 
+| Field   | Type   | Description                                                                  |
+| ------- | ------ | ---------------------------------------------------------------------------- |
+| `items` | array  | The page's models, `[]` when none match.                                     |
+| `next`  | string | The ID of the page's last model, to pass as `after`. Absent on the last page. |
+
+[Reading a list](/use/reference/api-conventions/#reading-a-list) explains paging.
 Each model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response).
 
 ## Errors
@@ -84,5 +96,6 @@ Each model has the fields described in [get a model](/use/reference/api/models/g
 | Status | When                                                                                    |
 | ------ | --------------------------------------------------------------------------------------- |
 | `400`  | `tag` is not `key=value`, or its key or value breaks the [tag rules](/use/reference/api/tags/set-a-tag/#request). |
+| `400`  | `limit` is not a whole number of at least 1, or `after` is not a lowercase ID. |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

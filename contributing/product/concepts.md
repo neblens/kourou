@@ -156,7 +156,7 @@ Delivery is at least once: a notification can arrive twice, and receivers drop d
 - An organization has at most 10 subscriptions.
 - A subscription's URL is `https` only.
 - A subscription's secret signs its notifications, is shown once when it is created, and changes only by creating the subscription again.
-- Every upload notification carries the model's used storage, per build and in total.
+- Every upload notification carries the model's used storage in total, and per build for the 100 newest versions only, so its size stays bounded.
 - Every build stored is notified at least once, within 24 hours, to each subscription not at its cap of pending notifications.
 - A build is stored even when its notifications cannot be enqueued, and the API logs the failure.
 - A subscription with 100 notifications pending is paused for new builds until it drains, and other subscriptions are unaffected.
