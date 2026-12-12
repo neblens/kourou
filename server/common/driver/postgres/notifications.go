@@ -60,16 +60,15 @@ func notifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build
 	if len(subscribers) == 0 {
 		return capped, nil
 	}
-	versions, err := versionUsage(ctx, tx, f.ModelID)
+	storage, err := modelUsage(ctx, tx, f.ModelID)
 	if err != nil {
 		return nil, err
 	}
-	tags, err := tagUsage(ctx, tx, organizationID, f.ModelID)
-	if err != nil {
+	if storage.Tags, err = tagUsage(ctx, tx, organizationID, f.ModelID); err != nil {
 		return nil, err
 	}
 	stored := subscription.StoredBuild{Build: subscription.Build{ID: b.ID, Runtime: b.Runtime, Quantization: b.Quantization, Size: b.Size}, SHA256: b.SHA256}
-	event := subscription.BuildStored(m, v, stored, versions, tags, time.Now().UTC())
+	event := subscription.BuildStored(m, v, stored, storage, time.Now().UTC())
 	encoded, err := json.Marshal(event)
 	if err != nil {
 		return nil, fmt.Errorf("encode event: %w", err)
@@ -86,19 +85,27 @@ func notifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build
 	return capped, nil
 }
 
-func versionUsage(ctx context.Context, tx pgx.Tx, modelID string) ([]subscription.VersionUsage, error) {
-	rows, err := tx.Query(ctx, `SELECT v.id::text, v.name, coalesce((SELECT sum(s.used) FROM build_usage s WHERE s.version_id = v.id), 0)::bigint,
+func modelUsage(ctx context.Context, tx pgx.Tx, modelID string) (subscription.Storage, error) {
+	rows, err := tx.Query(ctx, `SELECT n.id::text, n.name, n.used,
 			coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'runtime', f.runtime, 'quantization', f.quantization, 'size', f.size) ORDER BY f.created_at, f.id)
-				FROM builds f WHERE f.version_id = v.id AND `+fileStored+`), '[]')
-		FROM versions v WHERE v.model_id = $1 ORDER BY v.created_at DESC, v.id DESC`, modelID)
+				FROM builds f WHERE f.version_id = n.id AND `+fileStored+`), '[]'),
+			n.total
+		FROM (SELECT v.id, v.name, u.used, sum(u.used) OVER ()::bigint AS total
+			FROM versions v CROSS JOIN LATERAL (SELECT coalesce(sum(s.used), 0)::bigint AS used FROM build_usage s WHERE s.version_id = v.id) u
+			WHERE v.model_id = $1 ORDER BY v.id DESC LIMIT $2) n
+		ORDER BY n.id DESC`, modelID, subscription.MaxEventVersions)
 	if err != nil {
-		return nil, fmt.Errorf("sum version storage: %w", err)
+		return subscription.Storage{}, fmt.Errorf("sum model storage: %w", err)
 	}
-	versions, err := pgx.CollectRows(rows, pgx.RowToStructByPos[subscription.VersionUsage])
+	var s subscription.Storage
+	s.Versions, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (subscription.VersionUsage, error) {
+		var v subscription.VersionUsage
+		return v, row.Scan(&v.ID, &v.Name, &v.UsedStorage, &v.Builds, &s.ModelUsedStorage)
+	})
 	if err != nil {
-		return nil, fmt.Errorf("sum version storage: %w", err)
+		return subscription.Storage{}, fmt.Errorf("sum model storage: %w", err)
 	}
-	return versions, nil
+	return s, nil
 }
 
 func tagUsage(ctx context.Context, tx pgx.Tx, organizationID, modelID string) ([]subscription.TagUsage, error) {

@@ -80,12 +80,9 @@ func (m routes) listModels(w http.ResponseWriter, r *http.Request, s serviceacco
 	if err != nil {
 		return err
 	}
-	models, err := model.ListModels(r.Context(), m.Models, s.OrganizationID, tag)
-	if err != nil {
-		return err
-	}
-	web.WriteJSON(w, r, http.StatusOK, models)
-	return nil
+	return web.WritePage(w, r, model.ValidID, func(m model.Model) string { return m.ID }, func(after string, limit int) ([]model.Model, error) {
+		return model.ListModels(r.Context(), m.Models, s.OrganizationID, tag, after, limit)
+	})
 }
 
 func (m routes) deleteModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
@@ -97,12 +94,9 @@ func (m routes) deleteModel(w http.ResponseWriter, r *http.Request, s serviceacc
 }
 
 func (m routes) listVersions(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	versions, err := model.ListVersions(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"))
-	if err != nil {
-		return err
-	}
-	web.WriteJSON(w, r, http.StatusOK, versions)
-	return nil
+	return web.WritePage(w, r, model.ValidID, func(v model.Version) string { return v.ID }, func(after string, limit int) ([]model.Version, error) {
+		return model.ListVersions(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), after, limit)
+	})
 }
 
 func (m routes) createVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {

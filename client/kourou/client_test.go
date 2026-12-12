@@ -129,7 +129,7 @@ func TestTagsWithReservedCharactersReachTheAPIIntact(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = append(got, r.URL.EscapedPath()+" "+r.URL.Query().Get("tag"))
 		if r.URL.Path == "/v1/models" {
-			_, _ = w.Write([]byte(`[]`))
+			_, _ = w.Write([]byte(`{"items":[]}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{}`))

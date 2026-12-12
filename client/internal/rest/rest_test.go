@@ -120,3 +120,31 @@ func TestRateLimitedRequestAskedToWaitOverAMinuteReturnsTheRefusalAtOnce(t *test
 		t.Fatalf("err = %v after %d requests, want %+v after one", err, len(a.bodies), want)
 	}
 }
+
+func TestListingStopsWithAnErrorWhenAPageDoesNotMoveForward(t *testing.T) {
+	tests := []struct {
+		name string
+		page string
+	}{
+		{"next repeats the after sent", `{"items": [{"name": "vision"}], "next": "same"}`},
+		{"an empty page with a next", `{"items": [], "next": "more"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("after") == "" {
+					_, _ = io.WriteString(w, `{"items": [{"name": "first"}], "next": "same"}`)
+					return
+				}
+				_, _ = io.WriteString(w, tt.page)
+			}))
+			t.Cleanup(server.Close)
+
+			got, err := All[echo](t.Context(), Client{URL: server.URL, HTTP: server.Client()}, []string{"models"}, nil)
+
+			if err == nil {
+				t.Fatalf("listed %+v, want an error", got)
+			}
+		})
+	}
+}

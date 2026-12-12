@@ -113,7 +113,7 @@ func TestTheStatementKouadmPrintsAppliesTwiceCleanly(t *testing.T) {
 		}
 	}
 
-	list, err := repo.List(t.Context())
+	list, err := repo.List(t.Context(), "", 100)
 	if err != nil || len(list) != 1 || list[0].Name != "bob" || list[0].Fingerprint != "f1" {
 		t.Fatalf("list = %+v, %v, want bob alone", list, err)
 	}

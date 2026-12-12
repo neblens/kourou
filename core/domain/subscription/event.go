@@ -10,6 +10,7 @@ const (
 	KindNotifyUpload        = "notify-upload"
 	typeBuildStored         = "build.stored"
 	MaxPendingNotifications = 100
+	MaxEventVersions        = 100
 )
 
 type Notification struct {
@@ -65,10 +66,7 @@ type TagUsage struct {
 	StorageLimit int64  `json:"storage_limit"`
 }
 
-func BuildStored(m, v Named, b StoredBuild, versions []VersionUsage, tags []TagUsage, at time.Time) Event {
-	s := Storage{ComputedAt: at, Versions: versions, Tags: tags}
-	for _, version := range versions {
-		s.ModelUsedStorage += version.UsedStorage
-	}
+func BuildStored(m, v Named, b StoredBuild, s Storage, at time.Time) Event {
+	s.ComputedAt = at
 	return Event{ID: uuid.NewV7().String(), Type: typeBuildStored, CreatedAt: at, Model: m, Version: v, Build: b, Storage: s}
 }

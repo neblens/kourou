@@ -77,14 +77,16 @@ func (t Tag) validate() error {
 	return nil
 }
 
-func ListModels(ctx context.Context, repo Repository, organizationID string, tag Tag) ([]Model, error) {
-	if tag == (Tag{}) {
-		return repo.ListModels(ctx, organizationID, tag)
+func ListModels(ctx context.Context, repo Repository, organizationID string, tag Tag, after string, limit int) ([]Model, error) {
+	if tag != (Tag{}) {
+		if err := tag.validate(); err != nil {
+			return nil, err
+		}
 	}
-	if err := tag.validate(); err != nil {
+	if err := validPage(after, limit); err != nil {
 		return nil, err
 	}
-	return repo.ListModels(ctx, organizationID, tag)
+	return repo.ListModels(ctx, organizationID, tag, after, limit)
 }
 
 func SetTag(ctx context.Context, repo Repository, organizationID, modelID string, t Tag) error {

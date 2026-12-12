@@ -25,6 +25,7 @@ var (
 	ErrStorageLimit     = errors.New("not enough storage")
 	ErrDownloadLimit    = errors.New("monthly download limit reached")
 	ErrNotWritten       = errors.New("not written")
+	ErrInvalidPage      = errors.New("invalid page: after must be an ID and limit at least 1")
 )
 
 type Model struct {
@@ -56,7 +57,7 @@ type Repository interface {
 	CreateModel(ctx context.Context, organizationID, name, slug string, builds []DeclaredBuild) (Model, error)
 	Model(ctx context.Context, organizationID, modelID string) (Model, error)
 	DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]DeclaredBuild, error)
-	ListModels(ctx context.Context, organizationID string, tag Tag) ([]Model, error)
+	ListModels(ctx context.Context, organizationID string, tag Tag, after string, limit int) ([]Model, error)
 	SetTag(ctx context.Context, organizationID, modelID string, t Tag, limit int) error
 	RemoveTag(ctx context.Context, organizationID, modelID, key string) error
 	KeyStorage(ctx context.Context, organizationID, key string) (KeyStorage, error)
@@ -64,7 +65,7 @@ type Repository interface {
 	SetTagLimit(ctx context.Context, organizationID string, t Tag, limit int64, maxLimits int) error
 	CheckTagLimits(ctx context.Context, organizationID, modelID string, size int64) error
 	UsedStorage(ctx context.Context, organizationID string) (int64, error)
-	ListVersions(ctx context.Context, organizationID, modelID string) ([]Version, error)
+	ListVersions(ctx context.Context, organizationID, modelID, after string, limit int) ([]Version, error)
 	Version(ctx context.Context, organizationID, modelID, versionID string) (VersionDetail, error)
 	CreateVersion(ctx context.Context, organizationID, modelID string, v Version) (Version, error)
 	CreateBuild(ctx context.Context, organizationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload, storageLimit int64) error
@@ -109,11 +110,14 @@ func GetModel(ctx context.Context, repo Repository, organizationID, modelID stri
 	return repo.Model(ctx, organizationID, modelID)
 }
 
-func ListVersions(ctx context.Context, repo Repository, organizationID, modelID string) ([]Version, error) {
+func ListVersions(ctx context.Context, repo Repository, organizationID, modelID, after string, limit int) ([]Version, error) {
 	if !ValidID(modelID) {
 		return nil, ErrNotFound
 	}
-	return repo.ListVersions(ctx, organizationID, modelID)
+	if err := validPage(after, limit); err != nil {
+		return nil, err
+	}
+	return repo.ListVersions(ctx, organizationID, modelID, after, limit)
 }
 
 func CreateVersion(ctx context.Context, repo Repository, organizationID, modelID, name string) (Version, error) {

@@ -46,6 +46,7 @@ The Go admin library covers the commands that call the admin API, and [Set up a 
 
 - A command prints a table, or JSON with `--json`, with the fields each command's page lists.
 - In a table, `unlimited` stands for a limit of `-1` in JSON, and `default` and `-` for `null`.
+- A list command and its Go library call fetch the admin API's pages themselves, so they always return every item.
 - Times are in UTC, as RFC 3339.
 - Warnings go to standard error, so a pipe keeps only the table or the JSON.
 - Put an argument starting with `-` after `--`, as in `kouadm organizations create -- -name`.

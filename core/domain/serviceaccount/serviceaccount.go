@@ -55,7 +55,7 @@ type ActiveChecker interface {
 
 type Repository interface {
 	Register(ctx context.Context, organizationID, name string, keyHash []byte) (ServiceAccount, error)
-	List(ctx context.Context, organizationID string) ([]ServiceAccount, error)
+	List(ctx context.Context, organizationID, after string, limit int) ([]ServiceAccount, error)
 	Withdraw(ctx context.Context, organizationID, id string) error
 	Rotate(ctx context.Context, organizationID, id string, keyHash []byte, graceSeconds int64) (ServiceAccount, error)
 }
@@ -94,14 +94,14 @@ func hash(key string) []byte {
 }
 
 func Withdraw(ctx context.Context, repo Repository, organizationID, id string) error {
-	if !validID(id) {
+	if !ValidID(id) {
 		return ErrNotFound
 	}
 	return repo.Withdraw(ctx, organizationID, id)
 }
 
 func CheckRotation(id string, graceSeconds int64) error {
-	if !validID(id) {
+	if !ValidID(id) {
 		return ErrNotFound
 	}
 	if graceSeconds < 0 || graceSeconds > MaxGrace {
@@ -122,7 +122,7 @@ func Rotate(ctx context.Context, repo Repository, organizationID, id string, gra
 	return s, key, nil
 }
 
-func validID(id string) bool {
+func ValidID(id string) bool {
 	u, err := uuid.Parse(id)
 	return err == nil && u.String() == id
 }

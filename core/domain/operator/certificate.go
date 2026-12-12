@@ -8,12 +8,17 @@ import (
 	"encoding/pem"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
 func Fingerprint(der []byte) string {
 	sum := sha256.Sum256(der)
 	return hex.EncodeToString(sum[:])
+}
+
+func ValidFingerprint(s string) bool {
+	return len(s) == 2*sha256.Size && strings.Trim(s, "0123456789abcdef") == ""
 }
 
 func CheckCertificate(pemBytes []byte, pool *x509.CertPool, now time.Time) (name, fingerprint string, err error) {

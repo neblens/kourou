@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/server/common/web"
 )
 
 func TestCreatedModelIsReturnedWithItsBuilds(t *testing.T) {
@@ -89,7 +90,7 @@ func TestVersionsAreListedNewestFirstWithoutTheirBuilds(t *testing.T) {
 	listed := func(v model.Version) map[string]any {
 		return map[string]any{"id": v.ID, "name": v.Name, "created_at": v.CreatedAt.Format(time.RFC3339Nano)}
 	}
-	if got, want := decode[[]map[string]any](t, res), []map[string]any{listed(second), listed(first)}; !reflect.DeepEqual(got, want) {
+	if got, want := decode[web.Page[map[string]any]](t, res).Items, []map[string]any{listed(second), listed(first)}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("versions = %+v, want %+v", got, want)
 	}
 }
@@ -106,19 +107,6 @@ func TestVersionWithoutBuildsIsReadWithAnEmptyBuildList(t *testing.T) {
 	want := map[string]any{"id": created.ID, "name": "v1", "created_at": created.CreatedAt.Format(time.RFC3339Nano), "builds": []any{}}
 	if got := decode[map[string]any](t, res); !reflect.DeepEqual(got, want) {
 		t.Fatalf("version = %+v, want %+v", got, want)
-	}
-}
-
-func TestModelsAreListedByName(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	zebra := registerModel(t, server, org.key, "zebra")
-	antelope := registerModel(t, server, org.key, "antelope")
-
-	models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil))
-
-	if want := []model.Model{antelope, zebra}; !reflect.DeepEqual(models, want) {
-		t.Fatalf("models = %+v, want %+v", models, want)
 	}
 }
 

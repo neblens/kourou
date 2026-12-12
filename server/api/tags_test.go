@@ -16,6 +16,7 @@ import (
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
+	"github.com/neblens/kourou/server/common/web"
 )
 
 func tagURL(server *httptest.Server, modelID, key string) string {
@@ -49,7 +50,7 @@ func modelsTagged(t *testing.T, server *httptest.Server, apiKey, tag string) []m
 	t.Helper()
 	res := call(t, http.MethodGet, server.URL+"/v1/models?"+url.Values{"tag": {tag}}.Encode(), apiKey, nil)
 	wantStatus(t, res, http.StatusOK)
-	return decode[[]model.Model](t, res)
+	return decode[web.Page[model.Model]](t, res).Items
 }
 
 func sizeOf(archive []byte) int64 {
@@ -142,7 +143,7 @@ func TestSettingAKeyAgainReplacesItsValue(t *testing.T) {
 	setTag(t, server, org.key, a.ID, "project", "beta")
 
 	a.Tags = map[string]string{"project": "beta"}
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{a}) {
+	if models := listModels(t, server, org.key); !reflect.DeepEqual(models, []model.Model{a}) {
 		t.Fatalf("models = %+v, want [%+v]", models, a)
 	}
 	wantStatus(t, call(t, http.MethodGet, tagStorageURL(server, "project", "acme"), org.key, nil), http.StatusNotFound)
@@ -201,7 +202,7 @@ func TestModelsAreFilteredByTag(t *testing.T) {
 	a.Tags = map[string]string{"project": "acme", "site": "lyon"}
 	b.Tags = map[string]string{"project": "beta"}
 
-	all := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil))
+	all := listModels(t, server, org.key)
 	acme := modelsTagged(t, server, org.key, "project=acme")
 
 	if want := []model.Model{a, b, c}; !reflect.DeepEqual(all, want) {
@@ -315,7 +316,7 @@ func TestTwentyFirstTagIsRefusedButReplacingAtTwentySucceeds(t *testing.T) {
 		t.Fatalf("reason = %q, want the 20-tag limit", reason)
 	}
 	a.Tags["k0"] = "replaced"
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil)); !reflect.DeepEqual(models, []model.Model{a}) {
+	if models := listModels(t, server, org.key); !reflect.DeepEqual(models, []model.Model{a}) {
 		t.Fatalf("models = %+v, want [%+v]", models, a)
 	}
 }

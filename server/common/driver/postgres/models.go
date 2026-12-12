@@ -19,6 +19,8 @@ const (
 	deadlockDetected  = "40P01"
 	uniqueViolation   = "23505"
 	maxDeleteAttempts = 3
+	firstID           = "00000000-0000-0000-0000-000000000000"
+	lastID            = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 	purgeBatchSize    = 100
 	versionColumns    = "v.id, v.name, v.created_at"
 	fileStored        = "f.size IS NOT NULL"
@@ -52,14 +54,14 @@ func (r models) CreateModel(ctx context.Context, organizationID, name, slug stri
 	return m, nil
 }
 
-func (r models) ListModels(ctx context.Context, organizationID string, tag model.Tag) ([]model.Model, error) {
+func (r models) ListModels(ctx context.Context, organizationID string, tag model.Tag, after string, limit int) ([]model.Model, error) {
 	query := "SELECT " + modelColumns + " FROM models m"
-	args := []any{organizationID}
+	args := []any{organizationID, startAfter(after, firstID), limit}
 	if tag != (model.Tag{}) {
-		query += " JOIN model_tags f ON f.model_id = m.id AND f.key = $2 AND f.value = $3"
+		query += " JOIN model_tags f ON f.model_id = m.id AND f.key = $4 AND f.value = $5"
 		args = append(args, tag.Key, tag.Value)
 	}
-	rows, err := r.pool.Query(ctx, query+" WHERE m.organization_id = $1 ORDER BY m.name, m.created_at", args...)
+	rows, err := r.pool.Query(ctx, query+" WHERE m.organization_id = $1 AND m.id > $2 ORDER BY m.id LIMIT $3", args...)
 	if err != nil {
 		return nil, fmt.Errorf("list models: %w", err)
 	}
@@ -90,11 +92,11 @@ func (r models) DeclaredBuilds(ctx context.Context, organizationID, modelID stri
 	return builds, nil
 }
 
-func (r models) ListVersions(ctx context.Context, organizationID, modelID string) ([]model.Version, error) {
+func (r models) ListVersions(ctx context.Context, organizationID, modelID, after string, limit int) ([]model.Version, error) {
 	if err := r.modelExists(ctx, organizationID, modelID); err != nil {
 		return nil, err
 	}
-	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+" FROM versions v WHERE v.model_id = $1 ORDER BY v.created_at DESC, v.id DESC", modelID)
+	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+" FROM versions v WHERE v.model_id = $1 AND v.id < $2 ORDER BY v.id DESC LIMIT $3", modelID, startAfter(after, lastID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list versions: %w", err)
 	}
@@ -331,6 +333,13 @@ func (r models) SetTagLimit(ctx context.Context, organizationID string, t model.
 		return model.ErrTooManyTagLimits
 	}
 	return nil
+}
+
+func startAfter(after, start string) string {
+	if after == "" {
+		return start
+	}
+	return after
 }
 
 func isUniqueViolation(err error) bool {

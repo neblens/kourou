@@ -11,6 +11,7 @@ import (
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/subscription"
+	"github.com/neblens/kourou/server/common/web"
 )
 
 func newSDK(t *testing.T, url, key string) *kourou.Client {
@@ -65,6 +66,19 @@ func TestSDKClientOfAnOrganizationListsOnlyItsModels(t *testing.T) {
 
 	if !reflect.DeepEqual(firstList, []model.Model{own}) || !reflect.DeepEqual(secondList, []model.Model{other}) {
 		t.Fatalf("lists = %+v and %+v, want only %+v and %+v", firstList, secondList, own, other)
+	}
+}
+
+func TestSDKListsEveryModelWhenThereAreMoreThanAPage(t *testing.T) {
+	server, org := newServer(t), newTenant(t)
+	seedRows(t, "INSERT INTO api.models (id, organization_id, name, slug, builds) SELECT uuidv7(), $1, 'model-' || n, 'model-' || n, '[]' FROM generate_series(1, 1001) n", org.id)
+	first := decode[web.Page[model.Model]](t, call(t, http.MethodGet, server.URL+"/v1/models?limit=1000", org.key, nil))
+	last := decode[web.Page[model.Model]](t, call(t, http.MethodGet, server.URL+"/v1/models?limit=1000&after="+first.Next, org.key, nil))
+
+	models, err := newSDK(t, server.URL, org.key).Models(t.Context(), nil)
+
+	if want := append(first.Items, last.Items...); err != nil || len(want) != 1001 || !reflect.DeepEqual(models, want) {
+		t.Fatalf("listed %d models (%v), want the %d models of the API's pages", len(models), err, len(want))
 	}
 }
 

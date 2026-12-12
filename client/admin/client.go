@@ -45,9 +45,13 @@ func New(cfg Config) (*Client, error) {
 }
 
 func (c *Client) Organizations(ctx context.Context) ([]organization.Organization, error) {
-	var list []organization.Organization
-	err := c.do(ctx, http.MethodGet, []string{"admin", "organizations"}, nil, &list)
-	return list, err
+	return rest.All[organization.Organization](ctx, c.rest, []string{"admin", "organizations"}, nil)
+}
+
+func (c *Client) Organization(ctx context.Context, id string) (organization.Organization, error) {
+	var o organization.Organization
+	err := c.do(ctx, http.MethodGet, []string{"admin", "organizations", id}, nil, &o)
+	return o, err
 }
 
 func (c *Client) CreateOrganization(ctx context.Context, name string) (organization.Organization, error) {
@@ -92,8 +96,7 @@ func monthQuery(month string) url.Values {
 }
 
 func (c *Client) ServiceAccounts(ctx context.Context, orgID string) ([]serviceaccount.ServiceAccount, error) {
-	var list []serviceaccount.ServiceAccount
-	err := c.do(ctx, http.MethodGet, serviceAccounts(orgID), nil, &list)
+	list, err := rest.All[serviceaccount.ServiceAccount](ctx, c.rest, serviceAccounts(orgID), nil)
 	for i := range list {
 		list[i].OrganizationID = orgID
 	}
@@ -123,9 +126,7 @@ func (c *Client) RotateServiceAccountKey(ctx context.Context, orgID, id string, 
 }
 
 func (c *Client) Operators(ctx context.Context) ([]operator.Operator, error) {
-	var list []operator.Operator
-	err := c.do(ctx, http.MethodGet, []string{"admin", "operators"}, nil, &list)
-	return list, err
+	return rest.All[operator.Operator](ctx, c.rest, []string{"admin", "operators"}, nil)
 }
 
 func (c *Client) RegisterOperator(ctx context.Context, certificatePEM []byte) (operator.Operator, error) {

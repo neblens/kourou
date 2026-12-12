@@ -21,6 +21,7 @@ const (
 	drainLimit       = 4 << 10
 	rateLimitRetries = 3
 	maxRateLimitWait = time.Minute
+	pageSize         = 1000
 )
 
 var rateLimitDelay = time.Second
@@ -168,6 +169,32 @@ func (c Client) Do(ctx context.Context, method string, segments []string, query 
 		return fmt.Errorf("decode %s %s answer: %w", method, path, err)
 	}
 	return nil
+}
+
+func All[T any](ctx context.Context, c Client, segments []string, query url.Values) ([]T, error) {
+	query = maps.Clone(query)
+	if query == nil {
+		query = url.Values{}
+	}
+	query.Set("limit", strconv.Itoa(pageSize))
+	all := []T{}
+	for {
+		var page struct {
+			Items []T    `json:"items"`
+			Next  string `json:"next"`
+		}
+		if err := c.Do(ctx, http.MethodGet, segments, query, nil, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Items...)
+		if page.Next == "" {
+			return all, nil
+		}
+		if len(page.Items) == 0 || page.Next == query.Get("after") {
+			return nil, fmt.Errorf("list %s: the server answered a page that does not move forward", strings.Join(segments, "/"))
+		}
+		query.Set("after", page.Next)
+	}
 }
 
 func Wait(ctx context.Context, delay time.Duration) error {

@@ -21,6 +21,7 @@ var (
 	ErrRevoked            = errors.New("the certificate is revoked and can never be registered again")
 	ErrSelfRevoke         = errors.New("an operator cannot revoke the certificate it calls with")
 	ErrUnauthenticated    = errors.New("the calling certificate is no longer an active operator")
+	ErrUnknownAfter       = errors.New("after is no registered operator's fingerprint")
 )
 
 type Operator struct {
@@ -32,7 +33,7 @@ type Operator struct {
 
 type Repository interface {
 	Register(ctx context.Context, name, fingerprint string) (Operator, error)
-	List(ctx context.Context) ([]Operator, error)
+	List(ctx context.Context, after string, limit int) ([]Operator, error)
 	Revoke(ctx context.Context, name, callerFingerprint string) error
 	Active(ctx context.Context, fingerprint string) (bool, error)
 }

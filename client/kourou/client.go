@@ -61,9 +61,7 @@ func (c *Client) Models(ctx context.Context, tag *model.Tag) ([]model.Model, err
 	if tag != nil {
 		query = url.Values{"tag": {tag.Key + "=" + tag.Value}}
 	}
-	var list []model.Model
-	err := c.api.Do(ctx, http.MethodGet, []string{"models"}, query, nil, &list)
-	return list, err
+	return rest.All[model.Model](ctx, c.api, []string{"models"}, query)
 }
 
 func (c *Client) Model(ctx context.Context, id string) (model.Model, error) {
@@ -113,9 +111,7 @@ func (c *Client) CreateVersion(ctx context.Context, modelID, name string) (model
 }
 
 func (c *Client) Versions(ctx context.Context, modelID string) ([]model.Version, error) {
-	var list []model.Version
-	err := c.api.Do(ctx, http.MethodGet, []string{"models", modelID, "versions"}, nil, nil, &list)
-	return list, err
+	return rest.All[model.Version](ctx, c.api, []string{"models", modelID, "versions"}, nil)
 }
 
 func (c *Client) Version(ctx context.Context, modelID, versionID string) (model.VersionDetail, error) {

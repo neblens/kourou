@@ -29,8 +29,8 @@ func (r organizations) Create(ctx context.Context, name string) (organization.Or
 	return one[organization.Organization](rows, organization.ErrNotFound)
 }
 
-func (r organizations) List(ctx context.Context) ([]organization.Organization, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+organizationColumns+" FROM organizations ORDER BY name, created_at")
+func (r organizations) List(ctx context.Context, after string, limit int) ([]organization.Organization, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+organizationColumns+" FROM organizations WHERE id > $1 ORDER BY id LIMIT $2", startAfter(after, firstID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}

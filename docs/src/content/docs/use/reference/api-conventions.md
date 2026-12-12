@@ -21,6 +21,23 @@ Authorization: Bearer kou_<your key>
 - Sizes are in bytes, and a limit of `-1` means no limit.
 - A signed link carries its own proof, so you send it without a key, and a device never needs one.
 
+## Reading a list
+
+The model and version lists answer one page at a time, as an object:
+
+```json
+{ "items": [], "next": "01a264b4-d9c2-7915-a14d-a916e11471d5" }
+```
+
+- `items` is always an array, empty when nothing matches.
+- `next` is the key of the page's last item, and is absent on the last page.
+- Pass `next` back as `?after=<next>` to get the page that follows, and repeat until a response has no `next`.
+- `limit` sets the page size, 100 by default, and a value above 1000 is clamped to 1000.
+- A `limit` of `0`, a negative one or one that is not a whole number answers `400`, as does an `after` that is not a lowercase ID.
+- An `after` from another organization or of a deleted item is not refused: it continues your own list and reveals nothing.
+- Models come in creation order and versions newest first, in every page.
+- The kourou CLI and the Go SDK follow `next` themselves, so `kourou models list` and `client.Models` return every item.
+
 ## Reading an error
 
 Every error except `401` comes back as JSON with one sentence you can log or show:
