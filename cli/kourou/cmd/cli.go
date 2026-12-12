@@ -27,6 +27,7 @@ type session struct {
 	builds         []string
 	quantization   string
 	uploadLifetime time.Duration
+	chunkSize      int64
 	linkLifetime   time.Duration
 	client         *kourou.Client
 	stdin          io.Reader
@@ -52,6 +53,10 @@ func newRoot(s *session) *cobra.Command {
 	upload := leaf(s, "upload <model_id> <version_id> <runtime> <file>", "Upload a file as a build of a version", uploadBuild, cmdline.ExactArgs("model_id", "version_id", "runtime", "file"))
 	upload.Flags().StringVar(&s.quantization, "quantization", model.DefaultQuantization, "The build's quantization")
 	upload.Flags().Func("upload-lifetime", "How long the upload stays resumable, as a duration of at least 1s, the server default if unset", parseLifetime(s))
+	resume := leaf(s, "resume <model_id> <version_id> <build_id> <file>", "Resume a cut upload with the same file", resumeBuild, cmdline.ExactArgs("model_id", "version_id", "build_id", "file"))
+	for _, send := range []*cobra.Command{upload, resume} {
+		send.Flags().Func("chunk-size", chunkSizeHelp(), parseChunkSize(s))
+	}
 	link := leaf(s, "link <model_id> <version_id> <build_id>", "Mint a signed link a device downloads the build with, no key needed", downloadLink, cmdline.ExactArgs("model_id", "version_id", "build_id"))
 	link.Flags().DurationVar(&s.linkLifetime, "lifetime", 0, "How long the link works, from 1m to 24h, the server default if unset")
 
@@ -82,7 +87,7 @@ func newRoot(s *session) *cobra.Command {
 		)),
 		online(s, cmdline.Group("builds", "Upload, download, link and delete a version's builds",
 			upload,
-			leaf(s, "resume <model_id> <version_id> <build_id> <file>", "Resume a cut upload with the same file", resumeBuild, cmdline.ExactArgs("model_id", "version_id", "build_id", "file")),
+			resume,
 			leaf(s, "status <model_id> <version_id> <build_id>", "Show how far an upload got", uploadStatus, cmdline.ExactArgs("model_id", "version_id", "build_id")),
 			leaf(s, "cancel <model_id> <version_id> <build_id>", "Cancel an upload", cancelUpload, cmdline.ExactArgs("model_id", "version_id", "build_id")),
 			leaf(s, "delete <model_id> <version_id> <build_id>", "Delete a build", deleteBuild, cmdline.ExactArgs("model_id", "version_id", "build_id")),
@@ -98,7 +103,7 @@ func newRoot(s *session) *cobra.Command {
 
 func online(s *session, group *cobra.Command) *cobra.Command {
 	return cmdline.Online(func() (err error) {
-		s.client, err = openProfile(s.home, s.profile)
+		s.client, err = openProfile(s.home, s.profile, s.chunkSize)
 		return err
 	}, group)
 }

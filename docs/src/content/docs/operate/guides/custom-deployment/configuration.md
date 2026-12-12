@@ -33,6 +33,7 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_RATE_LIMIT_WRITE`      |        | Budget per service account for writes                                                                                        | `120/m`            |
 | `API_RATE_LIMIT_TRANSFER`   |        | Budget per service account for starting uploads                                                                              | `60/m`             |
 | `API_RATE_LIMIT_LINK`       |        | Budget per service account for minting download links                                                                        | `300/m`            |
+| `API_RATE_LIMIT_CHUNK`      |        | Budget per service account for sending chunks, counted once the upload link verifies                                         | `240/m`            |
 | `API_LOG_LEVEL`             |        | `debug`, `info`, `warn` or `error`                                                                                           | `info`             |
 
 You can set a different file size cap per organization, see [Set an organization's limits](/operate/guides/limits/set-organization-limits/).
@@ -102,21 +103,25 @@ Every process reads the standard OpenTelemetry variables, unprefixed and shared.
 The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) reads these variables from the `.env` file next to it, and sets the others for its own Postgres and storage folder.
 `kouadm compose init` writes the required ones, with a random 64-character hex password each.
 
-| Variable              | Secret | Meaning                                                                       | Default     |
-| --------------------- | ------ | ----------------------------------------------------------------------------- | ----------- |
-| `KOUROU_VERSION`      |        | Release tag of every Kourou image, such as `v1.2.0`                           | required    |
-| `POSTGRES_PASSWORD`   | yes    | Password of the database owner                                                | required    |
-| `API_DB_PASSWORD`     | yes    | Password of `kourou_api_login`                                                | required    |
-| `DEVICES_DB_PASSWORD` | yes    | Password of `kourou_devices_login`                                            | required    |
-| `ADMIN_DB_PASSWORD`   | yes    | Password of `kourou_admin_login`                                              | required    |
-| `DEVICES_URL`         |        | Becomes `API_DEVICES_URL`, the public devices root that minted links point at | required    |
-| `API_ADDRESS`         |        | Host address the services API's port 3100 is published on                     | `127.0.0.1` |
-| `ADMIN_ADDRESS`       |        | Host address the admin process's port 3102 is published on                    | `127.0.0.1` |
-| `TRUSTED_PROXIES`     |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                   | none        |
+| Variable               | Secret | Meaning                                                                       | Default         |
+| ---------------------- | ------ | ----------------------------------------------------------------------------- | --------------- |
+| `KOUROU_VERSION`       |        | Release tag of every Kourou image, such as `v1.2.0`                           | required        |
+| `POSTGRES_PASSWORD`    | yes    | Password of the database owner                                                | required        |
+| `API_DB_PASSWORD`      | yes    | Password of `kourou_api_login`                                                | required        |
+| `DEVICES_DB_PASSWORD`  | yes    | Password of `kourou_devices_login`                                            | required        |
+| `ADMIN_DB_PASSWORD`    | yes    | Password of `kourou_admin_login`                                              | required        |
+| `DEVICES_URL`          |        | Becomes `API_DEVICES_URL`, the public devices root that minted links point at | required        |
+| `API_ADDRESS`          |        | Host address the services API's port 3100 is published on                     | `127.0.0.1`     |
+| `ADMIN_ADDRESS`        |        | Host address the admin process's port 3102 is published on                    | `127.0.0.1`     |
+| `TRUSTED_PROXIES`      |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                   | none            |
+| `DEVICES_ADDRESS`      |        | Host address the devices API's port 3101 is published on                      | every address   |
+| `KOUROU_SUBNET`        |        | Subnet of the Docker network `kourou`                                         | `10.213.0.0/24` |
+| `API_RATE_LIMIT_CHUNK` |        | Passed to the services API, see above                                         | `240/m`         |
 
-- The devices API's port 3101 is published on every host address.
-- The services API and the devices API also join the Docker network `kourou`, for a proxy run from another Compose file.
+- The devices API's port 3101 is published on every host address, IPv4 and IPv6, unless you set `DEVICES_ADDRESS`, such as `127.0.0.1` when a proxy on the host is the only entry point.
+- The services API and the devices API also join the Docker network `kourou`, for a proxy run from another Compose file, and `KOUROU_SUBNET` lets that proxy pin an address on it.
 - The passwords go into connection URLs, so a password you change keeps to letters and digits, such as the output of `openssl rand -hex 32`.
+- `migrate up` refuses a login password that is not printable ASCII.
 - `POSTGRES_PASSWORD` applies only when the database is first created, so keep it once set.
 - Each `docker compose up` runs `migrate up`, which sets the three logins' passwords to the values in `.env`, so a changed one applies on the next.
 

@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -43,6 +46,99 @@ func servingLink(file http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		file(w, r)
+	}
+}
+
+const mib = 1 << 20
+
+func recordingChunks(t *testing.T, chunks *[]string) http.HandlerFunc {
+	var mu sync.Mutex
+	return func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		link := `"id":"` + buildID + `","url":"/file","expires_at":"2100-01-01T00:00:00Z"`
+		switch r.Method {
+		case http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, "{"+link+"}")
+		case http.MethodGet:
+			_, _ = io.WriteString(w, `{"state":"uploading","received":0,`+link+"}")
+		case http.MethodPut:
+			*chunks = append(*chunks, r.Header.Get("Content-Range"))
+			var start, end, total int
+			if _, err := fmt.Sscanf(r.Header.Get("Content-Range"), "bytes %d-%d/%d", &start, &end, &total); err != nil {
+				t.Error(err)
+			}
+			if _, err := io.Copy(io.Discard, r.Body); err != nil {
+				t.Error(err)
+			}
+			if end+1 == total {
+				w.WriteHeader(http.StatusCreated)
+				_, _ = io.WriteString(w, "{}")
+				return
+			}
+			w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", end))
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}
+
+func sparseFile(t *testing.T, size int64) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "model.bin")
+	f, err := os.Create(path)
+	if err == nil {
+		err = errors.Join(f.Truncate(size), f.Close())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestChunkSizeReachesTheUploadAndTheResume(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"upload", []string{"builds", "upload", "--chunk-size", "32MiB", buildID, buildID, "onnxruntime"}},
+		{"resume", []string{"builds", "resume", "--chunk-size", "32MiB", buildID, buildID, buildID}},
+	}
+	want := []string{"bytes 0-33554431/34603008", "bytes 33554432-34603007/34603008"}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var chunks []string
+			home := newHome(t, "main", recordingChunks(t, &chunks))
+
+			err := cmd.Run(t.Context(), append(tt.args, sparseFile(t, 33*mib)), home, nil, io.Discard, io.Discard)
+
+			if err != nil || !reflect.DeepEqual(chunks, want) {
+				t.Fatalf("err = %v, chunks sent %q, want none and %q", err, chunks, want)
+			}
+		})
+	}
+}
+
+func TestChunkSizeOutsideTheFourSizesIsRefusedBeforeAnyRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"upload in 100MiB", []string{"builds", "upload", "--chunk-size", "100MiB", buildID, buildID, "onnxruntime"}},
+		{"resume in 512MiB", []string{"builds", "resume", "--chunk-size", "512MiB", buildID, buildID, buildID}},
+		{"upload in 0", []string{"builds", "upload", "--chunk-size", "0", buildID, buildID, "onnxruntime"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+			home := newHome(t, "main", func(http.ResponseWriter, *http.Request) { requests.Add(1) })
+
+			err := cmd.Run(t.Context(), append(tt.args, sparseFile(t, 3)), home, nil, io.Discard, io.Discard)
+
+			if err == nil || !strings.Contains(err.Error(), "--chunk-size") || requests.Load() != 0 {
+				t.Fatalf("err = %v after %d requests, want one naming --chunk-size and none", err, requests.Load())
+			}
+		})
 	}
 }
 

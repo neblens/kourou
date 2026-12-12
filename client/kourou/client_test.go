@@ -109,6 +109,18 @@ func TestConfigsLeakingTheKeyOrMistypedAreRefused(t *testing.T) {
 	}
 }
 
+func TestChunkSizeOutsideTheFourSizesIsRefused(t *testing.T) {
+	for _, size := range []int64{100 << 20, 512 << 20} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			_, err := New(Config{URL: "https://kourou.example.com", Key: testKey, ChunkSize: size})
+
+			if want := "chunk size must be one of 32 MiB, 64 MiB, 128 MiB, 256 MiB"; err == nil || err.Error() != want {
+				t.Fatalf("New with chunk size %d = %v, want %q", size, err, want)
+			}
+		})
+	}
+}
+
 func TestRedirectIsNotFollowedSoTheKeyNeverLeaves(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		t.Errorf("redirect followed to %s with Authorization %q", r.URL.Path, r.Header.Get("Authorization"))

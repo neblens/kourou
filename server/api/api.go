@@ -46,7 +46,7 @@ type Config struct {
 }
 
 type RateLimits struct {
-	IP, Read, Write, Transfer, Link string
+	IP, Read, Write, Transfer, Link, Chunk string
 }
 
 type Server struct {
@@ -75,7 +75,7 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, signer, signer.Verifier(cfg.ActiveServiceAccounts), idleTimeout, limits), webhooks: webhookClient(allowed)}, nil
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, signer, signer.Verifier(cfg.ActiveServiceAccounts), idleTimeout, model.ChunkDeadline, limits), webhooks: webhookClient(allowed)}, nil
 }
 
 func preflight(cfg Config) (int64, error) {

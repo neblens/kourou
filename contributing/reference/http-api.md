@@ -15,8 +15,9 @@ Each route, its request and its response are defined where it is registered, in 
 
 - A path or a method that matches no route answers `404`, and the API answers `404` on `/admin/...`, which only the admin process serves.
 - Another organization's resource answers the same `404` as a missing one, see [security](../architecture/security.md).
-- Two `PUT`s of the same chunk at once with different bytes end like a checksum mismatch: the file restarts from byte 0 on the same link.
-- A canceled upload stores nothing, even when its last chunk was completing.
+- A build receives one chunk at a time, see [chunks](../architecture/security.md#chunks): a second chunk answers `409` with `Retry-After`, and the wrong-offset `409` never carries that header, so an SDK tells them apart by the header and a curl user by the message.
+- A canceled upload stores nothing, even when its last chunk was completing: the API deletes the assembled file and answers `410`.
+- Every request body on the three processes has a one-minute read deadline, so a client announcing a body and never sending it is disconnected.
 - The monthly download limit check adds the bytes the devices process has served but not yet saved, so one process never overshoots between saves.
 - The model, version, organization, service account and operator lists answer pages, as [reading a list](https://kourou.neblens.com/use/reference/api-conventions/#reading-a-list) publishes, while subscriptions, tag storage and `/admin/usage` still answer every row at once.
 - A page is a keyset scan, never an offset, so a deep page costs the same as the first and a concurrent insert never shifts it.

@@ -22,6 +22,11 @@ const (
 	minChunkSize      = 5 << 20
 	maxChunkSize      = 5 << 30
 	maxNonFinalChunks = 9_999
+
+	chunkGrace         = time.Minute
+	minChunkRate       = 64 << 10
+	minAssemblyRate    = 16 << 20
+	maxChunkRetryAfter = 10 * time.Second
 )
 
 var errRestarted = fmt.Errorf("%w: next expected byte is 0", ErrWrongOffset)
@@ -66,7 +71,25 @@ type Receipt struct {
 	Stored   *Build
 }
 
-func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, f FileRef, chunk Range, body io.Reader) (Receipt, error) {
+type ChunkInProgressError struct {
+	Wait time.Duration
+}
+
+func (e *ChunkInProgressError) Error() string { return ErrChunkInProgress.Error() }
+
+func (e *ChunkInProgressError) Unwrap() error { return ErrChunkInProgress }
+
+func (e *ChunkInProgressError) RetryAfter() time.Duration { return e.Wait }
+
+func ChunkInProgress(until, now time.Time) error {
+	return &ChunkInProgressError{Wait: min(until.Sub(now), maxChunkRetryAfter)}
+}
+
+func ChunkDeadline(now time.Time, length int64) time.Time {
+	return now.Add(chunkGrace + time.Duration(min(length, maxChunkSize))*time.Second/minChunkRate)
+}
+
+func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, f FileRef, chunk Range, until time.Time, body io.Reader) (Receipt, error) {
 	if !f.valid() {
 		return Receipt{}, ErrNotFound
 	}
@@ -80,10 +103,11 @@ func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository,
 	if pending.stored() {
 		return Receipt{}, ErrAlreadyStored
 	}
-	before, err := repo.Upload(ctx, f)
+	before, err := repo.ClaimChunk(ctx, f, until, time.Now())
 	if err != nil {
 		return Receipt{}, err
 	}
+	defer func() { release(ctx, logs, repo, f, until) }()
 	if before.Received == before.Size {
 		return store(ctx, repo, f, before)
 	}
@@ -107,7 +131,21 @@ func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository,
 	if sum != pending.SHA256 {
 		return Receipt{}, restart(ctx, logs, repo, storage, f, key, before, ErrChecksumMismatch)
 	}
+	if until, err = holdForAssembly(ctx, repo, f, until, after.Size); err != nil {
+		return Receipt{}, err
+	}
 	return finish(ctx, logs, repo, storage, f, key, before, after)
+}
+
+func holdForAssembly(ctx context.Context, repo Repository, f FileRef, until time.Time, size int64) (time.Time, error) {
+	longer := time.Now().Add(chunkGrace + time.Duration(size/minAssemblyRate)*time.Second)
+	if !longer.After(until) {
+		return until, nil
+	}
+	if err := repo.ExtendChunk(ctx, f, until, longer); err != nil {
+		return until, err
+	}
+	return longer, nil
 }
 
 func ChunkFloor(total int64) int64 {
@@ -165,10 +203,16 @@ func finish(ctx context.Context, logs log.LoggerProvider, repo Repository, stora
 	if err != nil {
 		return Receipt{}, err
 	}
-	if err := saveProgress(ctx, repo, f, before.Received, after); err != nil {
-		return Receipt{}, err
+	ctx = context.WithoutCancel(ctx)
+	err = saveProgress(ctx, repo, f, before.Received, after)
+	var receipt Receipt
+	if err == nil {
+		receipt, err = store(ctx, repo, f, after)
 	}
-	return store(ctx, repo, f, after)
+	if errors.Is(err, ErrCanceled) {
+		discard(ctx, logs, storage, key)
+	}
+	return receipt, err
 }
 
 func store(ctx context.Context, repo Repository, f FileRef, done Upload) (Receipt, error) {

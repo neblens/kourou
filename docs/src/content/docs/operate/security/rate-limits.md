@@ -6,6 +6,8 @@ sidebar:
 ---
 
 - The services API limits each client IP address before checking the key, then each service account per tier, so a flood is cut before it reaches the database.
+- Sending chunks is one of those tiers: 240 chunks a minute per service account by default, counted once the upload link verifies, so a 64 MiB chunk size caps one account near 256 MiB/s and a forged link spends nothing.
+- Each API replica counts on its own.
 - The devices API limits each client IP address, and the admin process each operator certificate.
 - Behind a proxy, each process reads the client address from the proxy only when you list it as trusted, so each client keeps its own budget.
 

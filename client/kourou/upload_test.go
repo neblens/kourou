@@ -38,6 +38,8 @@ type fakeAPI struct {
 	script       []putAnswer
 	size         int64
 	sha256       string
+	discard      bool
+	received     int64
 	stored       []byte
 	puts         []string
 }
@@ -76,11 +78,11 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusCreated, started)
 	case "GET " + buildsURL + "/" + id + "/upload":
 		state := model.StateUploading
-		if int64(len(f.stored)) == f.size {
+		if f.received == f.size {
 			state = model.StateStored
 		}
 		status := f.link("fresh", time.Hour)
-		status["id"], status["state"], status["size"], status["received"] = id, state, f.size, len(f.stored)
+		status["id"], status["state"], status["size"], status["received"] = id, state, f.size, f.received
 		answer(w, http.StatusOK, status)
 	case "GET /v1/models/" + id + "/versions/" + id:
 		answer(w, http.StatusOK, model.VersionDetail{Version: model.Version{ID: id}, Builds: []model.Build{f.build()}})
@@ -104,21 +106,27 @@ func answer(w http.ResponseWriter, status int, body any) {
 }
 
 func store(f *fakeAPI, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
+	var kept bytes.Buffer
+	body := io.Writer(&kept)
+	if f.discard {
+		body = io.Discard
+	}
+	n, err := io.Copy(body, r.Body)
 	if err != nil {
 		f.t.Error(err)
 	}
-	f.stored = append(f.stored, body...)
+	f.stored = append(f.stored, kept.Bytes()...)
+	f.received += n
 }
 
 func accept(f *fakeAPI, w http.ResponseWriter, r *http.Request) {
 	store(f, r)
 	switch {
-	case int64(len(f.stored)) < f.size:
-		w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", len(f.stored)-1))
+	case f.received < f.size:
+		w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", f.received-1))
 		w.WriteHeader(http.StatusNoContent)
-	case checksum(f.stored) != f.sha256:
-		f.stored = nil
+	case !f.discard && checksum(f.stored) != f.sha256:
+		f.stored, f.received = nil, 0
 		answer(w, http.StatusUnprocessableEntity, map[string]string{"error": "checksum mismatch"})
 	default:
 		answer(w, http.StatusCreated, f.build())
@@ -140,6 +148,13 @@ func drop(_ *fakeAPI, w http.ResponseWriter, _ *http.Request) { hangUp(w) }
 func storeThenDrop(f *fakeAPI, w http.ResponseWriter, r *http.Request) {
 	store(f, r)
 	hangUp(w)
+}
+
+type zeros struct{}
+
+func (zeros) ReadAt(p []byte, _ int64) (int, error) {
+	clear(p)
+	return len(p), nil
 }
 
 func refuse(status int, retryAfter string) putAnswer {
@@ -191,24 +206,43 @@ func put(start, end, total int, signature string) string {
 	return fmt.Sprintf("bytes %d-%d/%d signature=%s key=", start, end, total, signature)
 }
 
-func TestFileIsSentInChunksOfFiveMiBThroughTheLinkWithoutTheKey(t *testing.T) {
+func chunks(start, total int, lengths ...int) []string {
+	puts := make([]string, len(lengths))
+	for i, n := range lengths {
+		puts[i] = put(start, start+n-1, total, "fresh")
+		start += n
+	}
+	return puts
+}
+
+func TestFileIsSentFromTheExpectedByteInChunksOfTheChosenSizeThroughTheLinkWithoutTheKey(t *testing.T) {
+	const gib = 1 << 30
+	floor := int(model.ChunkFloor(400 * gib))
 	cases := []struct {
-		name string
-		size int
-		want []string
+		name      string
+		chunkSize int64
+		size      int
+		received  int
+		want      []string
 	}{
-		{"under one chunk", 3, []string{put(0, 2, 3, "first")}},
-		{"exactly one chunk", 5 * mib, []string{put(0, 5*mib-1, 5*mib, "first")}},
-		{"a chunk and a byte", 5*mib + 1, []string{put(0, 5*mib-1, 5*mib+1, "first"), put(5*mib, 5*mib, 5*mib+1, "first")}},
+		{"under the size, in one chunk", 0, 3, 0, chunks(0, 3, 3)},
+		{"64 MiB by default, the last shorter", 0, 200 * mib, 0, chunks(0, 200*mib, 64*mib, 64*mib, 64*mib, 8*mib)},
+		{"the chosen size, whatever the upload began with", 128 * mib, 200 * mib, 32 * mib, chunks(32*mib, 200*mib, 128*mib, 40*mib)},
+		{"the API's floor over 32 MiB", 32 * mib, 400 * gib, 400*gib - floor - mib, chunks(400*gib-floor-mib, 400*gib, floor, mib)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f, c := newFakeAPI(t)
-			file := randomFile(t, tc.size)
+			f.discard, f.size, f.received = true, int64(tc.size), int64(tc.received)
+			if tc.chunkSize > 0 {
+				c.chunkSize = tc.chunkSize
+			}
 
-			got, err := uploadFile(t, c, file)
+			_, err := c.ResumeUpload(t.Context(), id, id, id, zeros{}, int64(tc.size))
 
-			wantStored(t, f, file, got, err)
+			if err != nil {
+				t.Fatal(err)
+			}
 			wantPuts(t, f, tc.want...)
 		})
 	}
@@ -216,6 +250,7 @@ func TestFileIsSentInChunksOfFiveMiBThroughTheLinkWithoutTheKey(t *testing.T) {
 
 func TestChunkWhoseConnectionDropsIsResentFromTheBytesReceived(t *testing.T) {
 	f, c := newFakeAPI(t, nil, drop)
+	c.chunkSize = 5 * mib
 	file := randomFile(t, 11*mib)
 
 	got, err := uploadFile(t, c, file)
@@ -246,6 +281,7 @@ func TestLinkAboutToExpireIsRefreshedBeforeSending(t *testing.T) {
 
 func TestUploadFailingThreeTimesWithoutProgressHandsBackItsBuildToResume(t *testing.T) {
 	f, c := newFakeAPI(t, nil, drop, refuse(http.StatusInternalServerError, ""), refuse(http.StatusConflict, ""))
+	c.chunkSize = 5 * mib
 	file := randomFile(t, 6*mib)
 
 	_, err := uploadFile(t, c, file)
@@ -274,9 +310,18 @@ func TestUploadRefusedByTheAPIFailsAtOnce(t *testing.T) {
 }
 
 func TestBusyAPIIsWaitedForWithinTheContext(t *testing.T) {
-	for name, retryAfter := range map[string]string{"in seconds": "3600", "as an HTTP date": time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)} {
-		t.Run(name, func(t *testing.T) {
-			_, c := newFakeAPI(t, refuse(http.StatusServiceUnavailable, retryAfter))
+	cases := []struct {
+		name       string
+		status     int
+		retryAfter string
+	}{
+		{"unavailable, in seconds", http.StatusServiceUnavailable, "3600"},
+		{"unavailable, as an HTTP date", http.StatusServiceUnavailable, time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)},
+		{"another chunk in progress", http.StatusConflict, "3600"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, c := newFakeAPI(t, refuse(tc.status, tc.retryAfter))
 			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 			defer cancel()
 			file := randomFile(t, 3)
@@ -288,6 +333,16 @@ func TestBusyAPIIsWaitedForWithinTheContext(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestChunkRefusedWhileAnotherIsInProgressIsResentWithoutSpendingAnAttempt(t *testing.T) {
+	f, c := newFakeAPI(t, drop, refuse(http.StatusConflict, "1"), drop)
+	file := randomFile(t, 3)
+
+	got, err := uploadFile(t, c, file)
+
+	wantStored(t, f, file, got, err)
+	wantPuts(t, f, put(0, 2, 3, "first"), put(0, 2, 3, "fresh"), put(0, 2, 3, "fresh"), put(0, 2, 3, "fresh"))
 }
 
 func TestRateLimitedChunkIsResentAfterRetryAfter(t *testing.T) {

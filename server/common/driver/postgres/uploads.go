@@ -25,8 +25,10 @@ func (r models) PendingFile(ctx context.Context, f model.FileRef) (model.Pending
 	return one[model.PendingFile](rows, model.ErrNotFound)
 }
 
+const uploadColumns = "size, object::text, storage_upload_id, received, hash_state, etags"
+
 func (r models) Upload(ctx context.Context, f model.FileRef) (model.Upload, error) {
-	rows, err := r.pool.Query(ctx, "SELECT size, object::text, storage_upload_id, received, hash_state, etags FROM uploads WHERE id = $1", f.BuildID)
+	rows, err := r.pool.Query(ctx, "SELECT "+uploadColumns+" FROM uploads WHERE id = $1", f.BuildID)
 	if err != nil {
 		return model.Upload{}, fmt.Errorf("find upload: %w", err)
 	}
@@ -35,6 +37,44 @@ func (r models) Upload(ctx context.Context, f model.FileRef) (model.Upload, erro
 		return model.Upload{}, r.refusal(ctx, f, err)
 	}
 	return u, err
+}
+
+func (r models) ClaimChunk(ctx context.Context, f model.FileRef, until, now time.Time) (model.Upload, error) {
+	rows, err := r.pool.Query(ctx, "UPDATE uploads SET receiving_until = $2 WHERE id = $1 AND (receiving_until IS NULL OR receiving_until <= $3) RETURNING "+uploadColumns, f.BuildID, until.Truncate(time.Microsecond), now)
+	if err != nil {
+		return model.Upload{}, fmt.Errorf("claim upload: %w", err)
+	}
+	u, err := one[model.Upload](rows, pgx.ErrNoRows)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return u, err
+	}
+	var held time.Time
+	err = r.pool.QueryRow(ctx, "SELECT coalesce(receiving_until, $2) FROM uploads WHERE id = $1", f.BuildID, now).Scan(&held)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.Upload{}, r.refusal(ctx, f, model.ErrAlreadyStored)
+	}
+	if err != nil {
+		return model.Upload{}, fmt.Errorf("find upload claim: %w", err)
+	}
+	return model.Upload{}, model.ChunkInProgress(held, now)
+}
+
+func (r models) ReleaseChunk(ctx context.Context, f model.FileRef, until time.Time) error {
+	if _, err := r.pool.Exec(ctx, "UPDATE uploads SET receiving_until = NULL WHERE id = $1 AND receiving_until = $2", f.BuildID, until.Truncate(time.Microsecond)); err != nil {
+		return fmt.Errorf("release upload: %w", err)
+	}
+	return nil
+}
+
+func (r models) ExtendChunk(ctx context.Context, f model.FileRef, from, to time.Time) error {
+	tag, err := r.pool.Exec(ctx, "UPDATE uploads SET receiving_until = $3 WHERE id = $1 AND receiving_until = $2", f.BuildID, from.Truncate(time.Microsecond), to.Truncate(time.Microsecond))
+	if err != nil {
+		return fmt.Errorf("extend upload claim: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return model.ErrChunkInProgress
+	}
+	return nil
 }
 
 func (r models) SaveProgress(ctx context.Context, f model.FileRef, from int64, u model.Upload) error {

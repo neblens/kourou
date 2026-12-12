@@ -7,6 +7,7 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/links"
+	"github.com/neblens/kourou/server/common/web"
 )
 
 const uploadLinkLifetime = time.Hour
@@ -35,12 +36,16 @@ func (m routes) signedLink(base string, purpose links.Purpose, s serviceaccount.
 
 func (m routes) requireUploadLink(next func(w http.ResponseWriter, r *http.Request) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := m.verifier.Check(r.Context(), links.Upload, fileRef(r), r.URL.Query(), time.Now())
-		if err == nil {
-			err = next(w, r)
-		}
+		link, err := m.verifier.Check(r.Context(), links.Upload, fileRef(r), r.URL.Query(), time.Now())
 		if err != nil {
-			fail(w, r, err)
+			web.Fail(w, r, err)
+			return
+		}
+		if m.limits.endpoints.Refuse(w, r, m.limits.chunk, link.ServiceAccountID) {
+			return
+		}
+		if err := next(w, r); err != nil {
+			web.Fail(w, r, err)
 		}
 	})
 }

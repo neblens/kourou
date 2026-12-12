@@ -85,6 +85,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 			Write:    os.Getenv("API_RATE_LIMIT_WRITE"),
 			Transfer: os.Getenv("API_RATE_LIMIT_TRANSFER"),
 			Link:     os.Getenv("API_RATE_LIMIT_LINK"),
+			Chunk:    os.Getenv("API_RATE_LIMIT_CHUNK"),
 		},
 		ServiceAccounts:       db.Authenticator(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),

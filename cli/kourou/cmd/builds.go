@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
 )
@@ -38,6 +39,19 @@ func parseLifetime(s *session) func(string) error {
 		s.uploadLifetime = d
 		return nil
 	}
+}
+
+func parseChunkSize(s *session) func(string) error {
+	return func(flag string) (err error) {
+		if s.chunkSize, err = cmdline.ParseSize(flag); err != nil {
+			return err
+		}
+		return kourou.CheckChunkSize(s.chunkSize)
+	}
+}
+
+func chunkSizeHelp() string {
+	return fmt.Sprintf("The size of the chunks sent, one of %s, %s if unset", kourou.ChunkSizeChoices(), cmdline.FormatSize(kourou.DefaultChunkSize))
 }
 
 func resumeBuild(ctx context.Context, s session, args []string) error {

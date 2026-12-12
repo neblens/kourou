@@ -17,6 +17,7 @@ var (
 	ErrTooLarge         = errors.New("file too large")
 	ErrCanceled         = errors.New("upload canceled")
 	ErrWrongOffset      = errors.New("wrong offset")
+	ErrChunkInProgress  = errors.New("another chunk of this build is in progress")
 	ErrUploadGone       = errors.New("storage upload gone")
 	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
 	ErrModelNameTaken   = errors.New("a model with this name, ignoring case, spaces, '_' and '-', already exists")
@@ -72,6 +73,9 @@ type Repository interface {
 	BuildReader
 	PendingFile(ctx context.Context, f FileRef) (PendingFile, error)
 	Upload(ctx context.Context, f FileRef) (Upload, error)
+	ClaimChunk(ctx context.Context, f FileRef, until, now time.Time) (Upload, error)
+	ReleaseChunk(ctx context.Context, f FileRef, until time.Time) error
+	ExtendChunk(ctx context.Context, f FileRef, from, to time.Time) error
 	SaveProgress(ctx context.Context, f FileRef, from int64, u Upload) error
 	StoreBuild(ctx context.Context, f FileRef, size int64, object string) (Build, error)
 	UploadStatus(ctx context.Context, organizationID string, f FileRef) (UploadStatus, error)

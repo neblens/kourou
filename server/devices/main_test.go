@@ -273,7 +273,7 @@ func storedBuild(t *testing.T, org tenant, content []byte) stored {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, err := model.ReceiveRange(ctx, logs, testModels, testBucket, started.File, model.Range{Start: 0, End: sizeOf(content) - 1, Total: sizeOf(content)}, bytes.NewReader(content))
+	receipt, err := model.ReceiveRange(ctx, logs, testModels, testBucket, started.File, model.Range{Start: 0, End: sizeOf(content) - 1, Total: sizeOf(content)}, model.ChunkDeadline(time.Now(), sizeOf(content)), bytes.NewReader(content))
 	if err != nil || receipt.Stored == nil {
 		t.Fatalf("store build: receipt %+v, err %v", receipt, err)
 	}

@@ -84,6 +84,12 @@ An upload is in one of three states: uploading, stored or canceled.
 - An upload stays resumable for the lifetime chosen as it starts, from 1 hour to 30 days, 24 hours by default.
 - An unfinished upload is canceled when the lifetime chosen as it starts ends, and its parts are removed.
 - An upload link lasts one hour, and asking for the upload's state returns a fresh one.
+- A chunk is at least 5 MiB except the last, and at most 5 GiB.
+- A build receives one chunk at a time, and a second one is refused until the first ends.
+- A chunk has a maximum duration of 1 minute plus its length at 64 KiB/s (about 18 minutes for 64 MiB, 69 for 256 MiB): a chunk still running then is cut, its build is freed, and the upload resumes from the expected byte.
+- A chunk whose bytes fall behind 64 KiB/s after its first minute is cut the same way, whatever length it declares.
+- The chunk ending a file holds its build until the file is assembled, allowing 1 minute plus the file's size at 16 MiB/s.
+- A service account has a chunk budget, counted after its upload link verifies, so a forged or expired link spends nothing, and parallel builds of one account share it.
 
 ## Signed links
 
