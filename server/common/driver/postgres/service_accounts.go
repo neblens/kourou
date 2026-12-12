@@ -30,8 +30,8 @@ func (r serviceAccounts) Register(ctx context.Context, organizationID, name stri
 	return s, nil
 }
 
-func (r serviceAccounts) List(ctx context.Context, organizationID string) ([]serviceaccount.ServiceAccount, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+serviceAccountColumns+" FROM service_accounts WHERE organization_id = $1 ORDER BY created_at", organizationID)
+func (r serviceAccounts) List(ctx context.Context, organizationID, after string, limit int) ([]serviceaccount.ServiceAccount, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+serviceAccountColumns+" FROM service_accounts WHERE organization_id = $1 AND id > $2 ORDER BY id LIMIT $3", organizationID, startAfter(after, firstID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list service accounts: %w", err)
 	}

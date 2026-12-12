@@ -156,7 +156,7 @@ func TestModelDeletionChosenAsADeadlockVictimIsRetried(t *testing.T) {
 	if err := errors.Join(lockErr, commitErr, deleteErr); err != nil {
 		t.Fatalf("deadlocked deletion = %v, want it retried once the other transaction ends", err)
 	}
-	if models, err := repo.ListModels(ctx, orgID, model.Tag{}); err != nil || len(models) != 0 {
+	if models, err := repo.ListModels(ctx, orgID, model.Tag{}, "", 100); err != nil || len(models) != 0 {
 		t.Fatalf("models = %+v (%v), want none", models, err)
 	}
 }

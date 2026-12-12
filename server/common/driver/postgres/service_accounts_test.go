@@ -81,7 +81,7 @@ func TestOldKeyPastItsGraceIsRefusedAndListedAsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	list, err := db.ServiceAccounts().List(t.Context(), s.OrganizationID)
+	list, err := db.ServiceAccounts().List(t.Context(), s.OrganizationID, "", 100)
 
 	if err != nil || len(list) != 1 || list[0].PreviousKeyExpiresAt != nil {
 		t.Fatalf("service accounts = %+v (err %v), want the one with no previous_key_expires_at", list, err)
@@ -109,7 +109,7 @@ func TestWithdrawnAccountAcceptsNeitherKeyAndListsNoOldKey(t *testing.T) {
 	}
 
 	wantAuthenticated(t, db, map[string]bool{old: false, key: false})
-	list, err := db.ServiceAccounts().List(t.Context(), s.OrganizationID)
+	list, err := db.ServiceAccounts().List(t.Context(), s.OrganizationID, "", 100)
 	if err != nil || len(list) != 1 || list[0].PreviousKeyExpiresAt != nil {
 		t.Fatalf("service accounts = %+v (err %v), want the withdrawn one with no previous_key_expires_at", list, err)
 	}

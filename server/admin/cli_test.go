@@ -264,6 +264,18 @@ func TestOrganizationsTableShowsSizesInBinaryUnitsOrDefaultAndUnlimited(t *testi
 	wantRow(t, limited, organizationsHeader, []string{id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "unlimited", "0", "B"})
 }
 
+func TestKouadmListsEveryServiceAccountWhenThereAreMoreThanAPage(t *testing.T) {
+	op := newOperator(t)
+	orgID := op.newOrganization(t)
+	seedRows(t, "INSERT INTO admin.service_accounts (id, organization_id, name, key_hash) SELECT uuidv7(), $1, 'account-' || n, sha256(uuidv7()::text::bytea) FROM generate_series(1, 1001) n", orgID)
+	want := listAll[map[string]any](t, newAdmin(t), "/admin/organizations/"+orgID+"/service-accounts")
+
+	got := stdoutJSON[[]map[string]any](t, op.succeed(t, "--json", "service-accounts", "list", orgID))
+
+	if len(want) != 1001 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("listed %d service accounts, want the %d of the admin API's pages", len(got), len(want))
+	}
+}
 func TestServiceAccountCreatedAsATableEndsWithItsKeyAloneAndNotesItOnStderr(t *testing.T) {
 	op := newOperator(t)
 	orgID := op.newOrganization(t)

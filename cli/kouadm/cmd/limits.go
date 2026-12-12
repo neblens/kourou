@@ -4,25 +4,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/core/domain/organization"
 )
 
 func showLimits(ctx context.Context, s session, args []string) error {
+	if len(args) == 1 {
+		o, err := s.client.Organization(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		return s.show(o, func() error { return writeLimits(s.stdout, o) })
+	}
 	list, err := s.client.Organizations(ctx)
 	if err != nil {
 		return err
 	}
-	if len(args) == 0 {
-		return s.show(list, func() error { return writeLimits(s.stdout, list...) })
-	}
-	i := slices.IndexFunc(list, func(o organization.Organization) bool { return o.ID == args[0] })
-	if i < 0 {
-		return organization.ErrNotFound
-	}
-	return s.show(list[i], func() error { return writeLimits(s.stdout, list[i]) })
+	return s.show(list, func() error { return writeLimits(s.stdout, list...) })
 }
 
 func setLimits(ctx context.Context, s session, args []string) error {

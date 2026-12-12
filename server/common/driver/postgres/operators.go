@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -42,8 +43,18 @@ func (r operators) Register(ctx context.Context, name, fingerprint string) (oper
 	return o, nil
 }
 
-func (r operators) List(ctx context.Context) ([]operator.Operator, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+operatorColumns+" FROM admin.operators ORDER BY created_at, name")
+func (r operators) List(ctx context.Context, after string, limit int) ([]operator.Operator, error) {
+	var since time.Time
+	if after != "" {
+		err := r.pool.QueryRow(ctx, "SELECT created_at FROM admin.operators WHERE fingerprint = $1", after).Scan(&since)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, operator.ErrUnknownAfter
+		}
+		if err != nil {
+			return nil, fmt.Errorf("find operator %s: %w", after, err)
+		}
+	}
+	rows, err := r.pool.Query(ctx, "SELECT "+operatorColumns+" FROM admin.operators WHERE (created_at, fingerprint) > ($1, $2) ORDER BY created_at, fingerprint LIMIT $3", since, after, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list operators: %w", err)
 	}

@@ -38,9 +38,10 @@ import (
 const mib = 1 << 20
 
 var (
-	testConfig    Config
-	testModels    model.Repository
-	testDownloads postgres.Downloads
+	testConfig      Config
+	testModels      model.Repository
+	testDownloads   postgres.Downloads
+	testDatabaseURL string
 )
 
 func TestMain(m *testing.M) {
@@ -63,6 +64,7 @@ func TestMain(m *testing.M) {
 }
 
 func setup(ctx context.Context, url string) error {
+	testDatabaseURL = url
 	owner, err := postgres.Open(ctx, url, "")
 	if err != nil {
 		return err

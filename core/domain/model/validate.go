@@ -9,6 +9,13 @@ import (
 	"uuid"
 )
 
+func validPage(after string, limit int) error {
+	if (after != "" && !ValidID(after)) || limit < 1 {
+		return ErrInvalidPage
+	}
+	return nil
+}
+
 func ValidID(id string) bool {
 	u, err := uuid.Parse(id)
 	return err == nil && u.String() == id

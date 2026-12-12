@@ -17,9 +17,8 @@ import (
 
 func wantListed(t *testing.T, admin testAdmin, want organization.Organization) {
 	t.Helper()
-	res := admin.call(t, http.MethodGet, "/admin/organizations", nil)
-	wantStatus(t, res, http.StatusOK)
-	for _, got := range decode[[]organization.Organization](t, res) {
+	all := listAll[organization.Organization](t, admin, "/admin/organizations")
+	for _, got := range all {
 		if got.ID == want.ID {
 			want.CreatedAt = got.CreatedAt
 			if !reflect.DeepEqual(got, want) {
@@ -28,7 +27,7 @@ func wantListed(t *testing.T, admin testAdmin, want organization.Organization) {
 			return
 		}
 	}
-	t.Fatalf("organizations %s: want %s listed", res.body, want.ID)
+	t.Fatalf("organizations %+v: want %s listed", all, want.ID)
 }
 
 func declareUpload(t *testing.T, orgID string, size int64) {
@@ -167,10 +166,10 @@ func TestWithdrawnServiceAccountIsListedAsWithdrawn(t *testing.T) {
 	admin := newAdmin(t)
 	org := admin.newTenant(t)
 	listPath := "/admin/organizations/" + org.id + "/service-accounts"
-	before := decode[[]serviceaccount.ServiceAccount](t, admin.call(t, http.MethodGet, listPath, nil))
+	before := listAll[serviceaccount.ServiceAccount](t, admin, listPath)
 	wantStatus(t, admin.call(t, http.MethodDelete, listPath+"/"+before[0].ID, nil), http.StatusNoContent)
 
-	after := decode[[]serviceaccount.ServiceAccount](t, admin.call(t, http.MethodGet, listPath, nil))
+	after := listAll[serviceaccount.ServiceAccount](t, admin, listPath)
 
 	if len(after) != 1 || after[0].WithdrawnAt == nil {
 		t.Fatalf("service accounts = %+v, want the one withdrawn with a withdrawn_at", after)
@@ -337,7 +336,7 @@ func TestEveryOrganizationUsageListsEachWithZerosWithoutActivity(t *testing.T) {
 	}
 }
 
-func TestUsageOfAnUnknownOrganizationIsNotFound(t *testing.T) {
+func TestReadingAnUnknownOrganizationOrItsUsageIsNotFound(t *testing.T) {
 	admin := newAdmin(t)
 	tests := []struct {
 		name           string
@@ -347,11 +346,13 @@ func TestUsageOfAnUnknownOrganizationIsNotFound(t *testing.T) {
 		{"malformed", "not-a-uuid"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			res := admin.call(t, http.MethodGet, "/admin/organizations/"+tt.organizationID+"/usage", nil)
+		for _, suffix := range []string{"", "/usage"} {
+			t.Run(tt.name+suffix, func(t *testing.T) {
+				res := admin.call(t, http.MethodGet, "/admin/organizations/"+tt.organizationID+suffix, nil)
 
-			wantStatus(t, res, http.StatusNotFound)
-		})
+				wantStatus(t, res, http.StatusNotFound)
+			})
+		}
 	}
 }
 
@@ -383,7 +384,7 @@ func accountsPath(org tenant) string {
 
 func onlyAccount(t *testing.T, admin testAdmin, org tenant) serviceaccount.ServiceAccount {
 	t.Helper()
-	list := decode[[]serviceaccount.ServiceAccount](t, admin.call(t, http.MethodGet, accountsPath(org), nil))
+	list := listAll[serviceaccount.ServiceAccount](t, admin, accountsPath(org))
 	if len(list) != 1 {
 		t.Fatalf("service accounts = %+v, want one", list)
 	}

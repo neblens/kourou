@@ -35,12 +35,16 @@ func NewTestLogin(url string) (login string, drop func() error) {
 	return login, func() error { return execOn(context.Background(), url, "DROP ROLE IF EXISTS "+login) }
 }
 
-func execOn(ctx context.Context, url, sql string) error {
+func SeedTestRows(ctx context.Context, url, sql string, args ...any) error {
+	return execOn(ctx, url, sql, args...)
+}
+
+func execOn(ctx context.Context, url, sql string, args ...any) error {
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = conn.Close(ctx) }()
-	_, err = conn.Exec(ctx, sql)
+	_, err = conn.Exec(ctx, sql, args...)
 	return err
 }

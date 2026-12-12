@@ -15,6 +15,7 @@ import (
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/server/common/web"
 )
 
 func modelURL(server *httptest.Server, modelID string) string {
@@ -37,7 +38,7 @@ func listModels(t *testing.T, server *httptest.Server, key string) []model.Model
 	t.Helper()
 	res := call(t, http.MethodGet, server.URL+"/v1/models", key, nil)
 	wantStatus(t, res, http.StatusOK)
-	return decode[[]model.Model](t, res)
+	return decode[web.Page[model.Model]](t, res).Items
 }
 
 func TestDeletedModelLeavesTheListAndItsFilesTheBucket(t *testing.T) {

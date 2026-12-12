@@ -36,6 +36,7 @@ import (
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
 	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 	"github.com/neblens/kourou/server/common/links"
+	"github.com/neblens/kourou/server/common/web"
 )
 
 const (
@@ -52,6 +53,7 @@ var (
 	testWebhooks     *http.Client
 	testSigner       links.Signer
 	testS3           s3.Config
+	testDatabaseURL  string
 )
 
 func TestMain(m *testing.M) {
@@ -76,6 +78,7 @@ func TestMain(m *testing.M) {
 }
 
 func setup(ctx context.Context, url, keyDir string) error {
+	testDatabaseURL = url
 	var err error
 	if testOwner, err = postgres.Open(ctx, url, ""); err != nil {
 		return err
@@ -331,7 +334,7 @@ func listVersions(t *testing.T, server *httptest.Server, key, modelID string) []
 	t.Helper()
 	res := call(t, http.MethodGet, versionsURL(server, modelID), key, nil)
 	wantStatus(t, res, http.StatusOK)
-	return decode[[]model.Version](t, res)
+	return decode[web.Page[model.Version]](t, res).Items
 }
 
 func objectsUnder(t *testing.T, prefix string) []string {

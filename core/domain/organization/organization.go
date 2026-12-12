@@ -35,7 +35,7 @@ type Organization struct {
 
 type Repository interface {
 	Create(ctx context.Context, name string) (Organization, error)
-	List(ctx context.Context) ([]Organization, error)
+	List(ctx context.Context, after string, limit int) ([]Organization, error)
 	ByID(ctx context.Context, id string) (Organization, error)
 	Update(ctx context.Context, id string, p Patch) (Organization, error)
 	Usage(ctx context.Context, month time.Time) ([]Usage, error)
@@ -50,20 +50,20 @@ type Patch struct {
 }
 
 func Find(ctx context.Context, repo Repository, id string) (Organization, error) {
-	if !validID(id) {
+	if !ValidID(id) {
 		return Organization{}, ErrNotFound
 	}
 	return repo.ByID(ctx, id)
 }
 
 func Update(ctx context.Context, repo Repository, id string, p Patch) (Organization, error) {
-	if !validID(id) {
+	if !ValidID(id) {
 		return Organization{}, ErrNotFound
 	}
 	return repo.Update(ctx, id, p)
 }
 
-func validID(id string) bool {
+func ValidID(id string) bool {
 	u, err := uuid.Parse(id)
 	return err == nil && u.String() == id
 }

@@ -44,9 +44,7 @@ func (a operatorAdmin) registerOperator(t *testing.T, certificate string) respon
 
 func (a operatorAdmin) listed(t *testing.T, name string) []operator.Operator {
 	t.Helper()
-	res := a.as(t, a.client).call(t, http.MethodGet, "/admin/operators", nil)
-	wantStatus(t, res, http.StatusOK)
-	all := decode[[]operator.Operator](t, res)
+	all := listAll[operator.Operator](t, a.as(t, a.client), "/admin/operators")
 	return slices.DeleteFunc(all, func(o operator.Operator) bool { return o.Name != name })
 }
 

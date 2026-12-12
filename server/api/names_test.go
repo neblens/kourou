@@ -132,7 +132,7 @@ func TestConcurrentCreatesOfCollidingModelNamesStoreOne(t *testing.T) {
 	if want := []int{http.StatusCreated, http.StatusConflict, http.StatusConflict, http.StatusConflict}; !slices.Equal(statuses, want) {
 		t.Fatalf("statuses = %v, want %v", statuses, want)
 	}
-	if models := decode[[]model.Model](t, call(t, http.MethodGet, server.URL+"/v1/models", org.key, nil)); len(models) != 1 {
+	if models := listModels(t, server, org.key); len(models) != 1 {
 		t.Fatalf("models = %+v, want exactly one", models)
 	}
 }

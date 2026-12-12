@@ -24,6 +24,7 @@ func newHandler(cfg Config, limits limits, clientCAs *x509.CertPool) http.Handle
 	mux := http.NewServeMux()
 	mux.Handle("POST /admin/organizations", rt.requireCert(rt.limits.write, rt.createOrganization))
 	mux.Handle("GET /admin/organizations", rt.requireCert(rt.limits.read, rt.listOrganizations))
+	mux.Handle("GET /admin/organizations/{org_id}", rt.requireCert(rt.limits.read, rt.getOrganization))
 	mux.Handle("PATCH /admin/organizations/{org_id}", rt.requireCert(rt.limits.write, rt.patchOrganization))
 	mux.Handle("GET /admin/usage", rt.requireCert(rt.limits.read, rt.usage))
 	mux.Handle("GET /admin/organizations/{org_id}/usage", rt.requireCert(rt.limits.read, rt.usage))
@@ -78,12 +79,9 @@ func (a routes) createOrganization(w http.ResponseWriter, r *http.Request) error
 }
 
 func (a routes) listOrganizations(w http.ResponseWriter, r *http.Request) error {
-	organizations, err := a.Organizations.List(r.Context())
-	if err != nil {
-		return err
-	}
-	web.WriteJSON(w, r, http.StatusOK, organizations)
-	return nil
+	return web.WritePage(w, r, organization.ValidID, func(o organization.Organization) string { return o.ID }, func(after string, limit int) ([]organization.Organization, error) {
+		return a.Organizations.List(r.Context(), after, limit)
+	})
 }
 
 func (a routes) registerServiceAccount(w http.ResponseWriter, r *http.Request) error {
@@ -104,16 +102,13 @@ func (a routes) registerServiceAccount(w http.ResponseWriter, r *http.Request) e
 }
 
 func (a routes) listServiceAccounts(w http.ResponseWriter, r *http.Request) error {
-	o, err := organization.Find(r.Context(), a.Organizations, r.PathValue("org_id"))
-	if err != nil {
-		return err
-	}
-	serviceAccounts, err := a.ServiceAccounts.List(r.Context(), o.ID)
-	if err != nil {
-		return err
-	}
-	web.WriteJSON(w, r, http.StatusOK, serviceAccounts)
-	return nil
+	return web.WritePage(w, r, serviceaccount.ValidID, func(s serviceaccount.ServiceAccount) string { return s.ID }, func(after string, limit int) ([]serviceaccount.ServiceAccount, error) {
+		o, err := organization.Find(r.Context(), a.Organizations, r.PathValue("org_id"))
+		if err != nil {
+			return nil, err
+		}
+		return a.ServiceAccounts.List(r.Context(), o.ID, after, limit)
+	})
 }
 
 func (a routes) withdrawServiceAccount(w http.ResponseWriter, r *http.Request) error {
@@ -156,6 +151,15 @@ type organizationPatch struct {
 	MaxFileSize   json.RawMessage `json:"max_file_size"`
 	StorageLimit  json.RawMessage `json:"storage_limit"`
 	DownloadLimit json.RawMessage `json:"download_limit"`
+}
+
+func (a routes) getOrganization(w http.ResponseWriter, r *http.Request) error {
+	o, err := organization.Find(r.Context(), a.Organizations, r.PathValue("org_id"))
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, r, http.StatusOK, o)
+	return nil
 }
 
 func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error {

@@ -35,7 +35,7 @@ func ParseMonth(value string, now time.Time) (time.Time, error) {
 }
 
 func FindUsage(ctx context.Context, repo Repository, id string, month time.Time) (Usage, error) {
-	if !validID(id) {
+	if !ValidID(id) {
 		return Usage{}, ErrNotFound
 	}
 	return repo.UsageByID(ctx, id, month)
