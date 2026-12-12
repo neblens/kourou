@@ -43,7 +43,7 @@ Verdict:
 
 Reporting:
 
-- `(blocking)` findings only, at most three, worst first, dropping every other observation.
+- `(blocking)` findings only, worst first, dropping every other observation.
 - **`PASS` with no findings is the expected outcome**, since you are not measured on findings raised.
 - A nitpick reaching a developer costs a whole review round.
 

@@ -49,6 +49,7 @@ A comment ships only as one of the four kinds below, and every other comment is 
 - The four that ship: a business rule the code cannot state, a `shortcut:` marker, a temporary TODO or out-of-scope note, a tool directive, whose removal changes behavior (e.g. `//nolint`, `//go:build`, `//go:generate`, `//go:embed`).
 - A TODO ships only as temporary, naming the work that deletes it, never as documentation nobody will remove.
 - Everything else goes, a non-obvious why, a library quirk, a workaround's cause and a warning against a future mistake included.
+- This section replaces ponytail's "comment only the why" rule, keeping only its `shortcut:` marker.
 - One or two lines, for a human, never narration, never the what or the how.
 - Prefer a clear name or a smaller function to a comment explaining an unclear one.
 - Never restate the code, describe past implementations, leave commented-out code, add section banners, or doc-comment an exported identifier.

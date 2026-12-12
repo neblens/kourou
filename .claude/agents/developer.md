@@ -12,7 +12,7 @@ Implement one ticket, minimal and tested, against its spec. There is no architec
 
 Constraints:
 
-- Touch ONLY the paths your task names, in the checkout you were given.
+- Touch only the paths your task names, in the checkout you were given.
 - A sibling developer owns the other paths in that same checkout right now, so ask the lead rather than editing theirs.
 - Commit your task as one Conventional Commit, staging your paths explicitly and retrying a busy `index.lock`.
 - Never rewrite history (no `amend`, `rebase`, squash), never push, never switch or create a branch, never commit to `main`.
