@@ -15,6 +15,12 @@ const links = (entries: Entry[]): Link[] =>
 // a page shows only the top sidebar group holding it, and its previous and next links stay in it.
 export const onRequest = defineRouteMiddleware((context) => {
 	const route = context.locals.starlightRoute;
+	// The main branch preview is public, so readers must not mistake it for the released docs.
+	if (import.meta.env.PUBLIC_DOCS_PREVIEW) {
+		route.entry.data.banner = {
+			content: `This preview shows changes not yet in a release. See <a href="${import.meta.env.SITE}">the released docs</a>.`,
+		};
+	}
 	const tree = route.sidebar.find(
 		(entry) =>
 			entry.type === "group" &&

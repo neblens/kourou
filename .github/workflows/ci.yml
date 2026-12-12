@@ -41,7 +41,7 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter docs... --prod
       - run: pnpm --filter docs build
 
   api-test:
