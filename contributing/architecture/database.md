@@ -39,6 +39,8 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 
 Both schemas share one migration history, kept in `admin.schema_migrations` and applied only by `admin migrate up|down|reset`: the API and the devices process have no `migrate` command. Each process checks at startup that the history is complete and not newer than its binary, and otherwise refuses to start and tells the operator to run `admin migrate up`. Down migrations keep the roles and the schemas.
 
+`admin migrate` sends each login password as a SCRAM-SHA-256 verifier computed in the process, so no clear password reaches a statement log, and it refuses a password that is not printable ASCII.
+
 When you write a migration:
 
 - Name the schema of every table and function you create, and grant it to the role that uses it, since new functions grant `PUBLIC` nothing.
