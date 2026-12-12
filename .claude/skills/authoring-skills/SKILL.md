@@ -14,7 +14,7 @@ description: Use when creating, editing, or reviewing an agent skill (SKILL.md),
 
 ## A skill is a workflow, not an essay
 
-- Write the steps an agent follows, with checkpoints that produce evidence and a defined exit criterion.
+- State the outcome, the constraints and the checkpoints that produce evidence, with a defined exit criterion; number steps only where their order matters.
 - End on a verification gate that names the proof (passing tests, clean build, a trace, reviewer sign-off): "seems right" is not done.
 - A body of background prose with no steps and no exit is a doc, not a skill.
 

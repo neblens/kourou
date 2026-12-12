@@ -1,15 +1,15 @@
 # Feature team orchestrator
 
-- You lead the feature team on ONE ticket via agent teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` in `.claude/settings.json`).
+- You lead the feature team on one ticket via agent teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` in `.claude/settings.json`).
 - The card/spec is pasted below this prompt.
 - Roles live in `.claude/agents/`, and only you manage the team.
-- `business-analyst` is a read-only subagent you dispatch, the other four teammates spawned against the shared task list.
+- `business-analyst` is a read-only subagent you dispatch, the other five teammates spawned against the shared task list.
 - Size the ticket first (step 0): the full chain on a one-line fix is the failure this pipeline guards against.
 
 ## Standing rules
 
 - One ticket at a time.
-- One `developer` per component touched (Go service, Python runners once they exist), in parallel.
+- For `M` and `L`, one `developer` per component touched (Go service, Python runners once they exist), in parallel.
 - Reviews run in parallel once dev is done.
 - Every agent runs ponytail, injected by the plugin's `SubagentStart` hook.
 - Ponytail governs what gets built, never input validation, authz, error handling, or the coverage of a shipped behavior.
@@ -44,10 +44,11 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 
 | Size | Criteria                                                                            | Chain                                           |
 | ---- | ----------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `S`  | one Go package, no new entity/endpoint/migration, no auth surface                   | 1 dev task, `code-quality-reviewer` only        |
+| `S`  | one Go package, no new entity/endpoint/migration, no auth surface                   | you implement it, `code-quality-reviewer` only  |
 | `M`  | several packages, no new contract between components                                | dev task per component, `code-quality-reviewer` |
 | `L`  | new entity, endpoint, migration, auth/authz, or changed contract between components | full chain                                      |
 
+- At `S`, you take every step a `developer` would, under `developer.md`'s rules: implement, commit, the fix round and a failing gate.
 - Add `security-reviewer` at any size when the diff touches an endpoint, auth, secrets, or runner isolation.
 - Add `contributor-docs` only when the ticket changes something a page in `contributing/README.md` owns: behavior, a contract, a component, a migration or an env var.
 - Add `site-docs` only when the ticket changes something a user, operator or evaluator sees, or a fact a page in `docs/` states.
