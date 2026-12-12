@@ -58,7 +58,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            pnpm --filter docs exec wrangler versions upload --preview-alias next
+            pnpm --filter docs exec wrangler preview --name next
           else
             pnpm --filter docs exec wrangler deploy
           fi
