@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-releases=$(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1000 --json tagName --jq '.[].tagName')
-highest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$releases" | sort -V | tail -1 || true)
+highest=$("$(dirname "$0")/highest-stable.sh")
 if [ -z "$highest" ]; then
 	echo "No stable vX.Y.Z release yet: latest stays unset."
 	exit 0

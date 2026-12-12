@@ -1,0 +1,64 @@
+name: site
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - docs/**
+      - pnpm-lock.yaml
+
+permissions:
+  contents: read
+
+# One queue per target, so a burst of merges never delays a release deploy.
+concurrency: site-${{ github.event_name == 'push' && 'preview' || 'production' }}
+
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.target.outputs.ref }}
+    steps:
+      - if: github.event_name == 'release'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+      - id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = release ]; then ref=$(.github/scripts/highest-stable.sh); else ref=$GITHUB_SHA; fi
+          if [ -z "$ref" ]; then echo "No stable vX.Y.Z release yet: the site stays as it is."; fi
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+
+  deploy:
+    needs: target
+    if: needs.target.outputs.ref != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.target.outputs.ref }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter docs...
+      - env:
+          PUBLIC_DOCS_PREVIEW: ${{ github.event_name == 'push' && '1' || '' }}
+        run: pnpm --filter docs build
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            pnpm --filter docs exec wrangler versions upload --preview-alias next
+          else
+            pnpm --filter docs exec wrangler deploy
+          fi

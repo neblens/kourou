@@ -15,5 +15,8 @@
 		"astro": "catalog:",
 		"astro-mermaid": "catalog:",
 		"mermaid": "catalog:"
+	},
+	"devDependencies": {
+		"wrangler": "catalog:"
 	}
 }
