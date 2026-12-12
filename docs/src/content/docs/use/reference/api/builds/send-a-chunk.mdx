@@ -28,9 +28,32 @@ The body is the chunk's raw bytes.
 - Send the chunks in order, one at a time.
 - Every chunk but the last is at least 5 MiB, or `ceil(total / 9999)` bytes if that is larger.
 - No chunk exceeds 5 GiB.
-- A file under 5 MiB goes in one chunk.
+- A file under the chunk size goes in one chunk: the CLI and the Go SDK send 64 MiB chunks by default, so a file under 64 MiB is one chunk.
+- A build receives one chunk at a time: a second chunk while one is in flight answers `409`.
 - The link is checked when the `PUT` starts, so a long chunk finishes even after the link expires.
 - A `PUT` whose body sends nothing for a minute is cut off.
+- A chunk may last 1 minute plus its length at 64 KiB/s, about 18 minutes for 64 MiB and 69 minutes for 256 MiB: a chunk still running then is cut off with `400`, and the upload resumes from the expected byte.
+- A chunk whose bytes fall behind 64 KiB/s after its first minute is cut off the same way.
+
+### Chunk size
+
+The CLI and the Go SDK send 64 MiB chunks, and a cut chunk is sent again whole, so a cut costs up to one chunk.
+Pick another size with `--chunk-size` on `kourou builds upload` and `kourou builds resume`, or `Config.ChunkSize` in the Go SDK: `32MiB`, `64MiB`, `128MiB` or `256MiB`, and any other value is refused before any request.
+Choose 32 MiB on an unstable link and a larger size on a fast link with high latency.
+A file too large for the chosen size keeps the size it needs, and a resume may use a size other than the one the upload started with.
+
+### Chunk budget
+
+Each service account has a budget of 240 chunks a minute by default, which your operator can change, counted after the link verifies, so a forged or expired link answers `403` and spends nothing.
+Several builds sent in parallel by one account share the budget.
+The budget caps the throughput of one account, so a larger chunk raises the ceiling:
+
+| Chunk size | Throughput ceiling at the default budget |
+| ---------- | ---------------------------------------- |
+| 5 MiB      | 20 MiB/s (168 Mbit/s)                    |
+| 32 MiB     | 128 MiB/s (1.07 Gbit/s)                  |
+| 64 MiB     | 256 MiB/s (2.1 Gbit/s)                   |
+| 256 MiB    | 1 GiB/s                                  |
 
 ## Example
 
@@ -114,17 +137,29 @@ The last chunk answers `201 Created` once the SHA-256 matches, with the stored b
 | ------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `400`  | The chunk breaks a size rule above, or `Content-Range` is malformed.                                                      | Fix the chunk.                                                              |
 | `403`  | The link is altered, expired, or from a withdrawn service account.                                                       | [Get the upload](/use/reference/api/builds/get-an-upload/) for a fresh link.    |
+| `400`  | The chunk ran past its maximum duration and was cut off, which frees the build.                                           | Resume from the expected byte, see [get the upload](/use/reference/api/builds/get-an-upload/). |
 | `409`  | `<start>` is not the next expected byte, and the body names it, or the file is already stored.                           | Send from the byte named, or stop.                                          |
+| `409`  | Another chunk of this build is in progress, with a `Retry-After` header of the seconds left on it, at most 10.           | Wait for `Retry-After` seconds, then send the chunk again.                  |
+| `429`  | Your service account is over its chunk budget.                                                                           | Wait for `Retry-After` seconds.                                             |
 | `410`  | The upload was canceled or its lifetime ended.                                                                           | Start a new upload.                                                         |
 | `422`  | The bytes received do not match the SHA-256 you declared, so the upload restarts from byte 0 on the same link.            | Send the whole file again.                                                  |
 | `500`  | Every byte arrived but storing failed.                                                                                    | Send the last chunk again, or get the upload, which stores it.              |
-| `503`  | Too many chunks are arriving at once.                                                                                     | Wait for `Retry-After` seconds.                                             |
 
-A wrong offset answers:
+A wrong offset answers, without a `Retry-After` header:
 
 ```json
 { "error": "wrong offset: next expected byte is 6291456" }
 ```
+
+A chunk sent while another of the same build is in flight answers `409` with a `Retry-After` header, and the first chunk completes untouched:
+
+```json
+{ "error": "another chunk of this build is in progress" }
+```
+
+Tell the two `409` apart by the header, or by the message with curl.
+The CLI and the Go SDK wait out the second one, and a `429`, themselves.
+An upload canceled while its last chunk is assembled answers `410`, and leaves no stored file.
 
 A refused chunk leaves no stored file.
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

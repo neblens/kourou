@@ -83,7 +83,9 @@ A proxy run from its own Compose file joins that network and reaches the two API
 services:
   proxy:
     image: <proxy_image>
-    networks: [kourou]
+    networks:
+      kourou:
+        ipv4_address: 10.213.0.10
 
 networks:
   kourou:
@@ -91,7 +93,15 @@ networks:
 ```
 
 `<proxy_image>` is your reverse proxy, configured as above.
-Set `TRUSTED_PROXIES` in the install's `.env` to the network's range, which `docker network inspect kourou` shows under `Subnet`: it sets both `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`.
+The network `kourou` uses the subnet `KOUROU_SUBNET`, `10.213.0.0/24` by default, so pick a fixed address inside it for the proxy, such as `10.213.0.10`, and inside your own subnet if you set one.
+Set `TRUSTED_PROXIES` in the install's `.env` to that single address, never the whole subnet, since every other container on the network could then forge the client's address: it sets both `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`.
+
+```sh
+TRUSTED_PROXIES=10.213.0.10
+```
+
+When the proxy is the only entry point to the devices API, set `DEVICES_ADDRESS=127.0.0.1` in `.env` too, so the port 3101 is not published on the other host addresses.
+After [upgrading](/operate/guides/install/upgrade-a-compose-install/) from an earlier release, recreate the `kourou` network so it takes the subnet.
 
 ## Next steps
 

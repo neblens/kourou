@@ -15,27 +15,29 @@ import (
 	"github.com/neblens/kourou/server/common/web"
 )
 
-const (
-	maxConcurrentUploads = 8
-	idleTimeout          = time.Minute
-	uploadRetryAfter     = 10 * time.Second
-)
-
-var errBusy = errors.New("too many uploads in progress, retry later")
+const idleTimeout = time.Minute
 
 var contentRange = regexp.MustCompile(`^bytes (\d+)-(\d+)/(\d+)$`)
 
-type idleTimeoutBody struct {
+type chunkBody struct {
 	io.ReadCloser
-	conn    *http.ResponseController
-	timeout time.Duration
+	conn     *http.ResponseController
+	idle     time.Duration
+	start    time.Time
+	received int64
+	deadline func(time.Time, int64) time.Time
 }
 
-func (b idleTimeoutBody) Read(p []byte) (int, error) {
-	if err := b.conn.SetReadDeadline(time.Now().Add(b.timeout)); err != nil {
+func (b *chunkBody) Read(p []byte) (int, error) {
+	deadline := time.Now().Add(b.idle)
+	if behind := b.deadline(b.start, b.received); behind.Before(deadline) {
+		deadline = behind
+	}
+	if err := b.conn.SetReadDeadline(deadline); err != nil {
 		return 0, err
 	}
 	n, err := b.ReadCloser.Read(p)
+	b.received += int64(n)
 	if errors.Is(err, io.EOF) {
 		if clearErr := b.conn.SetReadDeadline(time.Time{}); clearErr != nil {
 			return n, clearErr
@@ -163,19 +165,14 @@ func (m routes) cancelUpload(w http.ResponseWriter, r *http.Request, s serviceac
 }
 
 func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
-	select {
-	case m.uploads <- struct{}{}:
-		defer func() { <-m.uploads }()
-	default:
-		web.SetRetryAfter(w, uploadRetryAfter)
-		return errBusy
-	}
 	chunk, err := parseContentRange(r)
 	if err != nil {
 		return err
 	}
-	body := http.MaxBytesReader(w, idleTimeoutBody{r.Body, http.NewResponseController(w), m.idleTimeout}, chunk.Len())
-	receipt, err := model.ReceiveRange(r.Context(), m.Logs, m.Models, m.Storage, fileRef(r), chunk, body)
+	start := time.Now()
+	until := m.chunkDeadline(start, chunk.Len())
+	body := http.MaxBytesReader(w, &chunkBody{ReadCloser: r.Body, conn: http.NewResponseController(w), idle: m.idleTimeout, start: start, deadline: m.chunkDeadline}, chunk.Len())
+	receipt, err := model.ReceiveRange(r.Context(), m.Logs, m.Models, m.Storage, fileRef(r), chunk, until, body)
 	if err != nil {
 		return err
 	}

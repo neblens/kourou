@@ -16,7 +16,7 @@ import (
 
 const profileKey = "key"
 
-func openProfile(home, name string) (*kourou.Client, error) {
+func openProfile(home, name string, chunkSize int64) (*kourou.Client, error) {
 	dir, url, err := cmdline.OpenProfile(home, app, name)
 	if err != nil {
 		return nil, err
@@ -25,7 +25,7 @@ func openProfile(home, name string) (*kourou.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, err := kourou.New(kourou.Config{URL: url, Key: key})
+	client, err := kourou.New(kourou.Config{URL: url, Key: key, ChunkSize: chunkSize})
 	if err != nil {
 		return nil, fmt.Errorf("profile %q: %w", filepath.Base(dir), err)
 	}

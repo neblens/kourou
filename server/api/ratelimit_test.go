@@ -5,7 +5,12 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/server/common/links"
 )
 
 const bogusID = "00000000-0000-7000-8000-000000000000"
@@ -145,4 +150,37 @@ func TestIPBudgetIsSharedByOneClientAddress(t *testing.T) {
 			wantStatus(t, res, tt.want)
 		})
 	}
+}
+
+func TestAServiceAccountOverItsChunkBudgetIsRefusedWhileAnotherOfItsOrganizationIsNot(t *testing.T) {
+	server := limitedServer(t, RateLimits{Chunk: "1/h"}, "")
+	org := newTenant(t)
+	_, otherKey := newKey(t, org.id, "other")
+	tg := newTarget(t, server, org)
+	archive := newArchive()
+	tg.upload(t, server, org.key, archive)
+	wantRateLimited(t, put(t, server, tg.start(t, org.key, archive).URL, archive))
+
+	res := put(t, server, tg.start(t, otherKey, archive).URL, archive)
+
+	wantStatus(t, res, http.StatusCreated)
+}
+
+func TestAForgedLinkNamingAServiceAccountNeverSpendsItsChunkBudget(t *testing.T) {
+	server := limitedServer(t, RateLimits{Chunk: "1/h"}, "")
+	org := newTenant(t)
+	tg := newTarget(t, server, org)
+	archive := newArchive()
+	upload := tg.start(t, org.key, archive)
+	f := model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: upload.ID}
+	for _, forged := range []string{
+		withParam(t, upload.URL, "signature", strings.Repeat("A", 3227)),
+		signedFor(org, links.Upload, f, time.Now().Add(-time.Minute)),
+	} {
+		wantInvalidLink(t, put(t, server, forged, archive))
+	}
+
+	res := put(t, server, upload.URL, archive)
+
+	wantStatus(t, res, http.StatusCreated)
 }

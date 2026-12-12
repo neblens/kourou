@@ -30,6 +30,18 @@ func abort(ctx context.Context, logs log.LoggerProvider, storage Storage, key, u
 	}
 }
 
+func discard(ctx context.Context, logs log.LoggerProvider, storage Storage, key string) {
+	if err := storage.Delete(context.WithoutCancel(ctx), key); err != nil {
+		telemetry.Error(ctx, logs.Logger(scope), "delete canceled upload", attribute.String("key", key), telemetry.ErrorAttr(err))
+	}
+}
+
+func release(ctx context.Context, logs log.LoggerProvider, repo Repository, f FileRef, until time.Time) {
+	if err := repo.ReleaseChunk(context.WithoutCancel(ctx), f, until); err != nil {
+		telemetry.Error(ctx, logs.Logger(scope), "release chunk", attribute.String("build", f.BuildID), telemetry.ErrorAttr(err))
+	}
+}
+
 type cappedReader struct {
 	r         io.Reader
 	limit     int64

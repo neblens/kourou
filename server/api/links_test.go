@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -87,21 +86,4 @@ func TestAnUploadChunkIsRefusedOnceItsServiceAccountIsWithdrawn(t *testing.T) {
 	res := chunk(t, server, upload.URL, 5*mib, len(archive), archive[5*mib:])
 
 	wantInvalidLink(t, res)
-}
-
-func TestUploadOverTheConcurrencyCapIsAskedToRetry(t *testing.T) {
-	org := newTenant(t)
-	full := routes{Config: testConfig, uploads: make(chan struct{}), verifier: testSigner.Verifier(testConfig.ActiveServiceAccounts)}
-	f := model.FileRef{ModelID: uniqueName(), VersionID: uniqueName(), BuildID: uniqueName()}
-	req := httptest.NewRequest(http.MethodPut, signedFor(org, links.Upload, f, time.Now().Add(time.Hour)), nil)
-	req.SetPathValue("model_id", f.ModelID)
-	req.SetPathValue("version_id", f.VersionID)
-	req.SetPathValue("build_id", f.BuildID)
-	res := httptest.NewRecorder()
-
-	full.requireUploadLink(full.receiveChunk).ServeHTTP(res, req)
-
-	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Retry-After") != "10" || res.Body.String() != `{"error":"too many uploads in progress, retry later"}`+"\n" {
-		t.Fatalf("answer = %d (Retry-After %q) %q, want 503 (Retry-After 10) with the busy reason", res.Code, res.Header().Get("Retry-After"), res.Body.String())
-	}
 }

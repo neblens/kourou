@@ -9,9 +9,9 @@ import (
 )
 
 type limits struct {
-	trustedProxies                  []netip.Prefix
-	ip, read, write, transfer, link web.Tier
-	ips, endpoints                  *web.Limiter
+	trustedProxies                         []netip.Prefix
+	ip, read, write, transfer, link, chunk web.Tier
+	ips, endpoints                         *web.Limiter
 }
 
 func newLimits(cfg Config) (limits, error) {
@@ -29,6 +29,7 @@ func newLimits(cfg Config) (limits, error) {
 		{&l.write, "write", "API_RATE_LIMIT_WRITE", cfg.RateLimits.Write, "120/m"},
 		{&l.transfer, "transfer", "API_RATE_LIMIT_TRANSFER", cfg.RateLimits.Transfer, "60/m"},
 		{&l.link, "link", "API_RATE_LIMIT_LINK", cfg.RateLimits.Link, "300/m"},
+		{&l.chunk, "chunk", "API_RATE_LIMIT_CHUNK", cfg.RateLimits.Chunk, "240/m"},
 	} {
 		if *t.tier, err = web.ParseTier(t.name, t.setting, t.value, t.fallback); err != nil {
 			return limits{}, err

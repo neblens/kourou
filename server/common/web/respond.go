@@ -33,6 +33,7 @@ var statuses = []struct {
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrAlreadyStored, http.StatusConflict},
 	{model.ErrWrongOffset, http.StatusConflict},
+	{model.ErrChunkInProgress, http.StatusConflict},
 	{model.ErrBuildExists, http.StatusConflict},
 	{model.ErrModelNameTaken, http.StatusConflict},
 	{model.ErrVersionNameTaken, http.StatusConflict},
@@ -62,6 +63,11 @@ var statuses = []struct {
 	{errRateLimited, http.StatusTooManyRequests},
 }
 
+type retryable interface {
+	error
+	RetryAfter() time.Duration
+}
+
 func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		WriteJSON(w, r, http.StatusRequestEntityTooLarge, map[string]string{"error": fmt.Sprintf("body larger than %d bytes", tooLarge.Limit)})
@@ -71,8 +77,8 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 		WriteJSON(w, r, http.StatusConflict, map[string]string{"error": err.Error(), "build_id": unfinished.BuildID})
 		return
 	}
-	if limited, ok := errors.AsType[*model.DownloadLimitError](err); ok {
-		SetRetryAfter(w, time.Until(limited.ResetsAt))
+	if waiting, ok := errors.AsType[retryable](err); ok {
+		SetRetryAfter(w, waiting.RetryAfter())
 	}
 	for _, s := range statuses {
 		if errors.Is(err, s.err) {

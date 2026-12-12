@@ -1,10 +1,14 @@
 package kourou
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/model"
@@ -12,19 +16,41 @@ import (
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
-const apiVersion = "/v1"
+const (
+	apiVersion       = "/v1"
+	DefaultChunkSize = 64 << 20
+)
+
+var chunkSizes = []int64{32 << 20, DefaultChunkSize, 128 << 20, 256 << 20}
+
+func ChunkSizeChoices() string {
+	sizes := make([]string, len(chunkSizes))
+	for i, size := range chunkSizes {
+		sizes[i] = fmt.Sprintf("%d MiB", size>>20)
+	}
+	return strings.Join(sizes, ", ")
+}
+
+func CheckChunkSize(size int64) error {
+	if !slices.Contains(chunkSizes, size) {
+		return fmt.Errorf("chunk size must be one of %s", ChunkSizeChoices())
+	}
+	return nil
+}
 
 type Config struct {
-	URL  string
-	Key  string
-	HTTP *http.Client
+	URL       string
+	Key       string
+	HTTP      *http.Client
+	ChunkSize int64
 }
 
 type Error = rest.Error
 
 type Client struct {
-	api  rest.Client
-	link rest.Client
+	api       rest.Client
+	link      rest.Client
+	chunkSize int64
 }
 
 func New(cfg Config) (*Client, error) {
@@ -35,14 +61,19 @@ func New(cfg Config) (*Client, error) {
 	if !serviceaccount.ValidKey(cfg.Key) {
 		return nil, errors.New("key is not kou_ followed by 64 lowercase hex characters")
 	}
+	chunkSize := cmp.Or(cfg.ChunkSize, DefaultChunkSize)
+	if err := CheckChunkSize(chunkSize); err != nil {
+		return nil, err
+	}
 	var httpClient http.Client
 	if cfg.HTTP != nil {
 		httpClient = *cfg.HTTP
 	}
 	httpClient.CheckRedirect = rest.NoRedirect
 	return &Client{
-		api:  rest.Client{URL: base + apiVersion, HTTP: &httpClient, Header: http.Header{"Authorization": {"Bearer " + cfg.Key}}},
-		link: rest.Client{URL: base, HTTP: &httpClient},
+		api:       rest.Client{URL: base + apiVersion, HTTP: &httpClient, Header: http.Header{"Authorization": {"Bearer " + cfg.Key}}},
+		link:      rest.Client{URL: base, HTTP: &httpClient},
+		chunkSize: chunkSize,
 	}, nil
 }
 

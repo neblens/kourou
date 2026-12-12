@@ -8,6 +8,8 @@ An install needs one Postgres database (version 18 or later, for `uuidv7()`), on
 
 - Small installs run on one Docker host with `cli/kouadm/cmd/compose.yaml`, which bundles Postgres and the `fs` driver, and which `kouadm compose init` embeds and writes with its secrets and `kouadm compose update` rewrites on upgrade, so the file always matches the operator's `kouadm` release; larger installs are meant to run on Kubernetes through a Helm chart, see the [roadmap](../product/overview.md#roadmap).
 - The Compose file runs `admin migrate up` as a one-shot service before the three processes start, passing it the three login passwords from `.env`.
+- The Compose `kourou` network has a fixed subnet, so a proxy can pin an address on it and `TRUSTED_PROXIES` names that one address, never the subnet, since any container on the network could otherwise forge a client IP.
+- The devices port binds every address unless `DEVICES_ADDRESS` narrows it, which an install with a proxy as its only entry point sets to loopback.
 - The published images run as uid and gid 65532 with no shell, so a storage directory and the key files must belong to that user, since the `fs` driver writes files readable by their owner only, see [storage](../architecture/overview.md#storage).
 
 ## Releases

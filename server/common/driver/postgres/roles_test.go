@@ -24,6 +24,9 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api reads organizations", APIRole, "SELECT 1 FROM organizations"},
 		{"admin reads models", AdminRole, "SELECT 1 FROM api.models"},
 		{"api reads the download limit", APIRole, "SELECT admin.download_limit(NULL)"},
+		{"api adds download usage", APIRole, "INSERT INTO api.download_usage VALUES (gen_random_uuid(), '2026-01-01', 1)"},
+		{"api rewrites download usage", APIRole, "UPDATE api.download_usage SET bytes = 0"},
+		{"api deletes download usage", APIRole, "DELETE FROM api.download_usage"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -33,6 +36,16 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 				t.Fatalf("error = %v, want SQLSTATE %s", err, insufficientPrivilege)
 			}
 		})
+	}
+}
+
+func TestTheAPIRoleReadsDownloadedBytesThroughItsFunction(t *testing.T) {
+	_, url := migratedDatabase(t)
+
+	_, err := open(t, url, APIRole).pool.Exec(context.Background(), "SELECT api.downloaded_bytes(gen_random_uuid(), '2026-01-01')")
+
+	if err != nil {
+		t.Fatalf("error = %v, want none", err)
 	}
 }
 

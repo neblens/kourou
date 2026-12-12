@@ -42,6 +42,17 @@ A webhook URL is chosen by a client, so it could point at an internal service or
 
 The API limits requests per client IP before authentication, then per service account and endpoint tier, so a flood is cut before it costs a database lookup. The devices API limits per client IP only, and the admin process per client certificate, before the operator lookup, so an unregistered certificate cannot flood the database.
 
+## Chunks
+
+A chunk streams a client's bytes through the API for as long as the client likes, so the API bounds what one build and one account can hold, with no install-wide cap that a single account could fill.
+
+- A build's claim on its one chunk is a deadline in Postgres, so it holds across replicas, and a second chunk answers `409` with `Retry-After`, at most 10 seconds.
+- A chunk is cut at its maximum duration, see [uploads](../product/concepts.md#uploads), so a slow sender cannot hold a build for long.
+- A chunk is also cut once its bytes fall behind the minimal rate, measured on the bytes received rather than the declared length, so every open chunk costs its sender 64 KiB/s and the number of open connections stays bounded by the senders' bandwidth.
+- The last chunk extends its claim before the file is assembled, and stops if another chunk took the build meanwhile, so a resent last chunk never assembles the same file twice.
+- The chunk budget is counted after the link verifies, so the account is the one the link carries and a forged link spends nothing, and each replica counts on its own.
+- A dropped connection frees the build as soon as the API sees it, while an API crash leaves the claim until its deadline, up to about 69 minutes for 256 MiB, or about 107 minutes while a 100 GiB file is assembled, which is accepted.
+
 ## Telemetry
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).

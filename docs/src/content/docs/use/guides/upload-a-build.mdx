@@ -127,6 +127,9 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
 
    The CLI computes the SHA-256, sends the file in chunks, and retries a failed chunk from the last byte Kourou received.
    Without `--quantization`, the build is `fp32`.
+   The chunks are 64 MiB, so a file under 64 MiB goes in one.
+   Pick `--chunk-size 32MiB`, `64MiB`, `128MiB` or `256MiB` instead: 32 MiB on an unstable link, since a cut chunk is sent again whole, and a larger size on a fast link with high latency.
+   `kourou builds resume` takes the same flag.
 
    </TabItem>
    <TabItem label="Go">
@@ -153,6 +156,8 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    ```
 
    `UploadBuild` computes the SHA-256 when `NewBuild.SHA256` is empty, and sends the file in chunks, retrying from the last byte Kourou received.
+   The chunks are 64 MiB: set `ChunkSize` in `kourou.Config` to `32 << 20`, `64 << 20`, `128 << 20` or `256 << 20` bytes to change that, and any other value makes `kourou.New` fail.
+   The SDK waits out a `409` that says another chunk of the build is in progress, and a `429`, by their `Retry-After`.
 
    </TabItem>
    <TabItem label="curl">
@@ -173,7 +178,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    Then send the file in ordered chunks, sized as [send a chunk](/use/reference/api/builds/send-a-chunk/) requires, to that URL, with no key:
 
    ```sh
-   split -b 5M -d "$FILE" chunk.
+   split -b 64M -d "$FILE" chunk.
    START=0
    for CHUNK in chunk.*; do
      END=$((START + $(stat -c %s "$CHUNK") - 1))
@@ -183,6 +188,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    done
    ```
 
+   {/* TODO(lead): recapture this output on a real install, since a 12 MiB file now goes in one 64 MiB chunk (a single 201) with split -b 64M. */}
    ```
    204
    204
@@ -190,6 +196,8 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    ```
 
    Each chunk but the last answers `204`, and the last answers `201` with the stored build in `response.json`.
+   Send one chunk at a time: a second chunk while one is in flight answers `409` with a `Retry-After` header, and an account sending too many chunks answers `429`.
+   A chunk is at least 5 MiB except the last, so `split -b 5M` works too, at a lower throughput ceiling, see [send a chunk](/use/reference/api/builds/send-a-chunk/#chunk-budget).
    These commands use GNU coreutils, as on Linux.
 
    </TabItem>
@@ -302,6 +310,7 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    <Tabs syncKey="client">
    <TabItem label="CLI">
 
+   {/* TODO(lead): recapture the three "received" outputs of this step (CLI RECEIVED, Go, curl) and the wrong-offset example below on a real install: they were captured with 5 MiB chunks, and a 12 MiB file is now one 64 MiB chunk, so it cannot be cut at 5 MiB. */}
    ```sh
    kourou builds status <model_id> <version_id> <build_id>
    ```

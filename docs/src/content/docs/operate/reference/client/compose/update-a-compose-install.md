@@ -29,7 +29,7 @@ kouadm compose update kourou
 Compose project kourou updated to Kourou v1.3.0.
 Next:
   cd kourou
-  docker compose stop
+  docker compose down
   docker compose up -d
 ```
 

@@ -1,49 +1,26 @@
 package api
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/server/common/driver/storage/fs"
 )
 
-func cutChunk(t *testing.T, server *httptest.Server, link, contentRange string, length int, sent []byte) (int, string) {
-	t.Helper()
-	host := strings.TrimPrefix(server.URL, "http://")
-	conn, err := net.Dial("tcp", host)
-	if err != nil {
-		t.Fatal(err)
+func cancelOf(org tenant, tg target, buildID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		return model.Cancel(ctx, testConfig.Models, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: buildID})
 	}
-	defer func() { _ = conn.Close() }()
-	_, err = fmt.Fprintf(conn, "PUT %s HTTP/1.1\r\nHost: %s\r\nContent-Range: %s\r\nContent-Length: %d\r\n\r\n%s", link, host, contentRange, length, sent)
-	if err == nil {
-		err = conn.(*net.TCPConn).CloseWrite()
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	var body struct{ Error string }
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	return res.StatusCode, body.Error
 }
 
 func TestCutChunkIsResumedFromTheReceivedBytesThroughFreshLinks(t *testing.T) {
@@ -59,10 +36,10 @@ func TestCutChunkIsResumedFromTheReceivedBytesThroughFreshLinks(t *testing.T) {
 		t.Fatalf("Range = %q, want %q", got, want)
 	}
 
-	status, reason := cutChunk(t, server, links.URL, fmt.Sprintf("bytes %d-%d/%d", 5*mib, 11*mib-1, total), 6*mib, archive[5*mib:8*mib])
+	cut := holdChunk(t, server, links.URL, 5*mib, total, archive[5*mib:11*mib]).cut(t)
 
-	if want := "invalid upload: body cut off or unreadable"; status != http.StatusBadRequest || reason != want {
-		t.Fatalf("cut chunk = %d %q, want %d %q", status, reason, http.StatusBadRequest, want)
+	if got, want := string(cut.body), `{"error":"invalid upload: body cut off or unreadable"}`+"\n"; cut.status != http.StatusBadRequest || got != want {
+		t.Fatalf("cut chunk = %d %q, want %d %q", cut.status, got, http.StatusBadRequest, want)
 	}
 	res := call(t, http.MethodGet, tg.uploadURL(links.ID), org.key, nil)
 	wantStatus(t, res, http.StatusOK)
@@ -134,6 +111,9 @@ func TestChunkAtAnotherOffsetThanTheReceivedBytesIsRefusedNamingTheNextByte(t *t
 	wantStatus(t, res, http.StatusConflict)
 	if reason, want := decode[struct{ Error string }](t, res).Error, "wrong offset: next expected byte is 5242880"; reason != want {
 		t.Fatalf("reason = %q, want %q", reason, want)
+	}
+	if retryAfter := res.header.Get("Retry-After"); retryAfter != "" {
+		t.Fatalf("Retry-After = %q, want none, since only a busy build asks to wait", retryAfter)
 	}
 }
 
@@ -328,13 +308,13 @@ type cancelBeforeProgressIsRead struct {
 	storage *cancelDuring
 }
 
-func (r cancelBeforeProgressIsRead) Upload(ctx context.Context, f model.FileRef) (model.Upload, error) {
+func (r cancelBeforeProgressIsRead) ClaimChunk(ctx context.Context, f model.FileRef, until, now time.Time) (model.Upload, error) {
 	if r.storage.step == "before its progress is read" {
 		if err := r.storage.cancel(ctx); err != nil {
 			return model.Upload{}, err
 		}
 	}
-	return r.Repository.Upload(ctx, f)
+	return r.Repository.ClaimChunk(ctx, f, until, now)
 }
 
 func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) {
@@ -362,9 +342,7 @@ func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) 
 			tg := newTarget(t, server, org)
 			links := tg.start(t, org.key, v)
 			storage.step = tt.step
-			storage.cancel = func(ctx context.Context) error {
-				return model.Cancel(ctx, testConfig.Models, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: links.ID})
-			}
+			storage.cancel = cancelOf(org, tg, links.ID)
 
 			res := tt.send(links, v)
 			drain(t)
@@ -398,5 +376,92 @@ func TestCancelThatRacesTheLastChunkOfAStoredBuildIsRefused(t *testing.T) {
 	wantStatus(t, res, http.StatusConflict)
 	if found := decode[model.VersionDetail](t, call(t, http.MethodGet, versionURL(server, tg.modelID, tg.versionID), org.key, nil)); !reflect.DeepEqual(found.Builds, []model.Build{stored}) {
 		t.Fatalf("builds = %+v, want %+v still stored", found.Builds, stored)
+	}
+}
+
+type purgeBeforePublish struct {
+	model.Storage
+	cancel    func(context.Context) error
+	completed string
+	assembled chan string
+}
+
+type lateAbort struct {
+	model.Storage
+}
+
+func (lateAbort) AbortUpload(context.Context, string, string) error {
+	return nil
+}
+
+func (s *purgeBeforePublish) CompleteUpload(ctx context.Context, key, uploadID string, etags []string) error {
+	s.completed = key
+	if err := s.cancel(ctx); err != nil {
+		return err
+	}
+	if err := job.Drain(ctx, testConfig.Logs, testConfig.Jobs, time.Minute, map[string]job.Handler{model.KindPurgeFiles: model.PurgeFiles(lateAbort{s.Storage})}); err != nil {
+		return err
+	}
+	if err := s.Storage.CompleteUpload(ctx, key, uploadID, etags); err != nil {
+		return err
+	}
+	if s.assembled != nil {
+		s.assembled <- key
+		<-ctx.Done()
+	}
+	return nil
+}
+
+func TestUploadCanceledAsItsLastChunkCompletesLeavesNoObjectInStorage(t *testing.T) {
+	dir, err := fs.Open(context.Background(), testConfig.Logs, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	noFile := func(t *testing.T, _ target, key string) {
+		if body, err := dir.Get(context.Background(), key, 0); err == nil {
+			_ = body.Close()
+			t.Fatalf("object %q left in storage, want it deleted", key)
+		}
+	}
+	noObject := func(t *testing.T, tg target, _ string) { wantEmptyBucket(t, tg.prefix) }
+	tests := []struct {
+		name       string
+		storage    model.Storage
+		clientGone bool
+		wantGone   func(t *testing.T, tg target, key string)
+	}{
+		{"filesystem", dir, false, noFile},
+		{"S3", testConfig.Storage, false, noObject},
+		{"S3, once its client is gone", testConfig.Storage, true, noObject},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			storage := &purgeBeforePublish{Storage: tt.storage}
+			cfg := testConfig
+			cfg.Storage = storage
+			server, watch := watchedServer(t, cfg)
+			org := newTenant(t)
+			tg := newTarget(t, server, org)
+			archive := newArchive()
+			links := tg.start(t, org.key, archive)
+			storage.cancel = cancelOf(org, tg, links.ID)
+
+			if tt.clientGone {
+				storage.assembled = make(chan string, 1)
+				sent := holdChunk(t, server, links.URL, 0, len(archive), archive)
+				if _, err := sent.conn.Write(sent.rest); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, storage.assembled, "assembled", 1)
+				if err := sent.conn.Close(); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, watch.released, "released their build", 1)
+			} else {
+				wantCanceled(t, put(t, server, links.URL, archive))
+			}
+
+			tt.wantGone(t, tg, storage.completed)
+		})
 	}
 }

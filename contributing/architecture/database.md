@@ -14,7 +14,7 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
-- `kourou_api` reads and writes the `api` tables, reads the migration history, and may run `admin.authenticate` and `admin.service_account_active` and nothing else in `admin`.
+- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, reads the migration history, and may run `admin.authenticate` and `admin.service_account_active` and nothing else in `admin`.
 - `kourou_admin` reads and writes the `admin` tables (the registered operators it can only add and revoke, never delete), and may run `api.used_storage` and `api.downloaded_bytes` and nothing else in `api`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.downloaded_bytes`, `admin.service_account_active` and `admin.download_limit` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
@@ -38,6 +38,10 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 ## Migrations
 
 Both schemas share one migration history, kept in `admin.schema_migrations` and applied only by `admin migrate up|down|reset`: the API and the devices process have no `migrate` command. Each process checks at startup that the history is complete and not newer than its binary, and otherwise refuses to start and tells the operator to run `admin migrate up`. Down migrations keep the roles and the schemas.
+
+`admin migrate` sends each login password as a SCRAM-SHA-256 verifier computed in the process, so no clear password reaches a statement log, and it refuses a password that is not printable ASCII.
+
+An upload row carries `receiving_until`, the deadline of the one chunk its build is receiving, and the claim lives in Postgres rather than in memory so it holds across API replicas, see [chunks](security.md#chunks).
 
 When you write a migration:
 

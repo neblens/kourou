@@ -28,6 +28,8 @@ func (e *DownloadLimitError) Error() string {
 
 func (e *DownloadLimitError) Unwrap() error { return ErrDownloadLimit }
 
+func (e *DownloadLimitError) RetryAfter() time.Duration { return time.Until(e.ResetsAt) }
+
 func CheckDownloadLimit(ctx context.Context, repo DownloadUsageReader, organizationID string, now time.Time, unsaved int64) error {
 	if !ValidID(organizationID) {
 		return ErrNotFound

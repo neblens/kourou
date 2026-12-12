@@ -18,6 +18,7 @@ const (
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
 	idleTimeout       = time.Minute
+	readTimeout       = time.Minute
 )
 
 type serverErrors struct {
@@ -35,7 +36,12 @@ func (s serverErrors) Write(p []byte) (int, error) {
 }
 
 func Serve(ctx context.Context, logger log.Logger, name string, server *http.Server, listen func() error) error {
+	return serve(ctx, logger, name, server, listen, readTimeout)
+}
+
+func serve(ctx context.Context, logger log.Logger, name string, server *http.Server, listen func() error, readTimeout time.Duration) error {
 	server.ReadHeaderTimeout = readHeaderTimeout
+	server.ReadTimeout = readTimeout
 	server.IdleTimeout = idleTimeout
 	server.ErrorLog = stdlog.New(serverErrors{logger}, "", 0)
 	errs := make(chan error, 1)

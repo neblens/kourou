@@ -168,6 +168,11 @@ func send(t *testing.T, req *http.Request) response {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return readResponse(t, res)
+}
+
+func readResponse(t *testing.T, res *http.Response) response {
+	t.Helper()
 	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
@@ -235,11 +240,17 @@ func newTenant(t *testing.T) tenant {
 		t.Fatal(err)
 	}
 	s3test.CleanupOrganization(t, org.ID)
-	serviceAccount, key, err := serviceaccount.Register(ctx, testOwner.ServiceAccounts(), org.ID, "pipeline")
+	serviceAccountID, key := newKey(t, org.ID, "pipeline")
+	return tenant{id: org.ID, key: key, serviceAccountID: serviceAccountID}
+}
+
+func newKey(t *testing.T, organizationID, name string) (string, string) {
+	t.Helper()
+	serviceAccount, key, err := serviceaccount.Register(context.Background(), testOwner.ServiceAccounts(), organizationID, name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tenant{id: org.ID, key: key, serviceAccountID: serviceAccount.ID}
+	return serviceAccount.ID, key
 }
 
 func patchOrganization(t *testing.T, org tenant, p organization.Patch) {

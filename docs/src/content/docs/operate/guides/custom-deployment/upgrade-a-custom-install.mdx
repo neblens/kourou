@@ -40,6 +40,8 @@ A Compose install from `kouadm compose init` upgrades with one command instead, 
    no pending migration
    ```
 
+   `migrate up` sends each login password as a SCRAM-SHA-256 verifier, and refuses a `MIGRATE_*_PASSWORD` that is not printable ASCII, so change such a password before you upgrade.
+
 3. Start all three processes on the new images.
 
 </Steps>

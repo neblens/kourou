@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNonFinalChunkFloorKeepsAHundredGiBFileUnderTenThousandParts(t *testing.T) {
@@ -26,5 +27,24 @@ func TestABodyEndingBeforeItsChunkSizeIsAnInvalidUpload(t *testing.T) {
 
 	if !errors.Is(err, ErrInvalidUpload) || !errors.Is(capped.err, ErrInvalidUpload) {
 		t.Fatalf("error = %v, recorded %v, want %v", err, capped.err, ErrInvalidUpload)
+	}
+}
+
+func TestAChunkMayTakeAMinuteMoreThanItsLengthAt64KiBPerSecond(t *testing.T) {
+	now := time.Date(2026, 12, 12, 10, 0, 0, 123_456_789, time.UTC)
+	tests := []struct {
+		name   string
+		length int64
+		want   time.Time
+	}{
+		{"a minute plus its length at 64 KiB/s", 5 << 20, time.Date(2026, 12, 12, 10, 2, 20, 123_456_789, time.UTC)},
+		{"over the 5 GiB chunk cap, held to the cap's", 1 << 40, time.Date(2026, 12, 13, 8, 46, 20, 123_456_789, time.UTC)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ChunkDeadline(now, tt.length); !got.Equal(tt.want) {
+				t.Fatalf("deadline = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

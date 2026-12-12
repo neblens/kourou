@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"go.opentelemetry.io/otel/log/noop"
@@ -126,6 +127,42 @@ func TestAnAbortedUploadIsGone(t *testing.T) {
 				t.Fatalf("error = %v, want %v", err, model.ErrUploadGone)
 			}
 		})
+	}
+}
+
+type abortOnFirstCheck struct {
+	context.Context
+	abort func()
+}
+
+func (c abortOnFirstCheck) Err() error {
+	c.abort()
+	return c.Context.Err()
+}
+
+func TestAnUploadAbortedWhileCompletingIsNeverPublished(t *testing.T) {
+	ctx := context.Background()
+	path := t.TempDir()
+	dir := openDir(t, path)
+	id := createUpload(t, dir)
+	etag := putPart(t, dir, id, 1, []byte("part"))
+	abort := sync.OnceFunc(func() {
+		if err := dir.AbortUpload(ctx, key, id); err != nil {
+			t.Errorf("abort: %v", err)
+		}
+	})
+
+	err := dir.CompleteUpload(abortOnFirstCheck{ctx, abort}, key, id, []string{etag})
+
+	if !errors.Is(err, model.ErrUploadGone) {
+		t.Fatalf("error = %v, want %v", err, model.ErrUploadGone)
+	}
+	if _, err := dir.Get(ctx, key, 0); !errors.Is(err, model.ErrNotFound) {
+		t.Fatalf("get = %v, want %v", err, model.ErrNotFound)
+	}
+	leftovers, err := os.ReadDir(filepath.Join(path, objectsDir, filepath.Dir(key)))
+	if err != nil || len(leftovers) != 0 {
+		t.Fatalf("object directory = %v (%v), want it empty", leftovers, err)
 	}
 }
 

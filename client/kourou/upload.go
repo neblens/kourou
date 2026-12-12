@@ -117,9 +117,13 @@ func (u upload) send(ctx context.Context, s uploadState) (model.Build, error) {
 			}
 			continue
 		}
-		stalls++
-		if ctx.Err() == nil && resumable(err) && stalls < maxStalls {
-			err = pause(ctx, err, stalls)
+		if wait := busyFor(err); wait > 0 {
+			err = rest.Wait(ctx, wait)
+		} else {
+			stalls++
+			if ctx.Err() == nil && resumable(err) && stalls < maxStalls {
+				err = pause(ctx, err, stalls)
+			}
 		}
 		if err != nil {
 			return model.Build{}, &UploadError{BuildID: u.buildID, Err: err}
@@ -150,7 +154,7 @@ func (u upload) put(ctx context.Context, s uploadState) (uploadState, *model.Bui
 	if err := apiPath(s.URL); err != nil {
 		return s, nil, err
 	}
-	end := min(s.Received+model.ChunkFloor(u.size), u.size)
+	end := min(s.Received+max(u.c.chunkSize, model.ChunkFloor(u.size)), u.size)
 	chunk := func() (io.ReadCloser, error) {
 		return io.NopCloser(io.NewSectionReader(u.file, s.Received, end-s.Received)), nil
 	}
@@ -212,6 +216,13 @@ func resumable(err error) bool {
 	}
 	_, dropped := errors.AsType[net.Error](err)
 	return dropped || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+func busyFor(err error) time.Duration {
+	if refused, ok := errors.AsType[*rest.Error](err); ok && refused.Status == http.StatusConflict {
+		return refused.RetryAfter
+	}
+	return 0
 }
 
 func pause(ctx context.Context, err error, stalls int) error {

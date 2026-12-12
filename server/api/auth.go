@@ -32,7 +32,7 @@ func (m routes) authed(tier web.Tier, next serviceAccountHandler) http.Handler {
 			return
 		}
 		if err != nil {
-			fail(w, r, err)
+			web.Fail(w, r, err)
 			return
 		}
 		web.Identify(r.Context(), web.Caller{Organization: s.OrganizationID, ServiceAccount: s.ID})
@@ -40,7 +40,7 @@ func (m routes) authed(tier web.Tier, next serviceAccountHandler) http.Handler {
 			return
 		}
 		if err := next(w, r, s); err != nil {
-			fail(w, r, err)
+			web.Fail(w, r, err)
 		}
 	})
 }

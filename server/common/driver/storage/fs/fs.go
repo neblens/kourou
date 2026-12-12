@@ -108,7 +108,8 @@ func (d *Dir) CompleteUpload(ctx context.Context, key, uploadID string, etags []
 				return err
 			}
 		}
-		return nil
+		_, err := d.openUpload(uploadID)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("complete upload: %w", err)
