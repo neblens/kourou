@@ -55,7 +55,10 @@ services:
     image: ghcr.io/neblens/kourou-devices:${KOUROU_VERSION}
     restart: unless-stopped
     ports:
-      - 3101:3101
+      - target: 3101
+        published: "3101"
+        host_ip: "${DEVICES_ADDRESS:-}"
+        protocol: tcp
     environment:
       DEVICES_DATABASE_URL: postgres://kourou_devices_login:${DEVICES_DB_PASSWORD}@postgres:5432/kourou
       DEVICES_LINK_PUBLIC_KEY: /run/secrets/link-signing.pub
@@ -108,6 +111,9 @@ secrets:
 networks:
   kourou:
     name: kourou
+    ipam:
+      config:
+        - subnet: ${KOUROU_SUBNET:-10.213.0.0/24}
 
 volumes:
   postgres:

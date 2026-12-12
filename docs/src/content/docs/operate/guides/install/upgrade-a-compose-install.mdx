@@ -30,21 +30,21 @@ The three processes upgrade together, never one at a time, since each refuses to
    Compose project kourou updated to Kourou v1.3.0.
    Next:
      cd kourou
-     docker compose stop
+     docker compose down
      docker compose up -d
    ```
 
    It writes the new release's Compose file and sets the new tag in `.env`, keeping your passwords, your other settings and your `compose.override.yaml`.
 
-2. Stop every process, then start them again on the new images:
+2. Stop a proxy run from another Compose file, since it holds the `kourou` network, then remove the containers and start them again on the new images:
 
    ```sh
    cd kourou
-   docker compose stop
+   docker compose down
    docker compose up -d
    ```
 
-   `stop` keeps the containers, the database, the storage and the `kourou` network a proxy joins, and `up` applies the new migrations before it starts the three processes on the new images.
+   `down` keeps the database and the storage folder, and removes the `kourou` network so `up` creates it again with the new release's subnet, then applies the new migrations before it starts the three processes. Start the proxy again afterwards, with a fixed `ipv4_address`, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose).
 
 3. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do:
 

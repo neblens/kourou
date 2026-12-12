@@ -88,7 +88,7 @@ func TestComposeUpdatePrintsTheNextStepsAndNoSecret(t *testing.T) {
 
 	out, err := update(t, dir, "--version", nextRelease)
 
-	want := fmt.Sprintf("Compose project %s updated to Kourou %s.\nNext:\n  cd %[1]s\n  docker compose stop\n  docker compose up -d\n", dir, nextRelease)
+	want := fmt.Sprintf("Compose project %s updated to Kourou %s.\nNext:\n  cd %[1]s\n  docker compose down\n  docker compose up -d\n", dir, nextRelease)
 	if err != nil || out != want {
 		t.Fatalf("output = %q, %v, want %q", out, err, want)
 	}
