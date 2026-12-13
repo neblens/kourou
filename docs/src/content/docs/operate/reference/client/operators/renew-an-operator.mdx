@@ -1,0 +1,90 @@
+---
+title: Renew an operator certificate
+description: Replace the current profile's certificate with a new one under the same name, and refuse the old one.
+sidebar:
+  order: 6
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Replaces the current profile's certificate with a new one under the same operator name: the admin process refuses the old certificate from then on, and the operator keeps its name. Give exactly one of `<ca_dir>`, `--request` and `--cert`.
+
+```sh
+kouadm operators renew <ca_dir> [--days <n>]
+kouadm operators renew --request
+kouadm operators renew --cert <file>
+```
+
+## Arguments
+
+| Argument or flag | Required | Description                                                                                                                                      |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<ca_dir>`       | one of   | The folder holding `ca.pem` and `ca.key`: issue a new key and certificate at once, and register it with the current profile.                       |
+| `--request`      | one of   | Write `client.key.next` into the profile and print its certificate request, for [`certs sign`](/operate/reference/client/certs/sign-a-certificate-request/). |
+| `--cert`         | one of   | Swap in this certificate, which `certs sign` issued for `client.key.next`.                                                                       |
+| `--days`         | no       | With `<ca_dir>`, how many days the certificate lasts, 365 by default, at least 1 and ending by the CA's expiry.                                  |
+
+Use the current profile, or pick one with `--profile`.
+The command writes `client.pem.next` and `client.key.next` before calling the admin API, and renames them over `client.pem` and `client.key` once it answers.
+
+## Example
+
+With the CA folder at hand:
+
+```sh
+kouadm operators renew ./admin-ca
+```
+
+Without it, in three steps:
+
+```sh
+kouadm operators renew --request > renew.csr
+kouadm certs sign ./admin-ca renew.csr > client.pem
+kouadm operators renew --cert client.pem
+```
+
+The Go library registers a certificate you already hold:
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm operators renew --cert client.pem
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+operator, err := client.RenewOperator(ctx, "bob", certificatePEM)
+```
+
+</TabItem>
+</Tabs>
+
+## Output
+
+Nothing on success, apart from the certificate request `--request` prints.
+
+The Go library returns the `operator.Operator` registered under the new certificate's fingerprint.
+
+## Errors
+
+| Message                                                                | When                                                                                                                                     |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `renew takes exactly one of <ca_dir>, --request and --cert`            | None or several are given.                                                                                                               |
+| `an operator renews only its own certificate`                          | `403`: the certificate you call with is not `<name>`'s active one.                                                                       |
+| `invalid certificate: ...` | `400`: the new certificate's common name is not `<name>`, or it is not valid under the CA. |
+| `the certificate names "<other>", not the profile's "<name>"`          | The certificate's common name differs from the profile's.                                                                                |
+| `the certificate does not match client.key.next: ...`                  | The certificate is not for `client.key.next`.                                                                                            |
+| `... already exists, refusing to overwrite it`                         | A `.next` file is left over from a failed run: rename or delete it first.                                                                |
+| `...; the renewal went through: rename <file>.next to <file>, then ...` | The call succeeded but a rename failed: do the renames the message lists, in order. |
+| `...; if the profile is refused from now on, the renewal went through: rename ...` | The admin API answered `500` or not at all: if the profile is then refused, do the renames the message lists. |
+| `--days: only with <ca_dir>, since certs sign sets the days of a requested certificate` | `--days` is given with `--request` or `--cert`: pass it to `certs sign` instead. |
+| `--days <n>: must be at least 1` | `--days` is below 1. |
+| `lasting <n> days, the <name> certificate would outlive the CA, which expires on <date>` | `--days` runs past the CA's expiry. |
+| `the certificate request carries no ML-DSA key`                        | The request's key is not ML-DSA.                                                                                                         |
+
+A `409` means the certificate is the one you call with, or a revoked one.
+When the admin API refuses the renewal with a status below `500`, `client.pem.next` is removed and the profile is unchanged; with `--cert`, `client.key.next` stays, so the CA holder can sign another certificate for it.
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

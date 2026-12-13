@@ -92,7 +92,7 @@ A profile holds one operator's client certificate and the admin URL, so `kouadm`
 1. Issue the profile:
 
    ```sh
-   kouadm operators add ./admin-ca alice --url https://kourou-admin.internal:3102 --no-link
+   kouadm operators add ./admin-ca alice --new-key --url https://kourou-admin.internal:3102 --no-link
    ```
 
    - `alice` is the profile name, which becomes the operator's name, following the [operator name rule](/operate/reference/client/conventions/#operator-names).
@@ -121,7 +121,7 @@ kouadm operators link alice --output sql --ca ./admin-ca/ca.pem | psql "$MIGRATE
 `alice` is the profile's name, and `MIGRATE_DATABASE_URL` the database owner's URL.
 
 You check this profile once the processes run, at the end of [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
-[Manage operator access](/operate/guides/operations/manage-operator-access/) issues and registers a profile for each other operator.
+[Manage operator access](/operate/guides/operations/operators/manage-operator-access/) issues and registers a profile for each other operator.
 
 ## Next steps
 

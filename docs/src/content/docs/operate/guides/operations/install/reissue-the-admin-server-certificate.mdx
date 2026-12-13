@@ -1,0 +1,42 @@
+---
+title: Reissue the admin server certificate
+description: Replace the certificate the admin process serves before it expires.
+sidebar:
+  order: 2
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will replace the certificate the admin process serves, with no change for operators, since the new one chains to the same CA.
+
+The admin process logs a warning before its certificate expires, at start and then daily, see the [certificate lifetimes](/operate/reference/client/conventions/#profiles), and it reads a new certificate only when it restarts.
+
+## Before you start
+
+- The machine that keeps your admin CA, with `kouadm` and the CA folder.
+- The DNS names or IP addresses operators reach the admin process at.
+
+## Reissue the certificate
+
+<Steps>
+
+1. Move the old `admin-server.pem` and `admin-server.key` out of the CA folder, since `kouadm` never overwrites a file.
+
+2. Issue the new ones, with the names operators use:
+
+   ```sh
+   kouadm certs server ./admin-ca kourou-admin.example.com
+   ```
+
+3. On a Compose install, copy the new `admin-server.pem` and `admin-server.key` over the ones in the install's `secrets/` folder.
+
+4. Restart the admin process, so it serves the new certificate.
+
+   `kouadm organizations list` answers, and the admin process logs no expiry warning.
+
+</Steps>
+
+## Next steps
+
+- [Issue the admin server certificate](/operate/reference/client/certs/issue-the-admin-server-certificate/) lists its options.
+- [Monitor an install](/operate/guides/operations/install/monitor-an-install/) to watch the admin process logs.

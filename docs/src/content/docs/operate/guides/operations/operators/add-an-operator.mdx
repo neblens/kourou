@@ -1,0 +1,48 @@
+---
+title: Add an operator
+description: Register a new operator from their certificate request, so their private key never leaves their machine.
+sidebar:
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will register a new operator from a certificate request they send you, so their private key never leaves their machine.
+
+## Before you start
+
+- The machine that keeps your admin CA, with `kouadm`, the CA folder and a working profile, as in [Manage operator access](/operate/guides/operations/operators/manage-operator-access/).
+- The new operator has `kouadm` and knows the admin process URL.
+
+## Add the operator
+
+<Steps>
+
+1. The new operator makes their profile and a certificate request, and sends you `bob.csr`, which holds no secret:
+
+   ```sh
+   kouadm operators request bob --url https://kourou-admin.example.com:3102 > bob.csr
+   ```
+
+   Their profile now holds `url` and `client.key`, see [request an operator certificate](/operate/reference/client/operators/request-an-operator-certificate/).
+
+2. Sign and register the request, which writes `client.pem` and `ca.pem` into `./handover/bob`, and no key:
+
+   ```sh
+   kouadm operators add ./admin-ca bob --csr bob.csr --out ./handover
+   ```
+
+3. Send `client.pem` and `ca.pem` back, and the operator copies them into their `bob` profile folder next to `client.key`, then makes it their default:
+
+   ```sh
+   kouadm profiles use bob
+   ```
+
+   `kouadm organizations list` now answers with every organization.
+
+</Steps>
+
+## Next steps
+
+- [Renew your operator certificate](/operate/guides/operations/operators/renew-your-operator-certificate/) before it expires.
+- [Add an operator](/operate/reference/client/operators/add-an-operator/) lists the options and errors of `--csr`.
