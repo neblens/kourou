@@ -7,7 +7,7 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Mints a [signed link](/use/guides/send-a-build-to-a-device/) that opens one stored [build](/use/overview/#concepts) on the devices API for a limited time, so the device that receives it never holds a key.
+Mints a [signed link](/use/concepts/signed-links/) that opens one stored [build](/use/concepts/models-versions-and-builds/#builds) on the devices API for a limited time, so the device that receives it never holds a key.
 
 ```http
 POST /v1/models/<model_id>/versions/<version_id>/builds/<build_id>/links

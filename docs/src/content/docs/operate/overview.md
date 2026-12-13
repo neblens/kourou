@@ -6,11 +6,6 @@ description: What a Kourou install runs, who reaches which part, and what is not
 Kourou stores trained models and serves the builds embedded devices run.
 The teams calling it get a service account key from you, and you manage organizations, their limits and their service accounts with the `kouadm` CLI.
 
-:::caution
-`v0.1.0-rc.N` is a release candidate for 0.1.0: a later candidate can still change the images, the configuration, the admin API and `kouadm` if a defect requires it, and its release notes list each change, so pin the tag you deploy.
-Nothing is promised to stay compatible beyond the 0.1 series.
-:::
-
 ## What you deploy
 
 You run three Kourou processes next to one Postgres database and one bucket or directory, see the [requirements](/operate/guides/custom-deployment/requirements/).

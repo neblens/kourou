@@ -29,18 +29,19 @@ paths:
 
 ## Page types
 
-- Each page is one Diátaxis type, except that a guide or a concept page may hold the reference facts of its own subject, as `get-the-images.mdx` and `storage-and-download-limits.md` do: a tree's quickstart is the tutorial walking one path end to end, a guide in a `guides/` folder, `operate/install-kouadm.mdx` which every operator path needs first, or `operate/reference/client/set-up-a-client.mdx` which opens the client reference, gets one task done, a concept page explains why, at a tree's root, in `operate/security/`, or in `guides/` right after the first guide it frames, and a reference page states facts to look up: `use/reference/`, `operate/reference/client/`, and the requirements and configuration pages in `operate/guides/custom-deployment/`.
+- Each page is one Diátaxis type, except that a guide or a concept page may hold the reference facts of its own subject, as `get-the-images.mdx` and each tree's `storage-and-download-limits.md` do: a tree's quickstart is the tutorial walking one path end to end, a guide in a `guides/` folder, `operate/install-kouadm.mdx` which every operator path needs first, or `operate/reference/client/set-up-a-client.mdx` which opens the client reference, gets one task done, a concept page explains why, at a tree's root, in `use/concepts/`, in `operate/security/`, or in `guides/` right after the first guide it frames, and a reference page states facts to look up: `use/reference/`, `operate/reference/client/`, and the requirements and configuration pages in `operate/guides/custom-deployment/`.
 - `use/quickstart.mdx` takes a client from a key to a device download, and `operate/quickstart.mdx` takes an operator from nothing to a running install on one host.
 - Each tree's guides follow its quickstart's path in `sidebar.order`, then the other tasks, and the operator guides sit in one folder per sidebar group under `guides/`.
+- The `use/` sidebar lists its concept pages after the quickstart and before the guides, which use their terms.
 - The landing page is for developers: a navy hero band, then `docs/src/components/Landing.astro` with the problem Kourou solves as plain facts beside a dark panel, how it solves it with a short code example and one column per answer, then where to go next.
 - The landing page never uses sales copy: no scenario headline, no pain-point story, no FAQ, no feature cards repeating the pages below.
 - Title a guide with an imperative verb ("Upload a build"), a concept with a noun, and a reference page with the thing it describes.
 - A new task a client or an operator can do gets its own guide, never a section in an existing page.
 - A guide shows the tabs of a multi-step flow, and links to the action page for a single call.
-- Reference pages own every number and default, `operate/guides/limits/storage-and-download-limits.md` every limit, and the other pages link to them rather than repeat them.
+- Reference pages own every number and default, each tree's `storage-and-download-limits.md` every limit rule its reader sees, and the other pages link to them rather than repeat them.
 - The API reference has one page per action, such as `use/reference/api/models/create-a-model.mdx`, grouped in a folder per resource, never several routes on one page.
 - An action page gives its method and path, a table of request fields, an example, the response with a table of its fields, and the errors specific to it, linking to `use/reference/api-conventions.md` for the rest.
-- The `kourou` CLI and the Go SDK get no reference page of their own: each action page shows their call, and `kourou help` and `go doc` list the rest.
+- The `kourou` CLI and the Go SDK share `use/reference/client-conventions.md` and get no page per command: each action page shows their call, and `kourou help` and `go doc` list the rest.
 - The client reference follows the same pattern: one page per `kouadm` command, such as `operate/reference/client/organizations/create-an-organization.mdx`, in a folder per command group, giving its usage, arguments, an example in `<Tabs syncKey="admin-client">` with the items `CLI` and `Go` for a command calling the admin API, the output with its columns and JSON fields, and its own errors, linking to `operate/reference/client/conventions.md` for the rest.
 - The configuration page lists the environment variables, and `kouadm help` lists every flag.
 

@@ -74,7 +74,7 @@ Kourou limits requests in two layers, so a flood is cut before it reaches the da
 - Each client IP address has a budget, checked before the key, on every route but `GET /healthz`.
 - Each service account then has one budget per tier of routes, shared by nothing else, and by every build it uploads in parallel for the chunk tier.
 - Over a budget, you get `429` with a `Retry-After` header of at least 1 second.
-- The kourou CLI and the Go SDK wait out a short `Retry-After` themselves and retry a few times, and return a long one at once.
+- The kourou CLI and the Go SDK wait out a short `Retry-After` themselves, see [client conventions](/use/reference/client-conventions/#what-the-cli-and-the-sdk-do-for-you).
 
 | Tier     | Routes                                                  | Default budget per service account |
 | -------- | ------------------------------------------------------- | ---------------------------------- |
