@@ -199,7 +199,7 @@ func projectFiles(dir string, ca issuer, tag string, f composeFlags) ([]cmdline.
 	if err != nil {
 		return nil, err
 	}
-	server, key, err := serverCertificate(&ca, f.adminHosts)
+	server, key, err := serverCertificate(&ca, f.adminHosts, defaultDays)
 	if err != nil {
 		return nil, err
 	}

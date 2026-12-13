@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 )
 
 func Config(cert tls.Certificate, certSource string, caBundle []byte, caSource string) (*tls.Config, *x509.CertPool, error) {
@@ -57,6 +58,21 @@ func Pool(source string, bundle []byte) (*x509.CertPool, error) {
 		pool.AddCert(cert)
 	}
 	return pool, nil
+}
+
+const warnBefore = 30 * 24 * time.Hour
+
+func Expiry(source string, cert *x509.Certificate, now time.Time) (string, error) {
+	left := cert.NotAfter.Sub(now)
+	if left > warnBefore {
+		return "", nil
+	}
+	date := cert.NotAfter.UTC().Format(time.DateOnly)
+	if left <= 0 {
+		return "", fmt.Errorf("%s expired on %s", source, date)
+	}
+	const day = 24 * time.Hour
+	return fmt.Sprintf("%s expires on %s, in %d days", source, date, (left+day-1)/day), nil
 }
 
 func verifyChain(state tls.ConnectionState) error {

@@ -24,7 +24,13 @@ type operators struct {
 }
 
 func (r operators) Register(ctx context.Context, name, fingerprint string) (operator.Operator, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+operatorColumns+" FROM admin.register_operator($1, $2)", name, fingerprint)
+	return registerOperator(ctx, r.pool, name, fingerprint)
+}
+
+func registerOperator(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, name, fingerprint string) (operator.Operator, error) {
+	rows, err := q.Query(ctx, "SELECT "+operatorColumns+" FROM admin.register_operator($1, $2)", name, fingerprint)
 	if err != nil {
 		return operator.Operator{}, fmt.Errorf("register operator %s: %w", name, err)
 	}
@@ -91,6 +97,26 @@ func (r operators) Revoke(ctx context.Context, name, callerFingerprint string) e
 		}
 		return nil
 	})
+}
+
+func (r operators) Renew(ctx context.Context, name, callerFingerprint, newFingerprint string) (operator.Operator, error) {
+	var renewed operator.Operator
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var callerName string
+		err := tx.QueryRow(ctx, "UPDATE admin.operators SET revoked_at = now() WHERE fingerprint = $1 AND revoked_at IS NULL RETURNING name", callerFingerprint).Scan(&callerName)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return operator.ErrUnauthenticated
+		}
+		if err != nil {
+			return fmt.Errorf("revoke operator %s: %w", name, err)
+		}
+		if callerName != name {
+			return operator.ErrNotSelf
+		}
+		renewed, err = registerOperator(ctx, tx, name, newFingerprint)
+		return err
+	})
+	return renewed, err
 }
 
 func (r operators) Active(ctx context.Context, fingerprint string) (bool, error) {

@@ -210,7 +210,7 @@ func TestRejectedComposeInitNamesTheProblemAndWritesNothing(t *testing.T) {
 	if err := in.certs(t, "ca", in.caDir); err != nil {
 		t.Fatal(err)
 	}
-	if err := in.kouadm(t, "operators", "add", in.caDir, "taken", "--url", "https://localhost:3102", "--no-link"); err != nil {
+	if err := in.kouadm(t, "operators", "add", "--new-key", in.caDir, "taken", "--url", "https://localhost:3102", "--no-link"); err != nil {
 		t.Fatal(err)
 	}
 	full, file, fresh, newCA := filepath.Join(root, "full"), filepath.Join(root, "file"), filepath.Join(root, "kourou"), filepath.Join(root, "new-ca")

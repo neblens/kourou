@@ -35,6 +35,7 @@ func newHandler(cfg Config, limits limits, clientCAs *x509.CertPool) http.Handle
 	mux.Handle("POST /admin/operators", rt.requireCert(rt.limits.write, rt.registerOperator))
 	mux.Handle("GET /admin/operators", rt.requireCert(rt.limits.read, rt.listOperators))
 	mux.Handle("DELETE /admin/operators/{name}", rt.requireCert(rt.limits.write, rt.revokeOperator))
+	mux.Handle("PUT /admin/operators/{name}/certificate", rt.requireCert(rt.limits.write, rt.renewOperator))
 	return web.Observe(web.Telemetry{Logs: cfg.Logs, Traces: cfg.Traces}, mux)
 }
 

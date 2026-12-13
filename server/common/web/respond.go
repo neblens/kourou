@@ -57,6 +57,7 @@ var statuses = []struct {
 	{operator.ErrConflict, http.StatusConflict},
 	{operator.ErrRevoked, http.StatusConflict},
 	{operator.ErrSelfRevoke, http.StatusConflict},
+	{operator.ErrNotSelf, http.StatusForbidden},
 	{operator.ErrUnauthenticated, http.StatusUnauthorized},
 	{ErrInvalidRequest, http.StatusBadRequest},
 	{links.ErrInvalid, http.StatusForbidden},

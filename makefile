@@ -16,10 +16,10 @@ admin-certs: .certs/admin-server.pem .certs/kouadm/dev/client.pem	## Issue dev M
 	@$(KOUADM) certs ca .certs
 
 .certs/admin-server.pem: .certs/ca.pem
-	@$(KOUADM) certs server .certs localhost
+	@$(KOUADM) certs server .certs localhost --days 3600
 
 .certs/kouadm/dev/client.pem: .certs/ca.pem
-	@$(KOUADM) --home .certs/kouadm operators add .certs dev --url https://localhost:3102 --no-link
+	@$(KOUADM) --home .certs/kouadm operators add .certs dev --new-key --url https://localhost:3102 --no-link --days 3600
 	@$(KOUADM) --home .certs/kouadm profiles use dev
 
 link-keys: .certs/link-signing.key		## Generate the dev ML-DSA link signing key pair into .certs/ if missing

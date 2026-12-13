@@ -492,6 +492,8 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 		want []string
 	}{
 		{"empty argument", "", []string{"service-accounts", "list", ""}, []string{"<org_id>: empty"}},
+		{"renew --request with --days", "", []string{"operators", "renew", "--request", "--days", "30"}, []string{"--days", "<ca_dir>"}},
+		{"renew --cert with --days", "", []string{"operators", "renew", "--cert", "client.pem", "--days", "30"}, []string{"--days", "<ca_dir>"}},
 		{"empty profile flag", "", []string{"--profile", "", "organizations", "list"}, []string{"--profile: empty"}},
 		{"non-numeric file size cap", "", []string{"limits", "set", "x", "--file-size", "12x"}, []string{`"12x"`, "--file-size"}},
 		{"no limit given", "", []string{"limits", "set", "x"}, []string{"--file-size", "--storage", "--download"}},
@@ -546,7 +548,7 @@ func TestProfileIssuedByKouadmCertsReachesAServerUsingItsCertificates(t *testing
 	cfg.KeyFile = filepath.Join(caDir, "admin-server.key")
 	cfg.ClientCAFile = filepath.Join(caDir, "ca.pem")
 	server := startServer(t, cfg)
-	op.succeed(t, "operators", "add", caDir, "issued", "--url", strings.Replace(server.URL, "127.0.0.1", "localhost", 1), "--no-link")
+	op.succeed(t, "operators", "add", "--new-key", caDir, "issued", "--url", strings.Replace(server.URL, "127.0.0.1", "localhost", 1), "--no-link")
 	issued, err := os.ReadFile(filepath.Join(op.home, "issued", "client.pem"))
 	if err != nil {
 		t.Fatal(err)
@@ -574,7 +576,7 @@ func newOperatorName() string {
 func TestIssuedProfileIsRegisteredThroughTheCurrentProfileReachesItsURLAndIsRevokedAtOnce(t *testing.T) {
 	op := newOperator(t)
 	name := newOperatorName()
-	op.succeed(t, "operators", "add", op.caDir(t), name)
+	op.succeed(t, "operators", "add", "--new-key", op.caDir(t), name, "--days", "30")
 	op.succeed(t, "--profile", name, "organizations", "list")
 
 	revoked := op.succeed(t, "operators", "revoke", name)
@@ -605,7 +607,7 @@ func TestProfileFailingToBeWrittenAfterRegisteringNamesTheRevokeCommand(t *testi
 		t.Fatal(err)
 	}
 
-	failed := runCLI(t, t.TempDir(), "--home", op.home, "--profile", "primary", "operators", "add", op.caDir(t), name, "--out", out)
+	failed := runCLI(t, t.TempDir(), "--home", op.home, "--profile", "primary", "operators", "add", "--new-key", op.caDir(t), name, "--days", "30", "--out", out)
 
 	want := "kouadm --home " + op.home + " --profile primary operators revoke " + name
 	if failed.err == nil || !strings.HasSuffix(failed.err.Error(), want) {
