@@ -2,7 +2,7 @@
 title: Configuration
 description: The environment variables each Kourou process reads, which are secrets, and how rate limits are written.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 Each process reads its settings from environment variables at startup, and refuses to start on an invalid value.

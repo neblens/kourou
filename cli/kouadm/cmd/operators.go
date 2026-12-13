@@ -87,8 +87,7 @@ func linkOperator(ctx context.Context, s session, args []string) error {
 		_, err := io.WriteString(s.stdout, statement)
 		return err
 	}
-	psql := []string{"compose", "--project-directory", s.operators.project, "exec", "-T", "postgres", "psql", "-U", "kourou", "-d", "kourou", "-v", "ON_ERROR_STOP=1"}
-	if err := s.run(ctx, "docker", psql, strings.NewReader(statement), s.stdout, s.stderr); err != nil {
+	if err := s.dockerCompose(ctx, s.operators.project, strings.NewReader(statement), s.stdout, postgresExec("psql", "-v", "ON_ERROR_STOP=1")...); err != nil {
 		return fmt.Errorf("register %s through docker compose: %w", name, err)
 	}
 	return nil
@@ -97,10 +96,8 @@ func linkOperator(ctx context.Context, s session, args []string) error {
 func operatorCA(f operatorFlags, profile string) (string, error) {
 	switch f.output {
 	case "compose":
-		for _, name := range []string{composeName, envName} {
-			if _, err := installFile(f.project, name); err != nil {
-				return "", err
-			}
+		if err := checkInstall(f.project); err != nil {
+			return "", err
 		}
 		return filepath.Join(profile, caCert), nil
 	case "sql":

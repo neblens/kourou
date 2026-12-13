@@ -13,15 +13,16 @@ import (
 func migrateCommand() *cobra.Command {
 	migrate := &cobra.Command{
 		Use:   "migrate",
-		Short: "Apply or revert Kourou's migrations, for its admin and api schemas, on MIGRATE_DATABASE_URL",
+		Short: "Apply or revert Kourou's migrations, for its admin and api schemas, or create its process roles, on MIGRATE_DATABASE_URL",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.PrintErr(cmd.UsageString())
-			return errors.New("migrate needs a subcommand: up, down or reset")
+			return errors.New("migrate needs a subcommand: up, roles, down or reset")
 		},
 	}
 	migrate.AddCommand(
 		&cobra.Command{Use: "up", Short: "Apply pending migrations, then set each process login whose MIGRATE_<PROCESS>_PASSWORD is set", Args: cobra.NoArgs, RunE: withDB(up(processLogins()))},
+		&cobra.Command{Use: "roles", Short: "Create the process roles a restored database grants its tables to, keeping those that exist", Args: cobra.NoArgs, RunE: withDB(createRoles)},
 		confirmed(&cobra.Command{Use: "down", Short: "Revert the latest migration"}, down),
 		confirmed(&cobra.Command{Use: "reset", Short: "Revert every migration and reapply them"}, resetMigrations),
 	)
@@ -79,6 +80,14 @@ func processLogins() []login {
 		{"kourou_devices_login", postgres.DevicesRole, os.Getenv("MIGRATE_DEVICES_PASSWORD")},
 		{"kourou_admin_login", postgres.AdminRole, os.Getenv("MIGRATE_ADMIN_PASSWORD")},
 	}
+}
+
+func createRoles(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
+	if err := db.CreateRoles(ctx); err != nil {
+		return err
+	}
+	printf("process roles ready\n")
+	return nil
 }
 
 func resetMigrations(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {

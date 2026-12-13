@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"errors"
 	neturl "net/url"
+	"slices"
 	"strings"
 	"testing"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -92,8 +94,6 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 	}
 }
 
-var everyRole = []string{AdminRole, APIRole, DevicesRole}
-
 func loginURL(t *testing.T, owner *DB, url, role string) string {
 	t.Helper()
 	ctx := context.Background()
@@ -120,7 +120,7 @@ func TestOpenMigratedAcceptsALoginOfEachRoleEvenWhenPublicGrantsNothing(t *testi
 	if _, err := owner.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, role := range everyRole {
+	for _, role := range processRoles {
 		t.Run(role, func(t *testing.T) {
 			db, err := OpenMigrated(ctx, loginURL(t, owner, url, role), role)
 
@@ -138,7 +138,7 @@ func TestOpenMigratedAsksEveryRoleForAdminMigrateOnceTheHistoryIsReverted(t *tes
 	if _, err := owner.Down(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, role := range everyRole {
+	for _, role := range processRoles {
 		t.Run(role, func(t *testing.T) {
 			_, err := OpenMigrated(ctx, url, role)
 
@@ -146,5 +146,30 @@ func TestOpenMigratedAsksEveryRoleForAdminMigrateOnceTheHistoryIsReverted(t *tes
 				t.Fatalf("error = %v, want one asking for admin migrate up", err)
 			}
 		})
+	}
+}
+
+func TestCreateRolesCoversEveryRoleTheMigrationsGrantToAndKeepsExistingOnes(t *testing.T) {
+	db, _ := migratedDatabase(t)
+	rows, err := db.pool.Query(context.Background(), `SELECT DISTINCT r.rolname FROM (
+		SELECT (aclexplode(c.relacl)).grantee FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('admin', 'api')
+		UNION SELECT (aclexplode(p.proacl)).grantee FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('admin', 'api')
+		UNION SELECT (aclexplode(nspacl)).grantee FROM pg_namespace WHERE nspname IN ('admin', 'api')
+	) g JOIN pg_roles r ON r.oid = g.grantee WHERE NOT r.rolcanlogin ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	granted, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = db.CreateRoles(context.Background())
+
+	if err != nil {
+		t.Fatalf("CreateRoles with every role existing = %v, want none", err)
+	}
+	if want := slices.Sorted(slices.Values(processRoles)); !slices.Equal(granted, want) {
+		t.Fatalf("roles granted to = %q, want %q", granted, want)
 	}
 }

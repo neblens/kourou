@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -33,6 +34,7 @@ type session struct {
 	operators operatorFlags
 	client    *admin.Client
 	run       runner
+	stdin     io.Reader
 	stdout    io.Writer
 	stderr    io.Writer
 }
@@ -40,7 +42,7 @@ type session struct {
 type action func(ctx context.Context, s session, args []string) error
 
 func Run(ctx context.Context, args []string, home string, stdout, stderr io.Writer) error {
-	return execute(ctx, &session{home: home, stdout: stdout, stderr: stderr, run: runCommand}, args)
+	return execute(ctx, &session{home: home, stdout: stdout, stderr: stderr, stdin: os.Stdin, run: runCommand}, args)
 }
 
 func execute(ctx context.Context, s *session, args []string) error {

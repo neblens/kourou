@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -91,16 +92,19 @@ func writeTemp(t *testing.T, data []byte) string {
 	return path
 }
 
-type cutFile struct{}
+type cutFile struct{ quit context.CancelFunc }
 
-func (cutFile) ReadAt([]byte, int64) (int, error) {
+func (f cutFile) ReadAt([]byte, int64) (int, error) {
+	f.quit()
 	return 0, errors.New("connection cut")
 }
 
 func cutUpload(t *testing.T, c *kourou.Client, modelID, versionID string, archive []byte) string {
 	t.Helper()
 	b := kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(archive)}
-	_, err := c.UploadBuild(t.Context(), modelID, versionID, b, cutFile{}, int64(len(archive)))
+	ctx, quit := context.WithCancel(t.Context())
+	defer quit()
+	_, err := c.UploadBuild(ctx, modelID, versionID, b, cutFile{quit}, int64(len(archive)))
 	cut, ok := errors.AsType[*kourou.UploadError](err)
 	if !ok || cut.BuildID == "" {
 		t.Fatalf("err = %v, want an upload error naming its build", err)

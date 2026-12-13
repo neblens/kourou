@@ -18,6 +18,7 @@ Each process connects with its own login and immediately switches to a `NOLOGIN`
 - `kourou_admin` reads and writes the `admin` tables (the registered operators it can only add and revoke, never delete), and may run `api.used_storage` and `api.downloaded_bytes` and nothing else in `api`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.downloaded_bytes`, `admin.service_account_active` and `admin.download_limit` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
+- The three roles belong to the cluster, so a dump leaves them out and a restore creates them first with `admin migrate roles`, whose list a test checks against the migrations' grants.
 
 Kourou recommends, but never checks, four database users: the owner, and one login per process. How to create them is in [deployment.md](../operations/deployment.md#database-users).
 

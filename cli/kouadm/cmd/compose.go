@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -60,10 +61,20 @@ func composeCommand(s *session) *cobra.Command {
 	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to the home, registered later by operators link")
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	_ = command.MarkFlagRequired("ca")
-	return cmdline.Group("compose", "Write or update a Docker Compose project for one host, offline", command,
+	return cmdline.Group("compose", "Write, update, back up or restore a Docker Compose project for one host", command,
 		updateCommand(s),
+		backupCommand(s),
+		restoreCommand(s),
 		leaf(s, "file", "Print the Compose file of this kouadm's release", printComposeFile, cmdline.ExactArgs()),
 	)
+}
+
+func postgresExec(tool string, args ...string) []string {
+	return append([]string{"exec", "-T", "postgres", tool, "-U", "kourou", "-d", "kourou"}, args...)
+}
+
+func (s session) dockerCompose(ctx context.Context, dir string, stdin io.Reader, stdout io.Writer, args ...string) error {
+	return s.run(ctx, "docker", append([]string{"compose", "--project-directory", dir}, args...), stdin, stdout, s.stderr)
 }
 
 func printComposeFile(_ context.Context, s session, _ []string) error {
