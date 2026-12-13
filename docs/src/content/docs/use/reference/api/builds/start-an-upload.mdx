@@ -45,6 +45,11 @@ ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256
 ```
 
 The CLI starts the upload and sends every chunk in one command, resuming on its own after a cut.
+`--upload-lifetime` sets how long the upload stays resumable, as a Go duration such as `48h`, from 1 hour to 30 days:
+
+```sh
+kourou builds upload <model_id> <version_id> onnxruntime defect-detector.onnx --upload-lifetime 48h
+```
 
 </TabItem>
 <TabItem label="Go">

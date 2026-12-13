@@ -7,7 +7,8 @@ Kourou stores your trained models and gets their builds onto your embedded devic
 You call it over HTTP with a key from your operator, through the `kourou` CLI, the Go SDK or `curl`.
 
 :::caution
-Kourou is in alpha and still in development: while in alpha, a release can make breaking changes to the API, the `kourou` CLI and the Go SDK, so pin the SDK and CLI version you build against.
+`v0.1.0-rc.N` is a release candidate for 0.1.0: a later candidate can still change the API, the `kourou` CLI and the Go SDK if a defect requires it, and its release notes list each change, so pin the SDK and CLI tag you build against.
+Nothing is promised to stay compatible beyond the 0.1 series.
 :::
 
 ## How a build reaches a device

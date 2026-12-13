@@ -60,7 +60,7 @@ Tests exercise behavior through the real stack: HTTP endpoints are tested agains
 - Cases that differ only by input collapse into one table-driven test.
 - Each test owns the data it creates, and never relies on another test's rows or files.
 - Each test removes the files it wrote when it ends, through its organization fixture, so the storage stays empty between runs.
-- Tests write to their own bucket, set in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml), and fail rather than fall back to the development bucket, so a test that crashes before cleaning up never leaves files among development data.
+- Tests write to their own bucket, set in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) and created by the tests themselves, and fail rather than fall back to the development bucket, so a test that crashes before cleaning up never leaves files among development data.
 - CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
 
 Run `make test` for everything, or `go test ./<package>/...` for one package.

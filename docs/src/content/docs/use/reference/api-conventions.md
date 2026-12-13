@@ -40,7 +40,7 @@ The model and version lists answer one page at a time, as an object:
 
 ## Reading an error
 
-Every error except `401` comes back as JSON with one sentence you can log or show:
+Every error except `401` and the devices API's `412` comes back as JSON with one sentence you can log or show:
 
 ```json
 { "error": "a build with this runtime and quantization already exists" }
@@ -61,7 +61,7 @@ Every error except `401` comes back as JSON with one sentence you can log or sho
 | `500`  | Kourou failed internally, and the body gives no detail                                                                                                                  | Retry, then report it with the request ID          |
 
 - A resource of another organization looks exactly like a missing one, so a `404` never reveals what others hold.
-- Every response carries a `traceresponse` header: quote its trace ID as the request ID when you report a problem.
+- Every response except the health check's carries a `traceresponse` header: quote its trace ID as the request ID when you report a problem.
 
 ## Rate limits
 

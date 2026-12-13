@@ -74,7 +74,7 @@ curl -C - -o build.onnx "$LINK"
 
 ## Response
 
-`200 OK` with the whole file, or `206 Partial Content` with the range asked for:
+`200 OK` with the whole file, `206 Partial Content` with the range asked for, or `304 Not Modified` with no body when `If-None-Match` or `If-Modified-Since` matches the build's `ETag` or `Last-Modified`:
 
 ```http
 HTTP/1.1 206 Partial Content
@@ -103,6 +103,7 @@ Last-Modified: Fri, 11 Dec 2026 10:54:17 GMT
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
 | `403`  | The link is expired, altered, for another build, an upload link, or from a withdrawn service account, or the request carried a key and no link. | Ask the client that minted it for a new link. |
 | `404`  | The build was deleted.                                                                                                                           | Ask for the build that replaced it.           |
+| `412`  | `If-Match` or `If-Unmodified-Since` fails against the build's `ETag` or `Last-Modified`, with no body.                                           | Download the build again without the header. |
 | `416`  | The range falls outside the file, and `Content-Range: bytes */<size>` gives its size.                                                            | Resume from a byte within the file.           |
 | `429`  | The organization's monthly download limit is spent, or the device's IP address is over its rate limit.                                           | Wait for `Retry-After` seconds.               |
 

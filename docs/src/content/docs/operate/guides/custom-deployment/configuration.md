@@ -21,7 +21,7 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_STORAGE_DRIVER`        |        | `s3` or `fs`                                                                                                                 | `s3`               |
 | `API_S3_ENDPOINT`           |        | S3-compatible endpoint                                                                                                       |                    |
 | `API_S3_REGION`             |        | Bucket region                                                                                                                | `us-east-1`        |
-| `API_S3_BUCKET`             |        | Bucket name, created at startup if missing                                                                                   |                    |
+| `API_S3_BUCKET`             |        | Bucket name, which must exist: the API checks it at startup                                                                  |                    |
 | `API_S3_ACCESS_KEY_ID`      | yes    | Storage credentials with write access                                                                                        |                    |
 | `API_S3_SECRET_ACCESS_KEY`  | yes    | Storage credentials with write access                                                                                        |                    |
 | `API_STORAGE_DIR`           |        | Directory for the `fs` driver, owned by the API's user                                                                       |                    |
@@ -56,7 +56,7 @@ You can set a different file size cap per organization, see [Set an organization
 | `DEVICES_RATE_LIMIT_IP`        |        | Budget per client IP address                                    | `1200/m`    |
 | `DEVICES_LOG_LEVEL`            |        | `debug`, `info`, `warn` or `error`                              | `info`      |
 
-- The devices process never creates the bucket or the directory, so start the API first.
+- Create the bucket or the directory yourself, since neither process creates it: the API checks it at startup, so start the API first.
 - Give it read-only credentials, such as S3 `GetObject` only, since it never writes a file.
 
 ## Admin process
@@ -71,6 +71,8 @@ You can set a different file size cap per organization, see [Set an organization
 | `ADMIN_RATE_LIMIT_READ`  |        | Budget per operator certificate for reads                          | `300/m`  |
 | `ADMIN_RATE_LIMIT_WRITE` |        | Budget per operator certificate for writes                         | `60/m`   |
 | `ADMIN_LOG_LEVEL`        |        | `debug`, `info`, `warn` or `error`                                 | `info`   |
+
+A certificate signed by one of these CAs is necessary, not sufficient: its operator must also be registered and not revoked.
 
 ## Migrations
 

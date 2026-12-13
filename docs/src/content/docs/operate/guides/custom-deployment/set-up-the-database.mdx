@@ -80,8 +80,6 @@ Give each process its own login from the table, never the owner's URL or another
 Kourou does not check what a login is allowed to do, so a process connected with more rights keeps them, and the separation between the processes is lost.
 :::
 
-If two installs must share a Postgres cluster, revoke `CONNECT` on each install's database from `PUBLIC` and grant it to that install's three logins only.
-
 ## Next steps
 
 - [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/) the processes keep builds in.

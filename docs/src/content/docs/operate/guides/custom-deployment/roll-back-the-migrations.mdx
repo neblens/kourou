@@ -1,0 +1,58 @@
+---
+title: Roll back the migrations
+description: Revert the latest database migration, or every migration and reapply them, to recover a failed upgrade or reset a test install.
+sidebar:
+  order: 8
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will revert the latest migration with `migrate down`, or revert every migration and reapply them with `migrate reset`, through the admin image.
+Both destroy data, so use them to recover a failed upgrade or to reset a test install, never as a routine step.
+
+## Before you start
+
+- A database backup: both commands drop tables and their data, and nothing brings them back.
+- The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
+- Every Kourou process stopped, since each refuses to start while the migration history is pending or newer than its binary.
+
+`kouadm` has no equivalent command.
+
+## Roll back
+
+<Steps>
+
+1. Revert the latest migration:
+
+   ```sh
+   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate down --yes
+   ```
+
+   Or revert every migration and reapply them, in one transaction:
+
+   ```sh
+   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate reset --yes
+   ```
+
+   `<tag>` is the release the install runs now, since only its image holds the migrations to revert.
+   Run `migrate down` once for each migration to revert.
+
+2. Start the processes on the images of the release whose migrations remain: each refuses to start until the history matches its binary.
+
+</Steps>
+
+Without `--yes`, each command refuses with `<down|reset> drops tables of Kourou's admin and api schemas and their data: confirm with --yes`.
+
+## What it destroys
+
+- `migrate down` drops the tables the reverted migration created, with their data.
+- `migrate reset` drops every table, so the organizations, service accounts, operators, models, versions, builds, uploads, subscriptions and usage are gone, then recreates them empty.
+- The roles and schemas stay.
+- The stored files stay in the bucket or directory, with nothing pointing to them.
+- The three process logins and their passwords stay, so the processes connect as before.
+
+## Next steps
+
+- [Upgrade a custom install](/operate/guides/custom-deployment/upgrade-a-custom-install/) applies the migrations of a new version.
+- [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) does it for a Compose install.
+- [Configuration](/operate/guides/custom-deployment/configuration/) lists every variable the processes read.

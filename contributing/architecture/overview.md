@@ -101,6 +101,8 @@ Build files live in one bucket or one directory for every organization, each org
 
 There are two drivers. The S3 driver works with any S3-compatible backend, so customers self-host it on whatever they already run. The filesystem driver suits small single-host installs; it confines every key to its directory and writes each file atomically. Another driver, such as Azure Blob, is built only when a customer asks for it.
 
+The operator creates the bucket or the directory, never Kourou. The services API checks at startup that it exists and is usable, and stops otherwise, see [deployment.md](../operations/deployment.md#storage).
+
 ### Job queue
 
 Some work must happen after a request returns: removing files from the storage, and delivering webhooks. Rather than add a message broker, Kourou keeps jobs in a Postgres table, see [ADR 0002](../adr/0002-job-queue.md). A job is enqueued in the same transaction as the change that needs it, so it is never lost or orphaned.
@@ -132,7 +134,7 @@ Every process (`kourou-api`, `kourou-devices`, `kourou-admin`) logs and traces t
 
 What a contributor must keep true:
 
-- Every request is logged as one `request` record and traced, with the caller's identity when known, and every response carries a `traceresponse` header whose trace ID a client quotes as its request ID.
+- Every request is logged as one `request` record and traced, with the caller's identity when known, and every response but the health check's carries a `traceresponse` header whose trace ID a client quotes as its request ID.
 - Nothing that could leak a credential is ever exported: no query string (it can carry a signed link), no `Authorization` header, no body, no configuration, and no subscription URL or secret.
 - The API and the devices API never adopt a client's `traceparent` as the trace's parent, only link it, while the admin process does adopt it.
 - A dropped notification is logged with enough to find it: its organization, subscription and event.

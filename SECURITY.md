@@ -2,7 +2,8 @@
 
 ## Supported versions
 
-Kourou has no release yet, so only the latest commit of `main` receives security fixes.
+The latest 0.1 release or release candidate, and `main`, receive security fixes.
+Older candidates do not: a defect is fixed on `main` and ships in a new candidate, never a moved tag.
 
 ## Reporting a vulnerability
 

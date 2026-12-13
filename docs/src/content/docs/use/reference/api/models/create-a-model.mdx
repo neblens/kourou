@@ -88,6 +88,8 @@ The model has the fields described in [get a model](/use/reference/api/models/ge
 | Status | When                                                                                                    |
 | ------ | ------------------------------------------------------------------------------------------------------- |
 | `400`  | The name or a declared build breaks a rule above, and the body names which.                             |
-| `409`  | Another model of your organization has the same name, ignoring case, spaces, `_` and `-`.               |
+| `409`  | Another model of your organization has the same name, ignoring case, spaces, `_` and `-` at either end, and counting each run of them inside as one separator. |
+
+The `409` body reads `a model with this name already exists, ignoring case, spaces, '_' and '-' at either end, and counting each run of them inside as one separator`: `My Model`, `my_model`, `my--model` and `_my model-` collide, while `MyModel` and `My Model` do not.
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).
