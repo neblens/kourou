@@ -155,16 +155,84 @@ h1#_top {
 	}
 }
 
-/* The one amber primary action, on the landing page hero. */
-.hero .sl-link-button.primary {
+/* Buttons: 8px corners and semibold labels, the primary one amber with navy 950 text. */
+.sl-link-button {
+	border-radius: 0.5rem;
+	font-weight: 600;
+}
+
+@media (min-width: 50rem) {
+	.sl-link-button:not(.minimal) {
+		padding: 0.75rem 1.5rem;
+	}
+}
+
+.sl-link-button.primary {
 	background: var(--kourou-amber-7409c);
 	border-color: var(--kourou-amber-7409c);
 	color: var(--kourou-navy-950);
 }
 
-.hero .sl-link-button.primary:hover {
+.sl-link-button.primary:hover {
 	background: var(--kourou-amber-400);
 	border-color: var(--kourou-amber-400);
+	color: var(--kourou-navy-950);
+}
+
+/* Link cards marked primary take the accent color, and those marked outline are transparent, outlined and titled in it. */
+.sl-link-card:has(a.primary) {
+	background: var(--sl-color-accent);
+	border-color: var(--sl-color-accent);
+	box-shadow: none;
+}
+
+.sl-link-card:has(a.outline) {
+	background: transparent;
+	border-color: var(--sl-color-accent);
+	box-shadow: none;
+}
+
+.sl-link-card:has(a.primary):hover {
+	background: var(--sl-color-accent-high);
+	border-color: var(--sl-color-accent-high);
+}
+
+.sl-link-card:has(a.outline):hover {
+	background: var(--sl-color-accent-low);
+	border-color: var(--sl-color-accent-high);
+}
+
+.sl-link-card:has(a.primary) :is(.title, .description, .icon) {
+	color: var(--sl-color-black);
+}
+
+.sl-link-card:has(a.outline) :is(.title, .icon) {
+	color: var(--sl-color-accent-high);
+}
+
+/* The landing hero is a navy band spanning the window, from the header down. */
+.hero {
+	--kourou-hero-bg: var(--kourou-navy-950);
+	/* One fill painted past the box, so no seam shows where the column ends. */
+	border-image:
+		conic-gradient(var(--kourou-hero-bg) 0 0) fill 0 / 0 / 1.5rem 100vmax 0;
+}
+
+:root[data-theme="dark"] .hero {
+	--kourou-hero-bg: var(--kourou-navy-900);
+}
+
+.hero h1 {
+	color: var(--kourou-navy-25);
+	letter-spacing: -0.01em;
+}
+
+.hero .tagline {
+	color: var(--kourou-navy-200);
+}
+
+.hero .sl-link-button.minimal {
+	color: var(--kourou-navy-25);
 }
 
 /* Diagram placeholder while Mermaid loads, in place of a grey shimmer. */

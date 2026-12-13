@@ -32,7 +32,7 @@ paths:
 - Each page is one Diátaxis type, except that a guide or a concept page may hold the reference facts of its own subject, as `get-the-images.mdx` and `storage-and-download-limits.md` do: a tree's quickstart is the tutorial walking one path end to end, a guide in a `guides/` folder, `operate/install-kouadm.mdx` which every operator path needs first, or `operate/reference/client/set-up-a-client.mdx` which opens the client reference, gets one task done, a concept page explains why, at a tree's root, in `operate/security/`, or in `guides/` right after the first guide it frames, and a reference page states facts to look up: `use/reference/`, `operate/reference/client/`, and the requirements and configuration pages in `operate/guides/custom-deployment/`.
 - `use/quickstart.mdx` takes a client from a key to a device download, and `operate/quickstart.mdx` takes an operator from nothing to a running install on one host.
 - Each tree's guides follow its quickstart's path in `sidebar.order`, then the other tasks, and the operator guides sit in one folder per sidebar group under `guides/`.
-- The landing page is for developers: it says what Kourou is in plain facts, shows a short code example, then what you get, where to go next and its status.
+- The landing page is for developers: a navy hero band, then `docs/src/components/Landing.astro` with the problem Kourou solves as plain facts beside a dark panel, how it solves it with a short code example and one column per answer, then where to go next.
 - The landing page never uses sales copy: no scenario headline, no pain-point story, no FAQ, no feature cards repeating the pages below.
 - Title a guide with an imperative verb ("Upload a build"), a concept with a noun, and a reference page with the thing it describes.
 - A new task a client or an operator can do gets its own guide, never a section in an existing page.
@@ -46,7 +46,7 @@ paths:
 
 ## Writing
 
-- Open every page with its most useful fact, never a sentence on who the page is for, and a quickstart or a guide with what the reader will have done.
+- Open every page but the landing page with its most useful fact, never a sentence on who the page is for, and a quickstart or a guide with what the reader will have done.
 - Every page but a reference page ends with `## Next steps`, two to four links, and a quickstart or a guide also lists its prerequisites after its opening.
 - Write in the second person, present tense and active voice, and give steps as imperatives.
 - Use plain words, and define each acronym or term a reader of that tree may not know on first use, or replace it.

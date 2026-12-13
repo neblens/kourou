@@ -1,0 +1,298 @@
+---
+// The landing page body: the problem, then how Kourou solves it, laid out like the brand's landing pages.
+import { Icon } from "@astrojs/starlight/components";
+
+const problems = [
+	["Which file is it?", "Model files sit on workstations and shared folders, and nobody can trace the file a device runs back to its version."],
+	["Downloads restart", "Devices fetch large files over networks that drop, and a cut download starts again from zero."],
+	["Keys leak", "A permanent key baked into every device is one leak away from exposing every model."],
+];
+
+const answers = [
+	["document", "One build, one version", "Each build belongs to one version, runtime and quantization, and Kourou checks its SHA-256."],
+	["cloud-download", "Transfers resume", "Uploads and downloads resume from the last byte received."],
+	["padlock", "No key on devices", "A device downloads with a short-lived link that opens one file."],
+	["server", "Your own cloud", "Kourou runs on Postgres and one S3 bucket or directory, under the MIT license."],
+] as const;
+---
+
+<div class="landing not-content">
+	<section class="band">
+		<p class="eyebrow">The problem</p>
+		<h2>Between training and the device, <mark>models get lost</mark></h2>
+		<div class="split">
+			<div class="panel">
+				<p class="eyebrow on-dark">A shared folder, without Kourou</p>
+				<ul class="files">
+					<li>detector_final.onnx</li>
+					<li>detector_final_v2.onnx</li>
+					<li>detector_v2_int8_FIXED.onnx</li>
+				</ul>
+				<p class="panel-close">Nothing says which of these a device runs, or whether it arrived whole.</p>
+			</div>
+			<ol class="numbered">
+				{
+					problems.map(([title, text], i) => (
+						<li>
+							<span class="num">{String(i + 1).padStart(2, "0")}</span>
+							<h3>{title}</h3>
+							<p>{text}</p>
+						</li>
+					))
+				}
+			</ol>
+		</div>
+	</section>
+
+	<section class="band tinted">
+		<div class="heading-row">
+			<div>
+				<p class="eyebrow">How it works</p>
+				<h2>One API between your pipeline and your devices</h2>
+			</div>
+			<p class="lead">Your pipeline uploads each build, and a device downloads it with a link your software hands it.</p>
+		</div>
+		<figure>
+			<div class="panel code">
+				<pre><span>kourou</span> models create "Defect detector" --build onnxruntime:fp32,int8
+<span>kourou</span> versions create &lt;model_id&gt; 1.0.0
+<span>kourou</span> builds upload &lt;model_id&gt; &lt;version_id&gt; onnxruntime detector.onnx --quantization int8
+<span>kourou</span> builds link &lt;model_id&gt; &lt;version_id&gt; &lt;build_id&gt; --lifetime 15m</pre>
+			</div>
+			<figcaption>Store a model and mint a 15-minute link to its build with the <code>kourou</code> CLI: the device needs that link only.</figcaption>
+		</figure>
+		<div class="features">
+			{
+				answers.map(([icon, title, text]) => (
+					<div>
+						<Icon name={icon} size="1.5rem" />
+						<h3>{title}</h3>
+						<p>{text}</p>
+					</div>
+				))
+			}
+		</div>
+	</section>
+</div>
+
+<style>
+	.landing {
+		--landing-panel: var(--kourou-navy-950);
+		--landing-band: var(--kourou-navy-50);
+		--landing-border: var(--kourou-navy-100);
+		--landing-mark: var(--kourou-amber-100);
+	}
+
+	:global(:root[data-theme="dark"]) .landing {
+		--landing-panel: var(--kourou-navy-900);
+		--landing-band: var(--kourou-navy-900);
+		--landing-border: var(--kourou-navy-800);
+		--landing-mark: color-mix(in srgb, var(--kourou-amber-7409c) 35%, var(--kourou-navy-950));
+	}
+
+	/* Each band spans the window, its content kept in the page column. */
+	.band {
+		display: flex;
+		flex-direction: column;
+		gap: 2.5rem;
+		padding-block: 5rem;
+	}
+
+	.tinted {
+		background: var(--landing-band);
+		box-shadow: 0 0 0 100vmax var(--landing-band);
+		clip-path: inset(0 -100vmax);
+		/* The top and bottom borders span the window too, like the background. */
+		border-block: 1px solid;
+		border-image: linear-gradient(var(--landing-border), var(--landing-border)) 1 / 1px 0 / 0 100vmax;
+	}
+
+	.eyebrow {
+		font-family: var(--sl-font-mono);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		color: var(--sl-color-accent);
+		margin-bottom: -1.75rem;
+	}
+
+	.eyebrow.on-dark {
+		color: var(--kourou-navy-300);
+		margin: 0;
+	}
+
+	h2 {
+		font-family: "Manrope Variable", sans-serif;
+		font-size: clamp(2.25rem, 1.5rem + 2.5vw, 3.5rem);
+		font-weight: 600;
+		line-height: 1.08;
+		letter-spacing: -0.02em;
+		max-width: 45rem;
+		color: var(--sl-color-white);
+	}
+
+	mark {
+		color: inherit;
+		background: linear-gradient(transparent 60%, var(--landing-mark) 60%);
+		padding-inline: 0.25rem;
+	}
+
+	h3 {
+		font-family: "Manrope Variable", sans-serif;
+		font-size: 1.1875rem;
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+
+	p {
+		color: var(--sl-color-gray-3);
+		text-wrap: pretty;
+	}
+
+	.split {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 3rem 4rem;
+	}
+
+	.split > * {
+		flex: 1 1 26rem;
+		min-width: 0;
+	}
+
+	.panel {
+		background: var(--landing-panel);
+		color: var(--kourou-navy-25);
+		border-radius: 1rem;
+		padding: 2rem;
+		display: flex;
+		flex-direction: column;
+		gap: 1.75rem;
+	}
+
+	:global(:root[data-theme="dark"]) .tinted .panel {
+		--landing-panel: var(--kourou-navy-950);
+	}
+
+	.files {
+		list-style: none;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		font-family: var(--sl-font-mono);
+		font-size: var(--sl-text-sm);
+	}
+
+	.files li {
+		border-inline-start: 1px solid var(--kourou-navy-600);
+		padding-inline-start: 1rem;
+	}
+
+	.panel .panel-close {
+		color: var(--kourou-navy-25);
+		font-weight: 500;
+	}
+
+	.numbered {
+		list-style: none;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+	}
+
+	.numbered li {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		align-items: center;
+		gap: 0.5rem 1.25rem;
+		padding-block: 1.5rem;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+	}
+
+	.numbered li:first-child {
+		padding-top: 0;
+	}
+
+	.numbered li:last-child {
+		padding-bottom: 0;
+		border-bottom: 0;
+	}
+
+	.numbered p {
+		grid-column: 2;
+	}
+
+	.num {
+		font-family: var(--sl-font-mono);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: var(--sl-color-accent);
+	}
+
+	.heading-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 1.5rem 4rem;
+	}
+
+	.heading-row > div {
+		flex: 1 1 30rem;
+	}
+
+	.heading-row .eyebrow {
+		margin-bottom: 1rem;
+	}
+
+	.lead {
+		flex: 0 1 22rem;
+	}
+
+	figure {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.code pre {
+		font-family: var(--sl-font-mono);
+		font-size: var(--sl-text-sm);
+		line-height: 1.8;
+		overflow-x: auto;
+		color: var(--kourou-navy-200);
+	}
+
+	.code pre span {
+		color: var(--kourou-indigo-300);
+	}
+
+	figcaption {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+
+	figcaption code {
+		font-family: var(--sl-font-mono);
+	}
+
+	.features {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
+		gap: 2.5rem 2rem;
+	}
+
+	.features > div {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		border-top: 1px solid var(--landing-border);
+		padding-top: 1.5rem;
+	}
+
+	.features :global(svg) {
+		color: var(--sl-color-accent);
+	}
+</style>
