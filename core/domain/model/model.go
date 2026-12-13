@@ -58,6 +58,7 @@ type Repository interface {
 	CreateModel(ctx context.Context, organizationID, name, slug string, builds []DeclaredBuild) (Model, error)
 	Model(ctx context.Context, organizationID, modelID string) (Model, error)
 	DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]DeclaredBuild, error)
+	DeclareBuilds(ctx context.Context, organizationID, modelID string, add func([]DeclaredBuild) []DeclaredBuild) (Model, error)
 	ListModels(ctx context.Context, organizationID string, tag Tag, after string, limit int) ([]Model, error)
 	SetTag(ctx context.Context, organizationID, modelID string, t Tag, limit int) error
 	RemoveTag(ctx context.Context, organizationID, modelID, key string) error

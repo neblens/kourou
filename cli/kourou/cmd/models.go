@@ -41,6 +41,18 @@ func createModel(ctx context.Context, s session, args []string) error {
 	return s.show(m, func() error { return writeModels(s.stdout, m) })
 }
 
+func declareBuilds(ctx context.Context, s session, args []string) error {
+	builds, err := parseBuilds(s.builds)
+	if err != nil {
+		return err
+	}
+	m, err := s.client.DeclareBuilds(ctx, args[0], builds)
+	if err != nil {
+		return err
+	}
+	return s.show(m, func() error { return writeModels(s.stdout, m) })
+}
+
 func parseBuilds(flags []string) ([]model.DeclaredBuild, error) {
 	if len(flags) == 0 {
 		return nil, errors.New("--build: at least one runtime:quantization[,quantization] required")

@@ -51,6 +51,10 @@ type createModelRequest struct {
 	Builds []model.DeclaredBuild `json:"builds"`
 }
 
+type declareBuildsRequest struct {
+	Builds []model.DeclaredBuild `json:"builds"`
+}
+
 type createVersionRequest struct {
 	Name string `json:"name"`
 }
@@ -74,6 +78,19 @@ func (m routes) getModel(w http.ResponseWriter, r *http.Request, s serviceaccoun
 		return err
 	}
 	web.WriteJSON(w, r, http.StatusOK, found)
+	return nil
+}
+
+func (m routes) declareBuilds(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	var req declareBuildsRequest
+	if err := web.DecodeJSON(w, r, &req); err != nil {
+		return err
+	}
+	declared, err := model.DeclareBuilds(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), req.Builds)
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, r, http.StatusOK, declared)
 	return nil
 }
 
