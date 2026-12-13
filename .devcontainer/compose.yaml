@@ -49,7 +49,7 @@ services:
       - postgres:/var/lib/postgresql
       - ./postgres-init.sql:/docker-entrypoint-initdb.d/postgres-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kourou -d kourou"]
+      test: ["CMD-SHELL", "pg_isready -h localhost -U kourou -d kourou"]
       interval: 2s
       timeout: 5s
       retries: 15
@@ -63,7 +63,7 @@ services:
     volumes:
       - ./postgres-test-init.sql:/docker-entrypoint-initdb.d/postgres-test-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kourou -d kourou_test"]
+      test: ["CMD-SHELL", "pg_isready -h localhost -U kourou -d kourou_test"]
       interval: 2s
       timeout: 5s
       retries: 15

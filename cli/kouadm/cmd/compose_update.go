@@ -73,6 +73,15 @@ func updateCompose(_ context.Context, s session, args []string) error {
 	return err
 }
 
+func checkInstall(dir string) error {
+	for _, name := range []string{composeName, envName} {
+		if _, err := installFile(dir, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func installFile(dir, name string) (fs.FileInfo, error) {
 	info, err := os.Lstat(filepath.Join(dir, name))
 	if err == nil && !info.Mode().IsRegular() {

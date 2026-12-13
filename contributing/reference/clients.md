@@ -27,4 +27,8 @@ The `client` module imports neither server code nor the CLI framework, so a Go p
 - **`kouadm operators add` registers the certificate through the current profile**, unless told `--no-link`, since the admin process refuses a profile nobody registered.
 - **`kouadm` checks certificate dates locally, on the local clock.** It warns on stderr within 30 days of expiry and refuses an expired profile certificate before connecting, since the handshake would only say the connection failed.
 - **`kouadm operators renew` writes `.next` files before calling the API and renames them after**, and keeps them unless the API refused with a status below 500, so a lost response or a server error after the swap never leaves an operator without the key of the certificate the server now holds, and a leftover `.next` blocks a rerun until it is dealt with.
+- **`kouadm compose backup` starts the services API again even when the backup fails or is canceled**, so it never leaves an install stopped.
+- **`kouadm compose backup` fails on a release without `admin migrate roles` and on a link in the folder**, since the first archive could never be restored and the second would silently lack files.
+- **`kouadm compose restore` refuses an existing folder, a host holding `kourou_postgres`, and any archive entry but a regular file or a directory inside the folder**, so it never overwrites an install.
+- **`kouadm compose restore` still runs the archive's Compose file as root**, so only an archive the operator made and kept is safe to restore.
 - **`kouadm operators link` registers without the admin API**, by `docker compose exec` or as SQL for the database owner, since the first operator, or the next one once every operator is lost, has no working profile to call it with.

@@ -16,6 +16,8 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+var processRoles = []string{AdminRole, APIRole, DevicesRole}
+
 const (
 	AdminRole   = "kourou_admin"
 	APIRole     = "kourou_api"
@@ -25,6 +27,7 @@ const (
 	lockKey               = 7_368_211_604
 	invalidParameterValue = "22023"
 	insufficientPrivilege = "42501"
+	duplicateObject       = "42710"
 )
 
 func file(base, direction string) ([]byte, error) {
