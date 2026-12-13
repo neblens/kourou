@@ -194,6 +194,8 @@ export default defineConfig({
 			],
 			expressiveCode: {
 				themes: ["starlight-dark"],
+				// 7:1 on the theme's own background keeps every token above 4.5:1 on the lighter navy 900 code blocks of the dark theme.
+				minSyntaxHighlightingColorContrast: 7,
 				styleOverrides: {
 					codeBackground: "var(--kourou-code-bg)",
 					borderRadius: "16px",
