@@ -3,8 +3,8 @@ title: Model storage for embedded devices
 description: Kourou stores trained models and serves the builds embedded devices run, self-hosted in your own cloud.
 template: splash
 hero:
-  title: Kourou
-  tagline: Get each model build onto your embedded devices, even over networks that drop, from a store you run in your own cloud.
+  title: Deliver model builds to embedded devices
+  tagline: Kourou stores every build of your trained models and gets it onto cameras, robots and sensors, even over networks that drop, from your own cloud.
   actions:
     - text: Quickstart
       link: /use/quickstart/
@@ -17,38 +17,13 @@ hero:
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Landing from '../../components/Landing.astro';
 
-## What Kourou is
-
-Kourou sits between the pipeline that trains your models and the devices that run them, such as cameras, robots and industrial sensors.
-It is an HTTP API with a CLI and a Go SDK, runs in your own cloud on Postgres and one S3 bucket or directory, and is MIT licensed.
-
-```sh
-kourou models create "Defect detector" --build onnxruntime:fp32,int8
-kourou versions create <model_id> 1.0.0
-kourou builds upload <model_id> <version_id> onnxruntime detector.onnx --quantization int8
-kourou builds link <model_id> <version_id> <build_id> --lifetime 15m
-```
-
-The device then downloads the build with the link alone, no key, and resumes by byte range if the connection drops.
-
-## What you get
-
-- A device resumes a cut download from the last byte it holds, on the same link, so a weak network never restarts a large build from zero.
-- Each build belongs to one model version, runtime and quantization, so you always know what a device runs.
-- Devices never hold a key: a short-lived link opens one file.
-- One install serves several organizations, each with its own service accounts and limits.
-
-The [use overview](/use/overview/#how-a-build-reaches-a-device) shows a build's whole path, from your training pipeline to a device.
+<Landing />
 
 ## Where to go next
 
 <CardGrid>
-	<LinkCard title="Use Kourou" description="For developers calling Kourou: concepts, quickstart, guides and API reference." href="/use/overview/" />
-	<LinkCard title="Operate Kourou" description="For the people running an install: concepts, quickstart, guides and reference." href="/operate/overview/" />
+	<LinkCard class="primary" title="Use Kourou" description="For developers calling Kourou: concepts, quickstart, guides and API reference." href="/use/overview/" />
+	<LinkCard class="outline" title="Operate Kourou" description="For the people running an install: concepts, quickstart, guides and reference." href="/operate/overview/" />
 </CardGrid>
-
-## Status
-
-`v0.1.0-rc.N` is a release candidate for 0.1.0: a later candidate can still change the API, the configuration, the admin API and the CLIs if a defect requires it, and its release notes list each change, so pin the tag you deploy or build against.
-It does not convert trained models into builds yet, so your pipeline uploads each build file.
