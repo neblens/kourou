@@ -118,6 +118,10 @@ export default defineConfig({
 						"use/overview",
 						"use/quickstart",
 						{
+							label: "Concepts",
+							items: [{ autogenerate: { directory: "use/concepts" } }],
+						},
+						{
 							label: "Guides",
 							items: [{ autogenerate: { directory: "use/guides" } }],
 						},
@@ -125,6 +129,7 @@ export default defineConfig({
 							label: "Reference",
 							items: [
 								"use/reference/api-conventions",
+								"use/reference/client-conventions",
 								...apiGroups.map(([label, directory]) => ({
 									label: `API: ${label}`,
 									collapsed: true,

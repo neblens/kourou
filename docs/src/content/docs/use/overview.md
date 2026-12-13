@@ -6,11 +6,6 @@ description: What Kourou does for the software that uploads builds and sends the
 Kourou stores your trained models and gets their builds onto your embedded devices, such as cameras, robots and industrial sensors, even over networks that drop.
 You call it over HTTP with a key from your operator, through the `kourou` CLI, the Go SDK or `curl`.
 
-:::caution
-`v0.1.0-rc.N` is a release candidate for 0.1.0: a later candidate can still change the API, the `kourou` CLI and the Go SDK if a defect requires it, and its release notes list each change, so pin the SDK and CLI tag you build against.
-Nothing is promised to stay compatible beyond the 0.1 series.
-:::
-
 ## How a build reaches a device
 
 The diagram shows a pipeline uploading a build, Kourou notifying a fleet platform, and the platform handing a device a link to download it.
@@ -44,8 +39,12 @@ sequenceDiagram
 | Version         | One trained iteration of a model, such as `1.4.0`, holding at most one build per runtime and quantization.                                             |
 | Build           | The one file a device runs, for one version, in one runtime (`onnxruntime`, `litert`, `executorch`) and quantization (`fp32`, `fp16`, `int8`, `int4`). |
 | Tag             | A `key=value` pair on a model, such as `project=acme`, grouping models and optionally capping their storage.                                           |
-| Download link   | A short-lived signed URL that opens one build, with no key.                                                                                            |
+| Upload          | The resumable sending of one build file in ordered chunks, to an upload link, until Kourou stores it.                                                  |
+| Signed link     | A short-lived signed URL that opens one file with no key: a download link for a build, or an upload link for an upload.                                |
 | Subscription    | An `https` URL Kourou calls each time a build is stored.                                                                                               |
+
+[Models, versions and builds](/use/concepts/models-versions-and-builds/), [signed links](/use/concepts/signed-links/) and [storage and download limits](/use/concepts/storage-and-download-limits/) explain why these exist and how they behave.
+Kourou does not convert models into builds: you upload each build file yourself.
 
 ## Next steps
 

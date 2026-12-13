@@ -15,7 +15,7 @@ By the end, a device has downloaded a build with a signed link, resumed it after
 - A stored build, and its model, version and build IDs, see [Upload a build](/use/guides/upload-a-build/).
 - A way to pass a URL to the device, such as your platform's device channel.
 
-A device never holds a service account key: a trusted client mints a signed link for one build and hands it on, so one lost device exposes one file for a short while, not every model.
+A device never holds a service account key: a trusted client mints a [signed link](/use/concepts/signed-links/) for one build and hands it on, so one lost device exposes one file for a short while, not every model.
 
 ## Send a build
 
@@ -30,7 +30,7 @@ A device never holds a service account key: a trusted client mints a signed link
    kourou builds link <model_id> <version_id> <build_id> --lifetime 15m
    ```
 
-   ```
+   ```txt
    URL                                                                       EXPIRES
    https://kourou.example.com/devices/v1/models/01a264b4-.../file?account=...  2026-12-11T11:02:48Z
    ```
@@ -63,7 +63,7 @@ A device never holds a service account key: a trusted client mints a signed link
    </Tabs>
 
    `<model_id>`, `<version_id>` and `<build_id>` name the build to send.
-   The link starts with your install's devices API address, which your operator sets and which may differ from `KOUROU_URL`.
+   The link starts with your install's devices API address, which may differ from `KOUROU_URL`.
    It opens that one file until it expires, within the bounds of [create a download link](/use/reference/api/builds/create-a-download-link/).
 
 2. Hand the link to the device.
@@ -85,7 +85,7 @@ A device never holds a service account key: a trusted client mints a signed link
    curl -s -I "$LINK"
    ```
 
-   ```
+   ```txt
    HTTP/1.1 200 OK
    Accept-Ranges: bytes
    Content-Length: 3000000
@@ -102,7 +102,7 @@ A device never holds a service account key: a trusted client mints a signed link
    curl -s -C - -o defect-detector.onnx -w "%{http_code}\n" "$LINK"
    ```
 
-   ```
+   ```txt
    206
    ```
 
@@ -115,7 +115,7 @@ A device never holds a service account key: a trusted client mints a signed link
    sha256sum defect-detector.onnx
    ```
 
-   ```
+   ```txt
    def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  defect-detector.onnx
    ```
 
@@ -157,7 +157,7 @@ if _, err := io.Copy(out, file.Body); err != nil {
 fmt.Println(file.Size, file.SHA256)
 ```
 
-```
+```txt
 3000000 def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d
 ```
 

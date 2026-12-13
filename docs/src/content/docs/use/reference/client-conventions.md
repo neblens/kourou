@@ -1,0 +1,65 @@
+---
+title: Client conventions
+description: What every kourou command and the Go SDK share, their profiles, sizes, output, errors and the work they do for you.
+---
+
+The `kourou` CLI and the Go SDK call the services API with your service account key, and each action page of the API reference shows the command and the method for its route.
+Run `kourou help <command>` for a command's flags, and `go doc github.com/neblens/kourou/client/kourou` for every SDK method.
+
+## Profiles
+
+A profile is a folder holding the services API's URL and a service account key, which `kourou profiles add` writes.
+
+| Flag or variable   | Meaning                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| `--profile <name>` | Use this profile instead of the default one                                        |
+| `--home <dir>`     | Read and write the profiles in this folder instead of `$KOUROU_HOME`               |
+| `$KOUROU_HOME`     | The folder holding the profiles, `kourou` in your user config directory by default |
+
+- `kourou profiles use <name>` makes a profile the default, and every command without `--profile` uses it.
+- `kourou profiles add` refuses to read the key from a terminal, so it never lands in your shell history, and never overwrites a profile.
+- `_default` is never a profile name, since it is the file naming the default profile.
+- The Go SDK reads no profile: pass the URL and the key to `kourou.New` from your own configuration.
+
+## Sizes
+
+- A size is a number of bytes, or a number followed by `KB`, `MB`, `GB` or `TB`, in powers of 1000, or `KiB`, `MiB`, `GiB` or `TiB`, in powers of 1024.
+- `kourou tags set-limit` also takes `unlimited`, and the SDK and the API take `-1` for it.
+- Tables print sizes in powers of 1024, so `10GB` shows as `9.3 GiB`.
+- JSON and the SDK give every size in bytes.
+
+## Output
+
+- A command prints a table, or JSON with `--json`, with the fields of its route's response.
+- A list command and its SDK call fetch every page themselves, so they always return every item.
+- Times are in UTC, as RFC 3339.
+- A command that changes something and returns no body, such as `kourou tags set`, prints nothing on success.
+- Put an argument starting with `-` after `--`, as in `kourou versions create <model_id> -- -name`.
+
+## Errors
+
+A failed command prints one sentence to standard error and exits with status `1`.
+The SDK returns the same sentence in a `*kourou.Error`:
+
+| Field        | Meaning                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------- |
+| `Status`     | The HTTP status, such as `409`                                                          |
+| `Message`    | The API's sentence, or the status text, such as `Unauthorized`, when the body has none  |
+| `RetryAfter` | The `Retry-After` header's wait, `0` when absent                                        |
+| `BuildID`    | The ID of the upload in progress, on the `409` that starting a duplicate upload answers |
+
+A failed upload returns a `*kourou.UploadError` instead, wrapping its cause, with the build's ID in `BuildID` for `ResumeUpload` or `CancelUpload`, and the CLI prints the commands that resume or cancel it.
+[API conventions](/use/reference/api-conventions/#reading-an-error) lists every status and what to do about it.
+
+## What the CLI and the SDK do for you
+
+- They refuse a plain `http` URL, except to `localhost`, `127.0.0.1` or `::1`, so a key never crosses a network in clear.
+- They refuse a URL carrying a user, a query or a fragment.
+- They never follow a redirect, so point them at the services API itself.
+- They resume a cut upload on their own, sending only the bytes Kourou is missing.
+- They check a download's size and SHA-256 as they read it, and the CLI writes the file only once both match.
+- They never send the key on a signed link.
+- They wait out a short `Retry-After` and retry a few times, and return a long one at once.
+- The SDK refuses an empty, `.` or `..` ID before sending anything.
+- A download link the SDK returns is checked to be `https`, or `http` to loopback, with no userinfo or fragment, and is otherwise returned unchanged, since it names the devices API.
+- Canceling the context always stops a `Retry-After` wait, chunks and downloads included.

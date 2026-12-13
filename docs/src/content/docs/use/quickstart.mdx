@@ -10,7 +10,7 @@ By the end, you will have registered a model, uploaded a build of its first vers
 ## Before you start
 
 - The URL of your install's services API and a service account key, both from your operator.
-- Go 1.27 or later for the `kourou` CLI or the Go SDK, or `curl` and [jq](https://jqlang.org/).
+- Go 1.27 or later for the Go SDK or to install the `kourou` CLI with Go, or `curl` and [jq](https://jqlang.org/).
 - Any file to stand in for a build, such as `defect-detector.onnx`: Kourou never opens it, so its format does not matter.
 
 The examples read the URL and the key from two environment variables, so no secret lands in your shell history:
@@ -29,7 +29,7 @@ read -rs KOUROU_KEY && export KOUROU_KEY
    <Tabs syncKey="client">
    <TabItem label="CLI">
 
-   Install the `kourou` CLI from a [release archive](/use/guides/set-up-a-client/), or with Go, then add a profile:
+   Install the `kourou` CLI with Go, or from a [release archive](/use/guides/set-up-a-client/), then add a profile:
 
    ```sh
    go install github.com/neblens/kourou/cli/kourou@latest

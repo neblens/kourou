@@ -13,7 +13,7 @@ By the end, your client holds a service account key and lists your organization'
 
 - The URL of your install's services API, such as `https://kourou.example.com`.
 - A service account key, which your operator creates for you and which starts with `kou_`, see [service accounts](/use/overview/#concepts).
-- For the CLI or the Go SDK, Go 1.27 or later.
+- For the Go SDK, or to install the CLI with `go install`, Go 1.27 or later.
 
 :::caution
 Your operator shows the key once.
@@ -101,9 +101,8 @@ Store it in your secret store, never in a script, a repository or your shell his
    kourou profiles use prod
    ```
 
-   The CLI reads the key from standard input only, and refuses to read it from a terminal, so it never lands in your shell history.
-   It keeps profiles in `$KOUROU_HOME`, or in the folder you pass as `--home`, and never overwrites one.
-   Pass `--profile <name>` to any command to use another profile.
+   The CLI reads the key from standard input only, so it never lands in your shell history.
+   [Client conventions](/use/reference/client-conventions/#profiles) says where profiles live and how to pick another one.
 
    </TabItem>
    <TabItem label="Go">
@@ -146,7 +145,7 @@ Store it in your secret store, never in a script, a repository or your shell his
    kourou models list
    ```
 
-   ```
+   ```txt
    ID                                    NAME             CREATED               BUILDS                             TAGS
    01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  2026-12-11T10:45:03Z  onnxruntime:fp32,int8;litert:int8  -
    ```
@@ -187,7 +186,7 @@ Store it in your secret store, never in a script, a repository or your shell his
    }
    ```
 
-   ```
+   ```txt
    01a264b4-d9c2-7915-a14d-a916e11471d5 Defect detector
    ```
 
@@ -195,10 +194,10 @@ Store it in your secret store, never in a script, a repository or your shell his
    <TabItem label="curl">
 
    ```sh
-   curl -s "$KOUROU_URL/v1/models" -H "Authorization: Bearer $KOUROU_KEY" | jq -r '.[] | "\(.id) \(.name)"'
+   curl -s "$KOUROU_URL/v1/models" -H "Authorization: Bearer $KOUROU_KEY" | jq -r '.items[] | "\(.id) \(.name)"'
    ```
 
-   ```
+   ```txt
    01a264b4-d9c2-7915-a14d-a916e11471d5 Defect detector
    ```
 
@@ -211,26 +210,12 @@ Store it in your secret store, never in a script, a repository or your shell his
 
 ## If the call fails
 
-- A `401` with an empty body means the key is missing, mistyped or withdrawn: check it with your operator.
-- The CLI and the SDK refuse a plain `http` URL, except to `localhost`, so a key never crosses a network in clear.
-- They never follow a redirect, so point them at the services API itself, not at an address that redirects to it.
+A `401` with an empty body means the key is missing, mistyped or withdrawn: check it with your operator.
 
-Every status and what to do about it is in [API conventions](/use/reference/api-conventions/).
-
-## What the CLI and the SDK do for you
-
-- They resume a cut upload on their own, sending only the bytes Kourou is missing.
-- When an upload still fails, the CLI prints the command that resumes or cancels it, and the SDK returns a `*kourou.UploadError` carrying the build's ID for `ResumeUpload` or `CancelUpload`.
-- They check a download's size and SHA-256 as they read it, and the CLI writes the file only once both match.
-- They never send the key on a signed link.
-- The SDK refuses an empty, `.` or `..` ID before sending anything.
-- A download link the SDK returns is checked to be `https` (or `http` to loopback) with no userinfo or fragment, and is otherwise returned unchanged, since it names the devices API rather than the services API.
-- Canceling the context always stops a `Retry-After` wait, chunks and downloads included.
-- Each page of the API reference shows the `kourou` command and the Go method for its route.
-- `kourou help <command>` lists a command's flags, and `go doc github.com/neblens/kourou/client/kourou` every SDK method.
+Every status and what to do about it is in [API conventions](/use/reference/api-conventions/), and the CLI's and the SDK's own refusals, such as a plain `http` URL, in [client conventions](/use/reference/client-conventions/#what-the-cli-and-the-sdk-do-for-you).
 
 ## Next steps
 
 - [Quickstart](/use/quickstart/): take one build from upload to a device download.
 - [Upload a build](/use/guides/upload-a-build/): send large files that resume after a cut.
-- [API conventions](/use/reference/api-conventions/): authentication, errors and rate limits for every route.
+- [Client conventions](/use/reference/client-conventions/): profiles, output and errors of the CLI and the SDK.

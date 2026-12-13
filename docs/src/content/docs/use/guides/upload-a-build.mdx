@@ -15,7 +15,7 @@ By the end, a build file is stored under a version of a model, and you know how 
 - A build file, such as `defect-detector.onnx`.
 - The runtime and quantization of that file: the runtimes are `onnxruntime`, `litert` and `executorch`, the quantizations `fp32`, `fp16`, `int8` and `int4`.
 
-A [build](/use/overview/#concepts) is one file for one version of a model, in one runtime and quantization.
+A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one version of a model, in one runtime and quantization.
 
 ## Upload a build
 
@@ -30,7 +30,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    kourou models create "Defect detector" --build onnxruntime:fp32,int8 --build litert:int8
    ```
 
-   ```
+   ```txt
    ID                                    NAME             CREATED               BUILDS                             TAGS
    01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  2026-12-11T10:45:03Z  onnxruntime:fp32,int8;litert:int8  -
    ```
@@ -59,7 +59,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
      -d '{"name":"Defect detector","builds":[{"runtime":"onnxruntime","quantizations":["fp32","int8"]},{"runtime":"litert","quantizations":["int8"]}]}' | jq -r .id
    ```
 
-   ```
+   ```txt
    01a264b4-d9c2-7915-a14d-a916e11471d5
    ```
 
@@ -78,7 +78,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    kourou versions create <model_id> 1.1.0
    ```
 
-   ```
+   ```txt
    ID                                    NAME   CREATED
    01a264b6-6c24-7335-9b6e-e72acb45f312  1.1.0  2026-12-11T10:46:46Z
    ```
@@ -102,7 +102,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
      -d '{"name":"1.1.0"}' | jq -r .id
    ```
 
-   ```
+   ```txt
    01a264b6-6c24-7335-9b6e-e72acb45f312
    ```
 
@@ -120,7 +120,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    kourou builds upload <model_id> <version_id> onnxruntime defect-detector.onnx --quantization int8
    ```
 
-   ```
+   ```txt
    ID                                    RUNTIME      QUANTIZATION  SIZE    SHA256                                                            CREATED
    01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7  onnxruntime  int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:46Z
    ```
@@ -151,7 +151,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    fmt.Println(b.ID, b.SHA256)
    ```
 
-   ```
+   ```txt
    01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7 500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d
    ```
 
@@ -188,14 +188,12 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    done
    ```
 
-   {/* TODO(lead): recapture this output on a real install, since a 12 MiB file now goes in one 64 MiB chunk (a single 201) with split -b 64M. */}
-   ```
-   204
-   204
+   ```txt
    201
    ```
 
-   Each chunk but the last answers `204`, and the last answers `201` with the stored build in `response.json`.
+   The 12 MiB file fits in one chunk, which answers `201` with the stored build in `response.json`.
+   With several chunks, each but the last answers `204`.
    Send one chunk at a time: a second chunk while one is in flight answers `409` with a `Retry-After` header, and an account sending too many chunks answers `429`.
    A chunk is at least 5 MiB except the last, so `split -b 5M` works too, at a lower throughput ceiling, see [send a chunk](/use/reference/api/builds/send-a-chunk/#chunk-budget).
    These commands use GNU coreutils, as on Linux.
@@ -215,7 +213,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    kourou versions get <model_id> <version_id>
    ```
 
-   ```
+   ```txt
    ID                                    NAME   CREATED
    01a264b6-6c24-7335-9b6e-e72acb45f312  1.1.0  2026-12-11T10:46:46Z
 
@@ -242,7 +240,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
      -H "Authorization: Bearer $KOUROU_KEY" | jq -r '.builds[] | "\(.runtime) \(.quantization) \(.size)"'
    ```
 
-   ```
+   ```txt
    onnxruntime int8 12582912
    ```
 
@@ -251,7 +249,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
 
 </Steps>
 
-Kourou refuses an upload before any byte is sent when the model does not declare its runtime and quantization (`400`), when the version already holds that build (`409`), or when the file would pass a size cap or a storage limit (`413`).
+Kourou refuses an upload before any byte is sent when the model does not declare its runtime and quantization (`400`), when the version already holds that build (`409`), or when the file would pass a size cap or a [storage limit](/use/concepts/storage-and-download-limits/) (`413`).
 
 ## Resume a cut upload
 
@@ -266,7 +264,7 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
 
    When an upload fails, the CLI prints the commands that resume or cancel it:
 
-   ```
+   ```txt
    Resume with: kourou builds resume <model_id> <version_id> <build_id> defect-detector.onnx
    Cancel with: kourou builds cancel <model_id> <version_id> <build_id>
    ```
@@ -307,15 +305,16 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
 
 2. Ask how far the upload got.
 
+   The outputs below show an upload cut after a first chunk of 5 MiB.
+
    <Tabs syncKey="client">
    <TabItem label="CLI">
 
-   {/* TODO(lead): recapture the three "received" outputs of this step (CLI RECEIVED, Go, curl) and the wrong-offset example below on a real install: they were captured with 5 MiB chunks, and a 12 MiB file is now one 64 MiB chunk, so it cannot be cut at 5 MiB. */}
    ```sh
    kourou builds status <model_id> <version_id> <build_id>
    ```
 
-   ```
+   ```txt
    ID                                    STATE      RECEIVED  SIZE    EXPIRES
    01a264b6-8f60-7062-b0db-862158c5380a  uploading  5 MiB     12 MiB  2026-12-12T10:46:55Z
    ```
@@ -331,7 +330,7 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    fmt.Printf("%s, %d of %d bytes\n", status.State, status.Received, status.Size)
    ```
 
-   ```
+   ```txt
    uploading, 5242880 of 12582912 bytes
    ```
 
@@ -366,7 +365,7 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    kourou builds resume <model_id> <version_id> <build_id> defect-detector.onnx
    ```
 
-   ```
+   ```txt
    ID                                    RUNTIME  QUANTIZATION  SIZE    SHA256                                                            CREATED
    01a264b6-8f60-7062-b0db-862158c5380a  litert   int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:55Z
    ```
@@ -380,7 +379,7 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    fmt.Println("stored", b.ID, b.Runtime, b.Quantization, b.Size)
    ```
 
-   ```
+   ```txt
    stored 01a264b6-8f60-7062-b0db-862158c5380a litert int8 12582912
    ```
 

@@ -65,7 +65,7 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
    kourou models list --tag project=acme
    ```
 
-   ```
+   ```txt
    ID                                    NAME             CREATED               BUILDS                             TAGS
    01a264b4-d9c2-7915-a14d-a916e11471d5  Defect detector  2026-12-11T10:45:03Z  onnxruntime:fp32,int8;litert:int8  project=acme
    ```
@@ -82,7 +82,7 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
    fmt.Println(len(models), "models tagged project=acme")
    ```
 
-   ```
+   ```txt
    1 models tagged project=acme
    ```
 
@@ -91,10 +91,10 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
 
    ```sh
    curl -s "$KOUROU_URL/v1/models?tag=project=acme" \
-     -H "Authorization: Bearer $KOUROU_KEY" | jq -r '.[].name'
+     -H "Authorization: Bearer $KOUROU_KEY" | jq -r '.items[].name'
    ```
 
-   ```
+   ```txt
    Defect detector
    ```
 
@@ -140,7 +140,7 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
 
    From then on, Kourou refuses an upload to a model with that tag when its declared size would pass the limit, before any byte is sent:
 
-   ```
+   ```txt
    not enough storage: tag project=acme has a storage limit of 4000000 bytes, 1000000 left
    ```
 
@@ -148,7 +148,7 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
 
 ## Read storage
 
-Storage counts every stored build and every unfinished upload at its declared size.
+[Storage](/use/concepts/storage-and-download-limits/#storage) counts every stored build and every unfinished upload at its declared size.
 Read it [per value of a tag key](/use/reference/api/storage/get-tag-key-storage/), [per model carrying one tag](/use/reference/api/storage/get-tag-storage/) or [for your whole organization](/use/reference/api/storage/get-organization-storage/).
 
 ## Remove a tag
