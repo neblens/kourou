@@ -1,0 +1,83 @@
+---
+title: Back up and restore a custom install
+description: Save an install deployed without kouadm compose init, its database, storage, keys and settings, and bring it back.
+sidebar:
+  order: 6
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, you hold a backup of your database and your storage, and you can restore them on the same Postgres server or a new one.
+
+Kourou takes no backup itself, so you run these steps with your own Postgres and storage tools, or schedule them.
+A Compose install from `kouadm compose init` backs up as in [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/), which also lists what each item holds.
+
+## Before you start
+
+- The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
+- Postgres client tools of the server's version, for `pg_dump` and `pg_restore`.
+- A tool that copies your bucket or storage directory, keeping a directory's file owner.
+- The link key pair, the admin certificates and the process settings, saved from your secret store with the rest of the backup.
+- A short window while the services API is stopped: clients get no answer from it, and devices keep downloading only with links already issued.
+
+## Back up
+
+<Steps>
+
+1. Stop the services API on every host, so no build is uploaded or deleted while you save the database and the files.
+
+2. Save the database as its owner:
+
+   ```sh
+   pg_dump -d "$MIGRATE_DATABASE_URL" -Fc -f kourou.dump
+   ```
+
+3. Copy the bucket, or the storage directory keeping its owner.
+
+4. Start the services API again.
+
+</Steps>
+
+## Restore
+
+The dump makes its owner own every table, so you restore as that same owner, which must exist under the same name.
+
+<Steps>
+
+1. Stop all three processes on every host.
+
+2. Give the restore an empty database owned by that owner:
+   - On the same Postgres server, drop the install's database and create it again, empty.
+   - On a new Postgres server with no other install, create the owner with `CREATEROLE` and its database.
+
+3. Create the process roles the dump grants its tables to, since they belong to the Postgres server and the dump leaves them out, with the admin image of the release the backup came from:
+
+   ```sh
+   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate roles
+   ```
+
+   `<tag>` is that release, such as `v1.2.0`.
+   The command ends with `process roles ready`, and keeps the roles that already exist on the same server.
+
+4. Restore the database as its owner:
+
+   ```sh
+   pg_restore -d "$MIGRATE_DATABASE_URL" --exit-on-error kourou.dump
+   ```
+
+5. Copy the files back into the bucket or the storage directory.
+
+6. Create the process logins, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/#apply-the-migrations-and-create-the-logins), with the admin image of the release the backup came from.
+
+7. Start the three processes on the images of that release.
+
+</Steps>
+
+What comes back, and what is lost, is the same as for [a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/#what-comes-back).
+If the link key pair was lost, create a new pair with [`kouadm certs link-keys`](/operate/reference/client/certs/generate-the-link-key-pair/) and give it to the processes before you start them: old links stay refused, new ones work.
+
+## Next steps
+
+- [Upgrade a custom install](/operate/guides/custom-deployment/upgrade-a-custom-install/) after a backup.
+- [Roll back the migrations](/operate/guides/custom-deployment/roll-back-the-migrations/) to revert an upgrade's migrations instead of restoring a backup.
+- [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/) for the bucket or directory a new server needs.

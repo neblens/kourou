@@ -2,7 +2,7 @@
 title: Upgrade a Compose install
 description: Move a Compose install from kouadm compose init to a new release, keeping its passwords and settings.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -13,6 +13,7 @@ By the end, the install runs the new release, with its database migrated and its
 
 - The install's folder, from [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or the [quickstart](/operate/quickstart/).
 - A window of downtime: clients and devices get no answer while the processes are stopped.
+- A backup taken just before, see [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up).
 
 The three processes upgrade together, never one at a time, since each refuses to start while the database's migrations are behind or ahead of it.
 
@@ -57,6 +58,10 @@ The three processes upgrade together, never one at a time, since each refuses to
    A profile whose name breaks the [operator name rule](/operate/reference/client/conventions/#operator-names), such as `ops@corp`, cannot be registered: issue a new profile under a valid name with `kouadm operators add ... --new-key --no-link --url <admin_url>`, which needs the CA key, and register that one instead.
 
 </Steps>
+
+## Go back to the previous release
+
+[Restore the backup](/operate/guides/install/back-up-and-restore-a-compose-install/#make-room-on-the-same-host) taken before the upgrade: its Compose file and `.env` bring back the previous release, and everything done since is lost.
 
 ## Next steps
 

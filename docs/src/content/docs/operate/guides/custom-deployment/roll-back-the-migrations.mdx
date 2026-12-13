@@ -2,7 +2,7 @@
 title: Roll back the migrations
 description: Revert the latest database migration, or every migration and reapply them, to recover a failed upgrade or reset a test install.
 sidebar:
-  order: 8
+  order: 9
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -12,7 +12,7 @@ Both destroy data, so use them to recover a failed upgrade or to reset a test in
 
 ## Before you start
 
-- A database backup: both commands drop tables and their data, and nothing brings them back.
+- A database backup, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/): both commands drop tables and their data, and nothing else brings them back.
 - The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
 - Every Kourou process stopped, since each refuses to start while the migration history is pending or newer than its binary.
 

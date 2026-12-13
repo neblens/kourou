@@ -1,6 +1,6 @@
 # Deployment
 
-This page is for contributors changing what an install needs. The operator procedures are published on the docs site, in the [operator guides](https://kourou.neblens.com/operate/overview/): requirements, images, keys and certificates, database users, storage, the Compose file, the proxy and upgrades. A change to what an install needs updates those pages, `cli/kouadm/cmd/compose.yaml` and `.devcontainer/compose.yaml` in the same change. This page keeps the reasons behind the install's shape and the facts a contributor must preserve.
+This page is for contributors changing what an install needs. The operator procedures are published on the docs site, in the [operator guides](https://kourou.neblens.com/operate/overview/): requirements, images, keys and certificates, database users, storage, the Compose file, the proxy, upgrades and backups. A change to what an install needs updates those pages, `cli/kouadm/cmd/compose.yaml` and `.devcontainer/compose.yaml` in the same change. This page keeps the reasons behind the install's shape and the facts a contributor must preserve.
 
 ## Requirements
 
@@ -36,3 +36,9 @@ Four database users carry the [schema split](../architecture/database.md) throug
 
 - The operator creates the bucket or the directory, since the services API never does: at startup it checks that the bucket exists and that its credentials can use it (`s3:ListBucket`), or that the directory exists and is writable, and stops otherwise, while it still creates what it stores inside. `kouadm compose init` already creates `storage/`.
 - The devices process never creates or checks the bucket or the directory, so wrong devices credentials show only on the first download, as a logged server error.
+
+## Backups
+
+- The [operator guides](https://kourou.neblens.com/operate/guides/install/back-up-and-restore-a-compose-install/) list an install's whole state, so new state lands there and in `kouadm compose backup` in the same change.
+- `kouadm compose backup` and `restore` drive a Compose install's own Postgres through `docker compose`, while a custom install gets a documented procedure, since it already has its own Postgres and storage tools.
+- A backup taken while the services API runs can restore a build whose file the [`purge-files` job](../architecture/overview.md#job-queue) has since deleted, which downloads as `404`.

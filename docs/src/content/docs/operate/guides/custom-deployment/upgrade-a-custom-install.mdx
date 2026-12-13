@@ -2,7 +2,7 @@
 title: Upgrade a custom install
 description: Move an install deployed without kouadm compose init to a new version, by stopping every process, migrating the database, and starting the new images.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -14,6 +14,7 @@ You will apply the new version's migrations and restart all three processes on i
 - The new release tag, such as `v1.3.0`.
 - The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
 - A window of downtime: clients and devices get no answer while the processes are stopped.
+- A backup taken just before, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/).
 
 The three processes upgrade together, never one at a time.
 Each one refuses to start while the database holds a migration it does not know, or lacks one it needs, so a rolling upgrade would leave old replicas unable to restart.
@@ -59,6 +60,10 @@ A profile whose name breaks the [operator name rule](/operate/reference/client/c
 `<admin_url>` is the admin process's URL.
 
 A process started before the migrations ran refuses to start and tells you to run `admin migrate up`, the admin image's `migrate up`.
+
+## Go back to the previous release
+
+[Restore the backup](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/#restore) taken before the upgrade, which brings back the previous release and loses everything done since.
 
 ## Next steps
 

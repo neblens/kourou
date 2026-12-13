@@ -1,0 +1,127 @@
+---
+title: Back up and restore a Compose install
+description: Save a Compose install's database, files, keys and settings in one archive, and bring them back on a new machine.
+sidebar:
+  order: 3
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, you hold one archive of your install, and you can restore it on a new machine where devices download again.
+
+`kouadm` takes the backup when you run it, so schedule it with your own tools.
+An install deployed without `kouadm compose init` backs up as in [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/).
+
+## Before you start
+
+- The install's folder, from [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/).
+- `kouadm` on the Docker host, see [Install kouadm](/operate/install-kouadm/), and `sudo` there, since the storage files belong to [the images' user](/operate/guides/custom-deployment/get-the-images/#images).
+- A machine to keep the archive on, reachable over `ssh` from the Docker host.
+- A short window while the services API is stopped: clients get no answer from it, and devices keep downloading only with links already issued.
+
+## What to back up
+
+| Item | Where | Lost without it |
+| --- | --- | --- |
+| Database | the `kourou_postgres` volume | everything: organizations, service accounts, operators, models, versions, builds, subscriptions and usage |
+| Storage | `storage/` | the build files: builds stay listed, and their downloads answer `404` |
+| Link key pair | `secrets/link-signing.key` and `secrets/link-signing.pub` | every link already issued, see [the link key pair](/operate/security/signed-links/#the-link-key-pair) |
+| Admin server certificate | `secrets/admin-server.pem`, `secrets/admin-server.key` and `secrets/ca.pem` | nothing you cannot [reissue from the CA](/operate/guides/operations/install/reissue-the-admin-server-certificate/) |
+| Settings | `.env` and `compose.override.yaml` | the database passwords, the release tag and your settings |
+
+The admin CA key never sits in the install's folder: back up the CA folder on the machine that keeps it, and store that copy apart from the install's archive, since whoever holds the CA key can issue an operator certificate.
+
+:::caution
+An archive holds every model, the link private key and the database passwords.
+Encrypt it and restrict access to it as you do for the install itself.
+Restore only an archive you made and kept that way: restoring runs its Compose file as root on the Docker host.
+:::
+
+## Back up
+
+<Steps>
+
+1. From the folder above the install's, back up the install and stream the archive to the machine that keeps your archives:
+
+   ```sh
+   sudo kouadm compose backup kourou - | ssh <backup_host> 'cat > kourou-<date>.tar'
+   ```
+
+   - `<backup_host>` is the machine that keeps your archives.
+   - `<date>` tells your archives apart, such as `2026-12-14`.
+
+   The command stops the services API, the one process that writes build files, so no build is uploaded or deleted between the database and the files it saves, then starts it again.
+   The archive holds the database dump and the install's folder, see [back up a Compose install](/operate/reference/client/compose/back-up-a-compose-install/).
+   If `kouadm` prints an error, the archive on the backup host is incomplete: delete it and run the command again.
+
+</Steps>
+
+## Make room on the same host
+
+Skip this section on a new Docker host.
+Two installs cannot share one host, since both claim the same `kourou` network and volume.
+
+<Steps>
+
+1. Stop a proxy run from another Compose file, since it holds the `kourou` network.
+
+2. In the install's folder, remove the containers:
+
+   ```sh
+   docker compose down
+   ```
+
+3. Delete the install's database:
+
+   ```sh
+   docker volume rm kourou_postgres
+   ```
+
+4. Move the install's folder aside, so the archive extracts in its place, and keep it until the restored install answers:
+
+   ```sh
+   cd ..
+   sudo mv kourou kourou-old
+   ```
+
+</Steps>
+
+## Restore
+
+<Steps>
+
+1. Copy the archive to the Docker host.
+
+2. From the folder that will hold the install's, restore it:
+
+   ```sh
+   sudo kouadm compose restore kourou kourou-<date>.tar
+   ```
+
+   ```txt
+   Compose project kourou restored and started.
+   Next:
+     kouadm organizations list
+   ```
+
+   Starting the install sets the three process passwords from `.env` again, see [restore a Compose install](/operate/reference/client/compose/restore-a-compose-install/) for every step.
+
+3. [Check the install](/operate/guides/install/deploy-kourou-in-production/#check-the-install): `kouadm` lists every organization the backup held.
+
+</Steps>
+
+If a proxy ran in front of the install, start it again, see [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose).
+
+## What comes back
+
+- Every service account, and its current keys: clients call the services API as before.
+- Every registered operator, revoked ones staying revoked.
+- Every link issued before the backup that has not expired.
+- Webhook deliveries still queued when you backed up are sent again, under the same event ID, which receivers already use to drop duplicates.
+- Everything done after the backup is lost: uploads, deletions, new service accounts and usage.
+
+## Next steps
+
+- [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) after a backup.
+- [Roll back the migrations](/operate/guides/custom-deployment/roll-back-the-migrations/) to revert an upgrade's migrations instead of restoring a backup.
+- [Monitor an install](/operate/guides/operations/install/monitor-an-install/) to check it runs after a restore.
