@@ -22,7 +22,7 @@ func Open(ctx context.Context, cfg Config) (model.Storage, error) {
 	switch cfg.Driver {
 	case "", "s3":
 		bucket := s3.New(cfg.S3)
-		if err := bucket.EnsureBucket(ctx); err != nil {
+		if err := bucket.CheckBucket(ctx); err != nil {
 			return nil, err
 		}
 		return bucket, nil

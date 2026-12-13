@@ -18,22 +18,19 @@ func testConfig(t *testing.T) s3.Config {
 	return cfg
 }
 
-func TestEnsureBucketRefusesAWrongSecret(t *testing.T) {
+func TestCheckBucketRefusesAWrongSecret(t *testing.T) {
+	ctx := context.Background()
 	cfg := testConfig(t)
 	cfg.SecretAccessKey = "wrong-secret"
 
-	if err := s3.New(cfg).EnsureBucket(context.Background()); err == nil {
-		t.Fatal("EnsureBucket = nil, want an error")
+	if err := s3.New(cfg).CheckBucket(ctx); err == nil {
+		t.Fatal("CheckBucket = nil, want an error")
 	}
 }
 
 func TestAbortingAnUploadTwiceIsNotAnError(t *testing.T) {
 	ctx := context.Background()
-	cfg := testConfig(t)
-	bucket := s3.New(cfg)
-	if err := bucket.EnsureBucket(ctx); err != nil {
-		t.Fatal(err)
-	}
+	bucket := s3.New(testConfig(t))
 	key := "test/" + rand.Text()
 	t.Cleanup(func() {
 		if err := s3test.EmptyPrefix(context.Background(), key); err != nil {

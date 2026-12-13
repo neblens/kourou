@@ -94,9 +94,6 @@ func setup(ctx context.Context, url, keyDir string) error {
 		return err
 	}
 	bucket := s3.New(testS3)
-	if err := bucket.EnsureBucket(ctx); err != nil {
-		return err
-	}
 	signingKey, err := newSigningKey(keyDir)
 	if err != nil {
 		return err

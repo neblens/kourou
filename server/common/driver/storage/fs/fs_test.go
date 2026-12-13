@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -42,6 +43,55 @@ func putPart(t *testing.T, dir *Dir, id string, part int, data []byte) string {
 		t.Fatalf("put part %d: %v", part, err)
 	}
 	return etag
+}
+
+func TestOpenRefusesAStoragePathThatIsNotAnExistingDirectory(t *testing.T) {
+	parent := t.TempDir()
+	file := filepath.Join(parent, "file")
+	if err := os.WriteFile(file, nil, filePerm); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		path string
+	}{
+		{"missing", filepath.Join(parent, "missing")},
+		{"file", file},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Open(context.Background(), noop.NewLoggerProvider(), tt.path)
+
+			want := `storage directory "` + tt.path + `" does not exist: create it before starting the services API`
+			if err == nil || err.Error() != want {
+				t.Fatalf("error = %v, want %q", err, want)
+			}
+			if info, err := os.Stat(tt.path); err == nil && info.IsDir() {
+				t.Fatalf("%s is a directory after Open, want it left as it was", tt.path)
+			}
+		})
+	}
+}
+
+func TestOpenRefusesAnUnwritableStorageDirectoryAndCreatesNothing(t *testing.T) {
+	path := t.TempDir()
+	trash := filepath.Join(path, trashDir)
+	if err := os.Mkdir(trash, dirPerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, dirPerm) })
+
+	_, err := Open(context.Background(), noop.NewLoggerProvider(), path)
+
+	if want := `storage directory "` + path + `" is not writable`; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("error = %v, want it to start with %q", err, want)
+	}
+	if entries, err := os.ReadDir(path); err != nil || len(entries) != 1 || entries[0].Name() != trashDir {
+		t.Fatalf("directory entries = %v (%v), want only %s", entries, err, trashDir)
+	}
 }
 
 func TestATwoPartUploadRoundTrips(t *testing.T) {
@@ -229,6 +279,9 @@ func TestACanceledPartStops(t *testing.T) {
 
 func TestAStoredObjectIsReadableOnlyByItsOwner(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "storage")
+	if err := os.Mkdir(root, dirPerm); err != nil {
+		t.Fatal(err)
+	}
 	dir := openDir(t, root)
 	id := createUpload(t, dir)
 	etag := putPart(t, dir, id, 1, []byte("part"))

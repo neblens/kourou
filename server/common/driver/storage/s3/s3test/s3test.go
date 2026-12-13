@@ -3,12 +3,14 @@ package s3test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"sync"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -32,7 +34,14 @@ var shared = sync.OnceValue(func() testBucket {
 		AccessKeyID:     os.Getenv("API_S3_ACCESS_KEY_ID"),
 		SecretAccessKey: os.Getenv("API_S3_SECRET_ACCESS_KEY"),
 	}
-	return testBucket{cfg: cfg, client: s3.NewClient(cfg), bucket: s3.New(cfg)}
+	client := s3.NewClient(cfg)
+	_, err := client.CreateBucket(context.Background(), &awss3.CreateBucketInput{Bucket: aws.String(name)})
+	_, owned := errors.AsType[*types.BucketAlreadyOwnedByYou](err)
+	_, exists := errors.AsType[*types.BucketAlreadyExists](err)
+	if err != nil && !owned && !exists {
+		return testBucket{err: fmt.Errorf("create test bucket %s: %w", name, err)}
+	}
+	return testBucket{cfg: cfg, client: client, bucket: s3.New(cfg)}
 })
 
 func Config() (s3.Config, error) {
