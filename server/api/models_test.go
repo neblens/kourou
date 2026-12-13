@@ -43,9 +43,52 @@ func TestModelIsReadWithItsBuilds(t *testing.T) {
 	}
 }
 
+func TestDeclaringABuildOnAModelLetsItsUploadsIn(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	created := registerModelDeclaring(t, server, org.key, "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}})
+	tg := buildTarget(server, org, created.ID, createVersion(t, server, org.key, created.ID, "v1").ID)
+	refused, _ := startPair(t, tg, org.key, "litert", "int8")
+
+	res := call(t, http.MethodPost, modelURL(server, created.ID)+"/builds", org.key, map[string]any{"builds": []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}}})
+	accepted, _ := startPair(t, tg, org.key, "litert", "int8")
+
+	wantStatus(t, refused, http.StatusBadRequest)
+	wantStatus(t, res, http.StatusOK)
+	wantStatus(t, accepted, http.StatusCreated)
+}
+
+func TestDeclaringBuildsOnlyAddsToTheModelsBuilds(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	declared := []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}}}
+	tests := []struct {
+		name  string
+		added []model.DeclaredBuild
+		want  []model.DeclaredBuild
+	}{
+		{"new quantizations join a declared runtime after its own", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp16", "int8"}}}, []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8", "fp16"}}}},
+		{"a new runtime comes after the declared ones", []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}}, []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}}, {Runtime: "litert", Quantizations: []string{"int8"}}}},
+		{"an already declared build changes nothing so a retry is safe", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}, declared},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			created := registerModelDeclaring(t, server, org.key, tt.name, declared)
+
+			res := call(t, http.MethodPost, modelURL(server, created.ID)+"/builds", org.key, map[string]any{"builds": tt.added})
+
+			wantStatus(t, res, http.StatusOK)
+			if got := decode[model.Model](t, res).Builds; !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("builds = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestInvalidBuildsAreRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
+	modelID := newModel(t, server, org.key, "classifier")
 	build := func(runtime string, quantizations ...string) map[string]any {
 		return map[string]any{"runtime": runtime, "quantizations": quantizations}
 	}
@@ -63,17 +106,25 @@ func TestInvalidBuildsAreRefused(t *testing.T) {
 		{"quantization declared twice in one build", []any{build("onnxruntime", "int8", "int8")}, "quantization int8 is declared twice for onnxruntime"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			body := map[string]any{"name": "detector"}
-			if tt.builds != nil {
-				body["builds"] = tt.builds
-			}
-			res := call(t, http.MethodPost, server.URL+"/v1/models", org.key, body)
+		for _, route := range []struct {
+			name string
+			url  string
+			body map[string]any
+		}{
+			{"creating a model", server.URL + "/v1/models", map[string]any{"name": "detector"}},
+			{"declaring on a model", modelURL(server, modelID) + "/builds", map[string]any{}},
+		} {
+			t.Run(route.name+" with "+tt.name, func(t *testing.T) {
+				if tt.builds != nil {
+					route.body["builds"] = tt.builds
+				}
+				res := call(t, http.MethodPost, route.url, org.key, route.body)
 
-			if want := `{"error":"invalid builds: ` + tt.reason + `"}` + "\n"; res.status != http.StatusBadRequest || string(res.body) != want {
-				t.Fatalf("answer = %d %s, want 400 %s", res.status, res.body, want)
-			}
-		})
+				if want := `{"error":"invalid builds: ` + tt.reason + `"}` + "\n"; res.status != http.StatusBadRequest || string(res.body) != want {
+					t.Fatalf("answer = %d %s, want 400 %s", res.status, res.body, want)
+				}
+			})
+		}
 	}
 }
 
@@ -251,6 +302,7 @@ func TestCreatingAVersionOrBuildUnderAMissingParentIsNotFound(t *testing.T) {
 	deletedModel := newModel(t, server, other.key, "deleted")
 	wantStatus(t, call(t, http.MethodDelete, modelURL(server, deletedModel), other.key, nil), http.StatusNoContent)
 	version := map[string]any{"name": "v1"}
+	builds := map[string]any{"builds": []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}}}
 	tests := []struct {
 		name string
 		path string
@@ -260,6 +312,9 @@ func TestCreatingAVersionOrBuildUnderAMissingParentIsNotFound(t *testing.T) {
 		{"version on an unknown model", "/v1/models/" + uuid.NewV7().String() + "/versions", version},
 		{"version on a deleted model", "/v1/models/" + deletedModel + "/versions", version},
 		{"version on a malformed model", "/v1/models/not-a-uuid/versions", version},
+		{"builds declared on another organization's model", "/v1/models/" + foreignModel + "/builds", builds},
+		{"builds declared on an unknown model", "/v1/models/" + uuid.NewV7().String() + "/builds", builds},
+		{"builds declared on a malformed model", "/v1/models/not-a-uuid/builds", builds},
 		{"build on another model's version", "/v1/models/" + modelID + "/versions/" + otherModelsVersion.ID + "/builds", buildRequest(newArchive())},
 		{"build on another organization's version", "/v1/models/" + foreignModel + "/versions/" + foreignVersion.ID + "/builds", buildRequest(newArchive())},
 		{"build on a malformed version", "/v1/models/" + modelID + "/versions/not-a-uuid/builds", buildRequest(newArchive())},

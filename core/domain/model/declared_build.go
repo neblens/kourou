@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,6 +12,37 @@ var ErrInvalidBuilds = errors.New("invalid builds")
 type DeclaredBuild struct {
 	Runtime       string   `json:"runtime"`
 	Quantizations []string `json:"quantizations"`
+}
+
+func DeclareBuilds(ctx context.Context, repo Repository, organizationID, modelID string, builds []DeclaredBuild) (Model, error) {
+	if !ValidID(modelID) {
+		return Model{}, ErrNotFound
+	}
+	if err := validateBuilds(builds); err != nil {
+		return Model{}, err
+	}
+	return repo.DeclareBuilds(ctx, organizationID, modelID, func(declared []DeclaredBuild) []DeclaredBuild {
+		return addBuilds(declared, builds)
+	})
+}
+
+func addBuilds(declared, added []DeclaredBuild) []DeclaredBuild {
+	merged := slices.Clone(declared)
+	for _, a := range added {
+		i := slices.IndexFunc(merged, func(d DeclaredBuild) bool { return d.Runtime == a.Runtime })
+		if i < 0 {
+			merged = append(merged, a)
+			continue
+		}
+		quantizations := slices.Clone(merged[i].Quantizations)
+		for _, q := range a.Quantizations {
+			if !slices.Contains(quantizations, q) {
+				quantizations = append(quantizations, q)
+			}
+		}
+		merged[i].Quantizations = quantizations
+	}
+	return merged
 }
 
 func validateBuilds(builds []DeclaredBuild) error {

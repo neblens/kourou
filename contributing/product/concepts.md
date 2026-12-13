@@ -55,7 +55,8 @@ A model is the long-lived identity of a trained model, such as "Defect detector"
 - A model declares at least one build when registered, each with a runtime and at least one quantization, and neither repeats.
 - The runtimes are `onnxruntime`, `litert` and `executorch`.
 - The quantizations are `fp32` (the default), `fp16`, `int8` and `int4`.
-- A model's declared builds never change.
+- A model's declared builds can be added to and never removed.
+- Adding runtimes or quantizations keeps the existing ones in place, and adding a build already declared changes nothing, so a client can retry.
 - A model appears once registered, and an upload never creates one.
 - Kourou never checks a file's content against the model's declaration.
 

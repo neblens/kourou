@@ -112,7 +112,7 @@ read -rs KOUROU_KEY && export KOUROU_KEY
    </Tabs>
 
    Copy the model's ID: the next steps call it `<model_id>`.
-   The declaration never changes, so a pipeline can never upload a build nobody planned for.
+   A pipeline can never upload a build nobody declared: you add runtimes or quantizations later with [declare builds](/use/reference/api/models/declare-builds/), and a declared build is never removed.
 
 3. Create the model's first version.
 

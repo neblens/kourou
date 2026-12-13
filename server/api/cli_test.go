@@ -186,6 +186,19 @@ func TestCLIResumeFinishesACutUploadAndCancelDropsAnother(t *testing.T) {
 	}
 }
 
+func TestCLIModelsDeclareAddsBuildsReadBackByGet(t *testing.T) {
+	u := newCLIUser(t)
+	m, _ := sdkTarget(t, newSDK(t, u.url, u.key))
+
+	declared := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "declare", m.ID, "--build", "onnxruntime:fp16", "--build", "litert:int8"))
+	read := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "get", m.ID))
+
+	m.Builds = []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8", "fp16"}}, {Runtime: "litert", Quantizations: []string{"int8"}}}
+	if !reflect.DeepEqual(declared, m) || !reflect.DeepEqual(read, m) {
+		t.Fatalf("declared %+v then read %+v, want %+v", declared, read, m)
+	}
+}
+
 func TestCLIJSONModelsListDecodesAsTheModels(t *testing.T) {
 	u := newCLIUser(t)
 	m, _ := sdkTarget(t, newSDK(t, u.url, u.key))

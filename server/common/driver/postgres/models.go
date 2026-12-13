@@ -92,6 +92,27 @@ func (r models) DeclaredBuilds(ctx context.Context, organizationID, modelID stri
 	return builds, nil
 }
 
+func (r models) DeclareBuilds(ctx context.Context, organizationID, modelID string, add func([]model.DeclaredBuild) []model.DeclaredBuild) (model.Model, error) {
+	var m model.Model
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var builds []model.DeclaredBuild
+		err := tx.QueryRow(ctx, "SELECT builds FROM models WHERE id = $1 AND organization_id = $2 FOR NO KEY UPDATE", modelID, organizationID).Scan(&builds)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock model: %w", err)
+		}
+		rows, err := tx.Query(ctx, "UPDATE models m SET builds = $2 WHERE m.id = $1 AND m.organization_id = $3 RETURNING "+modelColumns, modelID, add(builds), organizationID)
+		if err != nil {
+			return fmt.Errorf("declare builds: %w", err)
+		}
+		m, err = one[model.Model](rows, model.ErrNotFound)
+		return err
+	})
+	return m, err
+}
+
 func (r models) ListVersions(ctx context.Context, organizationID, modelID, after string, limit int) ([]model.Version, error) {
 	if err := r.modelExists(ctx, organizationID, modelID); err != nil {
 		return nil, err

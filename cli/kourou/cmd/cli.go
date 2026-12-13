@@ -49,7 +49,10 @@ func newRoot(s *session) *cobra.Command {
 	listModels := leaf(s, "list", "List the models, or only those carrying a tag", listModels, cmdline.ExactArgs())
 	listModels.Flags().Func("tag", "List only the models carrying this tag, as key=value", parseTag(s))
 	createModel := leaf(s, "create <name>", "Create a model declaring the builds it accepts", createModel, cmdline.ExactArgs("name"))
-	createModel.Flags().StringArrayVar(&s.builds, "build", nil, "A build the model accepts, as runtime:quantization[,quantization], repeatable, at least one")
+	declareBuilds := leaf(s, "declare <model_id>", "Add builds a model accepts, never removing one", declareBuilds, cmdline.ExactArgs("model_id"))
+	for _, declaring := range []*cobra.Command{createModel, declareBuilds} {
+		declaring.Flags().StringArrayVar(&s.builds, "build", nil, "A build the model accepts, as runtime:quantization[,quantization], repeatable, at least one")
+	}
 	upload := leaf(s, "upload <model_id> <version_id> <runtime> <file>", "Upload a file as a build of a version", uploadBuild, cmdline.ExactArgs("model_id", "version_id", "runtime", "file"))
 	upload.Flags().StringVar(&s.quantization, "quantization", model.DefaultQuantization, "The build's quantization")
 	upload.Flags().Func("upload-lifetime", "How long the upload stays resumable, as a duration of at least 1s, the server default if unset", parseLifetime(s))
@@ -61,9 +64,10 @@ func newRoot(s *session) *cobra.Command {
 	link.Flags().DurationVar(&s.linkLifetime, "lifetime", 0, "How long the link works, from 1m to 24h, the server default if unset")
 
 	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.home, &s.json,
-		online(s, cmdline.Group("models", "List, create, show and delete models",
+		online(s, cmdline.Group("models", "List, create, show and delete models, and declare more builds on one",
 			listModels,
 			createModel,
+			declareBuilds,
 			leaf(s, "get <model_id>", "Show a model", getModel, cmdline.ExactArgs("model_id")),
 			leaf(s, "delete <model_id>", "Delete a model, its versions and their builds", deleteModel, cmdline.ExactArgs("model_id")),
 		)),
