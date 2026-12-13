@@ -103,7 +103,7 @@ ID                                    NAME     CREATED               MAX FILE SI
 01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default  2026-12-10T19:17:57Z  default        unlimited      unlimited       0 B
 ```
 
-The devices API checks its credentials only when it reads a file, so wrong ones show as a server error in its log on the first download.
+The devices API never creates or checks the bucket or directory, so wrong devices credentials show only on the first download, as a logged server error.
 
 :::caution
 Keep the bucket or directory unreachable from outside: every byte must pass through the two APIs, which check the key or the link first.

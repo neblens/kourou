@@ -34,6 +34,9 @@ The body is the chunk's raw bytes.
 - A `PUT` whose body sends nothing for a minute is cut off.
 - A chunk may last 1 minute plus its length at 64 KiB/s, about 18 minutes for 64 MiB and 69 minutes for 256 MiB: a chunk still running then is cut off with `400`, and the upload resumes from the expected byte.
 - A chunk whose bytes fall behind 64 KiB/s after its first minute is cut off the same way.
+- The chunk that ends a file holds its build until the file is assembled, which takes 1 minute plus the file's size at 16 MiB/s.
+- If the API crashes mid-chunk, the build stays busy until the chunk's deadline, up to the chunk durations above, or about 108 minutes while a 100 GiB file is assembled.
+- A dropped connection frees the build as soon as the API sees it.
 
 ### Chunk size
 

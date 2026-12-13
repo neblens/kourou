@@ -53,13 +53,13 @@ go run ./cli/kouadm service-accounts create <org_id> pipeline
 curl -H "Authorization: Bearer <key>" http://localhost:3100/v1/models
 ```
 
-The [clients page](../reference/clients.md) and the [HTTP API reference](../reference/http-api.md) take it from there.
+The [developer docs](https://kourou.neblens.com/use/overview/) take it from there.
 
 ## How the dev container is laid out
 
 Only the services, devices and docs site ports are forwarded to your host. The admin port, both Postgres servers and SeaweedFS stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set as environment variables in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
 
-The dev database mirrors the four database users recommended for a real install, see [deployment.md](../operations/deployment.md#database-users): `make migrate-*` connects as the owner, while `make dev` connects with each process's own login, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
+The dev database mirrors the four database users recommended for a real install, see [database.md](../architecture/database.md#roles): `make migrate-*` connects as the owner, while `make dev` connects with each process's own login, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
 
 Run `make` to list every command, and `go test ./<package>/...` to test one package.
 

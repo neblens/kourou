@@ -18,7 +18,7 @@ POST /v1/models/<model_id>/versions
 | Field      | Type   | Required | Description                                                                                            |
 | ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------ |
 | `model_id` | path   | yes      | The model's ID.                                                                                        |
-| `name`     | string | yes      | 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.` or `-`, such as `1.4.0`; surrounding spaces are dropped. |
+| `name`     | string | yes      | 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.` or `-`, such as `1.4.0`; surrounding spaces are dropped before the check, and the name keeps the case you typed. |
 
 ## Example
 

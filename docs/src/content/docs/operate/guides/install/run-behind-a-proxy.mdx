@@ -72,6 +72,7 @@ Behind a proxy, every request seems to come from the proxy, so all clients would
 </Steps>
 
 From a listed proxy, Kourou takes the client's address as the rightmost `X-Forwarded-For` hop that is not itself a listed proxy, and it ignores the header from any other peer.
+A hop the API cannot read falls back to the proxy's address.
 
 ## With Docker Compose
 

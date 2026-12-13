@@ -17,7 +17,7 @@ POST /v1/models
 
 | Field                     | Type            | Required | Description                                                                                                      |
 | ------------------------- | --------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
-| `name`                    | string          | yes      | 1 to 64 characters of `A-Z`, `a-z`, `0-9`, space, `_` or `-`, with at least one letter or digit.                 |
+| `name`                    | string          | yes      | 1 to 64 characters of `A-Z`, `a-z`, `0-9`, space, `_` or `-`, with at least one letter or digit, after surrounding spaces are dropped. |
 | `builds`                  | array           | yes      | At least one declared build.                                                                                     |
 | `builds[].runtime`        | string          | yes      | `onnxruntime`, `litert` or `executorch`, each declared once.                                                     |
 | `builds[].quantizations`  | array of string | yes      | At least one of `fp32`, `fp16`, `int8` and `int4`, each declared once per runtime.                               |

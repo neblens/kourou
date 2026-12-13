@@ -20,7 +20,7 @@ Each process connects with its own login and immediately switches to a `NOLOGIN`
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
 - The three roles belong to the cluster, so a dump leaves them out and a restore creates them first with `admin migrate roles`, whose list a test checks against the migrations' grants.
 
-Kourou recommends, but never checks, four database users: the owner, and one login per process. How to create them is in [deployment.md](../operations/deployment.md#database-users).
+The database users an install creates are in [set up the database](https://kourou.neblens.com/operate/guides/custom-deployment/set-up-the-database/).
 
 ## Functions across the schemas
 
@@ -28,8 +28,8 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 
 - **`admin.authenticate`**: the API checks a key, current or previous until its grace ends, and gets the active service account with its organization's size cap and storage limit.
 - **`admin.service_account_active`**: the API and the devices API check, on every request, that the service account named by a signed link is not withdrawn, see [signed links](security.md#signed-links).
-- **`admin.download_limit`**: the devices API reads an organization's monthly download limit when a download starts, see [download usage and limits](../product/concepts.md#download-usage-and-limits).
-- **`api.used_storage`**: the admin process reports an organization's usage, through the one view that counts used storage, see [storage and limits](../product/concepts.md#storage-and-limits).
+- **`admin.download_limit`**: the devices API reads an organization's monthly download limit when a download starts, see [download usage and limits](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#monthly-downloads).
+- **`api.used_storage`**: the admin process reports an organization's usage, through the one view that counts used storage, see [storage and limits](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#storage).
 - **`api.downloaded_bytes`**: the admin process and the devices API read an organization's downloaded bytes for a month.
 - **`api.download_file`**: the devices API finds a build's file from its organization, model, version and build, without reading any table.
 - **`api.add_downloaded_bytes`**: the devices API records the bytes it served for an organization and month.
@@ -47,6 +47,6 @@ An upload row carries `receiving_until`, the deadline of the one chunk its build
 When you write a migration:
 
 - Name the schema of every table and function you create, and grant it to the role that uses it, since new functions grant `PUBLIC` nothing.
-- Never edit a migration that has already shipped: add a new one, so every install upgrades in place.
+- Never edit a migration your change did not create: add a new one, so every install upgrades in place.
 
 In development, the `make migrate-*` targets run `admin migrate`, see [setup.md](../development/setup.md).

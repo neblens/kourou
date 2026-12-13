@@ -16,7 +16,7 @@ You will create Kourou's tables and give the services API, the devices API and t
 - The [admin image](/operate/guides/custom-deployment/get-the-images/) of your release, which applies the migrations.
 
 A Docker Compose install does all of this for you, with its own Postgres, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/).
-Run one Kourou install per Postgres cluster: the roles Kourou creates are named the same in every install.
+Run one Kourou install per Postgres cluster: the role names are cluster-wide, so a second install's `admin migrate up` would reset the first one's passwords.
 
 ## Apply the migrations and create the logins
 
@@ -61,7 +61,7 @@ The devices API reads no table but the migration history, which it checks at sta
 
    Run again, it answers `no pending migration` and sets the three passwords again, so a changed password applies on the next run.
 
-   Postgres receives each password in the statement that sets it, so a server with `log_statement` set to `ddl` or `all` writes them to its log: turn that off for the run, or protect the log like the passwords.
+   Postgres receives each login's SCRAM-SHA-256 verifier, never the password, so a server with `log_statement` set to `ddl` or `all` writes only the verifiers to its log: protect that log, since a verifier still allows guessing the password offline.
 
 4. Give each process the URL with its own login, from your secret store:
 
@@ -78,6 +78,7 @@ The devices API reads no table but the migration history, which it checks at sta
 :::caution
 Give each process its own login from the table, never the owner's URL or another process's login.
 Kourou does not check what a login is allowed to do, so a process connected with more rights keeps them, and the separation between the processes is lost.
+A login able to act as the owner or another process through `SET ROLE` gets those rights too.
 :::
 
 ## Next steps

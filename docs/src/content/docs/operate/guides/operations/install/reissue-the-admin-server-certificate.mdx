@@ -9,7 +9,8 @@ import { Steps } from '@astrojs/starlight/components';
 
 You will replace the certificate the admin process serves, with no change for operators, since the new one chains to the same CA.
 
-The admin process logs a warning before its certificate expires, at start and then daily, see the [certificate lifetimes](/operate/reference/client/conventions/#profiles), and it reads a new certificate only when it restarts.
+The admin process logs a warning before its certificate expires, at start and then daily, see the [certificate lifetimes](/operate/reference/client/conventions/#profiles).
+It reads its certificates only at startup and has no CRL, so reissuing means a restart.
 
 ## Before you start
 
