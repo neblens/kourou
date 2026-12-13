@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 	"testing"
 
 	"go.opentelemetry.io/otel/log/noop"
+
+	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 )
 
 func TestAnUnusableConfigIsRefused(t *testing.T) {
@@ -26,6 +29,22 @@ func TestAnUnusableConfigIsRefused(t *testing.T) {
 				t.Fatalf("error = %v, want a refusal naming %s", err, c.want)
 			}
 		})
+	}
+}
+
+func TestAMissingBucketIsRefused(t *testing.T) {
+	ctx := context.Background()
+	cfg, err := s3test.Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Bucket = "kourou-missing-" + strings.ToLower(rand.Text())
+
+	_, err = Open(ctx, Config{Driver: "s3", S3: cfg})
+
+	want := `bucket "` + cfg.Bucket + `" does not exist: create it before starting the services API`
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
 	}
 }
 

@@ -3,7 +3,7 @@
 	"dockerComposeFile": "compose.yaml",
 	"service": "devcontainer",
 	"workspaceFolder": "/workspaces/kourou",
-	"postCreateCommand": "git config core.hooksPath .githooks",
+	"postCreateCommand": ".devcontainer/post-create.sh",
 	"forwardPorts": [3100, 3101, 3103],
 	"customizations": {
 		"vscode": {

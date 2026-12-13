@@ -95,9 +95,6 @@ func setup(ctx context.Context) (func() error, error) {
 		return nil, err
 	}
 	bucket := s3.New(bucketConfig)
-	if err := bucket.EnsureBucket(ctx); err != nil {
-		return nil, err
-	}
 	testDevices = devices.Config{
 		LinkPublicKeyFile:     filepath.Join(testKeys, "link-signing.pub"),
 		RateLimitIP:           "off",

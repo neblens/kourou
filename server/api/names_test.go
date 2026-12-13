@@ -84,6 +84,14 @@ func TestModelNamesSharingASlugCollideInOneOrganization(t *testing.T) {
 	}
 }
 
+func TestModelNamesDifferingByASeparatorBeingPresentDoNotCollide(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	registerModel(t, server, org.key, "MyModel")
+
+	registerModel(t, server, org.key, "My Model")
+}
+
 func TestAnotherOrganizationMayReuseAModelName(t *testing.T) {
 	server := newServer(t)
 	owner, other := newTenant(t), newTenant(t)

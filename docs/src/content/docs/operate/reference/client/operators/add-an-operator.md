@@ -47,6 +47,7 @@ Link it with: kouadm operators link alice
 ```
 
 With `--out`, the command it prints carries `--home` with the absolute path of `--out`, so it works from any folder.
+It carries `--home` too whenever the home was set with `--home` or the `KOUADM_HOME` variable.
 
 ## Output
 

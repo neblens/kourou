@@ -25,9 +25,9 @@ The `s3` driver suits any install, and the `fs` driver a small install on one ho
 
 <Steps>
 
-1. Create two sets of credentials for the bucket:
+1. Create the bucket, then two sets of credentials for it:
 
-   - one for the services API, with read and write access to its objects and multipart uploads, plus the right to create the bucket if it does not exist yet;
+   - one for the services API, with `s3:ListBucket` on the bucket, which its startup check needs (without it AWS answers 403 and the API does not start), and `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on its objects;
    - one for the devices API, with `s3:GetObject` only.
 
 2. Configure the services API:
@@ -84,7 +84,14 @@ The `s3` driver suits any install, and the `fs` driver a small install on one ho
 </TabItem>
 </Tabs>
 
-Start the services API first: it creates the bucket or the directory if it is missing, which the devices API never does.
+At startup, the services API checks that the bucket or the directory exists and that it can use it, and stops otherwise with one of these messages:
+
+- `bucket "<name>" does not exist: create it before starting the services API`
+- `check bucket "<name>": check the credentials and that they grant s3:ListBucket on it: <cause>`
+- `storage directory "<path>" does not exist: create it before starting the services API`, which also covers a path that is a file
+- `storage directory "<path>" is not writable: <cause>`
+
+The services API creates what it stores inside the bucket or the directory, and the devices API never creates anything.
 Then start the devices API and the admin process, and check that your operator profile reaches the admin process:
 
 ```sh

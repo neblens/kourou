@@ -23,7 +23,7 @@ Four database users carry the [schema split](../architecture/database.md) throug
 
 - `admin migrate up` creates or updates each login whose password it is given, after the migrations, so an install never runs hand-written SQL, and leaves a login alone when its password is unset.
 - Kourou recommends the four users but does not check them: a login able to act as the owner or as another process, through `SET ROLE`, gets those rights too.
-- The role names are cluster-wide, so an install either has its own Postgres cluster or revokes `CONNECT` on its database from `PUBLIC`.
+- The role names are cluster-wide, and a second install's `admin migrate up` would reset the first one's passwords, so an install needs its own Postgres cluster.
 - The three processes upgrade together, with downtime, since each refuses to start while the migration history is incomplete or newer than its binary, see [database](../architecture/database.md#migrations).
 
 ## Keys and certificates
@@ -31,5 +31,8 @@ Four database users carry the [schema split](../architecture/database.md) throug
 - Link keys from elsewhere must be PKCS#8 PEM for the private key and PKIX PEM for the public one, and an ML-DSA admin key from elsewhere must be PKCS#8 seed-only, generated with `-provparam ml-dsa.output_formats=seed-only`.
 - Every certificate `kouadm certs` issues carries a seed-only ML-DSA-65 key in a file of mode 0600, valid ten years for the CA and one year by default for the server and an operator, who renews with `kouadm operators renew`.
 - The server certificate has no renewal command and no hot reload: move the old files away, run `kouadm certs server` again and restart the admin process, which logs a warning from 30 days before it expires.
-- The admin process reads its certificates at startup only and has no CRL, so revoking one means changing the `ADMIN_CLIENT_CA` bundle and restarting.
-- The devices process never creates the bucket or the directory, so wrong devices credentials show only on the first download, as a logged server error.
+- The admin process reads its certificates at startup only and has no CRL, but a CA signature is necessary, not sufficient: on every request it checks that the certificate's operator is registered and not revoked, so revoking an operator needs no change to `ADMIN_CLIENT_CA` and no restart, see [security](../architecture/security.md).
+## Storage
+
+- The operator creates the bucket or the directory, since the services API never does: at startup it checks that the bucket exists and that its credentials can use it (`s3:ListBucket`), or that the directory exists and is writable, and stops otherwise, while it still creates what it stores inside. `kouadm compose init` already creates `storage/`.
+- The devices process never creates or checks the bucket or the directory, so wrong devices credentials show only on the first download, as a logged server error.

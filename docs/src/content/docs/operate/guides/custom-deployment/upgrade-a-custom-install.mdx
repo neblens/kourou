@@ -46,7 +46,7 @@ A Compose install from `kouadm compose init` upgrades with one command instead, 
 
 </Steps>
 
-After upgrading from a release that predates operator registration, register each existing operator once: the admin process answers `401` to every certificate until you do.
+After upgrading from a release that predates operator registration, register each existing operator once: the admin process answers `401` to every certificate until you do, and `kouadm` prints `Unauthorized`.
 For each operator, run this on the machine holding their profile, or after copying their `client.pem` into a profile folder of that name:
 
 ```sh
@@ -55,11 +55,13 @@ kouadm operators link <name> --output sql --ca <ca.pem> | psql "$MIGRATE_DATABAS
 
 `<name>` is the operator's profile name, and `<ca.pem>` the admin CA certificate.
 
-A profile whose name breaks the [operator name rule](/operate/reference/client/conventions/#operator-names), such as `ops@corp`, cannot be registered: issue a new profile under a valid name with `kouadm operators add ... --new-key --no-link`, which needs the CA key, and register that one instead.
+A profile whose name breaks the [operator name rule](/operate/reference/client/conventions/#operator-names), such as `ops@corp`, cannot be registered: issue a new profile under a valid name with `kouadm operators add ... --new-key --no-link --url <admin_url>`, which needs the CA key, and register that one instead.
+`<admin_url>` is the admin process's URL.
 
 A process started before the migrations ran refuses to start and tells you to run `admin migrate up`, the admin image's `migrate up`.
 
 ## Next steps
 
+- [Roll back the migrations](/operate/guides/custom-deployment/roll-back-the-migrations/) to recover a failed upgrade.
 - [Get the Kourou images](/operate/guides/custom-deployment/get-the-images/#tags) explains how release tags move.
 - [Configuration](/operate/guides/custom-deployment/configuration/) lists every variable the processes read.

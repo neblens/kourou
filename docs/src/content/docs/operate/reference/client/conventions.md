@@ -30,7 +30,7 @@ A profile is a folder of `$KOUADM_HOME` holding the admin process's URL and an o
 
 An operator's name is its certificate's common name and its profile's folder name.
 It holds 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`, and is never `.`, `..` or `_default`.
-The admin process serves only the certificates registered under such a name and not revoked, and answers `401` with an empty body to any other, so a command fails with a `401` status when its profile is unregistered or revoked.
+The admin process serves only the certificates registered under such a name and not revoked, and answers `401` with an empty body to any other, so a command fails with `Unauthorized`, a `401` status, when its profile is unregistered or revoked.
 
 ## Go library
 
@@ -59,8 +59,10 @@ The Go admin library covers the commands that call the admin API, and [Set up a 
 A failed command prints one sentence to standard error and exits with status `1`.
 The Go library returns the same sentence in an `*admin.Error`, with the HTTP status in `Status` and the sentence in `Message`.
 
-| Message                  | When                                                                      |
-| ------------------------ | ------------------------------------------------------------------------- |
-| `organization not found` | No organization has the ID given.                                         |
-| `invalid request: ...`   | An argument breaks a rule the admin API checks, which the sentence names. |
-| `profile "<name>": ...`  | The profile named, or the default one, is missing from the home.          |     | `... already exists, refusing to overwrite it` | An offline command would overwrite a file or a profile. |
+| Message                                        | When                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------- |
+| `organization not found`                       | No organization has the ID given.                                         |
+| `invalid request: ...`                         | An argument breaks a rule the admin API checks, which the sentence names. |
+| `profile "<name>": ...`                        | The profile named, or the default one, is missing from the home.          |
+| `... already exists, refusing to overwrite it` | An offline command would overwrite a file or a profile.                   |
+| `Unauthorized`                                 | The profile's certificate is unregistered or revoked, a `401`.            |

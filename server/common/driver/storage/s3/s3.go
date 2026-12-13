@@ -29,12 +29,11 @@ type Config struct {
 
 type Bucket struct {
 	name   string
-	region string
 	client *awss3.Client
 }
 
 func New(cfg Config) *Bucket {
-	return &Bucket{name: cfg.Bucket, region: cmp.Or(cfg.Region, defaultRegion), client: NewClient(cfg)}
+	return &Bucket{name: cfg.Bucket, client: NewClient(cfg)}
 }
 
 func NewClient(cfg Config) *awss3.Client {
@@ -51,28 +50,15 @@ func NewClient(cfg Config) *awss3.Client {
 	return awss3.New(options)
 }
 
-func (b *Bucket) EnsureBucket(ctx context.Context) error {
+func (b *Bucket) CheckBucket(ctx context.Context) error {
 	_, err := b.client.HeadBucket(ctx, &awss3.HeadBucketInput{Bucket: aws.String(b.name)})
 	if _, ok := errors.AsType[*types.NotFound](err); ok {
-		input := &awss3.CreateBucketInput{Bucket: aws.String(b.name)}
-		if b.region != defaultRegion {
-			input.CreateBucketConfiguration = &types.CreateBucketConfiguration{LocationConstraint: types.BucketLocationConstraint(b.region)}
-		}
-		_, err = b.client.CreateBucket(ctx, input)
-		if alreadyCreated(err) {
-			err = nil
-		}
+		return fmt.Errorf("bucket %q does not exist: create it before starting the services API", b.name)
 	}
 	if err != nil {
-		return fmt.Errorf("ensure bucket %s: %w", b.name, err)
+		return fmt.Errorf("check bucket %q: check the credentials and that they grant s3:ListBucket on it: %w", b.name, err)
 	}
 	return nil
-}
-
-func alreadyCreated(err error) bool {
-	_, owned := errors.AsType[*types.BucketAlreadyOwnedByYou](err)
-	_, exists := errors.AsType[*types.BucketAlreadyExists](err)
-	return owned || exists
 }
 
 func (b *Bucket) CreateUpload(ctx context.Context, key string) (string, error) {

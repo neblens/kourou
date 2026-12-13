@@ -46,7 +46,7 @@ The three processes upgrade together, never one at a time, since each refuses to
 
    `down` keeps the database and the storage folder, and removes the `kourou` network so `up` creates it again with the new release's subnet, then applies the new migrations before it starts the three processes. Start the proxy again afterwards, with a fixed `ipv4_address`, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose).
 
-3. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do:
+3. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do, and `kouadm` prints `Unauthorized`:
 
    ```sh
    kouadm operators link <name>
@@ -54,11 +54,12 @@ The three processes upgrade together, never one at a time, since each refuses to
 
    `<name>` is the operator's profile name, and the command runs in the install's folder, on a machine holding that profile's `client.pem`.
 
-   A profile whose name breaks the [operator name rule](/operate/reference/client/conventions/#operator-names), such as `ops@corp`, cannot be registered: issue a new profile under a valid name with `kouadm operators add ... --new-key --no-link`, which needs the CA key, and register that one instead.
+   A profile whose name breaks the [operator name rule](/operate/reference/client/conventions/#operator-names), such as `ops@corp`, cannot be registered: issue a new profile under a valid name with `kouadm operators add ... --new-key --no-link --url <admin_url>`, which needs the CA key, and register that one instead.
 
 </Steps>
 
 ## Next steps
 
+- [Roll back the migrations](/operate/guides/custom-deployment/roll-back-the-migrations/) to recover a failed upgrade.
 - [Get the Kourou images](/operate/guides/custom-deployment/get-the-images/#tags) explains how release tags move.
 - [Monitor an install](/operate/guides/operations/install/monitor-an-install/) to check it runs.

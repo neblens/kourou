@@ -20,7 +20,7 @@ var (
 	ErrChunkInProgress  = errors.New("another chunk of this build is in progress")
 	ErrUploadGone       = errors.New("storage upload gone")
 	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
-	ErrModelNameTaken   = errors.New("a model with this name, ignoring case, spaces, '_' and '-', already exists")
+	ErrModelNameTaken   = errors.New("a model with this name already exists, ignoring case, spaces, '_' and '-' at either end, and counting each run of them inside as one separator")
 	ErrVersionNameTaken = errors.New("a version with this name, ignoring case, already exists in this model")
 	ErrInvalidLifetime  = errors.New("invalid lifetime")
 	ErrStorageLimit     = errors.New("not enough storage")

@@ -39,7 +39,7 @@ Next:
   kouadm --profile admin organizations list
 ```
 
-When a home was set with `--home`, the last two lines carry `--home <absolute path>`.
+When a home was set with `--home` or the `KOUADM_HOME` variable, the last two lines carry `--home <absolute path>`.
 
 ## Output
 

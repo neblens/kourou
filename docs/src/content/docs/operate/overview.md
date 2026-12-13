@@ -7,7 +7,8 @@ Kourou stores trained models and serves the builds embedded devices run.
 The teams calling it get a service account key from you, and you manage organizations, their limits and their service accounts with the `kouadm` CLI.
 
 :::caution
-Kourou is in alpha and still in development: while in alpha, a release can make breaking changes to the images, the configuration, the admin API and `kouadm`, so pin the release tag you deploy.
+`v0.1.0-rc.N` is a release candidate for 0.1.0: a later candidate can still change the images, the configuration, the admin API and `kouadm` if a defect requires it, and its release notes list each change, so pin the tag you deploy.
+Nothing is promised to stay compatible beyond the 0.1 series.
 :::
 
 ## What you deploy
@@ -55,8 +56,6 @@ The files stay in your own bucket or directory, which no caller ever reaches dir
 
 - There is no Helm chart for Kubernetes yet: today, [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) covers a single host.
 - Kourou does not convert models into builds: export and model checks are planned, and need isolated runners that open uploaded files away from the API and its credentials.
-
-Planned work and its discussion live in the [GitHub issues](https://github.com/neblens/kourou/issues).
 
 ## Next steps
 

@@ -34,22 +34,22 @@ type Dir struct {
 	logger log.Logger
 }
 
-func Open(ctx context.Context, logs log.LoggerProvider, dir string) (*Dir, error) {
+func Open(_ context.Context, logs log.LoggerProvider, dir string) (*Dir, error) {
 	if dir == "" {
 		return nil, errors.New("storage directory is empty")
 	}
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
-		return nil, fmt.Errorf("create storage directory: %w", err)
+	if info, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) || (err == nil && !info.IsDir()) {
+		return nil, fmt.Errorf("storage directory %q does not exist: create it before starting the services API", dir)
 	}
 	d, err := OpenReadOnly(logs, dir)
 	if err != nil {
 		return nil, err
 	}
 	if err := d.root.RemoveAll(trashDir); err != nil {
-		telemetry.Warn(ctx, d.logger, "empty storage trash", telemetry.ErrorAttr(err))
+		return nil, fmt.Errorf("storage directory %q is not writable: %w", dir, err)
 	}
-	if err := d.root.MkdirAll(trashDir, dirPerm); err != nil {
-		return nil, fmt.Errorf("create storage trash: %w", err)
+	if err := d.root.Mkdir(trashDir, dirPerm); err != nil {
+		return nil, fmt.Errorf("storage directory %q is not writable: %w", dir, err)
 	}
 	return d, nil
 }
