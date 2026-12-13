@@ -119,6 +119,7 @@ If a proxy ran in front of the install, start it again, see [Run Kourou behind a
 - Every link issued before the backup that has not expired.
 - Webhook deliveries still queued when you backed up are sent again, under the same event ID, which receivers already use to drop duplicates.
 - Everything done after the backup is lost: uploads, deletions, new service accounts and usage.
+- A backup taken while the services API runs can restore a build whose file Kourou has since deleted from the storage, which then downloads as `404`.
 
 ## Next steps
 

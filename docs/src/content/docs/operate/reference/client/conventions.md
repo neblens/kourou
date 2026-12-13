@@ -66,3 +66,6 @@ The Go library returns the same sentence in an `*admin.Error`, with the HTTP sta
 | `profile "<name>": ...`                        | The profile named, or the default one, is missing from the home.          |
 | `... already exists, refusing to overwrite it` | An offline command would overwrite a file or a profile.                   |
 | `Unauthorized`                                 | The profile's certificate is unregistered or revoked, a `401`.            |
+
+A missing or refused certificate, key exchange or TLS version fails the handshake, with no HTTP status, while an unregistered or revoked certificate answers `401` with an empty body.
+A client certificate over its budget answers `429` with `Retry-After`, each certificate having its own budget per tier.

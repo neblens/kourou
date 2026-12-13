@@ -8,6 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Subscribes an `https` URL to a [build stored event](/use/reference/api/subscriptions/build-stored-event/), sent each time a build is stored in your organization, and returns the secret that signs every delivery.
+Any service account of your organization can create, list and delete its subscriptions.
 
 ```http
 POST /v1/subscriptions

@@ -16,13 +16,7 @@ Finally, delivery is fragile. Devices fetch large files over slow, unstable link
 
 ## Who calls Kourou
 
-Kourou has no user interface. Its clients are software: a fleet management platform, a training pipeline, a site relay that caches builds for a factory. Each one calls the API with a service account that the company registers for it.
-
-The people behind those clients are ML and MLOps engineers, who reach Kourou through the `kourou` CLI, the Go SDK or plain HTTP.
-
-Devices never hold a key. They only download builds, over short-lived signed links that a trusted client hands them.
-
-Operators run the install. They create organizations, set their storage and monthly download limits, read their usage and register service accounts through the admin API, usually with the `kouadm` CLI.
+Kourou has no user interface. Its clients are software: a fleet management platform, a training pipeline, a site relay that caches builds for a factory. The people behind them are ML and MLOps engineers. Devices and operators are described in the [developer overview](https://kourou.neblens.com/use/overview/) and the [operator overview](https://kourou.neblens.com/operate/overview/).
 
 ## Scope
 
@@ -31,7 +25,7 @@ Operators run the install. They create organizations, set their storage and mont
 - **Notifications**: webhooks when a build is stored.
 - **Access**: organizations, their usage and limits.
 
-Today a build is a file the team uploads: Kourou stores it, checks its SHA-256 and serves it, but never opens it. See [concepts.md](concepts.md) for the vocabulary.
+Today a build is a file the team uploads, which Kourou never opens, see [hostile uploads](https://kourou.neblens.com/operate/security/hostile-uploads/). [concepts.md](concepts.md) defines the vocabulary.
 
 Kourou is released under the MIT license as a single public edition. A hosted offering, if one exists, is a separate application calling the admin API, never extra code in this repository: a need it has lands here as a generic admin feature an operator could use too.
 

@@ -7,7 +7,7 @@ This page explains how the repository's Go code is organized: what each module i
 The repository is a Go workspace, and `go.work` lists its modules. They are split so that client code can be imported by other projects without pulling in any server code.
 
 - **`core`**: the domain types and rules every other module shares, plus the policies a server and a client must apply alike: the admin TLS policy, and the rule a devices URL follows, which the API checks at startup and `kouadm compose init` before writing it.
-- **`client`**: the two Go libraries a client program imports, the API SDK and the admin library, see [clients.md](../reference/clients.md).
+- **`client`**: the two Go libraries a client program imports, the API SDK and the admin library, see [set up a client](https://kourou.neblens.com/use/guides/set-up-a-client/).
 - **`cli`**: the `kourou` and `kouadm` command-line tools, built on the `client` libraries.
 - **`server/api`**: the API service.
 - **`server/devices`**: the devices process, which serves downloads through signed links.
@@ -45,7 +45,7 @@ These rules are not visible from any one file, but every change is expected to k
 
 | You are adding...              | Put it in                                                                                         |
 | ------------------------------ | ------------------------------------------------------------------------------------------------- |
-| A business rule or domain type | `core`, in the package of its concept, and in [concepts.md](../product/concepts.md)               |
+| A business rule or domain type | `core`, in the package of its concept                                                             |
 | An API route                   | `server/api`, or `server/devices` for a route a link opens                                        |
 | An admin route                 | `server/admin`, with its method in the admin library and its command in `kouadm`                  |
 | A query or a migration         | the Postgres driver in `server/common`, see [database.md](../architecture/database.md#migrations) |
@@ -67,9 +67,9 @@ Run `make test` for everything, or `go test ./<package>/...` for one package.
 
 ## Releasing
 
-A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [deployment](../operations/deployment.md#releases)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`.
+A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [get the images](https://kourou.neblens.com/operate/guides/custom-deployment/get-the-images/)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`.
 
-To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release, see [images](../operations/deployment.md#releases).
+To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release.
 
 Once, after the first release, set each of the three GHCR packages to Public in its package settings, since a new package is private and operators could not pull it.
 

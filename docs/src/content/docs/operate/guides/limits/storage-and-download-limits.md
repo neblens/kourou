@@ -31,8 +31,9 @@ The storage limit caps what an organization's builds occupy, and also counts the
 
 - Storage is checked when an upload starts, against the size the client declares.
 - An organization's used storage counts its builds, plus the declared size of each unfinished upload that has not expired.
-- An expired upload counts the bytes it received until Kourou sweeps it.
+- An expired upload counts the bytes it received until Kourou sweeps it, which frees its space at once and deletes its parts.
 - An upload that would push the organization past its storage limit is refused with `413`.
+- A model's used storage counts its own builds and unfinished uploads the same way.
 - Canceling an upload, and deleting a build, a version or a model, frees its space at once.
 
 ## Tag storage limits
@@ -48,14 +49,17 @@ Tag storage limits split an organization's storage between its projects, teams o
 
 The monthly download limit protects the install's bandwidth, so it counts bytes actually sent rather than files.
 
-- Downloaded bytes are counted per UTC calendar month, and a new month starts from 0.
-- Every byte of a build sent counts, whether the download is whole or a `Range` resume.
+- Downloaded bytes are counted per UTC calendar month, each in the month it is sent, and a new month starts from 0.
+- Every byte of a build sent counts, whether the download is whole (`200`) or a `Range` resume (`206`), and whether it uses a key or a signed link.
 - `HEAD` requests and error answers count nothing.
+- A `HEAD`, and a `GET` answered `304`, `412` or `416`, are never refused, since only a response that would send bytes is checked.
 - A connection cut mid-file counts the bytes Kourou sent, which can exceed what the device received.
 - A new download, a `Range` resume included, is refused with `429` once the month's total reaches the limit, with `Retry-After` set to the seconds until the next UTC month.
 - A download already running finishes even past the limit, so the month's total can exceed it slightly.
 - A limit of `0` refuses every download.
-- Totals are saved every few seconds, so the usage you read lags slightly behind.
+- Totals are saved every few seconds, so the usage you read lags slightly behind, and a crash loses at most that delay's worth of bytes.
+- Several devices API replicas add to one total, and the check counts the bytes not yet saved, so only downloads started at the same instant, or on another replica within that delay, can overshoot the limit.
+- A save that fails after it may have reached the database drops its bytes and logs them as possibly lost, so a total can undercount but never counts a byte twice.
 
 ## Next steps
 

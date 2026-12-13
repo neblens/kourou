@@ -25,6 +25,7 @@ kouadm operators renew --cert <file>
 | `--days`         | no       | With `<ca_dir>`, how many days the certificate lasts, 365 by default, at least 1 and ending by the CA's expiry.                                  |
 
 Use the current profile, or pick one with `--profile`.
+The admin process swaps the certificate atomically, so the name never has zero or two working certificates.
 The command writes `client.pem.next` and `client.key.next` before calling the admin API, and renames them over `client.pem` and `client.key` once it answers.
 
 ## Example

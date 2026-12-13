@@ -42,6 +42,8 @@ The API signs every upload and download link with the private key, and the devic
 
 </Steps>
 
+A pair made elsewhere must be ML-DSA-44 in PEM, the private key as PKCS#8 and the public key as PKIX: the processes refuse any other key type at startup.
+
 :::caution
 Replacing the key pair voids every open link at once, so devices holding a link must ask for a new one.
 :::
@@ -80,6 +82,9 @@ The admin process accepts only post-quantum mutual TLS, so both the server and e
 3. Configure the admin process with `ADMIN_TLS_CERT` set to `admin-server.pem`, `ADMIN_TLS_KEY` to `admin-server.key`, and `ADMIN_CLIENT_CA` to `ca.pem`.
 
 </Steps>
+
+Every certificate `kouadm certs` issues carries a seed-only ML-DSA-65 key.
+An ML-DSA admin key made elsewhere must be PKCS#8 seed-only, generated with `openssl ... -provparam ml-dsa.output_formats=seed-only`.
 
 The [client conventions](/operate/reference/client/conventions/#profiles) give how long each certificate lasts.
 

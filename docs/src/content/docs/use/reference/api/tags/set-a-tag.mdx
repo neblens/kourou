@@ -20,7 +20,7 @@ PUT /v1/models/<model_id>/tags/<key>
 | ---------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `model_id` | path   | yes      | The model's ID.                                                                                                                                 |
 | `key`      | path   | yes      | 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit, such as `project`.                                        |
-| `value`    | string | yes      | 1 to 255 characters other than `.` or `..`, with no control character, bidi control, zero-width space or surrounding space, such as `acme`.    |
+| `value`    | string | yes      | 1 to 255 characters of valid UTF-8, other than `.` or `..`, with no control character, bidi control, zero-width space or surrounding space, such as `acme`.    |
 
 ## Example
 

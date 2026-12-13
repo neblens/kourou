@@ -157,7 +157,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
 
    `UploadBuild` computes the SHA-256 when `NewBuild.SHA256` is empty, and sends the file in chunks, retrying from the last byte Kourou received.
    The chunks are 64 MiB: set `ChunkSize` in `kourou.Config` to `32 << 20`, `64 << 20`, `128 << 20` or `256 << 20` bytes to change that, and any other value makes `kourou.New` fail.
-   The SDK waits out a `409` that says another chunk of the build is in progress, and a `429`, by their `Retry-After`.
+   The SDK waits out a `429`, and a `409` saying another chunk of the build is in progress, by their `Retry-After`, the `409` as often as needed without spending its no-progress attempts.
 
    </TabItem>
    <TabItem label="curl">

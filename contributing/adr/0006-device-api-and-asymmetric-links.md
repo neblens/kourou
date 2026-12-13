@@ -25,7 +25,7 @@ Accepted.
 ## Consequences
 
 - A compromised devices process can read the files whose links it holds, and nothing else: it cannot write storage, mint a link or read a table.
-- Operators run a third process, generate a key pair with `kouadm certs link-keys`, and expose only the devices port to the public network, see [deployment.md](../operations/deployment.md).
+- Operators run a third process, generate a key pair with `kouadm certs link-keys`, and expose only the devices port to the public network, see [requirements](https://kourou.neblens.com/operate/guides/custom-deployment/requirements/#network).
 - Rotating the pair voids every open link.
 - Withdrawing a service account voids the links it minted, since each request checks the account.
 - The services API and the devices process each own a surface under `/v1`, behind a proxy that maps one prefix to each.

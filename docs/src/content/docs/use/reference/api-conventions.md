@@ -20,6 +20,8 @@ Authorization: Bearer kou_<your key>
 - Send and expect JSON, except when you upload a chunk or download a file, which carry the raw bytes.
 - Sizes are in bytes, and a limit of `-1` means no limit.
 - A signed link carries its own proof, so you send it without a key, and a device never needs one.
+- A path or method matching no route answers `404`.
+- A JSON request body has a one-minute read deadline, so a client that announces a body and never sends it is disconnected, while a chunk follows the deadlines of [send a chunk](/use/reference/api/builds/send-a-chunk/).
 
 ## Reading a list
 
@@ -36,6 +38,8 @@ The model and version lists answer one page at a time, as an object:
 - A `limit` of `0`, a negative one or one that is not a whole number answers `400`, as does an `after` that is not a lowercase ID.
 - An `after` from another organization or of a deleted item is not refused: it continues your own list and reveals nothing.
 - Models come in creation order and versions newest first, in every page.
+- Subscriptions and tag storage answer every row at once, without pages.
+- A list sorted by ID follows the UUIDv7 ID the API stamps from its own clock, so items created within the clock skew of two API replicas may list in a different order than they were created.
 - The kourou CLI and the Go SDK follow `next` themselves, so `kourou models list` and `client.Models` return every item.
 
 ## Reading an error
