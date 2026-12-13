@@ -132,6 +132,18 @@ h1#_top {
 	translate: 0 -0.5px;
 }
 
+@media (min-width: 50rem) {
+	.header {
+		--sl-content-inline-start: var(--sl-sidebar-width);
+		--sl-content-width: 45rem;
+		--__sidebar-pad: calc(2 * var(--sl-nav-pad-x));
+		--__toc-width: initial;
+	}
+	.header button[data-open-modal] {
+		max-width: var(--sl-content-width);
+	}
+}
+
 .sl-markdown-content a:hover:not(:where(.not-content *)) {
 	color: var(--kourou-link-hover);
 }

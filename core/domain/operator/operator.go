@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,6 +23,8 @@ var (
 	ErrSelfRevoke         = errors.New("an operator cannot revoke the certificate it calls with")
 	ErrUnauthenticated    = errors.New("the calling certificate is no longer an active operator")
 	ErrUnknownAfter       = errors.New("after is no registered operator's fingerprint")
+	ErrNotSelf            = errors.New("an operator renews only its own certificate")
+	ErrNameMismatch       = fmt.Errorf("%w: its common name is not the renewed operator's", ErrInvalidCertificate)
 )
 
 type Operator struct {
@@ -36,6 +39,7 @@ type Repository interface {
 	List(ctx context.Context, after string, limit int) ([]Operator, error)
 	Revoke(ctx context.Context, name, callerFingerprint string) error
 	Active(ctx context.Context, fingerprint string) (bool, error)
+	Renew(ctx context.Context, name, callerFingerprint, newFingerprint string) (Operator, error)
 }
 
 func ValidName(name string) error {
@@ -50,4 +54,15 @@ func Revoke(ctx context.Context, repo Repository, name, callerFingerprint string
 		return ErrNotFound
 	}
 	return repo.Revoke(ctx, name, callerFingerprint)
+}
+
+func Renew(ctx context.Context, repo Repository, name, callerFingerprint string, certPEM []byte, pool *x509.CertPool, now time.Time) (Operator, error) {
+	commonName, fingerprint, err := CheckCertificate(certPEM, pool, now)
+	if err != nil {
+		return Operator{}, err
+	}
+	if commonName != name {
+		return Operator{}, ErrNameMismatch
+	}
+	return repo.Renew(ctx, name, callerFingerprint, fingerprint)
 }

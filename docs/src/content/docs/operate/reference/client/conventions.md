@@ -21,7 +21,10 @@ A profile is a folder of `$KOUADM_HOME` holding the admin process's URL and an o
 - The `organizations`, `service-accounts`, `limits` and `operators` commands need a profile, except `operators link`, and the `profiles`, `certs` and `compose` commands work offline, except that `operators add` registers the new operator unless you pass `--no-link`.
 - Without `--profile`, a command uses the profile [pick the default profile](/operate/reference/client/profiles/pick-the-default-profile/) names.
 - A profile, a key or a certificate is never overwritten.
-- Certificates are valid for 3650 days, and cannot be renewed yet.
+- An operator's certificate and the admin server certificate are valid for 365 days by default, set with `--days`, and the CA for 3650 days.
+- A command prints `warning: ...` to standard error when its profile's certificate, or the admin server's, expires within 30 days, by your machine's clock.
+- A command refuses to connect with an expired profile certificate, and names its expiry date.
+- [Renew an operator's certificate](/operate/reference/client/operators/renew-an-operator/) before it expires.
 
 ## Operator names
 

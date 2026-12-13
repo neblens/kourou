@@ -232,7 +232,7 @@ func startAdmin(t *testing.T) string {
 		}
 	})
 	home := t.TempDir()
-	if err := kouadm.Run(t.Context(), []string{"operators", "add", caDir, "operator", "--url", "https://" + strings.Replace(addr, "127.0.0.1", "localhost", 1), "--no-link"}, home, io.Discard, io.Discard); err != nil {
+	if err := kouadm.Run(t.Context(), []string{"operators", "add", "--new-key", caDir, "operator", "--url", "https://" + strings.Replace(addr, "127.0.0.1", "localhost", 1), "--no-link"}, home, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	certificate, err := os.ReadFile(filepath.Join(home, "operator", "client.pem"))

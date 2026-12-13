@@ -29,6 +29,7 @@ Four database users carry the [schema split](../architecture/database.md) throug
 ## Keys and certificates
 
 - Link keys from elsewhere must be PKCS#8 PEM for the private key and PKIX PEM for the public one, and an ML-DSA admin key from elsewhere must be PKCS#8 seed-only, generated with `-provparam ml-dsa.output_formats=seed-only`.
-- Every certificate `kouadm certs` issues is valid 3650 days, with a seed-only ML-DSA-65 key in a file of mode 0600, and renewal is not built yet.
+- Every certificate `kouadm certs` issues carries a seed-only ML-DSA-65 key in a file of mode 0600, valid ten years for the CA and one year by default for the server and an operator, who renews with `kouadm operators renew`.
+- The server certificate has no renewal command and no hot reload: move the old files away, run `kouadm certs server` again and restart the admin process, which logs a warning from 30 days before it expires.
 - The admin process reads its certificates at startup only and has no CRL, so revoking one means changing the `ADMIN_CLIENT_CA` bundle and restarting.
 - The devices process never creates the bucket or the directory, so wrong devices credentials show only on the first download, as a logged server error.

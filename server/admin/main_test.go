@@ -125,7 +125,7 @@ func issue(t *testing.T, parent *issued, key crypto.Signer, template *x509.Certi
 	template.SerialNumber = big.NewInt(time.Now().UnixNano())
 	if template.NotAfter.IsZero() {
 		template.NotBefore = time.Now().Add(-time.Minute)
-		template.NotAfter = time.Now().Add(time.Hour)
+		template.NotAfter = time.Now().AddDate(0, 0, 90)
 	}
 	parentCert, parentKey := template, key
 	if parent != nil {
@@ -162,14 +162,18 @@ func (i issued) issueIntermediate(t *testing.T, key crypto.Signer) issued {
 	})
 }
 
-func (i issued) issueServer(t *testing.T, key crypto.Signer) issued {
-	t.Helper()
-	return issue(t, &i, key, &x509.Certificate{
+func serverTemplate() *x509.Certificate {
+	return &x509.Certificate{
 		Subject:     pkix.Name{CommonName: "kourou admin"},
 		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	})
+	}
+}
+
+func (i issued) issueServer(t *testing.T, key crypto.Signer) issued {
+	t.Helper()
+	return issue(t, &i, key, serverTemplate())
 }
 
 func (i issued) issueClient(t *testing.T, key crypto.Signer) issued {
@@ -177,13 +181,17 @@ func (i issued) issueClient(t *testing.T, key crypto.Signer) issued {
 	return i.issueClientNamed(t, key, "op-"+strings.ToLower(rand.Text()))
 }
 
-func (i issued) issueClientNamed(t *testing.T, key crypto.Signer, name string) issued {
-	t.Helper()
-	return issue(t, &i, key, &x509.Certificate{
+func clientTemplate(name string) *x509.Certificate {
+	return &x509.Certificate{
 		Subject:     pkix.Name{CommonName: name},
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-	})
+	}
+}
+
+func (i issued) issueClientNamed(t *testing.T, key crypto.Signer, name string) issued {
+	t.Helper()
+	return issue(t, &i, key, clientTemplate(name))
 }
 
 func writeFile(t *testing.T, dir, name string, blocks ...*pem.Block) string {
@@ -232,6 +240,16 @@ func newPKI(t *testing.T) pki {
 	p := pki{ca: ca, client: ca.issueClient(t, mldsaKey(t)), cfg: cfg}
 	p.register(t, p.client)
 	return p
+}
+
+func (p *pki) serveCertificateExpiring(t *testing.T, notAfter time.Time) {
+	t.Helper()
+	template := serverTemplate()
+	template.NotBefore, template.NotAfter = time.Now().Add(-time.Hour), notAfter
+	server := issue(t, &p.ca, mldsaKey(t), template)
+	dir := t.TempDir()
+	p.cfg.CertFile = writeFile(t, dir, "server.pem", certBlock(server))
+	p.cfg.KeyFile = writeFile(t, dir, "server.key", keyBlock(t, server))
 }
 
 func (p pki) register(t *testing.T, client issued) {

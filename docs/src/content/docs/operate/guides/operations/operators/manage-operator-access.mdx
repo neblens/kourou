@@ -19,32 +19,11 @@ A name is unique among active operators and reusable once its operator is revoke
 
 ## Add an operator
 
-<Steps>
+The new operator sends you a certificate request, and you sign and register it, so their private key never leaves their machine, see [Add an operator](/operate/guides/operations/operators/add-an-operator/).
 
-1. Issue the new operator's profile into a hand-over folder, rather than into your own profiles:
-
-   ```sh
-   kouadm operators add ./admin-ca bob --out ./handover
-   ```
-
-   - `bob` is the new operator's name, and the name of its profile.
-   - `./admin-ca` is the folder holding `ca.pem` and `ca.key`.
-
-   The command registers the new certificate through your current profile, then writes the profile into `./handover/bob`.
-
-2. Hand the `bob` folder to its operator over a channel you trust, then delete your copy, since `client.key` is their credential.
-
-3. The new operator reads the profile in place with `--home`, or copies the folder into their own `$KOUADM_HOME`, then makes it their default profile:
-
-   ```sh
-   kouadm --home ./handover profiles use bob
-   ```
-
-   `kouadm organizations list` now answers with every organization.
-
-</Steps>
-
-If the admin process is unreachable, add `--no-link` to the first step, then register the profile later with [`kouadm operators link`](/operate/reference/client/operators/link-an-operator/).
+`kouadm operators add --new-key` makes the key on the CA machine instead and writes a whole profile.
+Use it for your own profile, or with `--no-link` when the admin process is unreachable, then register the profile later with [`kouadm operators link`](/operate/reference/client/operators/link-an-operator/).
+A profile made for someone else holds their credential in `client.key`, so it must reach them over a channel you trust, and you delete your copy.
 
 ## List the operators
 
@@ -71,14 +50,14 @@ Registering needs the admin API, so with no working profile, register one operat
 - On a Compose install, run `kouadm operators link <name>` from the install's folder.
 - On a custom deployment, print the statement and run it as the database owner, as in [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#register-the-first-operator).
 
-The profile must exist in your `kouadm` home: issue it first with `kouadm operators add ... --no-link` if it does not.
+The profile must exist in your `kouadm` home: issue it first with `kouadm operators add ... --new-key --no-link` if it does not.
 
 Give it a new name, such as `alice2`, since the lost certificate still holds its old name, then revoke the old name from the new profile with `kouadm operators revoke alice`.
 
-Certificates last as long as the [client conventions](/operate/reference/client/conventions/#profiles) state, and renewal is not built yet.
-
 ## Next steps
 
+- [Add an operator](/operate/guides/operations/operators/add-an-operator/) from their certificate request.
+- [Renew your operator certificate](/operate/guides/operations/operators/renew-your-operator-certificate/) before it expires.
 - [Client conventions](/operate/reference/client/conventions/) explains what every command shares.
 - [Admin access](/operate/security/admin-access/) explains why the admin process accepts only post-quantum certificates.
 - [Revoke an operator](/operate/reference/client/operators/revoke-an-operator/) lists its errors.

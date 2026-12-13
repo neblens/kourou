@@ -42,9 +42,11 @@ func operatorsCommand(s *session) *cobra.Command {
 		}
 		return nil
 	}
-	return cmdline.Group("operators", "List, add, link and revoke the operators whose certificates the admin API accepts",
+	return cmdline.Group("operators", "List, add, request, renew, link and revoke the operators whose certificates the admin API accepts",
 		online(s, leaf(s, "list", "List every operator, revoked ones included", listOperators, cmdline.ExactArgs())),
 		addOperatorCommand(s),
+		requestCommand(s),
+		renewCommand(s),
 		link,
 		online(s, leaf(s, "revoke <name>", "Revoke an operator, refusing its certificate from then on", revokeOperator, cmdline.ExactArgs("name"))),
 	)

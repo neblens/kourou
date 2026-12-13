@@ -1,0 +1,59 @@
+---
+title: Renew your operator certificate
+description: Replace your operator certificate before it expires, keeping your profile and your name.
+sidebar:
+  order: 3
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will replace your operator certificate with a new one under the same name, and the admin process will refuse the old one from then on.
+
+`kouadm` warns on standard error before your certificate expires, and refuses to connect once it has, see the [certificate lifetimes](/operate/reference/client/conventions/#profiles).
+An operator certificate issued by an earlier release renews the same way: it stays valid until you renew it, and nothing is invalidated.
+
+## Before you start
+
+- A working profile, since renewing calls the admin process with your current certificate.
+- The admin CA folder, or someone holding it who can sign a request for you.
+
+## Renew with the CA folder at hand
+
+```sh
+kouadm operators renew ./admin-ca
+```
+
+The profile keeps its name and answers at once with the new certificate.
+
+## Renew through the CA holder
+
+<Steps>
+
+1. Write `client.key.next` into your profile and print its request, then send `renew.csr`, which holds no secret, to the CA holder:
+
+   ```sh
+   kouadm operators renew --request > renew.csr
+   ```
+
+2. The CA holder signs it and sends `client.pem` back:
+
+   ```sh
+   kouadm certs sign ./admin-ca renew.csr > client.pem
+   ```
+
+3. Swap the certificate in:
+
+   ```sh
+   kouadm operators renew --cert client.pem
+   ```
+
+   `kouadm organizations list` answers with the new certificate.
+
+</Steps>
+
+A failed run can leave `client.pem.next` or `client.key.next` in the profile, and its error says whether to rename them by hand or retry, see [renew an operator](/operate/reference/client/operators/renew-an-operator/).
+
+## Next steps
+
+- [Renew an operator](/operate/reference/client/operators/renew-an-operator/) lists its options and errors.
+- [Reissue the admin server certificate](/operate/guides/operations/install/reissue-the-admin-server-certificate/) before it expires too.

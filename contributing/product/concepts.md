@@ -42,6 +42,10 @@ An install starts with one `default` organization, so a single company needs no 
 - The old key keeps working for a grace of 0 to 7 days, 1 hour by default, and a grace of 0 refuses it at once, for a leaked key.
 - At most two keys work: rotating again during a grace refuses the oldest key at once.
 - A service account can be withdrawn at any time: its keys are refused from then on, it cannot be rotated, and what it created stays with the organization.
+- An operator's certificate lasts one year by default, and the operator renews it before then, keeping the same name.
+- Renewal is self-only: an operator renews only their own certificate, which stops working at once, so no other operator can swap it and a stolen one cannot outlive the renewal.
+- Renewal swaps the certificate atomically, so the name never has zero or two working certificates.
+- Kourou warns from 30 days before a certificate expires and refuses an expired one.
 - Organizations are never deleted.
 
 ## Models

@@ -29,7 +29,14 @@ const operateGuideGroups = [
 	["Custom deployment", "custom-deployment"],
 	["Organizations", "organizations"],
 	["Limits", "limits"],
-	["Operations", "operations"],
+	[
+		"Operations",
+		"operations",
+		[
+			["Operators", "operators"],
+			["Install", "install"],
+		],
+	],
 ];
 
 export default defineConfig({
@@ -139,11 +146,26 @@ export default defineConfig({
 						"operate/overview",
 						"operate/install-kouadm",
 						"operate/quickstart",
-						...operateGuideGroups.map(([label, directory]) => ({
+						...operateGuideGroups.map(([label, directory, subgroups]) => ({
 							label,
-							items: [
-								{ autogenerate: { directory: `operate/guides/${directory}` } },
-							],
+							items: subgroups
+								? subgroups.map(([subLabel, sub]) => ({
+										label: subLabel,
+										items: [
+											{
+												autogenerate: {
+													directory: `operate/guides/${directory}/${sub}`,
+												},
+											},
+										],
+									}))
+								: [
+										{
+											autogenerate: {
+												directory: `operate/guides/${directory}`,
+											},
+										},
+									],
 						})),
 						{
 							label: "Security",

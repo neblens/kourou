@@ -81,9 +81,10 @@ func newRoot(s *session) *cobra.Command {
 		cmdline.Group("profiles", "Pick the default profile",
 			leaf(s, "use <name>", "Make a profile the default", useProfile, cmdline.ExactArgs("name")),
 		),
-		cmdline.Group("certs", "Issue the admin CA, the admin server certificate and the link signing keys",
+		cmdline.Group("certs", "Issue the admin CA, the admin server certificate and the link signing keys, and sign operators' certificate requests",
 			leaf(s, "ca <dir>", "Issue a new CA into <dir> as ca.pem and ca.key", issueCA, cmdline.ExactArgs("dir")),
-			leaf(s, "server <ca_dir> <host>...", "Issue the admin server certificate for DNS names or IP addresses into <ca_dir> as admin-server.pem and admin-server.key", issueServer, cobra.MatchAll(cobra.MinimumNArgs(2), cmdline.NonEmpty("ca_dir", "host"))),
+			serverCommand(s),
+			signCommand(s),
 			leaf(s, "link-keys <dir>", "Generate the ML-DSA-44 key pair signing links into <dir> as link-signing.key, for the API, and link-signing.pub, for the devices process", issueLinkKeys, cmdline.ExactArgs("dir")),
 		),
 		operatorsCommand(s),
@@ -93,7 +94,7 @@ func newRoot(s *session) *cobra.Command {
 
 func online(s *session, group *cobra.Command) *cobra.Command {
 	return cmdline.Online(func() (err error) {
-		s.client, err = openProfile(s.home, s.profile)
+		s.client, err = openProfile(*s)
 		return err
 	}, group)
 }

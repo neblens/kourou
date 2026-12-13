@@ -17,6 +17,7 @@ type Config struct {
 	CertFile string
 	KeyFile  string
 	CAFile   string
+	Warn     func(string)
 }
 
 type Error = rest.Error
@@ -132,6 +133,12 @@ func (c *Client) Operators(ctx context.Context) ([]operator.Operator, error) {
 func (c *Client) RegisterOperator(ctx context.Context, certificatePEM []byte) (operator.Operator, error) {
 	var o operator.Operator
 	err := c.do(ctx, http.MethodPost, []string{"admin", "operators"}, map[string]string{"certificate": string(certificatePEM)}, &o)
+	return o, err
+}
+
+func (c *Client) RenewOperator(ctx context.Context, name string, certificatePEM []byte) (operator.Operator, error) {
+	var o operator.Operator
+	err := c.do(ctx, http.MethodPut, []string{"admin", "operators", name, "certificate"}, map[string]string{"certificate": string(certificatePEM)}, &o)
 	return o, err
 }
 
