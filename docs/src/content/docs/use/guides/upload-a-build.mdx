@@ -21,7 +21,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
 
 <Steps>
 
-1. Create the model, declaring every runtime and quantization it accepts.
+1. Create the model, declaring the runtimes and quantizations it accepts.
 
    <Tabs syncKey="client">
    <TabItem label="CLI">
@@ -66,7 +66,7 @@ A [build](/use/overview/#concepts) is one file for one version of a model, in on
    </TabItem>
    </Tabs>
 
-   The declaration never changes, so plan every build the model will need.
+   To accept another runtime or quantization later, [declare builds](/use/reference/api/models/declare-builds/) on the model: a declared build is never removed.
    Skip this step when the model exists.
 
 2. Create a version of the model.
