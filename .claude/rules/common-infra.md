@@ -2,7 +2,7 @@
 
 ## Deployment parity
 
-- The Helm chart is not built yet: until it lands, a runtime change lands in `.devcontainer/compose.yaml`, in the production compose file `cli/kouadm/cmd/compose.yaml` that `kouadm compose init` embeds, and in `contributing/reference/configuration.md`.
+- Until the Helm chart lands, a runtime change lands in `.devcontainer/compose.yaml`, in `cli/kouadm/cmd/compose.yaml`, which `kouadm compose init` embeds, and in `docs/src/content/docs/operate/guides/custom-deployment/configuration.md`.
 - `.devcontainer/compose.yaml` holds only development values, never a production secret.
 - A change to a service's runtime requirements (env var, volume, port, healthcheck, new service) lands in the same change in the Helm chart and in the compose file.
 - Declare secrets and host-specific values as Helm values and as `${VAR}` in compose, and pass a secret as a Kubernetes `Secret`.

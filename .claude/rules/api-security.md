@@ -18,7 +18,7 @@ The API is the trust boundary: every client uses a service account, and only the
 
 ## Admin API
 
-- Serve `/admin/` routes only from the admin process, to clients holding a trusted ML-DSA certificate over TLS 1.3 with an ML-KEM key exchange.
+- Keep the admin TLS policy in `core/pqtls`, and the rest of the admin connection as [security.md](../../contributing/architecture/security.md#the-admin-api) describes.
 - Return a new service account key once, at registration or rotation.
 
 ## Input validation
@@ -27,7 +27,7 @@ The API is the trust boundary: every client uses a service account, and only the
 - Validate request shape and organization and service account names in `api` and `admin`, and domain values (model and version names, checksums, IDs) in their domain package, before any database or storage call.
 - Cap every request body with `http.MaxBytesReader`, and every uploaded file at its own size cap.
 - Verify an upload's checksum before marking it stored, and refuse it on mismatch.
-- Treat every uploaded file as hostile: nothing in Kourou opens it.
+- Never open an uploaded file, see [hostile files](../../contributing/architecture/security.md#hostile-files).
 
 ## SQL
 
@@ -36,11 +36,7 @@ The API is the trust boundary: every client uses a service account, and only the
 
 ## Signed links
 
-- Sign upload and download links with ML-DSA-44 over the purpose, the organization, the service account, the resource IDs and the expiry, so one kind never opens the other.
-- Keep the private key in the API only: the devices process holds the public key and verifies, never signs.
-- Require canonical UUIDs before verifying, and answer every invalid link with the same `403`.
-- Refuse a link once its service account is withdrawn, checked on every request.
-- Check expiry when an upload or download starts, so a long transfer finishes.
+- Keep the enforcement [security.md](../../contributing/architecture/security.md#signed-links) describes and the rules `docs/src/content/docs/operate/security/signed-links.md` publishes, the private key in the API only and the public key in the devices process.
 
 ## Secrets and errors
 

@@ -50,7 +50,7 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 
 - At `S`, you take every step a `developer` would, under `developer.md`'s rules: implement, commit, the fix round and a failing gate.
 - Add `security-reviewer` at any size when the diff touches an endpoint, auth, secrets, or runner isolation.
-- Add `contributor-docs` only when the ticket changes something a page in `contributing/README.md` owns: behavior, a contract, a component, a migration or an env var.
+- Add `contributor-docs` only when the ticket changes something a page in `contributing/README.md` owns.
 - Add `site-docs` only when the ticket changes something a user, operator or evaluator sees, or a fact a page in `docs/` states.
 - No role walks the e2e tests as a persona, so do it yourself at the gate, whatever the size.
 - Re-size the moment the diff outgrows your criteria (a second package or component, a new entity, endpoint, migration, or auth surface) and run the chain you now owe, the only thing catching a wrong `S` that skipped the BA.

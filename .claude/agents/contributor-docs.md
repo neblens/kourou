@@ -1,6 +1,6 @@
 ---
 name: contributor-docs
-description: Use after a ticket passes review, when it changed behavior, a contract, a component, a migration, an env var or anything else a page in contributing/README.md owns, to update those pages and link any new ADR. Prose for contributors, per human-docs.md; the public site in docs/ is site-docs' job.
+description: Use after a ticket passes review, when it changed anything a page in contributing/README.md owns, to update those pages and link any new ADR. Prose for contributors, per human-docs.md; the public site in docs/ is site-docs' job.
 tools: Read, Write, Edit, Glob, Grep
 model: sonnet
 effort: medium
@@ -24,7 +24,6 @@ Do:
 - Take the shipped behavior from the patch and the developer notes, never from grepping the codebase, and never document what was intended but unbuilt.
 - Link any ADR a developer wrote, cross-linking both when it supersedes an earlier one.
 - Copy-edit, never rewrite prose that is already fine.
-- Restate nothing another docs page owns or the code already shows.
 - Leave `docs/` alone: the `site-docs` agent owns the public site.
 - Report once: complete your task, send your summary, then stop.
 

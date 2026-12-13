@@ -2,17 +2,10 @@
 
 Kourou stores trained models and turns them into builds ready for embedded devices, self-hosted in the customer's own cloud.
 
-- Read [contributing/product/overview.md](contributing/product/overview.md) for the problem, users, scope and non-goals.
-- Read [contributing/product/concepts.md](contributing/product/concepts.md) for the concepts and their rules.
-- Read the page [contributing/README.md](contributing/README.md) names as the owner of what the task touches.
-- Go services API, devices API, admin process, and the `kourou` and `kouadm` CLIs.
-- Cycle one has no worker and no runners: export and the model check wait for a later cycle.
-- Clients are software calling with a service account, never people: there is no UI.
-- An install needs only a Postgres database, one bucket or directory, a link key pair and the admin TLS certificates, and serves one or many organizations, starting with a default one.
-- Operators manage organizations, their storage limits and service accounts through the admin API, served by the admin process over post-quantum mutual TLS; the `kouadm` CLI wraps it and issues the admin certificates with `kouadm certs`.
-- Every byte passes through the services or devices API, and the storage is never reachable from outside.
-- An uploaded file is hostile: nothing in Kourou opens it.
-- One public edition under the MIT license: a hosted offering is a separate app calling the admin API, see [common-architecture.md](.claude/rules/common-architecture.md).
+- Read [contributing/product/overview.md](contributing/product/overview.md) for the problem, users, scope, non-goals and edition.
+- Read [contributing/architecture/overview.md](contributing/architecture/overview.md) for the processes, what each holds, and what is deliberately absent.
+- Read [contributing/product/concepts.md](contributing/product/concepts.md) for the vocabulary.
+- Read the page [contributing/README.md](contributing/README.md) names as the owner of what the task touches, and the [docs site](docs/) for every rule a client or an operator sees.
 
 ## Practices
 
