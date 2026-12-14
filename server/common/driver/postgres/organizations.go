@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 	"uuid"
 
@@ -12,10 +13,54 @@ import (
 	"github.com/neblens/kourou/core/domain/organization"
 )
 
-const (
-	organizationColumns = "id, name, created_at, max_file_size, storage_limit, download_limit, api.used_storage(id)"
-	usageColumns        = "id, name, to_char($1::date, 'YYYY-MM'), api.downloaded_bytes(id, $1::date), download_limit"
+const usageColumns = "id, name, to_char($1::date, 'YYYY-MM'), api.downloaded_bytes(id, $1::date), download_limit"
+
+var (
+	rateColumns         = rateColumnList()
+	organizationColumns = "id, name, created_at, max_file_size, storage_limit, download_limit, api.used_storage(id), " + rateColumns
 )
+
+func rateColumnList() string {
+	var columns []string
+	for _, family := range organization.RateFamilies {
+		columns = append(columns, family+"_rate_requests", family+"_rate_period_seconds")
+	}
+	return strings.Join(columns, ", ")
+}
+
+type ratePairs []*int
+
+func newRatePairs() ratePairs {
+	return make(ratePairs, 2*len(organization.RateFamilies))
+}
+
+func (p ratePairs) targets() []any {
+	targets := make([]any, len(p))
+	for i := range p {
+		targets[i] = &p[i]
+	}
+	return targets
+}
+
+func (p ratePairs) limits() map[string]organization.Rate {
+	limits := map[string]organization.Rate{}
+	for i, family := range organization.RateFamilies {
+		if requests, period := p[2*i], p[2*i+1]; requests != nil && period != nil {
+			limits[family] = organization.Rate{Requests: *requests, PeriodSeconds: *period}
+		}
+	}
+	return limits
+}
+
+func scanOrganization(row pgx.CollectableRow) (organization.Organization, error) {
+	var o organization.Organization
+	pairs := newRatePairs()
+	if err := row.Scan(append([]any{&o.ID, &o.Name, &o.CreatedAt, &o.MaxFileSize, &o.StorageLimit, &o.DownloadLimit, &o.UsedStorage}, pairs.targets()...)...); err != nil {
+		return organization.Organization{}, err
+	}
+	o.RateLimits = pairs.limits()
+	return o, nil
+}
 
 type organizations struct {
 	pool *pgxpool.Pool
@@ -26,7 +71,7 @@ func (r organizations) Create(ctx context.Context, name string) (organization.Or
 	if err != nil {
 		return organization.Organization{}, fmt.Errorf("create organization: %w", err)
 	}
-	return one[organization.Organization](rows, organization.ErrNotFound)
+	return oneBy(rows, scanOrganization, organization.ErrNotFound)
 }
 
 func (r organizations) List(ctx context.Context, after string, limit int) ([]organization.Organization, error) {
@@ -34,7 +79,7 @@ func (r organizations) List(ctx context.Context, after string, limit int) ([]org
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[organization.Organization])
+	list, err := pgx.CollectRows(rows, scanOrganization)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}
@@ -46,19 +91,33 @@ func (r organizations) ByID(ctx context.Context, id string) (organization.Organi
 	if err != nil {
 		return organization.Organization{}, fmt.Errorf("find organization %s: %w", id, err)
 	}
-	return one[organization.Organization](rows, organization.ErrNotFound)
+	return oneBy(rows, scanOrganization, organization.ErrNotFound)
 }
 
 func (r organizations) Update(ctx context.Context, id string, p organization.Patch) (organization.Organization, error) {
-	rows, err := r.pool.Query(ctx, `UPDATE organizations SET
-			max_file_size = CASE WHEN $2::boolean THEN $3::bigint ELSE max_file_size END,
-			storage_limit = coalesce($4::bigint, storage_limit),
-			download_limit = coalesce($5::bigint, download_limit)
-		WHERE id = $1 RETURNING `+organizationColumns, id, p.SetsMaxFileSize, p.MaxFileSize, p.StorageLimit, p.DownloadLimit)
+	sets := []string{
+		"max_file_size = CASE WHEN $2::boolean THEN $3::bigint ELSE max_file_size END",
+		"storage_limit = coalesce($4::bigint, storage_limit)",
+		"download_limit = coalesce($5::bigint, download_limit)",
+	}
+	args := []any{id, p.SetsMaxFileSize, p.MaxFileSize, p.StorageLimit, p.DownloadLimit}
+	for _, family := range organization.RateFamilies {
+		rate, ok := p.RateLimits[family]
+		if !ok {
+			continue
+		}
+		var requests, period *int
+		if rate != nil {
+			requests, period = &rate.Requests, &rate.PeriodSeconds
+		}
+		args = append(args, requests, period)
+		sets = append(sets, fmt.Sprintf("%[1]s_rate_requests = $%[2]d, %[1]s_rate_period_seconds = $%[3]d", family, len(args)-1, len(args)))
+	}
+	rows, err := r.pool.Query(ctx, "UPDATE organizations SET "+strings.Join(sets, ", ")+" WHERE id = $1 RETURNING "+organizationColumns, args...)
 	if err != nil {
 		return organization.Organization{}, fmt.Errorf("update organization %s: %w", id, err)
 	}
-	return one[organization.Organization](rows, organization.ErrNotFound)
+	return oneBy(rows, scanOrganization, organization.ErrNotFound)
 }
 
 func (r organizations) Usage(ctx context.Context, month time.Time) ([]organization.Usage, error) {

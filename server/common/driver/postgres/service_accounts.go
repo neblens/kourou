@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
@@ -70,14 +71,25 @@ func (r serviceAccounts) Rotate(ctx context.Context, organizationID, id string, 
 
 func (r serviceAccounts) ActiveByKeyHash(ctx context.Context, keyHash []byte) (serviceaccount.Authenticated, error) {
 	var s serviceaccount.Authenticated
-	err := r.pool.QueryRow(ctx, "SELECT id, organization_id, name, created_at, max_file_size, storage_limit FROM admin.authenticate($1)", keyHash).Scan(&s.ID, &s.OrganizationID, &s.Name, &s.CreatedAt, &s.MaxFileSize, &s.StorageLimit)
+	pairs := newRatePairs()
+	err := r.pool.QueryRow(ctx, "SELECT id, organization_id, name, created_at, max_file_size, storage_limit, "+rateColumns+" FROM admin.authenticate($1)", keyHash).Scan(append([]any{&s.ID, &s.OrganizationID, &s.Name, &s.CreatedAt, &s.MaxFileSize, &s.StorageLimit}, pairs.targets()...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return serviceaccount.Authenticated{}, serviceaccount.ErrNotFound
 	}
 	if err != nil {
 		return serviceaccount.Authenticated{}, fmt.Errorf("authenticate service account: %w", err)
 	}
+	s.RateLimits = pairs.limits()
 	return s, nil
+}
+
+func (r serviceAccounts) RateLimits(ctx context.Context, organizationID string) (map[string]organization.Rate, error) {
+	pairs := newRatePairs()
+	err := r.pool.QueryRow(ctx, "SELECT "+rateColumns+" FROM admin.organization_rate_limits($1)", organizationID).Scan(pairs.targets()...)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("read rate limits of organization %s: %w", organizationID, err)
+	}
+	return pairs.limits(), nil
 }
 
 func (r serviceAccounts) Active(ctx context.Context, serviceAccountID string) (bool, error) {

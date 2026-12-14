@@ -28,7 +28,7 @@ func newLimits(cfg Config) (limits, error) {
 
 func (l limits) byIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if l.ips.Refuse(w, r, l.ip, web.ClientIP(r, l.trustedProxies).String()) {
+		if l.ips.Refuse(w, r, web.Budget{Tier: l.ip, ID: web.ClientIP(r, l.trustedProxies).String()}) {
 			return
 		}
 		next.ServeHTTP(w, r)

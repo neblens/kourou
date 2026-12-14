@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
@@ -48,7 +51,7 @@ func (a routes) requireCert(tier web.Tier, next func(w http.ResponseWriter, r *h
 		client := r.TLS.PeerCertificates[0]
 		web.Identify(r.Context(), web.Caller{ClientCert: client.Subject.String()})
 		fingerprint := operator.Fingerprint(client.Raw)
-		if a.limits.certificates.Refuse(w, r, tier, fingerprint) {
+		if a.limits.certificates.Refuse(w, r, web.Budget{Tier: tier, ID: fingerprint}) {
 			return
 		}
 		active, err := a.Operators.Active(r.Context(), fingerprint)
@@ -149,9 +152,10 @@ func (a routes) rotateServiceAccountKey(w http.ResponseWriter, r *http.Request) 
 }
 
 type organizationPatch struct {
-	MaxFileSize   json.RawMessage `json:"max_file_size"`
-	StorageLimit  json.RawMessage `json:"storage_limit"`
-	DownloadLimit json.RawMessage `json:"download_limit"`
+	MaxFileSize   json.RawMessage   `json:"max_file_size"`
+	StorageLimit  json.RawMessage   `json:"storage_limit"`
+	DownloadLimit json.RawMessage   `json:"download_limit"`
+	RateLimits    map[string]string `json:"rate_limits"`
 }
 
 func (a routes) getOrganization(w http.ResponseWriter, r *http.Request) error {
@@ -185,6 +189,9 @@ func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error 
 			return err
 		}
 	}
+	if p.RateLimits, err = parseRateLimits(req.RateLimits); err != nil {
+		return err
+	}
 	o, err := organization.Update(r.Context(), a.Organizations, r.PathValue("org_id"), p)
 	if err != nil {
 		return err
@@ -205,6 +212,21 @@ func parseCap(patch json.RawMessage) (*int64, error) {
 		return nil, fmt.Errorf("max_file_size: %w", err)
 	}
 	return size, nil
+}
+
+func parseRateLimits(patch map[string]string) (map[string]*organization.Rate, error) {
+	limits := map[string]*organization.Rate{}
+	for _, family := range slices.Sorted(maps.Keys(patch)) {
+		if !slices.Contains(organization.RateFamilies, family) {
+			return nil, fmt.Errorf("%w: rate_limits.%s: want one of %s", web.ErrInvalidRequest, family, strings.Join(organization.RateFamilies, ", "))
+		}
+		rate, err := organization.ParseRateOrOff(patch[family])
+		if err != nil {
+			return nil, fmt.Errorf("%w: rate_limits.%s must be a rate such as 100/m, or off", web.ErrInvalidRequest, family)
+		}
+		limits[family] = rate
+	}
+	return limits, nil
 }
 
 func parseLimit(field string, patch json.RawMessage) (*int64, error) {

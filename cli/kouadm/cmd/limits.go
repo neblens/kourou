@@ -2,8 +2,9 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"reflect"
+	"strings"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/core/domain/organization"
@@ -25,8 +26,12 @@ func showLimits(ctx context.Context, s session, args []string) error {
 }
 
 func setLimits(ctx context.Context, s session, args []string) error {
-	if s.limits == (organization.Patch{}) {
-		return errors.New("set at least one of --file-size, --storage or --download")
+	if reflect.DeepEqual(s.limits, organization.Patch{}) {
+		flags := []string{"--file-size", "--storage", "--download"}
+		for _, family := range organization.RateFamilies {
+			flags = append(flags, "--rate-"+family)
+		}
+		return fmt.Errorf("set at least one of %s or %s", strings.Join(flags[:len(flags)-1], ", "), flags[len(flags)-1])
 	}
 	o, err := s.client.SetLimits(ctx, args[0], s.limits)
 	if err != nil {
@@ -46,6 +51,20 @@ func parseFileSize(p *organization.Patch) func(string) error {
 			return fmt.Errorf("%w, or default", err)
 		}
 		p.MaxFileSize = &size
+		return nil
+	}
+}
+
+func parseRateLimit(p *organization.Patch, family string) func(string) error {
+	return func(value string) error {
+		rate, err := organization.ParseRateOrOff(value)
+		if err != nil {
+			return err
+		}
+		if p.RateLimits == nil {
+			p.RateLimits = map[string]*organization.Rate{}
+		}
+		p.RateLimits[family] = rate
 		return nil
 	}
 }

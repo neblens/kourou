@@ -55,7 +55,7 @@ func TestListedOrganizationShowsItsStorageLimitAndUsedStorage(t *testing.T) {
 	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, map[string]any{"storage_limit": 10 << 30}), http.StatusOK)
 	declareUpload(t, org.id, 1234)
 
-	wantListed(t, admin, organization.Organization{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organization.Unlimited, UsedStorage: 1234})
+	wantListed(t, admin, organization.Organization{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organization.Unlimited, UsedStorage: 1234, RateLimits: map[string]organization.Rate{}})
 }
 
 func TestFreeTextNamesAreAccepted(t *testing.T) {
@@ -213,7 +213,7 @@ func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 	org := admin.newTenant(t)
 	raised := int64(64 * mib)
 	want := func(maxFileSize *int64, limit, downloadLimit int64) organization.Organization {
-		return organization.Organization{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit}
+		return organization.Organization{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit, RateLimits: map[string]organization.Rate{}}
 	}
 	unlimited := organization.Unlimited
 	tests := []struct {
@@ -238,6 +238,67 @@ func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("organization = %+v, want %+v", got, tt.want)
 			}
+		})
+	}
+}
+
+func rateLimitsOf(t *testing.T, res response) map[string]any {
+	t.Helper()
+	wantStatus(t, res, http.StatusOK)
+	limits, _ := decode[map[string]any](t, res)["rate_limits"].(map[string]any)
+	return limits
+}
+
+func TestPatchedRateLimitsSetAndClearTheirFamiliesAndKeepTheOthers(t *testing.T) {
+	admin := newAdmin(t)
+	org := admin.newTenant(t)
+	tests := []struct {
+		name  string
+		patch map[string]any
+		want  map[string]any
+	}{
+		{"read and write set", map[string]any{"rate_limits": map[string]string{"read": "100/m", "write": "300/5m"}}, map[string]any{"read": "100/m", "write": "300/5m"}},
+		{"write cleared, read kept", map[string]any{"rate_limits": map[string]string{"write": "off"}}, map[string]any{"read": "100/m"}},
+		{"off on a family never set", map[string]any{"rate_limits": map[string]string{"chunk": "off"}}, map[string]any{"read": "100/m"}},
+		{"left out", map[string]any{"storage_limit": 0}, map[string]any{"read": "100/m"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			patched := rateLimitsOf(t, admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, tt.patch))
+			read := rateLimitsOf(t, admin.call(t, http.MethodGet, "/admin/organizations/"+org.id, nil))
+
+			wantEqual(t, []map[string]any{patched, read}, []map[string]any{tt.want, tt.want})
+		})
+	}
+}
+
+func TestInvalidRateLimitsAreRefusedNamingTheFamilyAndChangeNothing(t *testing.T) {
+	admin := newAdmin(t)
+	org := admin.newTenant(t)
+	before := decode[organization.Organization](t, admin.call(t, http.MethodGet, "/admin/organizations/"+org.id, nil))
+	const malformed = "invalid request: rate_limits.write must be a rate such as 100/m, or off"
+	tests := []struct {
+		name   string
+		family string
+		value  string
+		reason string
+	}{
+		{"unknown family", "daily", "100/m", "invalid request: rate_limits.daily: want one of read, write, transfer, link, chunk"},
+		{"malformed rate", "write", "100/d", malformed},
+		{"empty string", "write", "", malformed},
+		{"zero count", "write", "0/m", malformed},
+		{"count over the column", "write", "2147483648/h", malformed},
+		{"period over the column", "write", "1/2147483648s", malformed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, map[string]any{"storage_limit": 0, "rate_limits": map[string]string{"read": "100/m", tt.family: tt.value}})
+
+			wantStatus(t, res, http.StatusBadRequest)
+			if reason := decode[struct{ Error string }](t, res).Error; reason != tt.reason {
+				t.Fatalf("reason = %q, want %q", reason, tt.reason)
+			}
+			wantEqual(t, decode[organization.Organization](t, admin.call(t, http.MethodGet, "/admin/organizations/"+org.id, nil)), before)
 		})
 	}
 }

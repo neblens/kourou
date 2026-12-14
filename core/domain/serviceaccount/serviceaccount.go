@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"uuid"
+
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 const (
@@ -43,10 +45,12 @@ type Authenticated struct {
 	ServiceAccount
 	MaxFileSize  *int64
 	StorageLimit int64
+	RateLimits   map[string]organization.Rate
 }
 
 type Authenticator interface {
 	ActiveByKeyHash(ctx context.Context, keyHash []byte) (Authenticated, error)
+	RateLimits(ctx context.Context, organizationID string) (map[string]organization.Rate, error)
 }
 
 type ActiveChecker interface {

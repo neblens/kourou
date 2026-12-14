@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/server/common/web"
 )
 
@@ -38,9 +39,18 @@ func newLimits(cfg Config) (limits, error) {
 	return l, nil
 }
 
+func budgets(tier web.Tier, serviceAccountID, organizationID string, rates map[string]organization.Rate) []web.Budget {
+	budgets := make([]web.Budget, 1, 2)
+	budgets[0] = web.Budget{Tier: tier, ID: serviceAccountID}
+	if rate, ok := rates[tier.Name]; ok {
+		budgets = append(budgets, web.Budget{Tier: web.OrganizationTier(tier.Name, rate), ID: organizationID})
+	}
+	return budgets
+}
+
 func (l limits) byIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if l.ips.Refuse(w, r, l.ip, web.ClientIP(r, l.trustedProxies).String()) {
+		if l.ips.Refuse(w, r, web.Budget{Tier: l.ip, ID: web.ClientIP(r, l.trustedProxies).String()}) {
 			return
 		}
 		next.ServeHTTP(w, r)
