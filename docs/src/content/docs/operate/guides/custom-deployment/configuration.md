@@ -36,7 +36,7 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_RATE_LIMIT_CHUNK`      |        | Budget per service account for sending chunks, counted once the upload link verifies                                         | `240/m`            |
 | `API_LOG_LEVEL`             |        | `debug`, `info`, `warn` or `error`                                                                                           | `info`             |
 
-You can set a different file size cap per organization, see [Set an organization's limits](/operate/guides/limits/set-organization-limits/).
+You can set a different file size cap per organization, see [Set an organization's limits](/operate/guides/limits/set-organization-limits/), and a request budget shared by an organization's service accounts, see [Set an organization's rate limits](/operate/guides/limits/set-organization-rate-limits/).
 
 ## Devices API
 

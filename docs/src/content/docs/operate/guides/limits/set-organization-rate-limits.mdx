@@ -1,0 +1,64 @@
+---
+title: Set an organization's rate limits
+description: Cap the requests an organization's service accounts send together to the services API, with kouadm.
+sidebar:
+  order: 4
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, the organization has a request budget shared by all its service accounts, per tier of request.
+
+## Before you start
+
+- A `kouadm` profile that reaches the admin process, see [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#create-an-operator-profile).
+- The organization's ID, from `kouadm organizations list`.
+
+## Set the rate limits
+
+An organization budget counts every request of all its service accounts for one tier of request: `read`, `write`, `transfer`, `link` or `chunk`, the tiers of the [rate limits](/operate/security/rate-limits/).
+A request passes only if it fits both its service account's budget and its organization's.
+A tier with no organization budget has only the account budgets, so an upgrade changes nothing until you set one.
+
+<Steps>
+
+1. Set one or more budgets together, each as `<count>/<period>` such as `100/m` or `5/2h`, with `s`, `m` or `h` as the unit, or `off` to remove it:
+
+   ```sh
+   kouadm limits set <org_id> --rate-read 100/m --rate-write off
+   ```
+
+   - `<org_id>` is the organization's ID.
+   - `--rate-read`, `--rate-write`, `--rate-transfer`, `--rate-link` and `--rate-chunk` set the budget of each tier.
+   - A budget you do not name stays as it is.
+
+   ```txt
+   ID                                    NAME           MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  RATE LIMITS
+   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  default        unlimited      unlimited       read=100/m
+   ```
+
+   The next request follows the new budget, and a changed budget starts full, so an organization you throttle can still send one burst of its new budget.
+
+2. Check every organization's budgets at any time:
+
+   ```sh
+   kouadm limits show
+   ```
+
+   `RATE LIMITS` lists the budgets that are set, or `-` when none is.
+
+</Steps>
+
+## Keep these in mind
+
+- Each services API replica counts the organization budget on its own, like the account budgets, so with several replicas the real rate is the budget times the number of replicas.
+- The services API limits the client IP address before it checks the key, so an organization with a raised budget behind one address hits `API_RATE_LIMIT_IP` first: raise it, or [declare your proxy as trusted](/operate/guides/install/run-behind-a-proxy/).
+- A service account stuck in a loop can use up its organization's budget and block the others, so keep the account budgets lower and set the organization's above them.
+
+A refused request gets a `429` with a `Retry-After` header, as with the account budgets.
+
+## Next steps
+
+- [Rate limits](/operate/security/rate-limits/) explains what each limit protects.
+- [Configuration](/operate/guides/custom-deployment/configuration/#rate-limits) gives the account budgets.
+- [Set limits](/operate/reference/client/limits/set-limits/) lists every flag.

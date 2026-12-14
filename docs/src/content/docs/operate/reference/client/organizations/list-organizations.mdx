@@ -52,6 +52,8 @@ One row per organization, in creation order, or a JSON array with `--json`:
 | `DOWNLOAD LIMIT` | `download_limit` | Its monthly download limit, or `unlimited` (`-1`).                    |
 | `USED`           | `used_storage`   | The storage its builds and unfinished uploads use.                    |
 
+The JSON also carries `rate_limits`, the organization's [request budgets](/operate/guides/limits/set-organization-rate-limits/) by family, `{}` when none is set.
+
 [Storage and download limits](/operate/guides/limits/storage-and-download-limits/#storage) gives how used storage is counted.
 
 ## Errors

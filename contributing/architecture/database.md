@@ -14,7 +14,7 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
-- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, reads the migration history, and may run `admin.authenticate` and `admin.service_account_active` and nothing else in `admin`.
+- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits` and `admin.service_account_active` and nothing else in `admin`.
 - `kourou_admin` reads and writes the `admin` tables (the registered operators it can only add and revoke, never delete), and may run `api.used_storage` and `api.downloaded_bytes` and nothing else in `api`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.downloaded_bytes`, `admin.service_account_active` and `admin.download_limit` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
@@ -26,7 +26,8 @@ The database users an install creates are in [set up the database](https://kouro
 
 The schemas share data only through `SECURITY DEFINER` functions, so a role never needs a table of the other schema. They are ordinary migration code, shipped and upgraded together with everything else:
 
-- **`admin.authenticate`**: the API checks a key, current or previous until its grace ends, and gets the active service account with its organization's size cap and storage limit.
+- **`admin.authenticate`**: the API checks a key, current or previous until its grace ends, and gets the active service account with its organization's size cap, storage limit and rate budgets.
+- **`admin.organization_rate_limits`**: the API reads an organization's rate budgets on the chunk route, which authenticates by upload link rather than by key and so never calls `admin.authenticate`. A budget is a request count and a period in seconds per family, both NULL when the organization has none, and a check constraint refuses one half set or a non-positive value.
 - **`admin.service_account_active`**: the API and the devices API check, on every request, that the service account named by a signed link is not withdrawn, see [signed links](security.md#signed-links).
 - **`admin.download_limit`**: the devices API reads an organization's monthly download limit when a download starts, see [download usage and limits](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#monthly-downloads).
 - **`api.used_storage`**: the admin process reports an organization's usage, through the one view that counts used storage, see [storage and limits](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#storage).
