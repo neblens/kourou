@@ -34,13 +34,16 @@ const (
 Next:
   cd %[2]s
   sudo chown -R 65532:65532 secrets storage
-  docker compose up -d
+%[5]s  docker compose up -d
   kouadm %[4]soperators link %[3]s
   kouadm %[4]s--profile %[3]s organizations list
 `
 )
 
-var databasePasswords = []string{"POSTGRES_PASSWORD", "API_DB_PASSWORD", "DEVICES_DB_PASSWORD", "ADMIN_DB_PASSWORD"}
+var (
+	databasePasswords = []string{"POSTGRES_PASSWORD", "API_DB_PASSWORD", "DEVICES_DB_PASSWORD", "ADMIN_DB_PASSWORD"}
+	bucketSettings    = []string{"S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "API_S3_ACCESS_KEY_ID", "API_S3_SECRET_ACCESS_KEY", "DEVICES_S3_ACCESS_KEY_ID", "DEVICES_S3_SECRET_ACCESS_KEY"}
+)
 
 type composeFlags struct {
 	caDir      string
@@ -49,10 +52,12 @@ type composeFlags struct {
 	adminHosts []string
 	operator   string
 	version    string
+	storage    string
+	yes        bool
 }
 
 func composeCommand(s *session) *cobra.Command {
-	command := leaf(s, "init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>]", "Write a Docker Compose project for one host into <dir>, with its passwords, link keys and admin server certificate, and add the operator profile", initCompose, cmdline.ExactArgs("dir"))
+	command := leaf(s, "init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>] [--storage fs|s3]", "Write a Docker Compose project for one host into <dir>, with its passwords, link keys and admin server certificate, and add the operator profile", initCompose, cmdline.ExactArgs("dir"))
 	flags := command.Flags()
 	flags.StringVar(&s.compose.caDir, "ca", "", "The directory holding ca.pem and ca.key, from certs ca")
 	flags.BoolVar(&s.compose.withCA, "with-ca", false, "Issue a new CA into the --ca directory first, as certs ca does")
@@ -60,6 +65,7 @@ func composeCommand(s *session) *cobra.Command {
 	flags.StringArrayVar(&s.compose.adminHosts, "admin-host", []string{"localhost"}, "A DNS name or IP address on the admin server certificate, repeatable, the first one in the profile URL")
 	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to the home, registered later by operators link")
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
+	flags.StringVar(&s.compose.storage, "storage", "fs", "Where builds are stored: fs for the project's storage folder, s3 for a bucket set in .env")
 	_ = command.MarkFlagRequired("ca")
 	return cmdline.Group("compose", "Write, update, back up or restore a Docker Compose project for one host", command,
 		updateCommand(s),
@@ -102,7 +108,11 @@ func initCompose(_ context.Context, s session, args []string) error {
 		}
 		return err
 	}
-	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home))
+	fillBucket := ""
+	if f.storage == "s3" {
+		fillBucket = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
+	}
+	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home), fillBucket)
 	return err
 }
 
@@ -115,6 +125,9 @@ func checkCompose(home, dir string, f composeFlags) (string, bool, error) {
 	}
 	if err := checkDevicesURL(f.devicesURL); err != nil {
 		return "", false, err
+	}
+	if f.storage != "fs" && f.storage != "s3" {
+		return "", false, fmt.Errorf("--storage %q is unknown: use fs or s3", f.storage)
 	}
 	if slices.Contains(f.adminHosts, "") {
 		return "", false, errors.New("--admin-host: empty")
@@ -217,7 +230,7 @@ func projectFiles(dir string, ca issuer, tag string, f composeFlags) ([]cmdline.
 	secrets := filepath.Join(dir, secretsDir)
 	return []cmdline.NewFile{
 		{Path: filepath.Join(dir, composeName), Data: composeFile},
-		{Path: filepath.Join(dir, envName), Data: envFile(tag, f.devicesURL), Private: true},
+		{Path: filepath.Join(dir, envName), Data: envFile(tag, f.devicesURL, f.storage), Private: true},
 		{Path: filepath.Join(secrets, linkSigningKey), Data: linkKey, Private: true},
 		{Path: filepath.Join(secrets, linkPublicKey), Data: linkPub},
 		{Path: filepath.Join(secrets, serverKey), Data: key, Private: true},
@@ -226,13 +239,19 @@ func projectFiles(dir string, ca issuer, tag string, f composeFlags) ([]cmdline.
 	}, nil
 }
 
-func envFile(tag, devicesURL string) []byte {
+func envFile(tag, devicesURL, storage string) []byte {
 	var env strings.Builder
 	fmt.Fprintf(&env, "KOUROU_VERSION=%s\nDEVICES_URL=%s\n", tag, devicesURL)
 	for _, name := range databasePasswords {
 		password := make([]byte, passwordBytes)
 		_, _ = rand.Read(password)
 		fmt.Fprintf(&env, "%s=%x\n", name, password)
+	}
+	if storage == "s3" {
+		env.WriteString("STORAGE_DRIVER=s3\n")
+		for _, name := range bucketSettings {
+			fmt.Fprintf(&env, "%s=\n", name)
+		}
 	}
 	return []byte(env.String())
 }

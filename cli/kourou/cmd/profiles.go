@@ -1,14 +1,11 @@
 package cmd
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/kourou"
@@ -42,9 +39,9 @@ func addProfile(ctx context.Context, s session, args []string) error {
 			return errors.New("pipe the key into stdin, as in: kourou profiles add <name> <url> < key-file")
 		}
 	}
-	key, err := readLine(ctx, s.stdin)
+	key, err := cmdline.ReadLine(ctx, s.stdin)
 	if err != nil {
-		return err
+		return fmt.Errorf("read the key from stdin: %w", err)
 	}
 	if _, err := kourou.New(kourou.Config{URL: url, Key: key}); err != nil {
 		return err
@@ -53,30 +50,6 @@ func addProfile(ctx context.Context, s session, args []string) error {
 		cmdline.NewFile{Path: cmdline.ProfileURL, Data: []byte(url + "\n"), Private: true},
 		cmdline.NewFile{Path: profileKey, Data: []byte(key + "\n"), Private: true},
 	)
-}
-
-func readLine(ctx context.Context, r io.Reader) (string, error) {
-	type read struct {
-		line string
-		err  error
-	}
-	done := make(chan read, 1)
-	go func() {
-		line, err := bufio.NewReader(r).ReadString('\n')
-		done <- read{line, err}
-	}()
-	select {
-	case <-ctx.Done():
-		if c, ok := r.(io.Closer); ok {
-			return "", errors.Join(ctx.Err(), c.Close())
-		}
-		return "", ctx.Err()
-	case got := <-done:
-		if got.err != nil && got.line == "" {
-			return "", fmt.Errorf("read the key from stdin: %w", got.err)
-		}
-		return strings.TrimSpace(got.line), nil
-	}
 }
 
 func useProfile(_ context.Context, s session, args []string) error {

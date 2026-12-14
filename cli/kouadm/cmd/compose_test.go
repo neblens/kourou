@@ -204,6 +204,23 @@ func TestComposeInitPrintsTheNextStepsAndNoSecret(t *testing.T) {
 	}
 }
 
+func TestComposeInitOnS3LeavesTheBucketSettingsForTheOperatorToFill(t *testing.T) {
+	in := newInstall(t)
+
+	dir, out := in.project(t, "--with-ca", "--storage", "s3")
+
+	env := readEnv(t, filepath.Join(dir, ".env"))
+	want := map[string]string{"STORAGE_DRIVER": "s3", "S3_ENDPOINT": "", "S3_REGION": "", "S3_BUCKET": "", "API_S3_ACCESS_KEY_ID": "", "API_S3_SECRET_ACCESS_KEY": "", "DEVICES_S3_ACCESS_KEY_ID": "", "DEVICES_S3_SECRET_ACCESS_KEY": ""}
+	for key, value := range want {
+		if got, ok := env[key]; !ok || got != value {
+			t.Fatalf(".env %s = %q (set %v), want %q", key, got, ok, value)
+		}
+	}
+	if step := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  docker compose up -d\n"; !strings.Contains(out, step) {
+		t.Fatalf("output = %q, want the step %q", out, step)
+	}
+}
+
 func TestRejectedComposeInitNamesTheProblemAndWritesNothing(t *testing.T) {
 	root := t.TempDir()
 	in := install{caDir: filepath.Join(root, "ca"), home: filepath.Join(root, "kouadm")}
@@ -244,6 +261,7 @@ func TestRejectedComposeInitNamesTheProblemAndWritesNothing(t *testing.T) {
 		{"--ca is the project dir", []string{fresh, "--ca", fresh, "--with-ca", "--version", release}, "--ca " + fresh + " is inside " + fresh},
 		{"--ca inside the project dir", []string{fresh, "--ca", filepath.Join(fresh, "secrets"), "--with-ca", "--version", release}, "--ca " + filepath.Join(fresh, "secrets") + " is inside " + fresh},
 		{"empty admin host", append([]string{fresh, "--admin-host", ""}, withNewCA...), "--admin-host: empty"},
+		{"unknown storage", append([]string{fresh, "--storage", "ftp"}, withNewCA...), `--storage "ftp" is unknown: use fs or s3`},
 		{"no release version", []string{fresh, "--ca", newCA, "--with-ca"}, "pass --version"},
 	}
 	for _, tt := range tests {

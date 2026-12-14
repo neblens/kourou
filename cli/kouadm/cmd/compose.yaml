@@ -37,8 +37,13 @@ services:
       API_DATABASE_URL: postgres://kourou_api_login:${API_DB_PASSWORD}@postgres:5432/kourou
       API_LINK_SIGNING_KEY: /run/secrets/link-signing.key
       API_DEVICES_URL: ${DEVICES_URL:?set DEVICES_URL to the public root of the devices API}
-      API_STORAGE_DRIVER: fs
+      API_STORAGE_DRIVER: ${STORAGE_DRIVER:-fs}
       API_STORAGE_DIR: /storage
+      API_S3_ENDPOINT: ${S3_ENDPOINT:-}
+      API_S3_REGION: ${S3_REGION:-}
+      API_S3_BUCKET: ${S3_BUCKET:-}
+      API_S3_ACCESS_KEY_ID: ${API_S3_ACCESS_KEY_ID:-}
+      API_S3_SECRET_ACCESS_KEY: ${API_S3_SECRET_ACCESS_KEY:-}
       API_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       API_RATE_LIMIT_CHUNK: ${API_RATE_LIMIT_CHUNK:-}
     volumes:
@@ -60,8 +65,13 @@ services:
     environment:
       DEVICES_DATABASE_URL: postgres://kourou_devices_login:${DEVICES_DB_PASSWORD}@postgres:5432/kourou
       DEVICES_LINK_PUBLIC_KEY: /run/secrets/link-signing.pub
-      DEVICES_STORAGE_DRIVER: fs
+      DEVICES_STORAGE_DRIVER: ${STORAGE_DRIVER:-fs}
       DEVICES_STORAGE_DIR: /storage
+      DEVICES_S3_ENDPOINT: ${S3_ENDPOINT:-}
+      DEVICES_S3_REGION: ${S3_REGION:-}
+      DEVICES_S3_BUCKET: ${S3_BUCKET:-}
+      DEVICES_S3_ACCESS_KEY_ID: ${DEVICES_S3_ACCESS_KEY_ID:-}
+      DEVICES_S3_SECRET_ACCESS_KEY: ${DEVICES_S3_SECRET_ACCESS_KEY:-}
       DEVICES_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     volumes:
       - ./storage:/storage:ro
