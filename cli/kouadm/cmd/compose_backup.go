@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -20,10 +21,13 @@ const (
 	dumpTemp  = ".kourou-*.dump"
 	stdStream = "-"
 	sudoHint  = "run kouadm with sudo, since the images' user owns secrets and storage"
+	stopAsk   = "The services API stops while the backup runs, so clients get no answer from it. Continue? [y/N] "
 )
 
 func backupCommand(s *session) *cobra.Command {
-	return leaf(s, "backup <dir> <archive|->", "Archive the database and the folder of a project from compose init into a tar file, or stdout for -, with the services API stopped meanwhile", backupCompose, cmdline.ExactArgs("dir", "archive"))
+	command := leaf(s, "backup <dir> <archive|-> [--yes]", "Archive the database and the folder of a project from compose init into a tar file, or stdout for -, with the services API stopped meanwhile unless the builds sit in a bucket, which the archive leaves out", backupCompose, cmdline.ExactArgs("dir", "archive"))
+	command.Flags().BoolVar(&s.compose.yes, "yes", false, "Stop the services API without asking")
+	return command
 }
 
 func backupCompose(ctx context.Context, s session, args []string) error {
@@ -31,8 +35,9 @@ func backupCompose(ctx context.Context, s session, args []string) error {
 	if err := checkInstall(dir); err != nil {
 		return err
 	}
-	if err := s.dockerCompose(ctx, dir, nil, s.stderr, createRolesRun...); err != nil {
-		return fmt.Errorf("check the install's release restores its roles: %w: update the install with kouadm compose update first", err)
+	bucket, err := storesInBucket(dir)
+	if err != nil {
+		return err
 	}
 	out, finish := s.stdout, func(err error) error { return err }
 	if target != stdStream {
@@ -47,18 +52,61 @@ func backupCompose(ctx context.Context, s session, args []string) error {
 			return nil
 		}
 	}
-	err := s.dockerCompose(ctx, dir, nil, s.stderr, "stop", "api")
-	if err != nil {
-		err = fmt.Errorf("stop the services API: %w", err)
-	} else {
+	if !bucket && !s.compose.yes {
+		if err := confirmStop(ctx, s); err != nil {
+			return finish(err)
+		}
+	}
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, createRolesRun...); err != nil {
+		return finish(fmt.Errorf("check the install's release restores its roles: %w: update the install with kouadm compose update first", err))
+	}
+	if !bucket {
 		// shortcut: the services API stays stopped while storage is archived, pin its files with hard links during the stop once that window hurts.
+		if err = s.dockerCompose(ctx, dir, nil, s.stderr, "stop", "api"); err != nil {
+			err = fmt.Errorf("stop the services API: %w", err)
+		}
+	}
+	if err == nil {
 		err = writeArchive(ctx, s, dir, out)
 	}
 	err = finish(err)
+	if bucket {
+		return err
+	}
 	if startErr := s.dockerCompose(context.WithoutCancel(ctx), dir, nil, s.stderr, "start", "api"); startErr != nil {
 		err = errors.Join(err, fmt.Errorf("start the services API again: %w", startErr))
 	}
 	return err
+}
+
+func storesInBucket(dir string) (bool, error) {
+	env, err := os.ReadFile(filepath.Join(dir, envName))
+	if err != nil {
+		return false, err
+	}
+	driver := ""
+	for line := range strings.Lines(string(env)) {
+		name, value, ok := strings.Cut(line, "=")
+		if ok && strings.TrimPrefix(strings.TrimSpace(name), "export ") == "STORAGE_DRIVER" {
+			value, _, _ = strings.Cut(value, " #")
+			driver = strings.Trim(strings.TrimSpace(value), `"'`)
+		}
+	}
+	return driver == "s3", nil
+}
+
+func confirmStop(ctx context.Context, s session) error {
+	if _, err := io.WriteString(s.stderr, stopAsk); err != nil {
+		return err
+	}
+	answer, err := cmdline.ReadLine(ctx, s.stdin)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	if answer = strings.ToLower(answer); answer != "y" && answer != "yes" {
+		return errors.New("backup canceled: pass --yes to back up with the services API stopped")
+	}
+	return nil
 }
 
 func writeArchive(ctx context.Context, s session, dir string, out io.Writer) (err error) {

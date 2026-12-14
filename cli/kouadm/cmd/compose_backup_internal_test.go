@@ -111,7 +111,7 @@ func archivedFiles(t *testing.T, archive string) map[string]string {
 func TestComposeBackupDumpsTheDatabaseWithTheServicesAPIStoppedAndArchivesTheProject(t *testing.T) {
 	dir, files := newBackupProject(t)
 	docker := &fakeDocker{}
-	archive, err := runCompose(t, docker, nil, "backup", dir, "-")
+	archive, err := runCompose(t, docker, nil, "backup", "--yes", dir, "-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +127,92 @@ func TestComposeBackupDumpsTheDatabaseWithTheServicesAPIStoppedAndArchivesThePro
 	files[dumpName] = "DUMP"
 	if got := archivedFiles(t, archive); !reflect.DeepEqual(got, files) {
 		t.Fatalf("archive = %q, want %q", got, files)
+	}
+}
+
+func TestComposeBackupOnS3KeepsTheServicesAPIRunningWithoutAsking(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string
+	}{
+		{"plain", "STORAGE_DRIVER=s3\n"},
+		{"quoted", "STORAGE_DRIVER=\"s3\"\n"},
+		{"exported with a comment", "export STORAGE_DRIVER=s3 # bucket\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, files := newBackupProject(t)
+			files[envName] = tt.env
+			if err := os.WriteFile(filepath.Join(dir, envName), []byte(tt.env), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			docker := &fakeDocker{}
+
+			archive, err := runCompose(t, docker, strings.NewReader(""), "backup", dir, "-")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			wantCalls := []dockerCall{
+				composeCall(dir, "", "run", "--rm", "migrate", "migrate", "roles"),
+				composeCall(dir, "", "exec", "-T", "postgres", "pg_dump", "-U", "kourou", "-d", "kourou", "-Fc"),
+			}
+			if !reflect.DeepEqual(docker.calls, wantCalls) {
+				t.Fatalf("docker calls = %q, want %q", docker.calls, wantCalls)
+			}
+			files[dumpName] = "DUMP"
+			if got := archivedFiles(t, archive); !reflect.DeepEqual(got, files) {
+				t.Fatalf("archive = %q, want %q", got, files)
+			}
+		})
+	}
+}
+
+func TestComposeBackupOnLocalStorageAsksBeforeStoppingTheServicesAPI(t *testing.T) {
+	accepted := []struct {
+		name   string
+		answer string
+	}{
+		{"y", "y\n"},
+		{"yes in any case and spacing", " Yes \n"},
+	}
+	for _, tt := range accepted {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, _ := newBackupProject(t)
+			docker := &fakeDocker{}
+
+			_, err := runCompose(t, docker, strings.NewReader(tt.answer), "backup", dir, filepath.Join(t.TempDir(), "kourou.tar"))
+
+			if err != nil || !slices.ContainsFunc(docker.calls, func(c dockerCall) bool { return slices.Contains(c.args, "stop") }) {
+				t.Fatalf("error = %v, docker calls = %q, want a backup with the services API stopped", err, docker.calls)
+			}
+		})
+	}
+	refused := []struct {
+		name   string
+		answer string
+	}{
+		{"no", "n\n"},
+		{"no answer, as without a terminal", ""},
+	}
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, _ := newBackupProject(t)
+			docker := &fakeDocker{}
+			archive := filepath.Join(t.TempDir(), "kourou.tar")
+
+			_, err := runCompose(t, docker, strings.NewReader(tt.answer), "backup", dir, archive)
+
+			if err == nil || !strings.Contains(err.Error(), "pass --yes") {
+				t.Fatalf("error = %v, want a refusal naming --yes", err)
+			}
+			if len(docker.calls) != 0 {
+				t.Fatalf("docker calls = %q, want none", docker.calls)
+			}
+			if _, err := os.Stat(archive); !os.IsNotExist(err) {
+				t.Fatalf("archive written despite the refusal: %v", err)
+			}
+		})
 	}
 }
 
@@ -149,7 +235,7 @@ func TestAFailedComposeBackupStartsTheServicesAPIAgainAndLeavesNoArchive(t *test
 				}
 			}
 			archive := filepath.Join(t.TempDir(), "kourou.tar")
-			if _, err := runCompose(t, tt.docker, nil, "backup", dir, archive); err == nil {
+			if _, err := runCompose(t, tt.docker, nil, "backup", "--yes", dir, archive); err == nil {
 				t.Fatal("want the backup to fail")
 			}
 			if last := tt.docker.calls[len(tt.docker.calls)-1]; !reflect.DeepEqual(last, composeCall(dir, "", "start", "api")) {
@@ -166,7 +252,7 @@ func TestComposeBackupRefusesAReleaseThatCannotRestoreItsRoles(t *testing.T) {
 	dir, _ := newBackupProject(t)
 	docker := &fakeDocker{rolesError: errors.New(`unknown command "roles"`)}
 	archive := filepath.Join(t.TempDir(), "kourou.tar")
-	if _, err := runCompose(t, docker, nil, "backup", dir, archive); err == nil {
+	if _, err := runCompose(t, docker, nil, "backup", "--yes", dir, archive); err == nil {
 		t.Fatal("want a refusal")
 	}
 	if want := []dockerCall{composeCall(dir, "", "run", "--rm", "migrate", "migrate", "roles")}; !reflect.DeepEqual(docker.calls, want) {
@@ -180,7 +266,7 @@ func TestComposeBackupRefusesAReleaseThatCannotRestoreItsRoles(t *testing.T) {
 func TestComposeBackupKeepsItsArchiveWhenOnlyRestartingTheServicesAPIFails(t *testing.T) {
 	dir, files := newBackupProject(t)
 	archive := filepath.Join(t.TempDir(), "kourou.tar")
-	if _, err := runCompose(t, &fakeDocker{startError: errors.New("port taken")}, nil, "backup", dir, archive); err == nil {
+	if _, err := runCompose(t, &fakeDocker{startError: errors.New("port taken")}, nil, "backup", "--yes", dir, archive); err == nil {
 		t.Fatal("want the restart's error")
 	}
 	data, err := os.ReadFile(archive)
@@ -199,7 +285,7 @@ func TestComposeBackupLeavesItsOwnFilesOutOfTheArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	archive := filepath.Join(dir, "kourou.tar")
-	if _, err := runCompose(t, &fakeDocker{}, nil, "backup", dir, archive); err != nil {
+	if _, err := runCompose(t, &fakeDocker{}, nil, "backup", "--yes", dir, archive); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(archive)
@@ -218,7 +304,7 @@ func TestComposeBackupRefusesToOverwriteAnArchive(t *testing.T) {
 	if err := os.WriteFile(archive, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runCompose(t, &fakeDocker{}, nil, "backup", dir, archive); err == nil {
+	if _, err := runCompose(t, &fakeDocker{}, nil, "backup", "--yes", dir, archive); err == nil {
 		t.Fatal("want a refusal")
 	}
 	if data, err := os.ReadFile(archive); err != nil || string(data) != "old" {
@@ -228,7 +314,7 @@ func TestComposeBackupRefusesToOverwriteAnArchive(t *testing.T) {
 
 func TestComposeRestoreBringsBackTheProjectAndTheDatabase(t *testing.T) {
 	source, files := newBackupProject(t)
-	archive, err := runCompose(t, &fakeDocker{}, nil, "backup", source, "-")
+	archive, err := runCompose(t, &fakeDocker{}, nil, "backup", "--yes", source, "-")
 	if err != nil {
 		t.Fatal(err)
 	}

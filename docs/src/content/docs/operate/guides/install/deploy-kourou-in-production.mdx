@@ -20,14 +20,35 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
 
 <Steps>
 
-1. On the machine that keeps the CA, create the install's folder with your production addresses:
+1. On the machine that keeps the CA, create the install's folder with your production addresses, picking where builds are stored:
 
-   ```sh
-   kouadm compose init kourou --ca <ca_dir> \
-     --devices-url https://apis.example.com/kourou/devices \
-     --admin-host kourou-admin.example.com \
-     --operator <name>
-   ```
+   <Tabs syncKey="storage">
+     <TabItem label="S3 bucket">
+
+     ```sh
+     kouadm compose init kourou --ca <ca_dir> \
+       --devices-url https://apis.example.com/kourou/devices \
+       --admin-host kourou-admin.example.com \
+       --operator <name> \
+       --storage s3
+     ```
+
+     Builds live in an S3-compatible bucket, and `.env` gets `STORAGE_DRIVER=s3` with empty bucket settings you fill in step 3.
+
+     </TabItem>
+     <TabItem label="Local folder">
+
+     ```sh
+     kouadm compose init kourou --ca <ca_dir> \
+       --devices-url https://apis.example.com/kourou/devices \
+       --admin-host kourou-admin.example.com \
+       --operator <name>
+     ```
+
+     Builds live in the install's `storage` folder, on the Docker host.
+
+     </TabItem>
+   </Tabs>
 
    - `<ca_dir>` is the folder holding the CA from `kouadm certs ca`, or a new one if you add `--with-ca`.
    - `--devices-url` is the public devices root that download links point at.
@@ -57,6 +78,34 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
 
    `<docker_host>` is the Docker host's address.
 
+3. Set up the storage:
+
+   <Tabs syncKey="storage">
+     <TabItem label="S3 bucket">
+
+     Create the bucket, and two sets of credentials for it: write access for the services API and read-only access for the devices API, as in [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
+     Then, on the Docker host, fill the empty lines in `.env`:
+
+     ```sh
+     S3_ENDPOINT=<endpoint>
+     S3_REGION=<region>
+     S3_BUCKET=<bucket>
+     API_S3_ACCESS_KEY_ID=<api_access_key_id>
+     API_S3_SECRET_ACCESS_KEY=<api_secret_access_key>
+     DEVICES_S3_ACCESS_KEY_ID=<devices_access_key_id>
+     DEVICES_S3_SECRET_ACCESS_KEY=<devices_secret_access_key>
+     ```
+
+     `<endpoint>` is left empty for AWS, and the other values are the bucket and the two sets of credentials, see [Configuration](/operate/guides/custom-deployment/configuration/#docker-compose).
+
+     </TabItem>
+     <TabItem label="Local folder">
+
+     Nothing to set: the `storage` folder is already in the install's folder.
+
+     </TabItem>
+   </Tabs>
+
 </Steps>
 
 ## Listen on a private address
@@ -75,7 +124,7 @@ EOF
 
 ## Put a proxy in front
 
-Devices download through a proxy over `https`: [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose) joins it to the install's `kourou` network.
+Devices download through a proxy over `https`, run from its own Compose file and joined to the install's `kourou` network: [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose) gives its files for Caddy, nginx and Traefik.
 
 ## Set other variables
 

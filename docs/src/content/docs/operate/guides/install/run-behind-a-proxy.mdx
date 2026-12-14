@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-import { Steps } from '@astrojs/starlight/components';
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
 You will publish each API under its own path prefix, make download links point at the public devices API, and keep each client's rate-limit budget its own.
 
@@ -78,22 +78,199 @@ A hop the API cannot read falls back to the proxy's address.
 
 A Compose install from `kouadm compose init` already sets `API_DEVICES_URL` from its `--devices-url`.
 Its services API and devices API also join a Docker network named `kourou`, which Postgres and the admin process stay off.
-A proxy run from its own Compose file joins that network and reaches the two APIs by name, as `api:3100` and `devices:3101`:
+A proxy run from its own Compose file joins that network and reaches the two APIs by name, as `api:3100` and `devices:3101`.
+In a `proxy` folder next to the install's, create the two files of your proxy, then run `docker compose up -d` there once the install runs, since the `kourou` network exists only from then:
 
-```yaml
-services:
-  proxy:
-    image: <proxy_image>
-    networks:
-      kourou:
-        ipv4_address: 10.213.0.10
+<Tabs syncKey="proxy">
+  <TabItem label="Caddy">
 
-networks:
-  kourou:
-    external: true
-```
+  `compose.yaml`:
 
-`<proxy_image>` is your reverse proxy, configured as above.
+  ```yaml
+  services:
+    proxy:
+      image: caddy:2-alpine
+      restart: unless-stopped
+      ports:
+        - 80:80
+        - 443:443
+      volumes:
+        - ./Caddyfile:/etc/caddy/Caddyfile:ro
+        - caddy_data:/data
+        - caddy_config:/config
+      networks:
+        kourou:
+          ipv4_address: 10.213.0.10
+
+  networks:
+    kourou:
+      external: true
+
+  volumes:
+    caddy_data:
+    caddy_config:
+  ```
+
+  `Caddyfile`:
+
+  ```txt
+  apis.example.com {
+  	handle_path /kourou/services/* {
+  		reverse_proxy api:3100
+  	}
+  	handle_path /kourou/devices/* {
+  		reverse_proxy devices:3101
+  	}
+  }
+  ```
+
+  Caddy gets the certificate for `apis.example.com` on its own, replaces any `X-Forwarded-For` a client sends with the client's address, and sets no request body limit.
+
+  </TabItem>
+  <TabItem label="nginx">
+
+  `compose.yaml`:
+
+  ```yaml
+  services:
+    proxy:
+      image: nginx:stable-alpine
+      restart: unless-stopped
+      ports:
+        - 443:443
+      volumes:
+        - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+        - ./certs:/etc/nginx/certs:ro
+      networks:
+        kourou:
+          ipv4_address: 10.213.0.10
+
+  networks:
+    kourou:
+      external: true
+  ```
+
+  `nginx.conf`:
+
+  ```nginx
+  server {
+      listen 443 ssl;
+      server_name apis.example.com;
+      ssl_certificate /etc/nginx/certs/fullchain.pem;
+      ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+      location /kourou/services/ {
+          proxy_pass http://api:3100/;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          client_max_body_size 256m;
+          proxy_request_buffering off;
+      }
+
+      location /kourou/devices/ {
+          proxy_pass http://devices:3101/;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_buffering off;
+      }
+  }
+  ```
+
+  Put your certificate and its key for `apis.example.com` in `certs/` as `fullchain.pem` and `privkey.pem`.
+  The trailing `/` of each `proxy_pass` strips the prefix, and `client_max_body_size` lets through an upload chunk of up to 256 MiB, the largest a client sends, since nginx refuses a body over 1 MiB by default, and `proxy_buffering off` streams downloads rather than writing them to disk first.
+
+  </TabItem>
+  <TabItem label="Traefik">
+
+  `compose.yaml`:
+
+  ```yaml
+  services:
+    proxy:
+      image: traefik:v3
+      restart: unless-stopped
+      ports:
+        - 443:443
+      volumes:
+        - ./traefik.yaml:/etc/traefik/traefik.yaml:ro
+        - ./routes.yaml:/etc/traefik/routes.yaml:ro
+        - traefik_acme:/acme
+      networks:
+        kourou:
+          ipv4_address: 10.213.0.10
+
+  networks:
+    kourou:
+      external: true
+
+  volumes:
+    traefik_acme:
+  ```
+
+  `traefik.yaml`:
+
+  ```yaml
+  entryPoints:
+    websecure:
+      address: :443
+
+  providers:
+    file:
+      filename: /etc/traefik/routes.yaml
+
+  certificatesResolvers:
+    letsencrypt:
+      acme:
+        email: <email>
+        storage: /acme/acme.json
+        tlsChallenge: {}
+  ```
+
+  `routes.yaml`:
+
+  ```yaml
+  http:
+    routers:
+      services:
+        rule: Host(`apis.example.com`) && PathPrefix(`/kourou/services/`)
+        entryPoints: [websecure]
+        middlewares: [services-prefix]
+        service: services
+        tls:
+          certResolver: letsencrypt
+      devices:
+        rule: Host(`apis.example.com`) && PathPrefix(`/kourou/devices/`)
+        entryPoints: [websecure]
+        middlewares: [devices-prefix]
+        service: devices
+        tls:
+          certResolver: letsencrypt
+
+    middlewares:
+      services-prefix:
+        stripPrefix:
+          prefixes: [/kourou/services]
+      devices-prefix:
+        stripPrefix:
+          prefixes: [/kourou/devices]
+
+    services:
+      services:
+        loadBalancer:
+          servers:
+            - url: http://api:3100
+      devices:
+        loadBalancer:
+          servers:
+            - url: http://devices:3101
+  ```
+
+  `<email>` is the address Let's Encrypt writes to about the certificate.
+  Traefik drops any `X-Forwarded-For` a client sends and sets the client's address instead, and sets no request body limit.
+
+  </TabItem>
+</Tabs>
+
+When the services API stays on your private network, drop its route and keep only the devices one.
+
 The network `kourou` uses the subnet `KOUROU_SUBNET`, `10.213.0.0/24` by default, so pick a fixed address inside it for the proxy, such as `10.213.0.10`, and inside your own subnet if you set one.
 Set `TRUSTED_PROXIES` in the install's `.env` to that single address, never the whole subnet, since every other container on the network could then forge the client's address: it sets both `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`.
 
