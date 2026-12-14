@@ -22,7 +22,7 @@ POST /v1/models/<model_id>/versions/<version_id>/builds
 
 | Field             | Type    | Required | Description                                                                                                             |
 | ----------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `runtime`         | string  | yes      | `onnxruntime`, `litert` or `executorch`, one the model declares.                                                        |
+| `runtime`         | string  | yes      | `onnxruntime`, `litert` or `executorch`, one the model declares, with `onnx` accepted as a shorthand for `onnxruntime`. |
 | `quantization`    | string  | no       | `fp32`, `fp16`, `int8` or `int4`, one the model declares for that runtime, `fp32` if unset.                             |
 | `sha256`          | string  | yes      | The file's SHA-256, as 64 hex characters.                                                                               |
 | `size`            | integer | yes      | The file's size in bytes.                                                                                               |

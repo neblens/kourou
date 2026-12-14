@@ -1,0 +1,86 @@
+---
+title: Delete a build
+description: Stop a model accepting a runtime and quantization, keeping the builds already uploaded.
+sidebar:
+  order: 6
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Removes one runtime and quantization from the builds a [model](/use/concepts/models-versions-and-builds/#models) accepts, so new uploads of it are refused with `400`.
+Builds already uploaded for it stay and still download, and an upload of it already started still finishes.
+
+```http
+DELETE /v1/models/<model_id>/builds/<runtime>/<quantization>
+```
+
+## Request
+
+| Field          | Type   | Required | Description                                                                                  |
+| -------------- | ------ | -------- | -------------------------------------------------------------------------------------------- |
+| `model_id`     | path   | yes      | The model's ID.                                                                              |
+| `runtime`      | path   | yes      | `onnxruntime`, `litert` or `executorch`, with `onnx` accepted as a shorthand for `onnxruntime`. |
+| `quantization` | path   | yes      | One of `fp32`, `fp16`, `int8` and `int4`.                                                    |
+
+No body.
+
+A runtime whose last quantization you delete leaves the model.
+Deleting a build the model never accepted changes nothing, so you can retry a call.
+A model always accepts at least one build, so you cannot delete the last one.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou models builds delete <model_id> litert fp16
+```
+
+The command prints the model like `kourou models get`, or as JSON with `--json`.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+m, err := client.DeleteDeclaredBuild(ctx, modelID, "litert", "fp16")
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X DELETE "$KOUROU_URL/v1/models/<model_id>/builds/litert/fp16" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the model, here one accepting `onnxruntime` in `fp32` and `int8` and `litert` in `int8` and `fp16` before the call:
+
+```json
+{
+  "id": "01a26ec6-4ea1-7dca-b844-2cace3305dab",
+  "name": "Defect detector",
+  "created_at": "2026-12-13T09:40:19.746203Z",
+  "tags": {},
+  "builds": [
+    { "runtime": "onnxruntime", "quantizations": ["fp32", "int8"] },
+    { "runtime": "litert", "quantizations": ["int8"] }
+  ]
+}
+```
+
+The model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response).
+
+## Errors
+
+| Status | When                                                                                          |
+| ------ | --------------------------------------------------------------------------------------------- |
+| `400`  | The runtime or quantization is unknown, with the message of [create a model](/use/reference/api/models/create-a-model/#errors), or the build is the model's last, and the body reads `invalid builds: at least one build is required`. |
+| `404`  | No model of your organization has this ID, or the ID is malformed.                            |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

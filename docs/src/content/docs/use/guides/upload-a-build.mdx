@@ -1,6 +1,6 @@
 ---
 title: Upload a build
-description: Declare the builds a model accepts, upload a build file in chunks, and resume or cancel an upload that was cut.
+description: Create a model with the builds it accepts, upload a build file in chunks, and resume or cancel an upload that was cut.
 sidebar:
   order: 2
 ---
@@ -66,7 +66,7 @@ A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one 
    </TabItem>
    </Tabs>
 
-   To accept another runtime or quantization later, [declare builds](/use/reference/api/models/declare-builds/) on the model: a declared build is never removed.
+   To accept another runtime or quantization later, [add a build](/use/reference/api/models/add-a-build/) to the model, and [delete a build](/use/reference/api/models/delete-a-build/) to stop accepting one.
    Skip this step when the model exists.
 
 2. Create a version of the model.

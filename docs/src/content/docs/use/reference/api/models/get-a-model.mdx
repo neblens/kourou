@@ -73,7 +73,7 @@ curl "$KOUROU_URL/v1/models/<model_id>" \
 | `name`       | string | The model's name, without surrounding spaces.                                 |
 | `created_at` | string | When the model was created, in RFC 3339.                                      |
 | `tags`       | object | The model's tags as `key: value`, at most 20.                                 |
-| `builds`     | array  | The declared builds, each a `runtime` and its `quantizations`, which only grow, through [declare builds](/use/reference/api/models/declare-builds/). |
+| `builds`     | array  | The declared builds, each a `runtime` and its `quantizations`, which change through [add a build](/use/reference/api/models/add-a-build/) and [delete a build](/use/reference/api/models/delete-a-build/). |
 
 ## Errors
 
