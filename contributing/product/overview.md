@@ -33,9 +33,12 @@ Kourou is released under the MIT license as a single public edition. A hosted of
 
 These are planned but not built yet:
 
-- **Export**: turning an uploaded model into builds for ONNX Runtime, LiteRT and ExecuTorch, quantized builds with or without calibration, reusable export profiles, and validation of the result.
-- **Model checks**: inspecting an uploaded model before it is exported.
+- **Export**: inspecting an uploaded model, turning it into builds for ONNX Runtime, LiteRT and ExecuTorch, quantized builds with or without calibration, reusable export profiles, and comparing each build with its source version.
+- **Sample sets**: one set of example inputs per model, calibrating quantization and comparing each build, which records the set it used.
+- **Rate limits per organization**: budgets an operator sets per organization through the admin API, held across every API replica.
 - **Deployment packaging**: a Helm chart for Kubernetes.
+
+The docs site's [roadmap](https://kourou.neblens.com/roadmap/) publishes this list without dates, so update it in the same change.
 
 Export and model checks require opening uploaded files, which Kourou refuses to do today. They return once a worker can run them in isolated runners, see [the security model](../architecture/security.md#hostile-files) and [ADR 0003](../adr/0003-runner-jobs-volume.md).
 

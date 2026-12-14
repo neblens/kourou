@@ -8,7 +8,7 @@ paths:
 - `docs/` is the public Astro Starlight site at `https://kourou.neblens.com`.
 - Write in American English (en-US), in sentence case, in a calm, precise, peer-to-peer tone.
 - Prefer numbers to adjectives, and never use emoji or words like "revolutionary", "magic" or "AI-powered".
-- Describe only what Kourou does today, except the planned list of `operate/overview.md`, taken without dates from the roadmap of `contributing/product/overview.md`.
+- Describe only what Kourou does today, except `roadmap.mdx`, which the other pages link to rather than repeat, taken without dates from the roadmap of `contributing/product/overview.md`.
 - Never copy or link to `contributing/`.
 - Draw facts from the code, never from memory.
 - State every rule a client or an operator sees in full, since the site owns it.
@@ -25,7 +25,7 @@ paths:
 
 - `use/` is for developers calling Kourou and `operate/` for the people running an install, each with its own overview, quickstart, guides and reference.
 - A page never links into the other tree, saying "your operator" or "the teams calling Kourou" instead.
-- The header is the only switch between trees, and the landing page the only page they share.
+- The header is the only switch between trees, and the landing page and the splash pages with no sidebar linked from the footer (`roadmap.mdx`, `license.mdx`, `legal-notice.mdx`), the only pages they share.
 
 ## Page types
 
@@ -33,7 +33,8 @@ paths:
 - `use/quickstart.mdx` takes a client from a key to a device download, and `operate/quickstart.mdx` takes an operator from nothing to a running install on one host.
 - Each tree's guides follow its quickstart's path in `sidebar.order`, then the other tasks, and the operator guides sit in one folder per sidebar group under `guides/`.
 - The `use/` sidebar lists its concept pages after the quickstart and before the guides, which use their terms.
-- The landing page is for developers: a navy hero band, then `docs/src/components/Landing.astro` with the problem Kourou solves as plain facts beside a dark panel, how it solves it with a short code example and one column per answer, then where to go next.
+- The landing page is for developers: a navy hero band with the star pattern in its empty right column, then `docs/src/components/Landing.astro` with the problem Kourou solves as plain facts beside a dark panel, how it solves it with a short code example and one column per answer, then where to go next.
+- The footer pages keep their title and text to a 45rem column, the nebula pattern of their theme filling the title band past it, and lay out a list of items with `docs/src/components/Features.astro`, as the landing page does.
 - The landing page never uses sales copy: no scenario headline, no pain-point story, no FAQ, no feature cards repeating the pages below.
 - Title a guide with an imperative verb ("Upload a build"), a concept with a noun, and a reference page with the thing it describes.
 - A new task a client or an operator can do gets its own guide, never a section in an existing page.
@@ -47,8 +48,8 @@ paths:
 
 ## Writing
 
-- Open every page but the landing page with its most useful fact, never a sentence on who the page is for, and a quickstart or a guide with what the reader will have done.
-- Every page but a reference page ends with `## Next steps`, two to four links, and a quickstart or a guide also lists its prerequisites after its opening.
+- Open every page but the landing page and the legal notice with its most useful fact, never a sentence on who the page is for, and a quickstart or a guide with what the reader will have done.
+- Every page but a reference page or a footer page ends with `## Next steps`, two to four links, and a quickstart or a guide also lists its prerequisites after its opening.
 - Write in the second person, present tense and active voice, and give steps as imperatives.
 - Use plain words, and define each acronym or term a reader of that tree may not know on first use, or replace it.
 - Document what most readers need to get started and use Kourou, and move an edge case to its own page linked from where it matters.

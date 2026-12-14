@@ -50,7 +50,9 @@ The files stay in your own bucket or directory, which no caller ever reaches dir
 ## What is not built yet
 
 - There is no Helm chart for Kubernetes yet: today, [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) covers a single host.
-- Kourou does not convert models into builds: export and model checks are planned, and need isolated runners that open uploaded files away from the API and its credentials.
+- Kourou does not convert models into builds: the teams calling it upload each build file.
+
+The [roadmap](/roadmap/) lists what is planned.
 
 ## Next steps
 

@@ -44,7 +44,7 @@ sequenceDiagram
 | Subscription    | An `https` URL Kourou calls each time a build is stored.                                                                                               |
 
 [Models, versions and builds](/use/concepts/models-versions-and-builds/), [signed links](/use/concepts/signed-links/) and [storage and download limits](/use/concepts/storage-and-download-limits/) explain why these exist and how they behave.
-Kourou does not convert models into builds: you upload each build file yourself.
+Kourou does not convert models into builds yet: you upload each build file yourself, and export is on the [roadmap](/roadmap/).
 
 ## Next steps
 
