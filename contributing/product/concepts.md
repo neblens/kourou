@@ -39,9 +39,9 @@ See [organizations and service accounts](https://kourou.neblens.com/operate/guid
 
 ## Models
 
-A model is the long-lived identity of a trained model, such as "Defect detector". When it is registered, it declares the builds it accepts: each runtime it targets, and the quantizations allowed for that runtime. The declaration acts as a contract for everything uploaded later, so a pipeline cannot push a build nobody planned for.
+A model is the long-lived identity of a trained model, such as "Defect detector". When it is registered, it declares the builds it accepts: each runtime it targets, and the quantizations allowed for that runtime. The declaration acts as a contract for everything uploaded later, so a pipeline cannot push a build nobody planned for. The declaration can change later: a client adds a build or deletes one, but never the last. Deleting a declared build only refuses new uploads of it, so the builds already uploaded stay and still download.
 
-See [create a model](https://kourou.neblens.com/use/reference/api/models/create-a-model/) and [declare builds](https://kourou.neblens.com/use/reference/api/models/declare-builds/).
+See [create a model](https://kourou.neblens.com/use/reference/api/models/create-a-model/), [add a build](https://kourou.neblens.com/use/reference/api/models/add-a-build/) and [delete a build](https://kourou.neblens.com/use/reference/api/models/delete-a-build/).
 
 ## Versions
 

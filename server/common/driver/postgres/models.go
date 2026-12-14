@@ -92,7 +92,7 @@ func (r models) DeclaredBuilds(ctx context.Context, organizationID, modelID stri
 	return builds, nil
 }
 
-func (r models) DeclareBuilds(ctx context.Context, organizationID, modelID string, add func([]model.DeclaredBuild) []model.DeclaredBuild) (model.Model, error) {
+func (r models) UpdateDeclaredBuilds(ctx context.Context, organizationID, modelID string, change func([]model.DeclaredBuild) ([]model.DeclaredBuild, error)) (model.Model, error) {
 	var m model.Model
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		var builds []model.DeclaredBuild
@@ -103,9 +103,13 @@ func (r models) DeclareBuilds(ctx context.Context, organizationID, modelID strin
 		if err != nil {
 			return fmt.Errorf("lock model: %w", err)
 		}
-		rows, err := tx.Query(ctx, "UPDATE models m SET builds = $2 WHERE m.id = $1 AND m.organization_id = $3 RETURNING "+modelColumns, modelID, add(builds), organizationID)
+		changed, err := change(builds)
 		if err != nil {
-			return fmt.Errorf("declare builds: %w", err)
+			return err
+		}
+		rows, err := tx.Query(ctx, "UPDATE models m SET builds = $2 WHERE m.id = $1 AND m.organization_id = $3 RETURNING "+modelColumns, modelID, changed, organizationID)
+		if err != nil {
+			return fmt.Errorf("update declared builds: %w", err)
 		}
 		m, err = one[model.Model](rows, model.ErrNotFound)
 		return err

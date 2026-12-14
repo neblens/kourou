@@ -41,12 +41,16 @@ func createModel(ctx context.Context, s session, args []string) error {
 	return s.show(m, func() error { return writeModels(s.stdout, m) })
 }
 
-func declareBuilds(ctx context.Context, s session, args []string) error {
-	builds, err := parseBuilds(s.builds)
+func addDeclaredBuild(ctx context.Context, s session, args []string) error {
+	m, err := s.client.AddDeclaredBuild(ctx, args[0], args[1], args[2])
 	if err != nil {
 		return err
 	}
-	m, err := s.client.DeclareBuilds(ctx, args[0], builds)
+	return s.show(m, func() error { return writeModels(s.stdout, m) })
+}
+
+func deleteDeclaredBuild(ctx context.Context, s session, args []string) error {
+	m, err := s.client.DeleteDeclaredBuild(ctx, args[0], args[1], args[2])
 	if err != nil {
 		return err
 	}

@@ -35,7 +35,7 @@ sequenceDiagram
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Organization    | The company or team your models belong to: your key sees only its models.                                                                              |
 | Service account | The identity your software calls with: your operator creates it and shows its key once.                                                                |
-| Model           | A trained model, such as "Defect detector", declaring the runtimes and quantizations it accepts, added to later but never removed.                     |
+| Model           | A trained model, such as "Defect detector", declaring the runtimes and quantizations it accepts, which you can add to or delete from, but never empty. |
 | Version         | One trained iteration of a model, such as `1.4.0`, holding at most one build per runtime and quantization.                                             |
 | Build           | The one file a device runs, for one version, in one runtime (`onnxruntime`, `litert`, `executorch`) and quantization (`fp32`, `fp16`, `int8`, `int4`). |
 | Tag             | A `key=value` pair on a model, such as `project=acme`, grouping models and optionally capping their storage.                                           |

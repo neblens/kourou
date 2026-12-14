@@ -51,10 +51,6 @@ type createModelRequest struct {
 	Builds []model.DeclaredBuild `json:"builds"`
 }
 
-type declareBuildsRequest struct {
-	Builds []model.DeclaredBuild `json:"builds"`
-}
-
 type createVersionRequest struct {
 	Name string `json:"name"`
 }
@@ -81,16 +77,21 @@ func (m routes) getModel(w http.ResponseWriter, r *http.Request, s serviceaccoun
 	return nil
 }
 
-func (m routes) declareBuilds(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	var req declareBuildsRequest
-	if err := web.DecodeJSON(w, r, &req); err != nil {
-		return err
-	}
-	declared, err := model.DeclareBuilds(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), req.Builds)
+func (m routes) addDeclaredBuild(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	added, err := model.AddDeclaredBuild(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), r.PathValue("runtime"), r.PathValue("quantization"))
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, r, http.StatusOK, declared)
+	web.WriteJSON(w, r, http.StatusOK, added)
+	return nil
+}
+
+func (m routes) deleteDeclaredBuild(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	left, err := model.DeleteDeclaredBuild(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), r.PathValue("runtime"), r.PathValue("quantization"))
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, r, http.StatusOK, left)
 	return nil
 }
 

@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-A model declares up front which builds it accepts, so a pipeline can never upload a build nobody planned for, and a device never meets a runtime or quantization its model did not declare.
+A model declares up front which builds it accepts, so a pipeline can never start uploading a build nobody planned for.
 
 For example, "Defect detector" declares `onnxruntime` in `fp32` and `int8`, and `litert` in `int8`.
 Its version `1.4.0` then holds at most those three builds, one file each.
@@ -14,7 +14,8 @@ Its version `1.4.0` then holds at most those three builds, one file each.
 
 - A model is the long-lived identity of a trained model, such as "Defect detector", in your organization.
 - It declares each runtime it targets, and the quantizations allowed for that runtime, when you [create the model](/use/reference/api/models/create-a-model/).
-- You can [declare builds](/use/reference/api/models/declare-builds/) later, but never remove one, so a build a device already expects never disappears from the contract.
+- You can [add a build](/use/reference/api/models/add-a-build/) later, or [delete one](/use/reference/api/models/delete-a-build/), which refuses new uploads of it while the builds already uploaded stay and still download.
+- A model always accepts at least one build.
 - Two models of one organization never share a name, as [create a model](/use/reference/api/models/create-a-model/#errors) details.
 - [Deleting a model](/use/reference/api/models/delete-a-model/) deletes its versions, builds, unfinished uploads and tags with it, for good.
 

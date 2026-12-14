@@ -58,7 +58,7 @@ type Repository interface {
 	CreateModel(ctx context.Context, organizationID, name, slug string, builds []DeclaredBuild) (Model, error)
 	Model(ctx context.Context, organizationID, modelID string) (Model, error)
 	DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]DeclaredBuild, error)
-	DeclareBuilds(ctx context.Context, organizationID, modelID string, add func([]DeclaredBuild) []DeclaredBuild) (Model, error)
+	UpdateDeclaredBuilds(ctx context.Context, organizationID, modelID string, change func([]DeclaredBuild) ([]DeclaredBuild, error)) (Model, error)
 	ListModels(ctx context.Context, organizationID string, tag Tag, after string, limit int) ([]Model, error)
 	SetTag(ctx context.Context, organizationID, modelID string, t Tag, limit int) error
 	RemoveTag(ctx context.Context, organizationID, modelID, key string) error
@@ -102,7 +102,8 @@ func CreateModel(ctx context.Context, repo Repository, organizationID, name stri
 	if err != nil {
 		return Model{}, err
 	}
-	if err := validateBuilds(builds); err != nil {
+	builds, err = parseBuilds(builds)
+	if err != nil {
 		return Model{}, err
 	}
 	return repo.CreateModel(ctx, organizationID, name, slug, builds)

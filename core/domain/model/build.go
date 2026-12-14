@@ -34,18 +34,21 @@ func (e *UnfinishedBuildError) Error() string { return ErrBuildExists.Error() }
 
 func (e *UnfinishedBuildError) Unwrap() error { return ErrBuildExists }
 
-func (b Build) validate() error {
-	if err := oneOf(ErrInvalidUpload, "runtime", b.Runtime, runtimes); err != nil {
-		return err
+func (b Build) parse() (Build, error) {
+	runtime, err := parseRuntime(ErrInvalidUpload, b.Runtime)
+	if err != nil {
+		return Build{}, err
 	}
-	return oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
+	b.Runtime = runtime
+	return b, oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
 }
 
 func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, organizationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64) (UploadStatus, error) {
 	if !f.validVersion() {
 		return UploadStatus{}, ErrNotFound
 	}
-	if err := b.validate(); err != nil {
+	b, err := b.parse()
+	if err != nil {
 		return UploadStatus{}, err
 	}
 	sha256, err := parseSHA256(b.SHA256)
