@@ -1,6 +1,7 @@
 package cmdline
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,6 +12,7 @@ import (
 func Root(app, short, help string, profile, home *string, json *bool, commands ...*cobra.Command) *cobra.Command {
 	root := Group(app, short, commands...)
 	root.Long = short + "\n\n" + help
+	root.Version = cmp.Or(Release(), "dev")
 	root.SilenceUsage = true
 	root.SilenceErrors = true
 	root.CompletionOptions.DisableDefaultCmd = true

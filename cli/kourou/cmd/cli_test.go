@@ -246,3 +246,13 @@ func TestProfilesAddStopsWaitingForTheKeyWhenCanceled(t *testing.T) {
 		t.Fatalf("err = %v, home holds %v (err %v), late write %v, want context.Canceled, no file and stdin no longer read", err, left, readErr, writeErr)
 	}
 }
+
+func TestVersionOfABuildFromSourceIsDev(t *testing.T) {
+	var stdout bytes.Buffer
+
+	err := cmd.Run(t.Context(), []string{"--version"}, t.TempDir(), strings.NewReader(""), &stdout, io.Discard)
+
+	if err != nil || stdout.String() != "kourou version dev\n" {
+		t.Fatalf("output = %q, err = %v, want %q", stdout.String(), err, "kourou version dev\n")
+	}
+}
