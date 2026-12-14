@@ -35,6 +35,7 @@ A profile is a folder holding the services API's URL and a service account key, 
 - Times are in UTC, as RFC 3339.
 - A command that changes something and returns no body, such as `kourou tags set`, prints nothing on success.
 - Put an argument starting with `-` after `--`, as in `kourou versions create <model_id> -- -name`.
+- `kourou --version` prints its release tag, such as `kourou version v1.2.0`, or `kourou version dev` for a build from source.
 
 ## Errors
 

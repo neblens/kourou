@@ -53,6 +53,7 @@ The Go admin library covers the commands that call the admin API, and [Set up a 
 - Times are in UTC, as RFC 3339.
 - Warnings go to standard error, so a pipe keeps only the table or the JSON.
 - Put an argument starting with `-` after `--`, as in `kouadm organizations create -- -name`.
+- `kouadm --version` prints its release tag, such as `kouadm version v1.2.0`, or `kouadm version dev` for a build from source.
 
 ## Errors
 
