@@ -118,6 +118,7 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `TRUSTED_PROXIES`              |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                                                   | none            |
 | `DEVICES_ADDRESS`              |        | Host address the devices API's port 3101 is published on                                                      | every address   |
 | `KOUROU_SUBNET`                |        | Subnet of the Docker network `kourou`                                                                         | `10.213.0.0/24` |
+| `API_RATE_LIMIT_IP`            |        | Passed to the services API, see above                                                                         | `1200/m`        |
 | `API_RATE_LIMIT_CHUNK`         |        | Passed to the services API, see above                                                                         | `240/m`         |
 | `STORAGE_DRIVER`               |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER` and `DEVICES_STORAGE_DRIVER` | `fs`            |
 | `S3_ENDPOINT`                  |        | Becomes `API_S3_ENDPOINT` and `DEVICES_S3_ENDPOINT`                                                           | none            |
@@ -145,3 +146,4 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 - Behind a proxy, list it in `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`, or every client shares the proxy's address and its budget.
 - From a listed proxy, the client IP is the rightmost `X-Forwarded-For` hop not in the list, and the header is ignored from any other peer.
 - Clients of one IPv6 /64 share a budget.
+- Set `API_RATE_LIMIT_IP` to `off` only when the services API is reachable from a private network or an address allow-list alone, since a request with an unknown key then costs a database query with no limit.
