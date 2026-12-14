@@ -105,21 +105,31 @@ Every process reads the standard OpenTelemetry variables, unprefixed and shared.
 The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) reads these variables from the `.env` file next to it, and sets the others for its own Postgres and storage folder.
 `kouadm compose init` writes the required ones, with a random 64-character hex password each.
 
-| Variable               | Secret | Meaning                                                                       | Default         |
-| ---------------------- | ------ | ----------------------------------------------------------------------------- | --------------- |
-| `KOUROU_VERSION`       |        | Release tag of every Kourou image, such as `v1.2.0`                           | required        |
-| `POSTGRES_PASSWORD`    | yes    | Password of the database owner                                                | required        |
-| `API_DB_PASSWORD`      | yes    | Password of `kourou_api_login`                                                | required        |
-| `DEVICES_DB_PASSWORD`  | yes    | Password of `kourou_devices_login`                                            | required        |
-| `ADMIN_DB_PASSWORD`    | yes    | Password of `kourou_admin_login`                                              | required        |
-| `DEVICES_URL`          |        | Becomes `API_DEVICES_URL`, the public devices root that minted links point at | required        |
-| `API_ADDRESS`          |        | Host address the services API's port 3100 is published on                     | `127.0.0.1`     |
-| `ADMIN_ADDRESS`        |        | Host address the admin process's port 3102 is published on                    | `127.0.0.1`     |
-| `TRUSTED_PROXIES`      |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                   | none            |
-| `DEVICES_ADDRESS`      |        | Host address the devices API's port 3101 is published on                      | every address   |
-| `KOUROU_SUBNET`        |        | Subnet of the Docker network `kourou`                                         | `10.213.0.0/24` |
-| `API_RATE_LIMIT_CHUNK` |        | Passed to the services API, see above                                         | `240/m`         |
+| Variable                       | Secret | Meaning                                                                                                       | Default         |
+| ------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------- | --------------- |
+| `KOUROU_VERSION`               |        | Release tag of every Kourou image, such as `v1.2.0`                                                           | required        |
+| `POSTGRES_PASSWORD`            | yes    | Password of the database owner                                                                                | required        |
+| `API_DB_PASSWORD`              | yes    | Password of `kourou_api_login`                                                                                | required        |
+| `DEVICES_DB_PASSWORD`          | yes    | Password of `kourou_devices_login`                                                                            | required        |
+| `ADMIN_DB_PASSWORD`            | yes    | Password of `kourou_admin_login`                                                                              | required        |
+| `DEVICES_URL`                  |        | Becomes `API_DEVICES_URL`, the public devices root that minted links point at                                 | required        |
+| `API_ADDRESS`                  |        | Host address the services API's port 3100 is published on                                                     | `127.0.0.1`     |
+| `ADMIN_ADDRESS`                |        | Host address the admin process's port 3102 is published on                                                    | `127.0.0.1`     |
+| `TRUSTED_PROXIES`              |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                                                   | none            |
+| `DEVICES_ADDRESS`              |        | Host address the devices API's port 3101 is published on                                                      | every address   |
+| `KOUROU_SUBNET`                |        | Subnet of the Docker network `kourou`                                                                         | `10.213.0.0/24` |
+| `API_RATE_LIMIT_CHUNK`         |        | Passed to the services API, see above                                                                         | `240/m`         |
+| `STORAGE_DRIVER`               |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER` and `DEVICES_STORAGE_DRIVER` | `fs`            |
+| `S3_ENDPOINT`                  |        | Becomes `API_S3_ENDPOINT` and `DEVICES_S3_ENDPOINT`                                                           | none            |
+| `S3_REGION`                    |        | Becomes `API_S3_REGION` and `DEVICES_S3_REGION`                                                               | `us-east-1`     |
+| `S3_BUCKET`                    |        | Becomes `API_S3_BUCKET` and `DEVICES_S3_BUCKET`                                                               | none            |
+| `API_S3_ACCESS_KEY_ID`         | yes    | Write-access storage credentials, passed to the services API only                                             | none            |
+| `API_S3_SECRET_ACCESS_KEY`     | yes    | Write-access storage credentials, passed to the services API only                                             | none            |
+| `DEVICES_S3_ACCESS_KEY_ID`     | yes    | Read-only storage credentials, passed to the devices API only                                                 | none            |
+| `DEVICES_S3_SECRET_ACCESS_KEY` | yes    | Read-only storage credentials, passed to the devices API only                                                 | none            |
 
+- The `S3_*` and key variables apply only when `STORAGE_DRIVER` is `s3`, which `kouadm compose init --storage s3` writes with the others empty, to fill before `docker compose up`.
+- Switching an existing install to `s3` means adding these lines to `.env`, and `kouadm` does not move the build files already in `storage` into the bucket.
 - The devices API's port 3101 is published on every host address, IPv4 and IPv6, unless you set `DEVICES_ADDRESS`, such as `127.0.0.1` when a proxy on the host is the only entry point.
 - The services API and the devices API also join the Docker network `kourou`, for a proxy run from another Compose file, and `KOUROU_SUBNET` lets that proxy pin an address on it.
 - The passwords go into connection URLs, so a password you change keeps to letters and digits, such as the output of `openssl rand -hex 32`.

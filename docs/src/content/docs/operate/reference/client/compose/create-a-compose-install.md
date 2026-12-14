@@ -8,7 +8,7 @@ sidebar:
 Writes a Docker Compose install for one host into a new folder, with its settings, keys and certificates, and adds an operator profile that reaches it, to register once the install runs. It works offline, and writes nothing until every check passes.
 
 ```sh
-kouadm compose init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>]
+kouadm compose init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>] [--storage fs|s3]
 ```
 
 ## Arguments
@@ -22,6 +22,7 @@ kouadm compose init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--adm
 | `--admin-host`   | no       | A DNS name or IP address on the admin server certificate, repeated for each one, `localhost` by default. The first one goes in the profile's URL.          |
 | `--operator`     | no       | The name of the profile to add to the home, `admin` by default, following the [operator name rule](/operate/reference/client/conventions/#operator-names). |
 | `--version`      | no       | The release tag the images use, `kouadm`'s own release by default.                                                                                         |
+| `--storage`      | no       | Where builds are stored: `fs` for the `storage` folder, or `s3` for a bucket you set in `.env`, `fs` by default.                                           |
 
 ## Example
 
@@ -40,17 +41,18 @@ Next:
 ```
 
 When a home was set with `--home` or the `KOUADM_HOME` variable, the last two lines carry `--home <absolute path>`.
+With `--storage s3`, the line `  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys` comes right before `  docker compose up -d`.
 
 ## Output
 
 The next steps on standard output, and these files in `<dir>`:
 
-| File           | Mode | Content                                                                                                                                                                                                    |
-| -------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `compose.yaml` | 0644 | The Compose file of the release, as [print the Compose file](/operate/reference/client/compose/print-the-compose-file/) prints it.                                                                         |
-| `.env`         | 0600 | `KOUROU_VERSION`, `DEVICES_URL`, and a random 64-character hex password for the database owner and for each process, see [configuration](/operate/guides/custom-deployment/configuration/#docker-compose). |
-| `secrets/`     | 0700 | The link key pair, the admin server certificate and key, and `ca.pem`, never the CA key.                                                                                                                   |
-| `storage/`     | 0700 | Empty, for the builds.                                                                                                                                                                                     |
+| File           | Mode | Content                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `compose.yaml` | 0644 | The Compose file of the release, as [print the Compose file](/operate/reference/client/compose/print-the-compose-file/) prints it.                                                                                                                                                                                                                                                                                             |
+| `.env`         | 0600 | `KOUROU_VERSION`, `DEVICES_URL`, and a random 64-character hex password for the database owner and for each process, see [configuration](/operate/guides/custom-deployment/configuration/#docker-compose). With `--storage s3`, also `STORAGE_DRIVER=s3` and empty `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `API_S3_ACCESS_KEY_ID`, `API_S3_SECRET_ACCESS_KEY`, `DEVICES_S3_ACCESS_KEY_ID` and `DEVICES_S3_SECRET_ACCESS_KEY`. |
+| `secrets/`     | 0700 | The link key pair, the admin server certificate and key, and `ca.pem`, never the CA key.                                                                                                                                                                                                                                                                                                                                       |
+| `storage/`     | 0700 | Empty, for the builds.                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 The profile is written as [issue an operator profile](/operate/reference/client/operators/add-an-operator/) does, with the URL `https://<first admin host>:3102`, but not registered: the admin process refuses it until you run [`kouadm operators link`](/operate/reference/client/operators/link-an-operator/) from `<dir>`, after `docker compose up -d`.
 If a step fails after writing started, the folder is removed, and a CA created by `--with-ca` stays.
@@ -68,5 +70,6 @@ If a step fails after writing started, the folder is removed, and a CA created b
 | `--devices-url "<url>" holds a $, which Compose would read as a variable`       | The devices URL holds a `$`.                                                 |
 | `kouadm is not a release build, so pass --version ...`                          | This `kouadm` carries no release tag and `--version` is absent.              |
 | `--version "<tag>" is not an image tag`                                         | `--version` is not a valid image tag.                                        |
+| `--storage "<value>" is unknown: use fs or s3`                                  | `--storage` is neither `fs` nor `s3`.                                        |
 
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).
