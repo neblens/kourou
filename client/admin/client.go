@@ -72,6 +72,16 @@ func (c *Client) SetLimits(ctx context.Context, orgID string, p organization.Pat
 	if p.DownloadLimit != nil {
 		body["download_limit"] = *p.DownloadLimit
 	}
+	if len(p.RateLimits) > 0 {
+		rates := map[string]string{}
+		for family, rate := range p.RateLimits {
+			rates[family] = "off"
+			if rate != nil {
+				rates[family] = rate.String()
+			}
+		}
+		body["rate_limits"] = rates
+	}
 	var o organization.Organization
 	err := c.do(ctx, http.MethodPatch, []string{"admin", "organizations", orgID}, body, &o)
 	return o, err

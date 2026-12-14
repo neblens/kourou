@@ -373,7 +373,11 @@ func isUniqueViolation(err error) bool {
 }
 
 func one[T any](rows pgx.Rows, missing error) (T, error) {
-	v, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[T])
+	return oneBy(rows, pgx.RowToStructByPos[T], missing)
+}
+
+func oneBy[T any](rows pgx.Rows, scan pgx.RowToFunc[T], missing error) (T, error) {
+	v, err := pgx.CollectExactlyOneRow(rows, scan)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, missing
 	}

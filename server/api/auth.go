@@ -36,7 +36,7 @@ func (m routes) authed(tier web.Tier, next serviceAccountHandler) http.Handler {
 			return
 		}
 		web.Identify(r.Context(), web.Caller{Organization: s.OrganizationID, ServiceAccount: s.ID})
-		if m.limits.endpoints.Refuse(w, r, tier, s.ID) {
+		if m.limits.endpoints.Refuse(w, r, budgets(tier, s.ID, s.OrganizationID, s.RateLimits)...) {
 			return
 		}
 		if err := next(w, r, s); err != nil {

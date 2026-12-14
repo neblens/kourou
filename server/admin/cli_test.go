@@ -23,7 +23,7 @@ import (
 var (
 	organizationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED"}
 	usageHeader           = []string{"ID", "NAME", "MONTH", "DOWNLOADED", "DOWNLOAD", "LIMIT"}
-	limitsHeader          = []string{"ID", "NAME", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}
+	limitsHeader          = []string{"ID", "NAME", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "RATE", "LIMITS"}
 	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN", "OLD", "KEY", "UNTIL"}
 )
 
@@ -138,7 +138,7 @@ func wantRow(t *testing.T, rows [][]string, header, row []string) {
 }
 
 func orgJSON(id, name, created string, storageLimit float64) map[string]any {
-	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": nil, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0)}
+	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": nil, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0), "rate_limits": map[string]any{}}
 }
 
 func TestOperatorManagesAnOrganizationAndItsServiceAccounts(t *testing.T) {
@@ -183,11 +183,12 @@ func TestOperatorSetsTheGivenLimitsTogetherAndKeepsTheOthers(t *testing.T) {
 		flags  []string
 		limits []string
 	}{
-		{"two limits", nil, []string{"--storage", "10GB", "--download", "1GiB"}, []string{"default", "9.3", "GiB", "1", "GiB"}},
-		{"three limits", nil, []string{"--file-size", "2GiB", "--storage", "10GB", "--download", "1GiB"}, []string{"2", "GiB", "9.3", "GiB", "1", "GiB"}},
-		{"omitted limits kept", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--download", "2GiB"}, []string{"default", "9.3", "GiB", "2", "GiB"}},
-		{"file size back to the install default", []string{"--file-size", "2GiB"}, []string{"--file-size", "default"}, []string{"default", "unlimited", "unlimited"}},
-		{"storage and download lifted", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--storage", "unlimited", "--download", "unlimited"}, []string{"default", "unlimited", "unlimited"}},
+		{"two limits", nil, []string{"--storage", "10GB", "--download", "1GiB"}, []string{"default", "9.3", "GiB", "1", "GiB", "-"}},
+		{"three limits", nil, []string{"--file-size", "2GiB", "--storage", "10GB", "--download", "1GiB"}, []string{"2", "GiB", "9.3", "GiB", "1", "GiB", "-"}},
+		{"omitted limits kept", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--download", "2GiB"}, []string{"default", "9.3", "GiB", "2", "GiB", "-"}},
+		{"file size back to the install default", []string{"--file-size", "2GiB"}, []string{"--file-size", "default"}, []string{"default", "unlimited", "unlimited", "-"}},
+		{"storage and download lifted", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--storage", "unlimited", "--download", "unlimited"}, []string{"default", "unlimited", "unlimited", "-"}},
+		{"rate limits set and cleared in family order", []string{"--rate-chunk", "5/s", "--rate-write", "20/m"}, []string{"--rate-read", "100/m", "--rate-write", "off"}, []string{"default", "unlimited", "unlimited", "read=100/m", "chunk=5/s"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -215,7 +216,7 @@ func TestABadValueOnOneLimitChangesNone(t *testing.T) {
 	if out.err == nil || out.stdout != "" || !strings.Contains(out.err.Error(), "--download") {
 		t.Fatalf("output = %+v, want an error naming --download and no output", out)
 	}
-	wantEqual(t, table(op.succeed(t, "limits", "show", id).stdout), [][]string{limitsHeader, {id, name, "default", "9.3", "GiB", "unlimited"}})
+	wantEqual(t, table(op.succeed(t, "limits", "show", id).stdout), [][]string{limitsHeader, {id, name, "default", "9.3", "GiB", "unlimited", "-"}})
 }
 
 func TestOperatorShowsTheLimitsOfOneOrEveryOrganization(t *testing.T) {
@@ -223,7 +224,7 @@ func TestOperatorShowsTheLimitsOfOneOrEveryOrganization(t *testing.T) {
 	name := newOrgName()
 	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name)))
 	op.succeed(t, "limits", "set", id, "--storage", "10GB")
-	row := []string{id, name, "default", "9.3", "GiB", "unlimited"}
+	row := []string{id, name, "default", "9.3", "GiB", "unlimited", "-"}
 
 	every := table(op.succeed(t, "limits", "show").stdout)
 	asJSON := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "limits", "show", id))
@@ -496,7 +497,8 @@ func TestRejectedCommandsNameTheProblemAndPrintNothing(t *testing.T) {
 		{"renew --cert with --days", "", []string{"operators", "renew", "--cert", "client.pem", "--days", "30"}, []string{"--days", "<ca_dir>"}},
 		{"empty profile flag", "", []string{"--profile", "", "organizations", "list"}, []string{"--profile: empty"}},
 		{"non-numeric file size cap", "", []string{"limits", "set", "x", "--file-size", "12x"}, []string{`"12x"`, "--file-size"}},
-		{"no limit given", "", []string{"limits", "set", "x"}, []string{"--file-size", "--storage", "--download"}},
+		{"no limit given", "", []string{"limits", "set", "x"}, []string{"--file-size", "--storage", "--download", "--rate-read", "--rate-write", "--rate-transfer", "--rate-link", "--rate-chunk"}},
+		{"malformed rate", "", []string{"limits", "set", "x", "--rate-read", "0/m"}, []string{`"0/m"`, "--rate-read"}},
 		{"limits of an unknown organization", "", []string{"limits", "show", uuid.NewV7().String()}, []string{"organization not found"}},
 		{"limits of a malformed organization id", "", []string{"limits", "show", "not-a-uuid"}, []string{"organization not found"}},
 		{"unknown profile", "", []string{"--profile", "ghost", "organizations", "list"}, []string{filepath.Join(op.home, "ghost", "url")}},

@@ -33,6 +33,8 @@ A webhook URL is chosen by a client, so it could point at an internal service or
 
 The limits are published in [rate limits](https://kourou.neblens.com/operate/security/rate-limits/). The admin process's per-certificate limit runs before the operator lookup, so an unregistered certificate never costs a database query.
 
+A services API request must fit both its service account's budget and, when the operator set one for the request's family, its organization's budget. The limiter commits every budget or none, so a refusal by one never spends another, and it tells the client to wait for the slowest refusing one. Each request reads the organization's budgets from the database, so a change applies from the next request, and the chunk route pays one extra query for it.
+
 ## Chunks
 
 A chunk streams a client's bytes through the API for as long as the client likes, so the API bounds what one build and one account can hold, with no install-wide cap that a single account could fill.

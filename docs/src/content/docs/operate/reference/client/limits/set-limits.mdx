@@ -10,17 +10,25 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 Sets one or more of an organization's [limits](/operate/guides/limits/storage-and-download-limits/) together, leaving the others as they are.
 
 ```sh
-kouadm limits set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>]
+kouadm limits set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>] [--rate-read <rate|off>] [--rate-write <rate|off>] [--rate-transfer <rate|off>] [--rate-link <rate|off>] [--rate-chunk <rate|off>]
 ```
 
 ## Arguments
 
-| Argument or flag | Required         | Description                                                  |
-| ---------------- | ---------------- | ------------------------------------------------------------ |
-| `<org_id>`       | yes              | The organization's ID.                                       |
-| `--file-size`    | one of the three | The build file size cap, or `default` for the install's cap. |
-| `--storage`      | one of the three | The storage limit, or `unlimited`.                           |
-| `--download`     | one of the three | The monthly download limit, or `unlimited`.                  |
+| Argument or flag  | Required         | Description                                                  |
+| ----------------- | ---------------- | ------------------------------------------------------------ |
+| `<org_id>`        | yes              | The organization's ID.                                       |
+| `--file-size`     | one of the flags | The build file size cap, or `default` for the install's cap. |
+| `--storage`       | one of the flags | The storage limit, or `unlimited`.                           |
+| `--download`      | one of the flags | The monthly download limit, or `unlimited`.                  |
+| `--rate-read`     | one of the flags | The organization's budget for reads.                         |
+| `--rate-write`    | one of the flags | The organization's budget for writes.                        |
+| `--rate-transfer` | one of the flags | The organization's budget for starting uploads.              |
+| `--rate-link`     | one of the flags | The organization's budget for minting download links.        |
+| `--rate-chunk`    | one of the flags | The organization's budget for sending chunks.                |
+
+A rate flag takes `<count>/[<n>]<s|m|h>` such as `100/m` or `5/2h`, like `API_RATE_LIMIT_*`, or `off` to remove the budget, which does nothing when none is set.
+The services API [shares each budget](/operate/guides/limits/set-organization-rate-limits/) among the organization's service accounts.
 
 ## Example
 
@@ -32,8 +40,8 @@ kouadm limits set 01a265dd-36b0-79af-bd8d-f7a44fbad72f --storage 50GB --download
 ```
 
 ```txt
-ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT
-01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  3.7 GiB        46.6 GiB       1.8 TiB
+ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  RATE LIMITS
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  3.7 GiB        46.6 GiB       1.8 TiB         -
 ```
 
 </TabItem>
@@ -51,6 +59,7 @@ org, err := client.SetLimits(ctx, orgID, organization.Patch{
 
 - A `nil` limit is left as it is, and `-1` lifts it.
 - `SetsMaxFileSize` with a `nil` `MaxFileSize` returns to the install's cap.
+- `RateLimits` maps a family (`read`, `write`, `transfer`, `link` or `chunk`) to an `*organization.Rate`, `nil` removes that budget, and a family left out stays as it is.
 
 </TabItem>
 </Tabs>
@@ -64,10 +73,11 @@ Lowering a limit below what is used deletes nothing, and refuses the next upload
 
 ## Errors
 
-| Message                                                             | When                                                  |
-| ------------------------------------------------------------------- | ----------------------------------------------------- |
-| `organization not found`                                            | No organization has this ID.                          |
-| `set at least one of --file-size, --storage or --download`          | No flag is given.                                     |
-| `invalid argument "<value>" for "--storage" flag: invalid size ...` | A value is not a size, nor the word the flag accepts. |
+| Message                                                                                                                                | When                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `organization not found`                                                                                                               | No organization has this ID.                          |
+| `set at least one of --file-size, --storage, --download, --rate-read, --rate-write, --rate-transfer, --rate-link or --rate-chunk` | No flag is given.                                     |
+| `invalid argument "<value>" for "--storage" flag: invalid size ...`                                                                    | A value is not a size, nor the word the flag accepts. |
+| `invalid argument "<value>" for "--rate-read" flag: invalid rate ...`                                                                  | A value is not a rate, nor `off`.                     |
 
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

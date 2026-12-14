@@ -56,10 +56,13 @@ func execute(ctx context.Context, s *session, args []string) error {
 var maxGrace = fmt.Sprintf("%dh", serviceaccount.MaxGrace/3600)
 
 func newRoot(s *session) *cobra.Command {
-	setLimits := leaf(s, "set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>]", "Set one or more of an organization's limits together, as bytes or a size such as 10GB", setLimits, cmdline.ExactArgs("org_id"))
+	setLimits := leaf(s, "set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>] [--rate-<family> <rate|off>]", "Set one or more of an organization's limits together, as bytes or a size such as 10GB, and request rates such as 100/m", setLimits, cmdline.ExactArgs("org_id"))
 	setLimits.Flags().Func("file-size", "The build file size cap, or default for the install default", parseFileSize(&s.limits))
 	setLimits.Flags().Func("storage", "The storage limit, or unlimited", parseLimit(&s.limits.StorageLimit))
 	setLimits.Flags().Func("download", "The monthly download limit, or unlimited", parseLimit(&s.limits.DownloadLimit))
+	for _, family := range organization.RateFamilies {
+		setLimits.Flags().Func("rate-"+family, "The "+family+" request rate all the organization's service accounts share, as <count>/[<n>]<s|m|h>, or off", parseRateLimit(&s.limits, family))
+	}
 	rotate := leaf(s, "rotate <org_id> <service_account_id> [--grace <duration>]", "Rotate a service account's key and print the new one, shown once; the old key works for the grace", rotateServiceAccountKey, cmdline.ExactArgs("org_id", "service_account_id"))
 	rotate.Flags().DurationVar(&s.grace, "grace", time.Duration(serviceaccount.DefaultGrace)*time.Second, "How long the old key keeps working, from 0 to "+maxGrace)
 	usage := leaf(s, "usage [<org_id>]", "Show the bytes downloaded in a month and the download limit, for one organization or every one", showUsage, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id")))
@@ -70,7 +73,7 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "create <name>", "Create an organization", createOrganization, cmdline.ExactArgs("name")),
 			usage,
 		)),
-		online(s, cmdline.Group("limits", "Show and set an organization's build file size cap, storage limit and monthly download limit",
+		online(s, cmdline.Group("limits", "Show and set an organization's build file size cap, storage limit, monthly download limit and request rates",
 			leaf(s, "show [<org_id>]", "Show the limits of one organization or every one", showLimits, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id"))),
 			setLimits,
 		)),

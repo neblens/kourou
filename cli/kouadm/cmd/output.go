@@ -40,11 +40,24 @@ func writeOrganizations(w io.Writer, list ...organization.Organization) error {
 }
 
 func writeLimits(w io.Writer, list ...organization.Organization) error {
-	rows := []string{"ID\tNAME\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT"}
+	rows := []string{"ID\tNAME\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tRATE LIMITS"}
 	for _, o := range list {
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, formatCap(o.MaxFileSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit)}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, formatCap(o.MaxFileSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), formatRates(o.RateLimits)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
+}
+
+func formatRates(rates map[string]organization.Rate) string {
+	var set []string
+	for _, family := range organization.RateFamilies {
+		if rate, ok := rates[family]; ok {
+			set = append(set, family+"="+rate.String())
+		}
+	}
+	if len(set) == 0 {
+		return "-"
+	}
+	return strings.Join(set, " ")
 }
 
 func formatCap(size *int64) string {
