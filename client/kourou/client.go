@@ -101,9 +101,15 @@ func (c *Client) Model(ctx context.Context, id string) (model.Model, error) {
 	return m, err
 }
 
-func (c *Client) DeclareBuilds(ctx context.Context, modelID string, builds []model.DeclaredBuild) (model.Model, error) {
+func (c *Client) AddDeclaredBuild(ctx context.Context, modelID, runtime, quantization string) (model.Model, error) {
 	var m model.Model
-	err := c.api.Do(ctx, http.MethodPost, []string{"models", modelID, "builds"}, nil, map[string]any{"builds": builds}, &m)
+	err := c.api.Do(ctx, http.MethodPut, []string{"models", modelID, "builds", runtime, quantization}, nil, nil, &m)
+	return m, err
+}
+
+func (c *Client) DeleteDeclaredBuild(ctx context.Context, modelID, runtime, quantization string) (model.Model, error) {
+	var m model.Model
+	err := c.api.Do(ctx, http.MethodDelete, []string{"models", modelID, "builds", runtime, quantization}, nil, nil, &m)
 	return m, err
 }
 

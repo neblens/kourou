@@ -190,16 +190,19 @@ func TestCLIResumeFinishesACutUploadAndCancelDropsAnother(t *testing.T) {
 	}
 }
 
-func TestCLIModelsDeclareAddsBuildsReadBackByGet(t *testing.T) {
+func TestCLIModelsBuildsAddAndDeleteChangeTheBuildsReadBackByGet(t *testing.T) {
 	u := newCLIUser(t)
 	m, _ := sdkTarget(t, newSDK(t, u.url, u.key))
 
-	declared := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "declare", m.ID, "--build", "onnxruntime:fp16", "--build", "litert:int8"))
+	added := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "builds", "add", m.ID, "litert", "int8"))
+	deleted := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "builds", "delete", m.ID, "onnx", "int8"))
 	read := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "get", m.ID))
 
-	m.Builds = []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8", "fp16"}}, {Runtime: "litert", Quantizations: []string{"int8"}}}
-	if !reflect.DeepEqual(declared, m) || !reflect.DeepEqual(read, m) {
-		t.Fatalf("declared %+v then read %+v, want %+v", declared, read, m)
+	wantAdded, wantDeleted := m, m
+	wantAdded.Builds = []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}, {Runtime: "litert", Quantizations: []string{"int8"}}}
+	wantDeleted.Builds = []model.DeclaredBuild{{Runtime: "litert", Quantizations: []string{"int8"}}}
+	if !reflect.DeepEqual(added, wantAdded) || !reflect.DeepEqual(deleted, wantDeleted) || !reflect.DeepEqual(read, wantDeleted) {
+		t.Fatalf("added %+v, deleted %+v, then read %+v, want %+v then %+v", added, deleted, read, wantAdded, wantDeleted)
 	}
 }
 

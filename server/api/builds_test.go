@@ -29,12 +29,14 @@ func TestVersionIsReadWithItsStoredBuilds(t *testing.T) {
 	version := createVersion(t, server, org.key, modelID, "v1")
 	tg := buildTarget(server, org, modelID, version.ID)
 	tests := []struct {
-		runtime      string
-		quantization string
-		want         string
+		runtime          string
+		quantization     string
+		wantRuntime      string
+		wantQuantization string
 	}{
-		{"onnxruntime", "", "fp32"},
-		{"litert", "int8", "int8"},
+		{"onnxruntime", "", "onnxruntime", "fp32"},
+		{"litert", "int8", "litert", "int8"},
+		{"onnx", "int8", "onnxruntime", "int8"},
 	}
 	var want []model.Build
 	for _, tt := range tests {
@@ -44,7 +46,7 @@ func TestVersionIsReadWithItsStoredBuilds(t *testing.T) {
 		stored := put(t, server, links.URL, content)
 		wantStatus(t, stored, http.StatusCreated)
 		got := decode[model.Build](t, stored)
-		build := model.Build{ID: links.ID, Runtime: tt.runtime, Quantization: tt.want, Size: int64(len(content)), SHA256: checksum(content), CreatedAt: got.CreatedAt}
+		build := model.Build{ID: links.ID, Runtime: tt.wantRuntime, Quantization: tt.wantQuantization, Size: int64(len(content)), SHA256: checksum(content), CreatedAt: got.CreatedAt}
 		if got != build || got.CreatedAt.IsZero() {
 			t.Fatalf("stored build = %+v, want %+v", got, build)
 		}

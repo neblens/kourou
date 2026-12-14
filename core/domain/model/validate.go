@@ -29,6 +29,13 @@ func parseSHA256(s string) (string, error) {
 	return s, nil
 }
 
+func parseRuntime(sentinel error, runtime string) (string, error) {
+	if runtime == "onnx" {
+		runtime = "onnxruntime"
+	}
+	return runtime, oneOf(sentinel, "runtime", runtime, runtimes)
+}
+
 func oneOf(sentinel error, field, v string, allowed []string) error {
 	if !slices.Contains(allowed, v) {
 		return fmt.Errorf("%w: %s must be one of %s", sentinel, field, strings.Join(allowed, ", "))
