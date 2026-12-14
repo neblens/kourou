@@ -3,15 +3,35 @@ import Default from "@astrojs/starlight/components/Footer.astro";
 ---
 
 <Default />
-<p class="project-line">
-	Kourou is open source under the MIT license, built by <a href="https://www.neblens.com">Neblens</a>.
-</p>
+<div class="project-line">
+	<p>
+		Kourou is open source under the MIT license, built by <a href="https://www.neblens.com">Neblens</a>.
+	</p>
+	<nav aria-label="Project">
+		<a href="/roadmap/">Roadmap</a>
+		<a href="/license/">License</a>
+		<a href="/legal-notice/">Legal notice</a>
+	</nav>
+</div>
 
 <style>
 	.project-line {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.5rem 1.5rem;
 		margin-top: 1.5rem;
 		font-size: var(--sl-text-sm);
 		color: var(--sl-color-gray-3);
+	}
+
+	.project-line p {
+		margin: 0;
+	}
+
+	.project-line nav {
+		display: flex;
+		gap: 1rem;
 	}
 
 	.project-line a {

@@ -1,6 +1,6 @@
 ---
 // The landing page body: the problem, then how Kourou solves it, laid out like the brand's landing pages.
-import { Icon } from "@astrojs/starlight/components";
+import Features from "./Features.astro";
 
 const problems = [
 	["Which file is it?", "Model files sit on workstations and shared folders, and nobody can trace the file a device runs back to its version."],
@@ -61,17 +61,7 @@ const answers = [
 			</div>
 			<figcaption>Store a model and mint a 15-minute link to its build with the <code>kourou</code> CLI: the device needs that link only.</figcaption>
 		</figure>
-		<div class="features">
-			{
-				answers.map(([icon, title, text]) => (
-					<div>
-						<Icon name={icon} size="1.5rem" />
-						<h3>{title}</h3>
-						<p>{text}</p>
-					</div>
-				))
-			}
-		</div>
+		<Features items={answers} />
 	</section>
 </div>
 
@@ -276,23 +266,5 @@ const answers = [
 
 	figcaption code {
 		font-family: var(--sl-font-mono);
-	}
-
-	.features {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
-		gap: 2.5rem 2rem;
-	}
-
-	.features > div {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		border-top: 1px solid var(--landing-border);
-		padding-top: 1.5rem;
-	}
-
-	.features :global(svg) {
-		color: var(--sl-color-accent);
 	}
 </style>

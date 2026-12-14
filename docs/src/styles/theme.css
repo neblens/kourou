@@ -213,6 +213,8 @@ h1#_top {
 /* The landing hero is a navy band spanning the window, from the header down. */
 .hero {
 	--kourou-hero-bg: var(--kourou-navy-950);
+	position: relative;
+	isolation: isolate;
 	/* One fill painted past the box, so no seam shows where the column ends. */
 	border-image:
 		conic-gradient(var(--kourou-hero-bg) 0 0) fill 0 / 0 / 1.5rem 100vmax 0;
@@ -220,6 +222,51 @@ h1#_top {
 
 :root[data-theme="dark"] .hero {
 	--kourou-hero-bg: var(--kourou-navy-900);
+}
+
+/* The star pattern fills the hero's empty right column, never behind its text, so it shows only once the hero splits in two columns. */
+@media (min-width: 50rem) {
+	.hero::before {
+		content: "";
+		position: absolute;
+		inset-block: 0;
+		inset-inline: 64% 0;
+		z-index: -1;
+		background:
+			url("../assets/hero-stars.svg") no-repeat right center / auto 100%;
+	}
+}
+
+/* The footer pages' title band carries the nebula pattern past the end of their reading column, never behind the title. */
+:root:not([data-has-hero], [data-has-sidebar])
+	main
+	> .content-panel:first-child {
+	position: relative;
+	isolation: isolate;
+}
+
+:root:not([data-has-hero], [data-has-sidebar])
+	main
+	> .content-panel:first-child::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc(50% + 24.5rem) 0;
+	z-index: -1;
+	background: url("../assets/stars-light.svg") left center / 960px 640px;
+}
+
+:root[data-theme="dark"]:not([data-has-hero], [data-has-sidebar])
+	main
+	> .content-panel:first-child::before {
+	background-image: url("../assets/stars.svg");
+}
+
+/* The footer pages have no hero and no sidebar: keep their title and text to the doc pages' reading width, the footer keeping its own. */
+:root:not([data-has-hero], [data-has-sidebar])
+	:is(h1#_top, .sl-markdown-content) {
+	max-width: 45rem;
+	margin-inline: auto;
 }
 
 .hero h1 {

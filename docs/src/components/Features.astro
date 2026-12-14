@@ -1,0 +1,86 @@
+---
+// Columns of a title led by its icon and a sentence, which may hold a link, each under a hairline, as the brand's landing pages lay them out.
+import { Icon } from "@astrojs/starlight/components";
+import type { ComponentProps } from "astro/types";
+
+interface Props {
+	items: readonly (readonly [ComponentProps<typeof Icon>["name"], string, string])[];
+	/** One item per row, for text read top to bottom such as a legal notice. */
+	stacked?: boolean;
+}
+
+const { items, stacked } = Astro.props;
+---
+
+<div class:list={["features", "not-content", { stacked }]}>
+	{
+		items.map(([icon, title, text]) => (
+			<div>
+				<h3>
+					<Icon name={icon} size="1.25rem" />
+					{title}
+				</h3>
+				<p set:html={text} />
+			</div>
+		))
+	}
+</div>
+
+<style>
+	.features {
+		--features-border: var(--kourou-navy-100);
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
+		gap: 2.5rem 2rem;
+	}
+
+	.features.stacked {
+		grid-template-columns: 1fr;
+	}
+
+	:global(:root[data-theme="dark"]) .features {
+		--features-border: var(--kourou-navy-800);
+	}
+
+	.features > div {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		border-top: 1px solid var(--features-border);
+		padding-top: 1.5rem;
+	}
+
+	.features.stacked > div:first-child {
+		border-top: 0;
+		padding-top: 0;
+	}
+
+	.features :global(svg) {
+		flex-shrink: 0;
+		color: var(--sl-color-accent);
+	}
+
+	h3 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-family: "Manrope Variable", sans-serif;
+		font-size: 1.1875rem;
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+
+	p {
+		color: var(--sl-color-gray-3);
+		text-wrap: pretty;
+	}
+
+	p :global(a) {
+		color: var(--sl-color-text-accent);
+		text-decoration: underline;
+	}
+
+	p :global(a:hover) {
+		color: var(--kourou-link-hover);
+	}
+</style>

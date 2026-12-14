@@ -1,0 +1,18 @@
+---
+title: Roadmap
+description: What Kourou plans to add, without dates, beyond storing and delivering the builds a team uploads.
+template: splash
+---
+
+import Features from '../../components/Features.astro';
+
+Kourou stores and delivers the build files a team uploads, and the features below are planned, with no date yet.
+
+<Features
+	items={[
+		['rocket', 'Export', 'Kourou checks an uploaded model, turns it into builds for ONNX Runtime, LiteRT and ExecuTorch, quantized with or without calibration, from reusable export profiles, and compares each build with its source version before storing it.'],
+		['database', 'Sample sets', 'You store one set of real example inputs per model, which export uses to calibrate quantization and to compare each build, and each build names the set it was checked with.'],
+		['clock', 'Rate limits per organization', 'An operator sets the rate limits of each organization through the admin API, and every API replica enforces them together.'],
+		['server', 'Helm chart', "You deploy Kourou on Kubernetes, beside today's single-host install with Docker Compose."],
+	]}
+/>
