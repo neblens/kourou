@@ -19,6 +19,7 @@ services:
       API_DEVICES_URL: http://localhost:3101
       API_TRUSTED_PROXIES: ""
       API_WEBHOOK_ALLOWED_CIDRS: 127.0.0.0/8
+      API_RATE_LIMIT_IP: ""
       API_RATE_LIMIT_CHUNK: ""
       DEVICES_S3_ENDPOINT: http://seaweedfs:3900
       DEVICES_S3_BUCKET: kourou
