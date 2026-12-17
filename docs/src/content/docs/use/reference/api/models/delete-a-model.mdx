@@ -71,5 +71,6 @@ curl -X DELETE "$KOUROU_URL/v1/models/<model_id>" \
 | Status | When                                                                     |
 | ------ | ------------------------------------------------------------------------ |
 | `404`  | No model of your organization has this ID, or it was already deleted.    |
+| `409`  | One of the model's versions is [protected](/use/reference/api/versions/protect-a-version/): the body reads `the version is protected: it, its builds and its model cannot be deleted`, and nothing is deleted. |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

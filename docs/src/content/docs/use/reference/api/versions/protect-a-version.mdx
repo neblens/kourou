@@ -1,0 +1,86 @@
+---
+title: Protect a version
+description: Protect a version from deletion, or lift its protection.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Protects a [version](/use/concepts/models-versions-and-builds/#versions), or lifts its protection: while it is protected, deleting the version, any of its builds or its model is refused with `409`, and its builds still download.
+
+```http
+PATCH /v1/models/<model_id>/versions/<version_id>
+```
+
+## Request
+
+| Field        | Type    | Required | Description                                                                          |
+| ------------ | ------- | -------- | ------------------------------------------------------------------------------------ |
+| `model_id`   | path    | yes      | The model's ID.                                                                      |
+| `version_id` | path    | yes      | The version's ID.                                                                    |
+| `protected`  | boolean | yes      | `true` to protect the version, `false` to lift its protection; `null` or absent is refused. |
+
+Sending the state the version already has changes nothing, so you can retry a call.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou versions protect <model_id> <version_id>
+kourou versions unprotect <model_id> <version_id>
+```
+
+Each command prints the version like `kourou versions list`, or as JSON with `--json`.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+v, err := client.ProtectVersion(ctx, modelID, versionID, true)
+```
+
+</TabItem>
+<TabItem label="Node">
+
+```ts
+const v = await client.protectVersion(modelId, versionId, true);
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X PATCH "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{"protected": true}'
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the version:
+
+```json
+{
+  "id": "01a264bd-9776-7d08-8d13-38d87f7d28e1",
+  "name": "1.4.0",
+  "created_at": "2026-12-11T10:54:36.407059Z",
+  "protected": true
+}
+```
+
+The version has the fields described in [create a version](/use/reference/api/versions/create-a-version/#response).
+
+## Errors
+
+| Status | When                                                                  |
+| ------ | --------------------------------------------------------------------- |
+| `400`  | `protected` is missing or `null`, and the body reads `invalid request: protected must be true or false`. |
+| `404`  | The model or the version does not exist in your organization.         |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

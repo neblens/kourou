@@ -2,7 +2,7 @@
 title: Delete a version
 description: Delete a version and its builds.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
@@ -71,5 +71,6 @@ curl -X DELETE "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
 | Status | When                                                                                  |
 | ------ | ------------------------------------------------------------------------------------- |
 | `404`  | The model or the version does not exist in your organization, or was already deleted. |
+| `409`  | The version is [protected](/use/reference/api/versions/protect-a-version/): the body reads `the version is protected: it, its builds and its model cannot be deleted`. |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).
