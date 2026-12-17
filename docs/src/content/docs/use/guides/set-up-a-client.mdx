@@ -1,11 +1,12 @@
 ---
 title: Set up a client
-description: Install the kourou CLI or the Go SDK, or prepare curl, and make a first authenticated call to the services API.
+description: Install the kourou CLI, the Go SDK or the Node SDK, or prepare curl, and make a first authenticated call to the services API.
 sidebar:
   order: 1
 ---
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import NodeInstall from '../../../../components/NodeInstall.astro';
 
 By the end, your client holds a service account key and lists your organization's models.
 
@@ -14,6 +15,7 @@ By the end, your client holds a service account key and lists your organization'
 - The URL of your install's services API, such as `https://kourou.example.com`.
 - A service account key, which your operator creates for you and which starts with `kou_`, see [service accounts](/use/overview/#concepts).
 - For the Go SDK, or to install the CLI with `go install`, Go 1.27 or later.
+- For the Node SDK, Node.js 24 or later.
 
 :::caution
 Your operator shows the key once.
@@ -76,6 +78,19 @@ Store it in your secret store, never in a script, a repository or your shell his
    The `core` module carries the types the SDK returns, such as `model.Build`.
 
    </TabItem>
+   <TabItem label="Node">
+
+   Add the SDK to your project:
+
+   <NodeInstall />
+
+   The package is written in TypeScript, ships its types and has no runtime dependencies.
+
+   :::danger
+   Run the SDK on a server only, never in a browser, where the service account key would reach every visitor.
+   :::
+
+   </TabItem>
    <TabItem label="curl">
 
    Any HTTP client works.
@@ -121,6 +136,24 @@ Store it in your secret store, never in a script, a repository or your shell his
 
    `kourou.New` checks the URL and the key's format before any call.
    The other guides use this `client`, and a `ctx` from `context.Background()` or your request.
+
+   </TabItem>
+   <TabItem label="Node">
+
+   Read the URL and the key from your configuration, and make one client for your program:
+
+   ```ts
+   import { Client } from "@kourou/client";
+
+   const client = new Client({
+   	url: process.env.KOUROU_URL!,
+   	key: process.env.KOUROU_KEY!,
+   });
+   ```
+
+   `new Client` throws if the URL or the key's format is wrong, before any call.
+   The other guides use this `client`.
+   Every method takes an optional last argument `{ signal }`, an `AbortSignal` that stops the call, such as `AbortSignal.timeout(30_000)`.
 
    </TabItem>
    <TabItem label="curl">
@@ -191,6 +224,23 @@ Store it in your secret store, never in a script, a repository or your shell his
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   Save this as `models.ts` and run `node models.ts`:
+
+   ```ts
+   import { Client } from "@kourou/client";
+
+   const client = new Client({
+   	url: process.env.KOUROU_URL!,
+   	key: process.env.KOUROU_KEY!,
+   });
+   for (const m of await client.models()) {
+   	console.log(m.id, m.name);
+   }
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
@@ -212,10 +262,10 @@ Store it in your secret store, never in a script, a repository or your shell his
 
 A `401` with an empty body means the key is missing, mistyped or withdrawn: check it with your operator.
 
-Every status and what to do about it is in [API conventions](/use/reference/api-conventions/), and the CLI's and the SDK's own refusals, such as a plain `http` URL, in [client conventions](/use/reference/client-conventions/#what-the-cli-and-the-sdk-do-for-you).
+Every status and what to do about it is in [API conventions](/use/reference/api-conventions/), and the CLI's and the SDKs' own refusals, such as a plain `http` URL, in [client conventions](/use/reference/client-conventions/#what-the-cli-and-the-sdk-do-for-you).
 
 ## Next steps
 
 - [Quickstart](/use/quickstart/): take one build from upload to a device download.
 - [Upload a build](/use/guides/upload-a-build/): send large files that resume after a cut.
-- [Client conventions](/use/reference/client-conventions/): profiles, output and errors of the CLI and the SDK.
+- [Client conventions](/use/reference/client-conventions/): profiles, output and errors of the CLI and the SDKs.

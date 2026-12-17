@@ -73,6 +73,28 @@ b, err := client.UploadBuild(ctx, modelID, versionID, kourou.NewBuild{
 ```
 
 </TabItem>
+<TabItem label="Node">
+
+```ts
+import { openAsBlob } from "node:fs";
+
+const file = await openAsBlob("detector.onnx");
+// uploadBuild computes the SHA-256, starts the upload and sends every chunk.
+const b = await client.uploadBuild(
+	modelId,
+	versionId,
+	{
+		runtime: "onnxruntime",
+		quantization: "int8",
+		uploadLifetime: 48 * 3600,
+	},
+	file,
+);
+```
+
+`uploadLifetime` is in seconds.
+
+</TabItem>
 <TabItem label="curl">
 
 ```sh
@@ -119,7 +141,7 @@ Until it is stored, canceled or expired, the upload holds its runtime and quanti
 | `409`  | The version already holds a build with this runtime and quantization; if it is still uploading, the body carries its `build_id`, so you resume or cancel it. |
 | `413`  | The size is over your organization's file size cap, or the upload would pass a storage limit.                                                                   |
 
-A `409` for an unfinished upload looks like this, and the Go SDK returns it as a `*kourou.UploadError` carrying `BuildID`:
+A `409` for an unfinished upload looks like this, and the Go SDK returns it as a `*kourou.UploadError` carrying `BuildID`, as the Node SDK throws an `UploadError` carrying `buildId`:
 
 ```json
 {

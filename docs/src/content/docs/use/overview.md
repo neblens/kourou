@@ -4,7 +4,7 @@ description: What Kourou does for the software that uploads builds and sends the
 ---
 
 Kourou stores your trained models and gets their builds onto your embedded devices, such as cameras, robots and industrial sensors, even over networks that drop.
-You call it over HTTP with a key from your operator, through the `kourou` CLI, the Go SDK or `curl`.
+You call it over HTTP with a key from your operator, through the `kourou` CLI, the Go SDK, the Node SDK or `curl`.
 
 ## How a build reaches a device
 
@@ -49,4 +49,4 @@ Kourou does not convert models into builds yet: you upload each build file yours
 ## Next steps
 
 - [Quickstart](/use/quickstart/): store a model and download its first build in about ten minutes.
-- [Set up a client](/use/guides/set-up-a-client/): install the CLI or the Go SDK.
+- [Set up a client](/use/guides/set-up-a-client/): install the CLI, the Go SDK or the Node SDK.

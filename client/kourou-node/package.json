@@ -1,0 +1,33 @@
+{
+	"name": "@kourou/client",
+	"version": "0.0.0",
+	"description": "Node SDK for the Kourou services API",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/neblens/kourou.git",
+		"directory": "client/kourou-node"
+	},
+	"type": "module",
+	"engines": {
+		"node": ">=24"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsc",
+		"prepack": "tsc",
+		"test": "node --test test/rules.test.ts"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"typescript": "catalog:"
+	}
+}

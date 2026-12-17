@@ -1,10 +1,19 @@
 {
 	"$schema": "./node_modules/turbo/schema.json",
 	"futureFlags": {
-		"experimentalGoWorkspaces": true
+		"experimentalGoWorkspaces": true,
+		"experimentalTaskCommand": true
 	},
 	"envMode": "loose",
 	"tasks": {
+		"go-workspace#build": {
+			"command": ["go", "build", "-o", "bin/", "work"],
+			"cache": false
+		},
+		"@kourou/client#build": {
+			"inputs": ["src/**", "tsconfig.json"],
+			"outputs": ["dist/**"]
+		},
 		"dev": {
 			"cache": false,
 			"persistent": true

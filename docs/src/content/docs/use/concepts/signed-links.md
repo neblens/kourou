@@ -12,7 +12,7 @@ A key on a device would expose every model of your organization the day one devi
 - A client holding your key [creates a download link](/use/reference/api/builds/create-a-download-link/) for one build, and hands it to the device through your own channel.
 - The link carries a signature over the file's path, the service account that minted it and an expiry, so it cannot be altered or reused for another file.
 - The device [downloads the build](/use/reference/api/builds/download-a-build/) with the link alone, from the devices API, and never learns the key.
-- Your own tools also download through a link: the CLI and the Go SDK mint one with your key for you.
+- Your own tools also download through a link: the CLI and the SDKs mint one with your key for you.
 - An upload uses the same kind of link, on the services API, returned when you [start an upload](/use/reference/api/builds/start-an-upload/), and an upload link never downloads.
 
 ## What a link opens

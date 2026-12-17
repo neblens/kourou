@@ -20,8 +20,8 @@ import (
 const (
 	drainLimit       = 4 << 10
 	rateLimitRetries = 3
-	maxRateLimitWait = time.Minute
 	pageSize         = 1000
+	maxWait          = time.Minute
 )
 
 var rateLimitDelay = time.Second
@@ -123,10 +123,10 @@ func (c Client) Send(req *http.Request) (*http.Response, error) {
 		}
 		refused := AnswerError(res)
 		Close(res)
-		if refused.Status != http.StatusTooManyRequests || retries == rateLimitRetries || refused.RetryAfter > maxRateLimitWait || req.Body != nil && req.GetBody == nil {
+		if refused.Status != http.StatusTooManyRequests || retries == rateLimitRetries || req.Body != nil && req.GetBody == nil {
 			return nil, refused
 		}
-		if err := Wait(req.Context(), cmp.Or(refused.RetryAfter, rateLimitDelay)); err != nil {
+		if err := Wait(req.Context(), cmp.Or(refused.RetryAfter, rateLimitDelay), refused); err != nil {
 			return nil, err
 		}
 		if req.GetBody != nil {
@@ -197,7 +197,10 @@ func All[T any](ctx context.Context, c Client, segments []string, query url.Valu
 	}
 }
 
-func Wait(ctx context.Context, delay time.Duration) error {
+func Wait(ctx context.Context, delay time.Duration, cause error) error {
+	if delay > maxWait {
+		return cause
+	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {

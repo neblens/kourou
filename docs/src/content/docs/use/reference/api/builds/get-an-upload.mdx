@@ -52,6 +52,17 @@ b, err := client.ResumeUpload(ctx, modelID, versionID, buildID, f, info.Size())
 ```
 
 </TabItem>
+<TabItem label="Node">
+
+```ts
+const status = await client.uploadState(modelId, versionId, buildId);
+console.log(status.state, status.received, "of", status.size);
+
+// resumeUpload asks the same question, then sends only the missing bytes.
+const b = await client.resumeUpload(modelId, versionId, buildId, file);
+```
+
+</TabItem>
 <TabItem label="curl">
 
 ```sh

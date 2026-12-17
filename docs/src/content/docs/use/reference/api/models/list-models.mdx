@@ -51,6 +51,16 @@ Pass `nil` instead of a tag to list every model.
 The call follows every page and returns all the models.
 
 </TabItem>
+<TabItem label="Node">
+
+```ts
+const models = await client.models({ key: "project", value: "acme" });
+```
+
+Call `client.models()` without a tag to list every model.
+The call follows every page and returns all the models.
+
+</TabItem>
 <TabItem label="curl">
 
 ```sh

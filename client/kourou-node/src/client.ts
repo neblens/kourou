@@ -1,0 +1,337 @@
+import { checkedFile, deviceURL } from "./download.ts";
+import { Api, baseURL, KourouError, send } from "./rest.ts";
+import type {
+	Build,
+	DeclaredBuild,
+	File,
+	Formats,
+	KeyStorage,
+	Link,
+	Model,
+	NewBuild,
+	Options,
+	OrganizationStorage,
+	Subscription,
+	Tag,
+	TagStorage,
+	UploadStatus,
+	Version,
+	VersionDetail,
+} from "./types.ts";
+import {
+	linkState,
+	sha256,
+	type Upload,
+	UploadError,
+	upload,
+	uploadPath,
+	versionPath,
+} from "./upload.ts";
+
+// client/kourou/client.go
+const apiVersion = "/v1";
+const mib = 1 << 20;
+export const defaultChunkSize = 64 * mib;
+const chunkSizes = [32 * mib, defaultChunkSize, 128 * mib, 256 * mib];
+
+// core/domain/serviceaccount/serviceaccount.go
+const validKey = /^kou_[0-9a-f]{64}$/;
+
+export type Config = { url: string; key: string; chunkSize?: number };
+
+export class Client {
+	readonly #api: Api;
+	readonly #base: string;
+	readonly #chunkSize: number;
+
+	constructor({ url, key, chunkSize = defaultChunkSize }: Config) {
+		this.#base = baseURL(url);
+		if (!validKey.test(key))
+			throw new Error(
+				"key is not kou_ followed by 64 lowercase hex characters",
+			);
+		if (!chunkSizes.includes(chunkSize)) {
+			throw new Error(
+				`chunk size must be one of ${chunkSizes.map((size) => `${size / mib} MiB`).join(", ")}`,
+			);
+		}
+		this.#api = new Api(this.#base + apiVersion, key);
+		this.#chunkSize = chunkSize;
+	}
+
+	createModel(
+		name: string,
+		builds: DeclaredBuild[],
+		{ signal }: Options = {},
+	): Promise<Model> {
+		return this.#api.do("POST", ["models"], { body: { name, builds }, signal });
+	}
+
+	models(tag?: Tag, { signal }: Options = {}): Promise<Model[]> {
+		const query = new URLSearchParams(
+			tag && { tag: `${tag.key}=${tag.value}` },
+		);
+		return this.#api.all(["models"], { query, signal });
+	}
+
+	model(id: string, { signal }: Options = {}): Promise<Model> {
+		return this.#api.do("GET", ["models", id], { signal });
+	}
+
+	addDeclaredBuild(
+		modelId: string,
+		runtime: string,
+		quantization: string,
+		{ signal }: Options = {},
+	): Promise<Model> {
+		return this.#api.do(
+			"PUT",
+			["models", modelId, "builds", runtime, quantization],
+			{ signal },
+		);
+	}
+
+	deleteDeclaredBuild(
+		modelId: string,
+		runtime: string,
+		quantization: string,
+		{ signal }: Options = {},
+	): Promise<Model> {
+		return this.#api.do(
+			"DELETE",
+			["models", modelId, "builds", runtime, quantization],
+			{ signal },
+		);
+	}
+
+	deleteModel(id: string, { signal }: Options = {}): Promise<void> {
+		return this.#api.do("DELETE", ["models", id], { signal });
+	}
+
+	setTag(
+		modelId: string,
+		key: string,
+		value: string,
+		{ signal }: Options = {},
+	): Promise<void> {
+		return this.#api.do("PUT", ["models", modelId, "tags", key], {
+			body: { value },
+			signal,
+		});
+	}
+
+	removeTag(
+		modelId: string,
+		key: string,
+		{ signal }: Options = {},
+	): Promise<void> {
+		return this.#api.do("DELETE", ["models", modelId, "tags", key], { signal });
+	}
+
+	keyStorage(key: string, { signal }: Options = {}): Promise<KeyStorage> {
+		return this.#api.do("GET", ["tags", key, "storage"], { signal });
+	}
+
+	formats({ signal }: Options = {}): Promise<Formats> {
+		return this.#api.do("GET", ["formats"], { signal });
+	}
+
+	storage({ signal }: Options = {}): Promise<OrganizationStorage> {
+		return this.#api.do("GET", ["storage"], { signal });
+	}
+
+	tagStorage(tag: Tag, { signal }: Options = {}): Promise<TagStorage> {
+		return this.#api.do("GET", ["tags", tag.key, tag.value, "storage"], {
+			signal,
+		});
+	}
+
+	setTagLimit(
+		tag: Tag,
+		limit: number,
+		{ signal }: Options = {},
+	): Promise<void> {
+		return this.#api.do("PUT", ["tags", tag.key, tag.value, "storage-limit"], {
+			body: { storage_limit: limit },
+			signal,
+		});
+	}
+
+	createVersion(
+		modelId: string,
+		name: string,
+		{ signal }: Options = {},
+	): Promise<Version> {
+		return this.#api.do("POST", ["models", modelId, "versions"], {
+			body: { name },
+			signal,
+		});
+	}
+
+	versions(modelId: string, { signal }: Options = {}): Promise<Version[]> {
+		return this.#api.all(["models", modelId, "versions"], { signal });
+	}
+
+	version(
+		modelId: string,
+		versionId: string,
+		{ signal }: Options = {},
+	): Promise<VersionDetail> {
+		return this.#api.do("GET", versionPath(modelId, versionId), { signal });
+	}
+
+	deleteVersion(
+		modelId: string,
+		versionId: string,
+		{ signal }: Options = {},
+	): Promise<void> {
+		return this.#api.do("DELETE", versionPath(modelId, versionId), { signal });
+	}
+
+	deleteBuild(
+		modelId: string,
+		versionId: string,
+		buildId: string,
+		{ signal }: Options = {},
+	): Promise<void> {
+		return this.#api.do(
+			"DELETE",
+			versionPath(modelId, versionId, "builds", buildId),
+			{ signal },
+		);
+	}
+
+	createSubscription(
+		url: string,
+		{ signal }: Options = {},
+	): Promise<Subscription> {
+		return this.#api.do("POST", ["subscriptions"], { body: { url }, signal });
+	}
+
+	listSubscriptions({ signal }: Options = {}): Promise<Subscription[]> {
+		return this.#api.do("GET", ["subscriptions"], { signal });
+	}
+
+	deleteSubscription(id: string, { signal }: Options = {}): Promise<void> {
+		return this.#api.do("DELETE", ["subscriptions", id], { signal });
+	}
+
+	async uploadBuild(
+		modelId: string,
+		versionId: string,
+		b: NewBuild,
+		file: Blob,
+		{ signal }: Options = {},
+	): Promise<Build> {
+		const body = {
+			runtime: b.runtime,
+			quantization: b.quantization || undefined,
+			sha256: b.sha256 || (await sha256(file)),
+			size: file.size,
+			upload_lifetime: b.uploadLifetime || undefined,
+		};
+		let started: Link & { id: string };
+		try {
+			started = await this.#api.do(
+				"POST",
+				versionPath(modelId, versionId, "builds"),
+				{ body, signal },
+			);
+		} catch (err) {
+			if (err instanceof KourouError && err.buildId)
+				throw new UploadError(err.buildId, err);
+			throw err;
+		}
+		return upload(
+			this.#upload(modelId, versionId, started.id, file),
+			linkState(started),
+			signal,
+		);
+	}
+
+	resumeUpload(
+		modelId: string,
+		versionId: string,
+		buildId: string,
+		file: Blob,
+		{ signal }: Options = {},
+	): Promise<Build> {
+		return upload(
+			this.#upload(modelId, versionId, buildId, file),
+			{ received: 0, url: "", expiresAt: 0 },
+			signal,
+		);
+	}
+
+	async uploadState(
+		modelId: string,
+		versionId: string,
+		buildId: string,
+		{ signal }: Options = {},
+	): Promise<UploadStatus> {
+		const { url, expires_at, ...status } = await this.#api.do<
+			UploadStatus & Link
+		>("GET", uploadPath(modelId, versionId, buildId), { signal });
+		return status;
+	}
+
+	cancelUpload(
+		modelId: string,
+		versionId: string,
+		buildId: string,
+		{ signal }: Options = {},
+	): Promise<void> {
+		return this.#api.do("DELETE", uploadPath(modelId, versionId, buildId), {
+			signal,
+		});
+	}
+
+	async download(
+		modelId: string,
+		versionId: string,
+		buildId: string,
+		{ signal }: Options = {},
+	): Promise<File> {
+		const link = await this.downloadLink(modelId, versionId, buildId, {
+			signal,
+		});
+		return checkedFile(
+			await send(link.url, {
+				headers: { "accept-encoding": "identity" },
+				signal,
+			}),
+		);
+	}
+
+	async downloadLink(
+		modelId: string,
+		versionId: string,
+		buildId: string,
+		{ lifetime, signal }: Options & { lifetime?: number } = {},
+	): Promise<Link> {
+		const path = versionPath(modelId, versionId, "builds", buildId, "links");
+		const link = await this.#api.do<Link>("POST", path, {
+			body: { lifetime: lifetime || undefined },
+			signal,
+		});
+		deviceURL(link.url);
+		return link;
+	}
+
+	#upload(
+		modelId: string,
+		versionId: string,
+		buildId: string,
+		file: Blob,
+	): Upload {
+		return {
+			api: this.#api,
+			base: this.#base,
+			chunkSize: this.#chunkSize,
+			modelId,
+			versionId,
+			buildId,
+			file,
+		};
+	}
+}

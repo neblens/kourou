@@ -28,7 +28,7 @@ The body is the chunk's raw bytes.
 - Send the chunks in order, one at a time.
 - Every chunk but the last is at least 5 MiB, or `ceil(total / 9999)` bytes if that is larger.
 - No chunk exceeds 5 GiB.
-- A file under the chunk size goes in one chunk: the CLI and the Go SDK send 64 MiB chunks by default, so a file under 64 MiB is one chunk.
+- A file under the chunk size goes in one chunk: the CLI and the SDKs send 64 MiB chunks by default, so a file under 64 MiB is one chunk.
 - A build receives one chunk at a time: a second chunk while one is in flight answers `409`.
 - The link is checked when the `PUT` starts, so a long chunk finishes even after the link expires.
 - A `PUT` whose body sends nothing for a minute is cut off.
@@ -40,8 +40,8 @@ The body is the chunk's raw bytes.
 
 ### Chunk size
 
-The CLI and the Go SDK send 64 MiB chunks, and a cut chunk is sent again whole, so a cut costs up to one chunk.
-Pick another size with `--chunk-size` on `kourou builds upload` and `kourou builds resume`, or `Config.ChunkSize` in the Go SDK: `32MiB`, `64MiB`, `128MiB` or `256MiB`, and any other value is refused before any request.
+The CLI and the SDKs send 64 MiB chunks, and a cut chunk is sent again whole, so a cut costs up to one chunk.
+Pick another size with `--chunk-size` on `kourou builds upload` and `kourou builds resume`, `Config.ChunkSize` in the Go SDK, or `chunkSize` in the Node SDK's `Client` options: `32MiB`, `64MiB`, `128MiB` or `256MiB`, and any other value is refused before any request.
 Choose 32 MiB on an unstable link and a larger size on a fast link with high latency.
 A file too large for the chosen size keeps the size it needs, and a resume may use a size other than the one the upload started with.
 
@@ -84,6 +84,20 @@ ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256
 // and resumes on its own after a cut, so the SDK never sends one chunk alone.
 b, err := client.UploadBuild(ctx, modelID, versionID,
 	kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8"}, f, info.Size())
+```
+
+</TabItem>
+<TabItem label="Node">
+
+```ts
+// uploadBuild starts the upload, picks the chunk size, sends every chunk
+// and resumes on its own after a cut, so the SDK never sends one chunk alone.
+const b = await client.uploadBuild(
+	modelId,
+	versionId,
+	{ runtime: "onnxruntime", quantization: "int8" },
+	file,
+);
 ```
 
 </TabItem>
@@ -161,7 +175,7 @@ A chunk sent while another of the same build is in flight answers `409` with a `
 ```
 
 Tell the two `409` apart by the header, or by the message with curl.
-The CLI and the Go SDK wait out the second one, and a `429`, themselves.
+The CLI and the SDKs wait out the second one, and a `429`, themselves.
 An upload canceled while its last chunk is assembled answers `410`, and leaves no stored file.
 
 A refused chunk leaves no stored file.

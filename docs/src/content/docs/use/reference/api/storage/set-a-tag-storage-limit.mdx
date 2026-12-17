@@ -41,6 +41,13 @@ err := client.SetTagLimit(ctx, model.Tag{Key: "project", Value: "acme"}, 10_000_
 ```
 
 </TabItem>
+<TabItem label="Node">
+
+```ts
+await client.setTagLimit({ key: "project", value: "acme" }, 10_000_000_000);
+```
+
+</TabItem>
 <TabItem label="curl">
 
 ```sh

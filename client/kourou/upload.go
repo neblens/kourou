@@ -118,7 +118,7 @@ func (u upload) send(ctx context.Context, s uploadState) (model.Build, error) {
 			continue
 		}
 		if wait := busyFor(err); wait > 0 {
-			err = rest.Wait(ctx, wait)
+			err = rest.Wait(ctx, wait, err)
 		} else {
 			stalls++
 			if ctx.Err() == nil && resumable(err) && stalls < maxStalls {
@@ -230,7 +230,7 @@ func pause(ctx context.Context, err error, stalls int) error {
 	if refused, ok := errors.AsType[*rest.Error](err); ok {
 		delay = max(delay, refused.RetryAfter)
 	}
-	return rest.Wait(ctx, delay)
+	return rest.Wait(ctx, delay, err)
 }
 
 func apiPath(link string) error {

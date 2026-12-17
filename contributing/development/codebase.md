@@ -29,6 +29,8 @@ The code cannot show what a module is forbidden to import, so these rules are wr
 
 Outside the Go workspace, [docs/](../../docs/) holds the public documentation site, an Astro Starlight project whose scripts are in its [package.json](../../docs/package.json), while these contributor pages live in `contributing/`.
 
+`client/kourou-node` is the Node SDK, `@kourou/client`: a pnpm workspace package that ports the Go API SDK one for one, with the same operations and client rules. It imports nothing from the workspace and has no runtime dependency, so it needs only Node 24 or later.
+
 A new module is added to `go.work` only: the makefile and CI derive the module list from it. Because `go mod tidy` ignores `go.work`, each module keeps a `replace` directive to the workspace modules it requires.
 
 ## Conventions
@@ -49,7 +51,7 @@ These rules are not visible from any one file, but every change is expected to k
 | An API route                   | `server/api`, or `server/devices` for a route a link opens                                        |
 | An admin route                 | `server/admin`, with its method in the admin library and its command in `kouadm`                  |
 | A query or a migration         | the Postgres driver in `server/common`, see [database.md](../architecture/database.md#migrations) |
-| An SDK method or CLI command   | `client` for the SDK method, then `cli` for the `kourou` command                                  |
+| An SDK method or CLI command   | `client/kourou` and `client/kourou-node` for the SDK method, then `cli` for the `kourou` command  |
 | An environment variable        | the binary's `main`, and `.devcontainer/compose.yaml` for its development value                   |
 
 ## Tests
@@ -63,11 +65,15 @@ Tests exercise behavior through the real stack: HTTP endpoints are tested agains
 - Tests write to their own bucket, set in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) and created by the tests themselves, and fail rather than fall back to the development bucket, so a test that crashes before cleaning up never leaves files among development data.
 - CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
 
+The Node SDK has its own suites in `client/kourou-node/test/`: one against a local HTTP server for the client rules, one against the real API. `server/e2e` runs both with `node --test` against the in-process API, so `make test` and CI need Node, and CI runs them again on Node 24, the oldest the package supports.
+
 Run `make test` for everything, or `go test ./<package>/...` for one package.
 
 ## Releasing
 
 A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [get the images](https://kourou.neblens.com/operate/guides/custom-deployment/get-the-images/)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`.
+
+The same release commit sets the version in `client/kourou-node/package.json`, which stays `0.0.0` on `main`. Nothing publishes `@kourou/client` to npm yet: a maintainer publishes it by hand from the `client/vX.Y.Z` tag with `pnpm publish --access public` in `client/kourou-node`, which builds it first and replaces the `catalog:` versions.
 
 To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release.
 

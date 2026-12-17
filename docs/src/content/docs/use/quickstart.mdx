@@ -4,13 +4,14 @@ description: Store a model, upload its first build and download it the way a dev
 ---
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import NodeInstall from '../../../components/NodeInstall.astro';
 
 By the end, you will have registered a model, uploaded a build of its first version, and downloaded that build with a signed link and no key, as a device does.
 
 ## Before you start
 
 - The URL of your install's services API and a service account key, both from your operator.
-- Go 1.27 or later for the Go SDK or to install the `kourou` CLI with Go, or `curl` and [jq](https://jqlang.org/).
+- Node.js 24 or later for the Node SDK, Go 1.27 or later for the Go SDK or to install the `kourou` CLI with Go, or `curl` and [jq](https://jqlang.org/).
 - Any file to stand in for a build, such as `defect-detector.onnx`: Kourou never opens it, so its format does not matter.
 
 The examples read the URL and the key from two environment variables, so no secret lands in your shell history:
@@ -62,6 +63,25 @@ read -rs KOUROU_KEY && export KOUROU_KEY
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   The Node SDK is the package `@kourou/client` and runs on a server only, since a browser would expose your key.
+   Add it to your project:
+
+   <NodeInstall />
+
+   Then import `Client` and create one:
+
+   ```ts
+   import { Client } from "@kourou/client";
+
+   const client = new Client({
+   	url: process.env.KOUROU_URL!,
+   	key: process.env.KOUROU_KEY!,
+   });
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
@@ -95,6 +115,16 @@ read -rs KOUROU_KEY && export KOUROU_KEY
    	{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}},
    	{Runtime: "litert", Quantizations: []string{"int8"}},
    })
+   ```
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const m = await client.createModel("Defect detector", [
+   	{ runtime: "onnxruntime", quantizations: ["fp32", "int8"] },
+   	{ runtime: "litert", quantizations: ["int8"] },
+   ]);
    ```
 
    </TabItem>
@@ -133,6 +163,13 @@ read -rs KOUROU_KEY && export KOUROU_KEY
 
    ```go
    v, err := client.CreateVersion(ctx, m.ID, "1.0.0")
+   ```
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const v = await client.createVersion(m.id, "1.0.0");
    ```
 
    </TabItem>
@@ -181,6 +218,21 @@ read -rs KOUROU_KEY && export KOUROU_KEY
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   import { openAsBlob } from "node:fs";
+
+   const file = await openAsBlob("defect-detector.onnx");
+   const b = await client.uploadBuild(
+   	m.id,
+   	v.id,
+   	{ runtime: "onnxruntime", quantization: "int8" },
+   	file,
+   );
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    Declare the file's size and SHA-256, then send it to the signed link Kourou answers with:
@@ -201,7 +253,7 @@ read -rs KOUROU_KEY && export KOUROU_KEY
    {"id":"01a264b4-e8fd-78d9-80cb-cce45665fd38","runtime":"onnxruntime","quantization":"int8","size":3000000,"sha256":"def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d","created_at":"2026-12-11T10:45:07.738331Z"}
    ```
 
-   A file under 64 MiB goes in one chunk, the size the CLI and the Go SDK send by default; [upload a build](/use/guides/upload-a-build/) sends a larger one in several.
+   A file under 64 MiB goes in one chunk, the size the CLI and the SDKs send by default; [upload a build](/use/guides/upload-a-build/) sends a larger one in several.
 
    </TabItem>
    </Tabs>
@@ -230,6 +282,16 @@ read -rs KOUROU_KEY && export KOUROU_KEY
    link, err := client.DownloadLink(ctx, m.ID, v.ID, b.ID, 15*time.Minute)
    fmt.Println(link.URL)
    ```
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const link = await client.downloadLink(m.id, v.id, b.id, { lifetime: 15 * 60 });
+   console.log(link.url);
+   ```
+
+   The lifetime is in seconds.
 
    </TabItem>
    <TabItem label="curl">

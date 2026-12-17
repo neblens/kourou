@@ -46,6 +46,14 @@ A subscription is an `https` URL that Kourou calls once for each build stored in
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const sub = await client.createSubscription("https://fleet.example.com/hooks/kourou");
+   console.log(sub.id, sub.secret);
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
