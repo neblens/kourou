@@ -131,6 +131,12 @@ func (c *Client) KeyStorage(ctx context.Context, key string) (model.KeyStorage, 
 	return s, err
 }
 
+func (c *Client) Formats(ctx context.Context) (model.Formats, error) {
+	var f model.Formats
+	err := c.api.Do(ctx, http.MethodGet, []string{"formats"}, nil, nil, &f)
+	return f, err
+}
+
 func (c *Client) Storage(ctx context.Context) (model.OrganizationStorage, error) {
 	var s model.OrganizationStorage
 	err := c.api.Do(ctx, http.MethodGet, []string{"storage"}, nil, nil, &s)

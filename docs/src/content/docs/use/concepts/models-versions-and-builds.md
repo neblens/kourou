@@ -14,6 +14,7 @@ Its version `1.4.0` then holds at most those three builds, one file each.
 
 - A model is the long-lived identity of a trained model, such as "Defect detector", in your organization.
 - It declares each runtime it targets, and the quantizations allowed for that runtime, when you [create the model](/use/reference/api/models/create-a-model/).
+- [List formats](/use/reference/api/formats/list-formats/) gives the runtimes and quantizations the install accepts.
 - You can [add a build](/use/reference/api/models/add-a-build/) later, or [delete one](/use/reference/api/models/delete-a-build/), which refuses new uploads of it while the builds already uploaded stay and still download.
 - A model always accepts at least one build.
 - Two models of one organization never share a name, as [create a model](/use/reference/api/models/create-a-model/#errors) details.

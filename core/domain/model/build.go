@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 	"uuid"
 
@@ -15,6 +16,18 @@ var (
 	runtimes      = []string{"onnxruntime", "litert", "executorch"}
 	quantizations = []string{"fp32", "fp16", "int8", "int4"}
 )
+
+type Formats struct {
+	Uploads map[string][]string `json:"uploads"`
+}
+
+func SupportedFormats() Formats {
+	uploads := make(map[string][]string, len(runtimes))
+	for _, runtime := range runtimes {
+		uploads[runtime] = slices.Clone(quantizations)
+	}
+	return Formats{Uploads: uploads}
+}
 
 type Build struct {
 	ID           string    `json:"id"`

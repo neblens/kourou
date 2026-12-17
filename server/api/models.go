@@ -55,6 +55,11 @@ type createVersionRequest struct {
 	Name string `json:"name"`
 }
 
+func (m routes) formats(w http.ResponseWriter, r *http.Request, _ serviceaccount.Authenticated) error {
+	web.WriteJSON(w, r, http.StatusOK, model.SupportedFormats())
+	return nil
+}
+
 func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	var req createModelRequest
 	if err := web.DecodeJSON(w, r, &req); err != nil {

@@ -100,6 +100,14 @@ func setTagLimit(ctx context.Context, s session, args []string) error {
 	return s.client.SetTagLimit(ctx, model.Tag{Key: args[0], Value: args[1]}, limit)
 }
 
+func listFormats(ctx context.Context, s session, _ []string) error {
+	formats, err := s.client.Formats(ctx)
+	if err != nil {
+		return err
+	}
+	return s.show(formats, func() error { return writeFormats(s.stdout, formats) })
+}
+
 func showStorage(ctx context.Context, s session, _ []string) error {
 	storage, err := s.client.Storage(ctx)
 	if err != nil {

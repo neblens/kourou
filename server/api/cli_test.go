@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -299,6 +300,24 @@ func TestCLIStorageShowsUsedLimitAndRemainingAsATableOrJSON(t *testing.T) {
 	}
 	if want := map[string]any{"used_storage": float64(30 << 20), "storage_limit": float64(100 << 20), "remaining_storage": float64(70 << 20)}; !reflect.DeepEqual(asJSON, want) {
 		t.Fatalf("json = %v, want %v", asJSON, want)
+	}
+}
+
+func TestCLIFormatsListsEachUploadRuntimeAlphabeticallyAsATableOrJSON(t *testing.T) {
+	u := newCLIUser(t)
+
+	rows := tableRows(u.succeed(t, "formats").stdout)
+	asJSON := stdoutAs[model.Formats](t, u.succeed(t, "--json", "formats"))
+
+	want := [][]string{{"RUNTIME", "QUANTIZATIONS"}}
+	for _, runtime := range slices.Sorted(slices.Values(runtimes)) {
+		want = append(want, []string{runtime, strings.Join(quantizations, ",")})
+	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Fatalf("table = %v, want %v", rows, want)
+	}
+	if !reflect.DeepEqual(asJSON, wantFormats()) {
+		t.Fatalf("json = %v, want %v", asJSON, wantFormats())
 	}
 }
 
