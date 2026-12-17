@@ -14,3 +14,9 @@ for service in api devices admin; do
 		echo "$image:$highest is not pushed yet: its own run moves latest."
 	fi
 done
+version=${highest#v}
+if npm view "@kourou/client@$version" version >/dev/null 2>&1; then
+	npm dist-tag add "@kourou/client@$version" latest
+else
+	echo "@kourou/client@$version is not live yet: once approved, re-run this job if it was staged under next."
+fi
