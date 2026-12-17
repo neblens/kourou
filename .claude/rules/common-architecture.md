@@ -7,7 +7,7 @@ Read the page [contributing/README.md](../../contributing/README.md) names as th
 Paths a new file needs:
 
 - `core/`: `domain/<concept>/`, `pqtls/` for the admin TLS policy, `devices/` for the devices URL rule, `telemetry/` for the log and trace helpers.
-- `client/`: the API SDK in `kourou/`, the admin library in `admin/`, their shared HTTP code in `internal/rest/`.
+- `client/`: the API SDK in `kourou/`, the admin library in `admin/`, their shared HTTP code in `internal/rest/`, the Node SDK in `kourou-node/`.
 - `cli/`: `kourou/main.go` and `kouadm/main.go`, their commands in `kourou/cmd/` and `kouadm/cmd/`, and shared CLI code in `internal/cmdline/`.
 - `server/common/`: `driver/postgres/` with every migration under `migrations/`, `driver/storage/<driver>/`, `links/`, `telemetry/` and `web/`.
 - Each binary's `main` package sits in a directory named after the binary, since `go build -o bin/ work` names the binary after it.
