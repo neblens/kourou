@@ -188,6 +188,18 @@ export class Client {
 		return this.#api.do("DELETE", versionPath(modelId, versionId), { signal });
 	}
 
+	protectVersion(
+		modelId: string,
+		versionId: string,
+		protect: boolean,
+		{ signal }: Options = {},
+	): Promise<Version> {
+		return this.#api.do("PATCH", versionPath(modelId, versionId), {
+			body: { protected: protect },
+			signal,
+		});
+	}
+
 	deleteBuild(
 		modelId: string,
 		versionId: string,
