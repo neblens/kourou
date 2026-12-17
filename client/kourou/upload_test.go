@@ -315,9 +315,9 @@ func TestBusyAPIIsWaitedForWithinTheContext(t *testing.T) {
 		status     int
 		retryAfter string
 	}{
-		{"unavailable, in seconds", http.StatusServiceUnavailable, "3600"},
-		{"unavailable, as an HTTP date", http.StatusServiceUnavailable, time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)},
-		{"another chunk in progress", http.StatusConflict, "3600"},
+		{"unavailable, in seconds", http.StatusServiceUnavailable, "30"},
+		{"unavailable, as an HTTP date", http.StatusServiceUnavailable, time.Now().Add(30 * time.Second).UTC().Format(http.TimeFormat)},
+		{"another chunk in progress", http.StatusConflict, "30"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -330,6 +330,22 @@ func TestBusyAPIIsWaitedForWithinTheContext(t *testing.T) {
 
 			if !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("err = %v, want the context deadline while waiting Retry-After", err)
+			}
+		})
+	}
+}
+
+func TestUploadAskedToWaitOverAMinuteHandsBackItsBuildAtOnce(t *testing.T) {
+	for _, status := range []int{http.StatusConflict, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			f, c := newFakeAPI(t, refuse(status, "3600"))
+
+			_, err := uploadFile(t, c, randomFile(t, 3))
+
+			var failed *UploadError
+			var refused *Error
+			if !errors.As(err, &failed) || failed.BuildID != id || !errors.As(err, &refused) || refused.RetryAfter != time.Hour || len(f.puts) != 1 {
+				t.Fatalf("err = %v after %d chunks, want an *UploadError for build %s carrying the hour-long Retry-After after one chunk", err, len(f.puts), id)
 			}
 		})
 	}
