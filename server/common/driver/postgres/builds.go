@@ -19,15 +19,10 @@ func (r models) CreateBuild(ctx context.Context, organizationID string, f model.
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organization_id = $2 FOR SHARE", f.ModelID, organizationID); err != nil {
 			return fmt.Errorf("lock model: %w", err)
 		}
-		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organization_id = $1 AND m.id = $2 AND v.id = $3 FOR KEY SHARE OF v",
-			organizationID, f.ModelID, f.VersionID)
-		if err != nil {
-			return fmt.Errorf("lock version: %w", err)
+		if _, err := lockVersion(ctx, tx, organizationID, f.ModelID, f.VersionID, "FOR KEY SHARE OF v"); err != nil {
+			return err
 		}
-		if locked.RowsAffected() == 0 {
-			return model.ErrNotFound
-		}
-		_, err = cancel(ctx, tx, `UPDATE builds AS f SET canceled_at = now()
+		_, err := cancel(ctx, tx, `UPDATE builds AS f SET canceled_at = now()
 			WHERE f.version_id = $1 AND f.runtime = $2 AND f.quantization = $3 AND f.upload_expires_at <= now() AND `+fileUnfinished+` RETURNING f.id::text`,
 			f.VersionID, b.Runtime, b.Quantization)
 		if err != nil {
@@ -131,8 +126,15 @@ func (r models) Build(ctx context.Context, organizationID string, f model.FileRe
 
 func (r models) DeleteBuild(ctx context.Context, organizationID string, f model.FileRef) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		protected, err := lockVersion(ctx, tx, organizationID, f.ModelID, f.VersionID, "FOR SHARE OF v")
+		if err != nil {
+			return err
+		}
 		if err := lockStored(ctx, tx, organizationID, f); err != nil {
 			return err
+		}
+		if protected {
+			return model.ErrVersionProtected
 		}
 		if err := enqueuePurges(ctx, tx, "organization_id = $1 AND file_id = $2", organizationID, f.BuildID); err != nil {
 			return err

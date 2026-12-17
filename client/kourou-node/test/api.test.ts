@@ -105,6 +105,18 @@ test("an upload resumed by build ID stores the build once", async () => {
 	assert.deepEqual((await c.version(modelId, versionId)).builds, [b]);
 });
 
+test("protecting then unprotecting a version returns it with its new protection", async () => {
+	const [modelId, versionId] = await newVersion();
+	assert.equal(
+		(await c.protectVersion(modelId, versionId, true)).protected,
+		true,
+	);
+	assert.equal(
+		(await c.protectVersion(modelId, versionId, false)).protected,
+		false,
+	);
+});
+
 test("listing models returns every created model once", async () => {
 	const created = (
 		await Promise.all(

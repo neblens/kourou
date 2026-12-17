@@ -30,6 +30,7 @@ func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier lin
 	mux.Handle("POST /v1/models/{model_id}/versions", rt.authed(rt.limits.write, rt.createVersion))
 	mux.Handle("GET /v1/models/{model_id}/versions", rt.authed(rt.limits.read, rt.listVersions))
 	mux.Handle("GET /v1/models/{model_id}/versions/{version_id}", rt.authed(rt.limits.read, rt.getVersion))
+	mux.Handle("PATCH /v1/models/{model_id}/versions/{version_id}", rt.authed(rt.limits.write, rt.updateVersion))
 	mux.Handle("DELETE /v1/models/{model_id}/versions/{version_id}", rt.authed(rt.limits.write, rt.deleteVersion))
 	mux.Handle("POST /v1/models/{model_id}/versions/{version_id}/builds", rt.authed(rt.limits.transfer, rt.startBuildUpload))
 	mux.Handle("GET /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/upload", rt.authed(rt.limits.read, rt.uploadStatus))

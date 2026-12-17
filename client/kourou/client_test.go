@@ -51,6 +51,10 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 		{"versions", func(ctx context.Context, bad string) error { _, err := c.Versions(ctx, bad); return err }},
 		{"version", func(ctx context.Context, bad string) error { _, err := c.Version(ctx, id, bad); return err }},
 		{"delete version", func(ctx context.Context, bad string) error { return c.DeleteVersion(ctx, id, bad) }},
+		{"protect version", func(ctx context.Context, bad string) error {
+			_, err := c.ProtectVersion(ctx, id, bad, true)
+			return err
+		}},
 		{"delete build", func(ctx context.Context, bad string) error { return c.DeleteBuild(ctx, id, id, bad) }},
 		{"upload build", func(ctx context.Context, bad string) error {
 			_, err := c.UploadBuild(ctx, id, bad, NewBuild{Runtime: "onnxruntime"}, file, 1)

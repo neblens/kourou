@@ -163,6 +163,16 @@ func getVersion(ctx context.Context, s session, args []string) error {
 	})
 }
 
+func protectVersion(protected bool) action {
+	return func(ctx context.Context, s session, args []string) error {
+		v, err := s.client.ProtectVersion(ctx, args[0], args[1], protected)
+		if err != nil {
+			return err
+		}
+		return s.show(v, func() error { return writeVersions(s.stdout, v) })
+	}
+}
+
 func deleteVersion(ctx context.Context, s session, args []string) error {
 	return s.client.DeleteVersion(ctx, args[0], args[1])
 }

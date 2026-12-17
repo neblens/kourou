@@ -29,9 +29,13 @@ func writeModels(w io.Writer, list ...model.Model) error {
 }
 
 func writeVersions(w io.Writer, list ...model.Version) error {
-	rows := []string{"ID\tNAME\tCREATED"}
+	rows := []string{"ID\tNAME\tCREATED\tPROTECTED"}
 	for _, v := range list {
-		rows = append(rows, strings.Join([]string{v.ID, v.Name, cmdline.Timestamp(v.CreatedAt)}, "\t"))
+		protected := "no"
+		if v.Protected {
+			protected = "yes"
+		}
+		rows = append(rows, strings.Join([]string{v.ID, v.Name, cmdline.Timestamp(v.CreatedAt), protected}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

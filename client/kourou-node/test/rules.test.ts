@@ -76,6 +76,7 @@ test("an ID that could reach another route is refused before any request", async
 			versions: () => c.versions(id),
 			version: () => c.version("m", id),
 			deleteVersion: () => c.deleteVersion(id, "v"),
+			protectVersion: () => c.protectVersion("m", id, true),
 			deleteBuild: () => c.deleteBuild("m", "v", id),
 			uploadBuild: () =>
 				c.uploadBuild("m", id, { runtime: "onnxruntime" }, blob),

@@ -33,8 +33,8 @@ kourou versions list <model_id>
 ```
 
 ```txt
-ID                                    NAME   CREATED
-01a264cb-9b52-79ca-a1f6-2af3ec36c99d  1.0.0  2026-12-11T11:09:54Z
+ID                                    NAME   CREATED               PROTECTED
+01a264cb-9b52-79ca-a1f6-2af3ec36c99d  1.0.0  2026-12-11T11:09:54Z  no
 ```
 
 The command follows every page, so it prints all the versions.
@@ -78,12 +78,14 @@ curl "$KOUROU_URL/v1/models/<model_id>/versions" \
     {
       "id": "01a264bd-978c-7d66-8bdd-53c03b76e74f",
       "name": "1.5.0",
-      "created_at": "2026-12-11T10:54:36.429068Z"
+      "created_at": "2026-12-11T10:54:36.429068Z",
+      "protected": false
     },
     {
       "id": "01a264bd-9776-7d08-8d13-38d87f7d28e1",
       "name": "1.4.0",
-      "created_at": "2026-12-11T10:54:36.407059Z"
+      "created_at": "2026-12-11T10:54:36.407059Z",
+      "protected": false
     }
   ]
 }

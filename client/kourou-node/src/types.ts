@@ -12,7 +12,12 @@ export type Model = {
 
 export type Tag = { key: string; value: string };
 
-export type Version = { id: string; name: string; created_at: string };
+export type Version = {
+	id: string;
+	name: string;
+	created_at: string;
+	protected: boolean;
+};
 
 export type Build = {
 	id: string;

@@ -69,5 +69,6 @@ Download links already minted for the build answer `404` from then on.
 | Status | When                                                                                                                                        |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `404`  | The build does not exist in your organization, or is still uploading: [cancel the upload](/use/reference/api/builds/cancel-an-upload/) instead. |
+| `409`  | The build's version is [protected](/use/reference/api/versions/protect-a-version/): the body reads `the version is protected: it, its builds and its model cannot be deleted`. |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

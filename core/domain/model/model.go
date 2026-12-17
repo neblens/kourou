@@ -27,6 +27,7 @@ var (
 	ErrDownloadLimit    = errors.New("monthly download limit reached")
 	ErrNotWritten       = errors.New("not written")
 	ErrInvalidPage      = errors.New("invalid page: after must be an ID and limit at least 1")
+	ErrVersionProtected = errors.New("the version is protected: it, its builds and its model cannot be deleted")
 )
 
 type Model struct {
@@ -41,6 +42,7 @@ type Version struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
+	Protected bool      `json:"protected"`
 }
 
 type VersionDetail struct {
@@ -82,6 +84,7 @@ type Repository interface {
 	UploadStatus(ctx context.Context, organizationID string, f FileRef) (UploadStatus, error)
 	CancelUpload(ctx context.Context, f FileRef) error
 	CancelExpired(ctx context.Context, now time.Time) error
+	SetVersionProtection(ctx context.Context, organizationID, modelID, versionID string, protected bool) (Version, error)
 	DeleteVersion(ctx context.Context, organizationID, modelID, versionID string) error
 	DeleteBuild(ctx context.Context, organizationID string, f FileRef) error
 	DeleteModel(ctx context.Context, organizationID, modelID string) error
@@ -142,6 +145,13 @@ func GetVersion(ctx context.Context, repo Repository, organizationID string, f F
 		return VersionDetail{}, ErrNotFound
 	}
 	return repo.Version(ctx, organizationID, f.ModelID, f.VersionID)
+}
+
+func ProtectVersion(ctx context.Context, repo Repository, organizationID string, f FileRef, protected bool) (Version, error) {
+	if !f.validVersion() {
+		return Version{}, ErrNotFound
+	}
+	return repo.SetVersionProtection(ctx, organizationID, f.ModelID, f.VersionID, protected)
 }
 
 func DeleteVersion(ctx context.Context, repo Repository, organizationID string, f FileRef) error {

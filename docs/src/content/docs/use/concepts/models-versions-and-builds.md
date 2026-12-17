@@ -26,6 +26,8 @@ Its version `1.4.0` then holds at most those three builds, one file each.
 - It gathers the builds made from that iteration, at most one per declared runtime and quantization.
 - Two versions of one model never share a name, ignoring case.
 - [Deleting a version](/use/reference/api/versions/delete-a-version/) deletes its builds and unfinished uploads, for good.
+- [Protecting a version](/use/reference/api/versions/protect-a-version/) refuses with `409` the deletion of the version, of any of its builds and of its model, while its builds still download.
+- Protect a version while a release pins it, so devices can roll back to it, and unprotect it when it is safe to delete.
 
 ## Builds
 

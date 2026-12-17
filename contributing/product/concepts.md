@@ -47,6 +47,8 @@ See [create a model](https://kourou.neblens.com/use/reference/api/models/create-
 
 A version is a label for one trained iteration of a model, such as `1.4.0`. It holds no file of its own: it only gathers the builds made from that iteration.
 
+A version can be protected, so that something still depending on it cannot lose it. Kourou does not know what depends on a version: the client that pins it, such as a fleet platform tracking releases, protects it and unprotects it only when nothing pins it any more. Protection is a flag, not a counter, so protecting twice and unprotecting once leaves the version unprotected, and each client must decide when it is safe to unprotect. While a version is protected, deleting it, one of its builds or its model is refused with a conflict, and its builds stay downloadable.
+
 ## Builds
 
 A build is what a device actually runs: one file for one version, in one runtime and quantization. Today builds are uploaded by the team; producing them by export is on the [roadmap](overview.md#roadmap).
