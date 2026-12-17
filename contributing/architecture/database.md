@@ -45,6 +45,8 @@ Both schemas share one migration history, kept in `admin.schema_migrations` and 
 
 An upload row carries `receiving_until`, the deadline of the one chunk its build is receiving, and the claim lives in Postgres rather than in memory so it holds across API replicas, see [chunks](security.md#chunks).
 
+A version's `protected` flag is checked under a row lock on the version, so a protection racing a deletion resolves one way: either the version is protected and the delete is refused, or it is deleted and the protection finds nothing. Deleting a version or a model locks the version `FOR UPDATE`, and deleting a build locks it `FOR SHARE`, so two build deletions still run together while the protecting `UPDATE` waits for them. A new delete path must take the same lock before it reads the flag.
+
 When you write a migration:
 
 - Name the schema of every table and function you create, and grant it to the role that uses it, since new functions grant `PUBLIC` nothing.
