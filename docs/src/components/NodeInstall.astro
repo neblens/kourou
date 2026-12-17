@@ -1,0 +1,20 @@
+---
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+
+const managers = [
+	['pnpm', 'pnpm add'],
+	['npm', 'npm install'],
+	['yarn', 'yarn add'],
+	['bun', 'bun add'],
+];
+---
+
+<Tabs syncKey="pkg">
+	{
+		managers.map(([label, command]) => (
+			<TabItem label={label}>
+				<Code code={`${command} @kourou/client`} lang="sh" />
+			</TabItem>
+		))
+	}
+</Tabs>

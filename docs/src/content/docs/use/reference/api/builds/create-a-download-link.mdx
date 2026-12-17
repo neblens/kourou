@@ -53,6 +53,16 @@ fmt.Println(link.URL, link.ExpiresAt)
 ```
 
 </TabItem>
+<TabItem label="Node">
+
+```ts
+const link = await client.downloadLink(modelId, versionId, buildId, { lifetime: 15 * 60 });
+console.log(link.url, link.expires_at);
+```
+
+The lifetime is in seconds.
+
+</TabItem>
 <TabItem label="curl">
 
 ```sh

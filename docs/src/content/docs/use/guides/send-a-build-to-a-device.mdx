@@ -49,6 +49,16 @@ A device never holds a service account key: a trusted client mints a [signed lin
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const link = await client.downloadLink(modelId, versionId, buildId, { lifetime: 15 * 60 });
+   console.log(link.url, link.expires_at);
+   ```
+
+   The lifetime is in seconds.
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
@@ -162,6 +172,21 @@ fmt.Println(file.Size, file.SHA256)
 ```
 
 Reading `file.Body` fails if the bytes do not match the build's size and SHA-256, so treat a read error as a damaged file.
+
+</TabItem>
+<TabItem label="Node">
+
+```ts
+import { createWriteStream } from "node:fs";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
+const file = await client.download(modelId, versionId, buildId);
+await pipeline(Readable.fromWeb(file.body), createWriteStream("defect-detector.onnx"));
+console.log(file.size, file.sha256);
+```
+
+`file.body` is a `ReadableStream` that fails on its last read if the bytes do not match the build's size and SHA-256, so treat a read error as a damaged file.
 
 </TabItem>
 <TabItem label="curl">

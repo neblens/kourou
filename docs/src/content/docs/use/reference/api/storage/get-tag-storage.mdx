@@ -46,6 +46,13 @@ s, err := client.TagStorage(ctx, model.Tag{Key: "project", Value: "acme"})
 ```
 
 </TabItem>
+<TabItem label="Node">
+
+```ts
+const s = await client.tagStorage({ key: "project", value: "acme" });
+```
+
+</TabItem>
 <TabItem label="curl">
 
 ```sh

@@ -62,6 +62,20 @@ defer res.Body.Close()
 With a key, `client.Download(ctx, modelID, versionID, buildID)` mints a link and returns a body that fails on its last read if the size or SHA-256 differs.
 
 </TabItem>
+<TabItem label="Node">
+
+```ts
+const res = await fetch(link.url, {
+	headers: { range: `bytes=${held}-` },
+	redirect: "manual",
+});
+// Append res.body to the bytes already held, then compare their SHA-256
+// with res.headers.get("kourou-sha256").
+```
+
+With a key, `client.download(modelId, versionId, buildId)` mints a link and returns `{ body, size, sha256 }`, where `body` is a `ReadableStream` that fails on its last read if the size or SHA-256 differs.
+
+</TabItem>
 <TabItem label="curl">
 
 ```sh

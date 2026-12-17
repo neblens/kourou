@@ -51,6 +51,16 @@ A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one 
    `model` is `github.com/neblens/kourou/core/domain/model`.
 
    </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const m = await client.createModel("Defect detector", [
+   	{ runtime: "onnxruntime", quantizations: ["fp32", "int8"] },
+   	{ runtime: "litert", quantizations: ["int8"] },
+   ]);
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
@@ -91,6 +101,13 @@ A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one 
    if err != nil {
    	log.Fatal(err)
    }
+   ```
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const v = await client.createVersion(m.id, "1.1.0");
    ```
 
    </TabItem>
@@ -157,7 +174,29 @@ A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one 
 
    `UploadBuild` computes the SHA-256 when `NewBuild.SHA256` is empty, and sends the file in chunks, retrying from the last byte Kourou received.
    The chunks are 64 MiB: set `ChunkSize` in `kourou.Config` to `32 << 20`, `64 << 20`, `128 << 20` or `256 << 20` bytes to change that, and any other value makes `kourou.New` fail.
-   The SDK waits out a `429`, and a `409` saying another chunk of the build is in progress, by their `Retry-After`, the `409` as often as needed without spending its no-progress attempts.
+   The SDK waits out a `429`, and a `409` saying another chunk of the build is in progress, by their `Retry-After`, the `409` as often as needed without spending its no-progress attempts, and fails the upload at once when either asks to wait more than a minute.
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   import { openAsBlob } from "node:fs";
+
+   const file = await openAsBlob("defect-detector.onnx");
+   const b = await client.uploadBuild(
+   	m.id,
+   	v.id,
+   	{ runtime: "onnxruntime", quantization: "int8" },
+   	file,
+   );
+   console.log(b.id, b.sha256);
+   ```
+
+   `uploadBuild` takes a `Blob`, from `openAsBlob(path)` or `new Blob([buffer])`.
+   It computes the SHA-256 when `sha256` is not set in the build, and sends the file in chunks, retrying from the last byte Kourou received.
+   Set `uploadLifetime`, in seconds, in the build to change how long the upload stays open.
+   The chunks are 64 MiB: set `chunkSize` in the `Client` options to `32 * 2 ** 20`, `64 * 2 ** 20`, `128 * 2 ** 20` or `256 * 2 ** 20` bytes to change that, and any other value makes `new Client` throw.
+   The SDK waits out a `429`, and a `409` saying another chunk of the build is in progress, by their `Retry-After`, the `409` as often as needed without spending its no-progress attempts, and fails the upload at once when either asks to wait more than a minute.
 
    </TabItem>
    <TabItem label="curl">
@@ -233,6 +272,14 @@ A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one 
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const detail = await client.version(m.id, v.id);
+   console.log(detail.builds.length, "build(s)");
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
@@ -286,6 +333,23 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   A failed upload throws an `UploadError` carrying the `buildId`, also when another upload of the same build is already in progress, unless your storage can no longer hold the file, and its `cause` is the underlying error:
+
+   ```ts
+   import { UploadError } from "@kourou/client";
+
+   let b;
+   try {
+   	b = await client.uploadBuild(m.id, v.id, { runtime: "litert", quantization: "int8" }, file);
+   } catch (err) {
+   	if (!(err instanceof UploadError)) throw err;
+   	b = await client.resumeUpload(m.id, v.id, err.buildId, file);
+   }
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    Keep the `id` that starting the upload returned.
@@ -335,6 +399,14 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const status = await client.uploadState(m.id, v.id, buildId);
+   console.log(`${status.state}, ${status.received} of ${status.size} bytes`);
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
@@ -381,6 +453,15 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
 
    ```txt
    stored 01a264b6-8f60-7062-b0db-862158c5380a litert int8 12582912
+   ```
+
+   </TabItem>
+   <TabItem label="Node">
+
+   `resumeUpload` in the first step asks the same question and sends only the missing bytes.
+
+   ```ts
+   console.log("stored", b.id, b.runtime, b.quantization, b.size);
    ```
 
    </TabItem>

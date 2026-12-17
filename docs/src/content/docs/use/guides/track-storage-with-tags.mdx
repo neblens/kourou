@@ -39,6 +39,13 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   await client.setTag(modelId, "project", "acme");
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
@@ -87,6 +94,15 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
    ```
 
    </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const acme = { key: "project", value: "acme" };
+   const models = await client.models(acme);
+   console.log(models.length, "models tagged project=acme");
+   ```
+
+   </TabItem>
    <TabItem label="curl">
 
    ```sh
@@ -119,6 +135,15 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
    if err := client.SetTagLimit(ctx, acme, 10<<30); err != nil {
    	log.Fatal(err)
    }
+   ```
+
+   The limit is in bytes, and `-1` lifts it.
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   await client.setTagLimit(acme, 10 * 2 ** 30);
    ```
 
    The limit is in bytes, and `-1` lifts it.

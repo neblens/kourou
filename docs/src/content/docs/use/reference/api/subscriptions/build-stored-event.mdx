@@ -80,6 +80,11 @@ Verify every delivery before acting on it: recompute the HMAC-SHA256 of `<t>.<ra
 [Receive build notifications](/use/guides/receive-build-notifications/#subscribe-and-verify) has a complete Go receiver that verifies each delivery.
 
 </TabItem>
+<TabItem label="Node">
+
+[Receive build notifications](/use/guides/receive-build-notifications/#subscribe-and-verify) shows how to verify each delivery, and its receiver is in Go.
+
+</TabItem>
 <TabItem label="curl">
 
 With the raw body saved as `body.json`, the `Kourou-Signature` header in `$SIG` and the secret in `$KOUROU_SECRET`:

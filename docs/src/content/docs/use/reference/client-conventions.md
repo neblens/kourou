@@ -1,10 +1,12 @@
 ---
 title: Client conventions
-description: What every kourou command and the Go SDK share, their profiles, sizes, output, errors and the work they do for you.
+description: What every kourou command, the Go SDK and the Node SDK share, their profiles, sizes, output, errors and the work they do for you.
 ---
 
-The `kourou` CLI and the Go SDK call the services API with your service account key, and each action page of the API reference shows the command and the method for its route.
-Run `kourou help <command>` for a command's flags, and `go doc github.com/neblens/kourou/client/kourou` for every SDK method.
+The `kourou` CLI, the Go SDK and the Node SDK call the services API with your service account key, and each action page of the API reference shows the command and the method for its route.
+Run `kourou help <command>` for a command's flags, and `go doc github.com/neblens/kourou/client/kourou` for every Go SDK method.
+The Node SDK is `@kourou/client`: it needs Node.js 24 or later, runs on a server only, and ships its TypeScript types.
+Its methods are the Go SDK's in camelCase, such as `client.uploadBuild`, and each takes an optional last argument `{ signal }`, an `AbortSignal` that stops the call, the counterpart of Go's context.
 
 ## Profiles
 
@@ -19,19 +21,20 @@ A profile is a folder holding the services API's URL and a service account key, 
 - `kourou profiles use <name>` makes a profile the default, and every command without `--profile` uses it.
 - `kourou profiles add` refuses to read the key from a terminal, so it never lands in your shell history, and never overwrites a profile.
 - `_default` is never a profile name, since it is the file naming the default profile.
-- The Go SDK reads no profile: pass the URL and the key to `kourou.New` from your own configuration.
+- The SDKs read no profile: pass the URL and the key to `kourou.New`, or to `new Client` in Node, from your own configuration.
 
 ## Sizes
 
 - A size is a number of bytes, or a number followed by `KB`, `MB`, `GB` or `TB`, in powers of 1000, or `KiB`, `MiB`, `GiB` or `TiB`, in powers of 1024.
 - `kourou tags set-limit` also takes `unlimited`, and the SDK and the API take `-1` for it.
 - Tables print sizes in powers of 1024, so `10GB` shows as `9.3 GiB`.
-- JSON and the SDK give every size in bytes.
+- JSON and the SDKs give every size in bytes.
+- The Node SDK takes every duration in seconds, such as a download link's lifetime, and gives `retryAfter` in seconds.
 
 ## Output
 
 - A command prints a table, or JSON with `--json`, with the fields of its route's response.
-- A list command and its SDK call fetch every page themselves, so they always return every item.
+- A list command and its SDK calls fetch every page themselves, so they always return every item.
 - Times are in UTC, as RFC 3339.
 - A command that changes something and returns no body, such as `kourou tags set`, prints nothing on success.
 - Put an argument starting with `-` after `--`, as in `kourou versions create <model_id> -- -name`.
@@ -50,6 +53,14 @@ The SDK returns the same sentence in a `*kourou.Error`:
 | `BuildID`    | The ID of the upload in progress, on the `409` that starting a duplicate upload answers |
 
 A failed upload returns a `*kourou.UploadError` instead, wrapping its cause, with the build's ID in `BuildID` for `ResumeUpload` or `CancelUpload`, and the CLI prints the commands that resume or cancel it.
+
+The Node SDK throws the same two errors as classes, with camelCase fields:
+
+| Class         | Fields                                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `KourouError` | `status`, `message`, `retryAfter` in seconds, and `buildId`, as in the table above             |
+| `UploadError` | `buildId` for `resumeUpload` or `cancelUpload`, and `cause`, the error that stopped the upload |
+
 [API conventions](/use/reference/api-conventions/#reading-an-error) lists every status and what to do about it.
 
 ## What the CLI and the SDK do for you
@@ -61,6 +72,7 @@ A failed upload returns a `*kourou.UploadError` instead, wrapping its cause, wit
 - They check a download's size and SHA-256 as they read it, and the CLI writes the file only once both match.
 - They never send the key on a signed link.
 - They wait out a short `Retry-After` and retry a few times, and return a long one at once.
-- The SDK refuses an empty, `.` or `..` ID before sending anything.
-- A download link the SDK returns is checked to be `https`, or `http` to loopback, with no userinfo or fragment, and is otherwise returned unchanged, since it names the devices API.
-- Canceling the context always stops a `Retry-After` wait, chunks and downloads included.
+- The SDKs refuse an empty, `.` or `..` ID before sending anything.
+- A download link an SDK returns is checked to be `https`, or `http` to loopback, with no userinfo or fragment, and is otherwise returned unchanged, since it names the devices API.
+- Canceling the context, or aborting the `signal` in Node, always stops a `Retry-After` wait, chunks and downloads included.
+- The Node SDK takes an upload as a `Blob`, from `fs.openAsBlob(path)` or `new Blob([buffer])`, and `download()` returns `{ body, size, sha256 }`, whose `body` is a `ReadableStream` checked as it streams.

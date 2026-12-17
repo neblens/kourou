@@ -40,7 +40,7 @@ The model and version lists answer one page at a time, as an object:
 - Models come in creation order and versions newest first, in every page.
 - Subscriptions and tag storage answer every row at once, without pages.
 - A list sorted by ID follows the UUIDv7 ID the API stamps from its own clock, so items created within the clock skew of two API replicas may list in a different order than they were created.
-- The kourou CLI and the Go SDK follow `next` themselves, so `kourou models list` and `client.Models` return every item.
+- The kourou CLI and the SDKs follow `next` themselves, so `kourou models list`, `client.Models` and `client.models` return every item.
 
 ## Reading an error
 
@@ -74,7 +74,7 @@ Kourou limits requests in two layers, so a flood is cut before it reaches the da
 - Each client IP address has a budget, checked before the key, on every route but `GET /healthz`.
 - Each service account then has one budget per tier of routes, shared by nothing else, and by every build it uploads in parallel for the chunk tier.
 - Over a budget, you get `429` with a `Retry-After` header of at least 1 second.
-- The kourou CLI and the Go SDK wait out a short `Retry-After` themselves, see [client conventions](/use/reference/client-conventions/#what-the-cli-and-the-sdk-do-for-you).
+- The kourou CLI and the SDKs wait out a short `Retry-After` themselves, see [client conventions](/use/reference/client-conventions/#what-the-cli-and-the-sdk-do-for-you).
 
 | Tier     | Routes                                                  | Default budget per service account |
 | -------- | ------------------------------------------------------- | ---------------------------------- |

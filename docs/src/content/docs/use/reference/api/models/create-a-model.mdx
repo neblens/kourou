@@ -49,6 +49,16 @@ m, err := client.CreateModel(ctx, "Defect detector", []model.DeclaredBuild{
 ```
 
 </TabItem>
+<TabItem label="Node">
+
+```ts
+const m = await client.createModel("Defect detector", [
+	{ runtime: "onnxruntime", quantizations: ["fp32", "int8"] },
+	{ runtime: "litert", quantizations: ["int8"] },
+]);
+```
+
+</TabItem>
 <TabItem label="curl">
 
 ```sh
