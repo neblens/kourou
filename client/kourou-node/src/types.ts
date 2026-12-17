@@ -1,0 +1,83 @@
+export type Options = { signal?: AbortSignal };
+
+export type DeclaredBuild = { runtime: string; quantizations: string[] };
+
+export type Model = {
+	id: string;
+	name: string;
+	created_at: string;
+	tags: Record<string, string>;
+	builds: DeclaredBuild[];
+};
+
+export type Tag = { key: string; value: string };
+
+export type Version = { id: string; name: string; created_at: string };
+
+export type Build = {
+	id: string;
+	runtime: string;
+	quantization: string;
+	size: number;
+	sha256: string;
+	created_at: string;
+};
+
+export type VersionDetail = Version & { builds: Build[] };
+
+export type UploadStatus = {
+	id: string;
+	state: string;
+	upload_expires_at: string;
+	size: number;
+	received: number;
+};
+
+export type NewBuild = {
+	runtime: string;
+	quantization?: string;
+	sha256?: string;
+	uploadLifetime?: number;
+};
+
+export type Link = { url: string; expires_at: string };
+
+export type File = {
+	body: ReadableStream<Uint8Array>;
+	size: number;
+	sha256: string;
+};
+
+export type Formats = { uploads: Record<string, string[]> };
+
+export type OrganizationStorage = {
+	used_storage: number;
+	storage_limit: number;
+	remaining_storage: number;
+};
+
+export type TagUsage = {
+	value: string;
+	used_storage: number;
+	storage_limit: number;
+};
+
+export type KeyStorage = { key: string; values: TagUsage[]; untagged: number };
+
+export type ModelUsage = { id: string; name: string; used_storage: number };
+
+export type TagStorage = {
+	key: string;
+	value: string;
+	used_storage: number;
+	storage_limit: number;
+	remaining_storage: number;
+	models: ModelUsage[];
+};
+
+export type Subscription = {
+	id: string;
+	url: string;
+	secret?: string;
+	created_at: string;
+};

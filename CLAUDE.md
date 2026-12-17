@@ -15,8 +15,8 @@ Kourou stores trained models and turns them into builds ready for embedded devic
 ## Commands
 
 - `make dev`: start the services API on port 3100, the devices API on port 3101, the admin process on port 3102 with dev certificates and link keys, and the docs site on port 3103.
-- `make build`: build the binaries into `bin/`.
+- `make build`: build the binaries into `bin/` and the Node SDK into `client/kourou-node/dist/`.
 - `make test`: run the Go tests (`go test ./<package>/...` for one package).
-- `make lint-apply` / `lint-check`: golangci-lint and Biome (JSON and Markdown) with/without writing fixes.
+- `make lint-apply` / `lint-check`: golangci-lint, the Node SDK type-check (`lint-check` only) and Biome (JSON, Markdown and TypeScript) with/without writing fixes.
 - `make fmt-apply` / `fmt-check`: gofmt with/without writing fixes.
 - `make migrate-up` / `migrate-down` / `migrate-reset`: apply pending migrations, revert the latest, or revert all and reapply, on `MIGRATE_DATABASE_URL`, through `admin migrate`.

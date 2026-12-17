@@ -1,6 +1,7 @@
 storeDir: node_modules/.pnpm-store
 
 packages:
+  - client/kourou-node
   - docs
 
 catalog:
@@ -10,10 +11,12 @@ catalog:
   "@fontsource-variable/jetbrains-mono": 5.3.0
   "@fontsource-variable/manrope": 5.3.0
   "@playwright/mcp": 0.0.86
+  "@types/node": 24.19.4
   astro: 7.4.14
   astro-mermaid: 2.2.1
   mermaid: 12.4.1
   turbo: 2.11.13
+  typescript: 7.0.2
   wrangler: 4.171.0
 
 catalogMode: strict

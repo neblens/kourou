@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter kourou
+      - run: pnpm install --frozen-lockfile --filter kourou --filter @kourou/client
       - run: make lint-check fmt-check
 
   docs:
@@ -82,7 +82,15 @@ jobs:
           cache-dependency-path: |
             **/go.sum
             go.work.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
       - name: Wait for SeaweedFS
         run: timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:3900; do sleep 1; done'
       - name: Run the Go tests, failing on a skipped one
         run: .github/scripts/go-test.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Run the Node SDK suite on the oldest Node it supports
+        run: go test -count=1 -run TestNodeSDKPassesItsSuiteAgainstTheAPI ./server/e2e/...
