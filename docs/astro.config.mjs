@@ -8,6 +8,7 @@ const apiGroups = [
 	["Versions", "versions"],
 	["Builds", "builds"],
 	["Tags", "tags"],
+	["Formats", "formats"],
 	["Storage", "storage"],
 	["Subscriptions", "subscriptions"],
 ];

@@ -22,6 +22,8 @@ POST /v1/models
 | `builds[].runtime`        | string          | yes      | `onnxruntime`, `litert` or `executorch`, each declared once, with `onnx` accepted as a shorthand for `onnxruntime`, so giving both is a runtime declared twice. |
 | `builds[].quantizations`  | array of string | yes      | At least one of `fp32`, `fp16`, `int8` and `int4`, each declared once per runtime.                               |
 
+A client reads the accepted runtimes and quantizations from [list formats](/use/reference/api/formats/list-formats/).
+
 ## Example
 
 <Tabs syncKey="client">
