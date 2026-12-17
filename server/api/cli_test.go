@@ -218,6 +218,21 @@ func TestCLIJSONModelsListDecodesAsTheModels(t *testing.T) {
 	}
 }
 
+func TestCLIVersionsProtectAndUnprotectShowTheVersionsProtection(t *testing.T) {
+	u := newCLIUser(t)
+	m, v := sdkTarget(t, newSDK(t, u.url, u.key))
+
+	protected := tableRows(u.succeed(t, "versions", "protect", m.ID, v.ID).stdout)
+	listed := tableRows(u.succeed(t, "versions", "list", m.ID).stdout)
+	unprotected := stdoutAs[model.Version](t, u.succeed(t, "--json", "versions", "unprotect", m.ID, v.ID))
+
+	created := v.CreatedAt.UTC().Format(time.RFC3339)
+	want := [][]string{{"ID", "NAME", "CREATED", "PROTECTED"}, {v.ID, v.Name, created, "yes"}}
+	if !reflect.DeepEqual(protected, want) || !reflect.DeepEqual(listed, want) || !reflect.DeepEqual(unprotected, v) {
+		t.Fatalf("protect showed %v, list %v, then unprotect %+v, want %v twice then %+v", protected, listed, unprotected, want, v)
+	}
+}
+
 func TestCLIProfilesAddStoresTheKeyFromStdinAndTheProfileWorks(t *testing.T) {
 	server, key, home := newServer(t), newTenant(t).key, t.TempDir()
 

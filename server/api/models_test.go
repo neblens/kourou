@@ -217,12 +217,13 @@ func TestVersionsAreListedNewestFirstWithoutTheirBuilds(t *testing.T) {
 	modelID := newModel(t, server, org.key, "detector")
 	first := createVersion(t, server, org.key, modelID, "v1")
 	second := createVersion(t, server, org.key, modelID, "v2")
+	first = protect(t, server, org.key, first, modelID, true)
 
 	res := call(t, http.MethodGet, versionsURL(server, modelID), org.key, nil)
 
 	wantStatus(t, res, http.StatusOK)
 	listed := func(v model.Version) map[string]any {
-		return map[string]any{"id": v.ID, "name": v.Name, "created_at": v.CreatedAt.Format(time.RFC3339Nano)}
+		return map[string]any{"id": v.ID, "name": v.Name, "created_at": v.CreatedAt.Format(time.RFC3339Nano), "protected": v.Protected}
 	}
 	if got, want := decode[web.Page[map[string]any]](t, res).Items, []map[string]any{listed(second), listed(first)}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("versions = %+v, want %+v", got, want)
@@ -238,7 +239,7 @@ func TestVersionWithoutBuildsIsReadWithAnEmptyBuildList(t *testing.T) {
 	res := call(t, http.MethodGet, versionURL(server, modelID, created.ID), org.key, nil)
 
 	wantStatus(t, res, http.StatusOK)
-	want := map[string]any{"id": created.ID, "name": "v1", "created_at": created.CreatedAt.Format(time.RFC3339Nano), "builds": []any{}}
+	want := map[string]any{"id": created.ID, "name": "v1", "created_at": created.CreatedAt.Format(time.RFC3339Nano), "protected": false, "builds": []any{}}
 	if got := decode[map[string]any](t, res); !reflect.DeepEqual(got, want) {
 		t.Fatalf("version = %+v, want %+v", got, want)
 	}
@@ -465,6 +466,10 @@ func TestOtherOrganizationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t
 		{"list another organization's versions", other.key, http.MethodGet, "/v1/models/" + modelID + "/versions", "/v1/models/" + missing + "/versions"},
 		{"read another organization's version", other.key, http.MethodGet, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
 		{"delete another organization's version", other.key, http.MethodDelete, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
+		{"protect another organization's version", other.key, http.MethodPatch, "/v1/models/" + modelID + "/versions/" + stored.ID, "/v1/models/" + missing + "/versions/" + missing},
+		{"protect a malformed version", owner.key, http.MethodPatch, "/v1/models/" + modelID + "/versions/not-a-uuid", "/v1/models/" + modelID + "/versions/" + missing},
+		{"protect a version under another model", owner.key, http.MethodPatch, "/v1/models/" + otherModelID + "/versions/" + stored.ID, "/v1/models/" + modelID + "/versions/" + missing},
+		{"protect a deleted version", owner.key, http.MethodPatch, "/v1/models/" + modelID + "/versions/" + deletedVersion.ID, "/v1/models/" + modelID + "/versions/" + missing},
 		{"list the versions of a malformed model", owner.key, http.MethodGet, "/v1/models/not-a-uuid/versions", "/v1/models/" + missing + "/versions"},
 		{"read a malformed version", owner.key, http.MethodGet, "/v1/models/" + modelID + "/versions/not-a-uuid", "/v1/models/" + modelID + "/versions/" + missing},
 		{"delete a malformed version", owner.key, http.MethodDelete, "/v1/models/" + modelID + "/versions/not-a-uuid", "/v1/models/" + modelID + "/versions/" + missing},
@@ -476,8 +481,12 @@ func TestOtherOrganizationsDeletedMisplacedOrMalformedIDsAnswerLikeMissingOnes(t
 	}, buildAnswers...)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := call(t, tt.method, server.URL+tt.path, tt.key, nil)
-			want := call(t, tt.method, server.URL+tt.missing, tt.key, nil)
+			var body any
+			if tt.method == http.MethodPatch {
+				body = map[string]bool{"protected": true}
+			}
+			got := call(t, tt.method, server.URL+tt.path, tt.key, body)
+			want := call(t, tt.method, server.URL+tt.missing, tt.key, body)
 
 			if got.status != http.StatusNotFound || got.status != want.status || !bytes.Equal(got.body, want.body) {
 				t.Fatalf("answer = %d %s, want 404 like the missing one's %d %s", got.status, got.body, want.status, want.body)

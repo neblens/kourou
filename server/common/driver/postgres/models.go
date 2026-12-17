@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,7 @@ const (
 	firstID           = "00000000-0000-0000-0000-000000000000"
 	lastID            = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 	purgeBatchSize    = 100
-	versionColumns    = "v.id, v.name, v.created_at"
+	versionColumns    = "v.id, v.name, v.created_at, v.protected"
 	fileStored        = "f.size IS NOT NULL"
 	fileUnfinished    = "f.canceled_at IS NULL AND f.size IS NULL"
 	fileCanceled      = "(f.canceled_at IS NOT NULL OR (f.upload_expires_at <= now() AND f.size IS NULL))"
@@ -176,12 +177,12 @@ func (r models) CreateVersion(ctx context.Context, organizationID, modelID strin
 
 func (r models) DeleteVersion(ctx context.Context, organizationID, modelID, versionID string) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		locked, err := tx.Exec(ctx, "SELECT 1 FROM versions v JOIN models m ON m.id = v.model_id WHERE m.organization_id = $1 AND v.model_id = $2 AND v.id = $3 FOR UPDATE OF v", organizationID, modelID, versionID)
+		protected, err := lockVersion(ctx, tx, organizationID, modelID, versionID, "FOR UPDATE OF v")
 		if err != nil {
-			return fmt.Errorf("lock version: %w", err)
+			return err
 		}
-		if locked.RowsAffected() == 0 {
-			return model.ErrNotFound
+		if protected {
+			return model.ErrVersionProtected
 		}
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM builds WHERE version_id = $1 FOR UPDATE", versionID); err != nil {
 			return fmt.Errorf("lock builds: %w", err)
@@ -216,8 +217,16 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organizationID, modelID string)
 	if locked.RowsAffected() == 0 {
 		return model.ErrNotFound
 	}
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM versions WHERE model_id = $1 FOR UPDATE", modelID); err != nil {
+	rows, err := tx.Query(ctx, "SELECT protected FROM versions WHERE model_id = $1 FOR UPDATE", modelID)
+	if err != nil {
 		return fmt.Errorf("lock versions: %w", err)
+	}
+	protected, err := pgx.CollectRows(rows, pgx.RowTo[bool])
+	if err != nil {
+		return fmt.Errorf("lock versions: %w", err)
+	}
+	if slices.Contains(protected, true) {
+		return model.ErrVersionProtected
 	}
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM builds b JOIN versions v ON v.id = b.version_id WHERE v.model_id = $1 FOR UPDATE OF b", modelID); err != nil {
 		return fmt.Errorf("lock builds: %w", err)

@@ -169,6 +169,12 @@ func (c *Client) Version(ctx context.Context, modelID, versionID string) (model.
 	return v, err
 }
 
+func (c *Client) ProtectVersion(ctx context.Context, modelID, versionID string, protected bool) (model.Version, error) {
+	var v model.Version
+	err := c.api.Do(ctx, http.MethodPatch, versionPath(modelID, versionID), nil, map[string]bool{"protected": protected}, &v)
+	return v, err
+}
+
 func (c *Client) DeleteVersion(ctx context.Context, modelID, versionID string) error {
 	return c.api.Do(ctx, http.MethodDelete, versionPath(modelID, versionID), nil, nil, nil)
 }

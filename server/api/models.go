@@ -55,6 +55,10 @@ type createVersionRequest struct {
 	Name string `json:"name"`
 }
 
+type updateVersionRequest struct {
+	Protected *bool `json:"protected"`
+}
+
 func (m routes) formats(w http.ResponseWriter, r *http.Request, _ serviceaccount.Authenticated) error {
 	web.WriteJSON(w, r, http.StatusOK, model.SupportedFormats())
 	return nil
@@ -143,6 +147,22 @@ func (m routes) getVersion(w http.ResponseWriter, r *http.Request, s serviceacco
 		return err
 	}
 	web.WriteJSON(w, r, http.StatusOK, found)
+	return nil
+}
+
+func (m routes) updateVersion(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	var req updateVersionRequest
+	if err := web.DecodeJSON(w, r, &req); err != nil {
+		return err
+	}
+	if req.Protected == nil {
+		return fmt.Errorf("%w: protected must be true or false", web.ErrInvalidRequest)
+	}
+	updated, err := model.ProtectVersion(r.Context(), m.Models, s.OrganizationID, fileRef(r), *req.Protected)
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, r, http.StatusOK, updated)
 	return nil
 }
 
