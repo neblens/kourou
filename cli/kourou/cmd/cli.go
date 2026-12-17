@@ -82,6 +82,7 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "list", "List the organization's subscriptions", listSubscriptions, cmdline.ExactArgs()),
 			leaf(s, "delete <subscription_id>", "Delete a subscription, dropping its pending notifications", deleteSubscription, cmdline.ExactArgs("subscription_id")),
 		)),
+		online(s, leaf(s, "formats", "List the runtimes and quantizations a build can be uploaded in", listFormats, cmdline.ExactArgs())),
 		online(s, leaf(s, "storage", "Show the organization's used storage, storage limit and remaining storage", showStorage, cmdline.ExactArgs())),
 		online(s, cmdline.Group("versions", "List, create, show and delete a model's versions",
 			leaf(s, "list <model_id>", "List a model's versions", listVersions, cmdline.ExactArgs("model_id")),

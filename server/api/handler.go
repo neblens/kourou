@@ -39,6 +39,7 @@ func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier lin
 	mux.Handle("DELETE /v1/models/{model_id}/versions/{version_id}/builds/{build_id}", rt.authed(rt.limits.write, rt.deleteBuild))
 	mux.Handle("PUT /v1/models/{model_id}/tags/{key}", rt.authed(rt.limits.write, rt.setTag))
 	mux.Handle("DELETE /v1/models/{model_id}/tags/{key}", rt.authed(rt.limits.write, rt.removeTag))
+	mux.Handle("GET /v1/formats", rt.authed(rt.limits.read, rt.formats))
 	mux.Handle("GET /v1/storage", rt.authed(rt.limits.read, rt.storage))
 	mux.Handle("GET /v1/tags/{key}/storage", rt.authed(rt.limits.read, rt.keyStorage))
 	mux.Handle("GET /v1/tags/{key}/{value}/storage", rt.authed(rt.limits.read, rt.tagStorage))

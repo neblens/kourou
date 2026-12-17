@@ -77,6 +77,14 @@ func writeStorage(w io.Writer, s model.OrganizationStorage) error {
 	return cmdline.WriteTable(w, []string{"USED\tLIMIT\tREMAINING", strings.Join([]string{cmdline.FormatSize(s.UsedStorage), cmdline.FormatLimit(s.StorageLimit), cmdline.FormatLimit(s.RemainingStorage)}, "\t")})
 }
 
+func writeFormats(w io.Writer, f model.Formats) error {
+	rows := []string{"RUNTIME\tQUANTIZATIONS"}
+	for _, runtime := range slices.Sorted(maps.Keys(f.Uploads)) {
+		rows = append(rows, runtime+"\t"+strings.Join(f.Uploads[runtime], ","))
+	}
+	return cmdline.WriteTable(w, rows)
+}
+
 func orDash(value string) string {
 	if value == "" {
 		return "-"
