@@ -80,6 +80,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		TrustedProxies:      os.Getenv("API_TRUSTED_PROXIES"),
 		UploadOrigins:       os.Getenv("API_UPLOAD_ORIGINS"),
 		WebhookAllowedCIDRs: os.Getenv("API_WEBHOOK_ALLOWED_CIDRS"),
+		WebhookHTTPCIDRs:    os.Getenv("API_WEBHOOK_HTTP_CIDRS"),
 		RateLimits: api.RateLimits{
 			IP:       os.Getenv("API_RATE_LIMIT_IP"),
 			Read:     os.Getenv("API_RATE_LIMIT_READ"),

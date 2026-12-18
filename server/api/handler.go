@@ -16,11 +16,12 @@ type routes struct {
 	idleTimeout   time.Duration
 	chunkDeadline func(now time.Time, length int64) time.Time
 	limits        limits
+	plainHTTP     bool
 }
 
-func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier links.Verifier, idleTimeout time.Duration, chunkDeadline func(time.Time, int64) time.Time, limits limits, origins []string) http.Handler {
+func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier links.Verifier, idleTimeout time.Duration, chunkDeadline func(time.Time, int64) time.Time, limits limits, origins []string, plainHTTP bool) http.Handler {
 	mux := http.NewServeMux()
-	rt := routes{cfg, maxFileSize, signer, verifier, idleTimeout, chunkDeadline, limits}
+	rt := routes{cfg, maxFileSize, signer, verifier, idleTimeout, chunkDeadline, limits, plainHTTP}
 	mux.Handle("POST /v1/models", rt.authed(rt.limits.write, rt.createModel))
 	mux.Handle("GET /v1/models", rt.authed(rt.limits.read, rt.listModels))
 	mux.Handle("GET /v1/models/{model_id}", rt.authed(rt.limits.read, rt.getModel))

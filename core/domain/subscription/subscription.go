@@ -22,7 +22,8 @@ var (
 	ErrInvalidSubscription  = errors.New("invalid subscription")
 	ErrTooManySubscriptions = fmt.Errorf("%w: an organization has at most %d subscriptions", ErrInvalidSubscription, maxSubscriptions)
 
-	errInvalidURL = fmt.Errorf("%w: url must be an absolute https URL without credentials, of at most %d characters", ErrInvalidSubscription, maxURLLength)
+	errInvalidURL      = fmt.Errorf("%w: url must be an absolute http or https URL without credentials, of at most %d characters", ErrInvalidSubscription, maxURLLength)
+	errPlainHTTPClosed = fmt.Errorf("%w: url must be https, since this install opens no range to plain http", ErrInvalidSubscription)
 )
 
 type Subscription struct {
@@ -39,8 +40,8 @@ type Repository interface {
 	Get(ctx context.Context, organizationID, id string) (Subscription, error)
 }
 
-func Create(ctx context.Context, repo Repository, organizationID, rawURL string) (Subscription, error) {
-	if err := validURL(rawURL); err != nil {
+func Create(ctx context.Context, repo Repository, organizationID, rawURL string, plainHTTP bool) (Subscription, error) {
+	if err := validURL(rawURL, plainHTTP); err != nil {
 		return Subscription{}, err
 	}
 	secret := make([]byte, secretBytes)
@@ -59,10 +60,13 @@ func Delete(ctx context.Context, repo Repository, organizationID, id string) err
 	return repo.Delete(ctx, organizationID, id)
 }
 
-func validURL(raw string) error {
+func validURL(raw string, plainHTTP bool) error {
 	u, err := url.Parse(raw)
-	if err != nil || len(raw) > maxURLLength || u.Scheme != "https" || u.Host == "" || u.User != nil {
+	if err != nil || len(raw) > maxURLLength || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
 		return errInvalidURL
+	}
+	if u.Scheme == "http" && !plainHTTP {
+		return errPlainHTTPClosed
 	}
 	return nil
 }

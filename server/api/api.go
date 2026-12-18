@@ -42,6 +42,7 @@ type Config struct {
 	Jobs                  job.Queue
 	Subscriptions         subscription.Repository
 	WebhookAllowedCIDRs   string
+	WebhookHTTPCIDRs      string
 	Logs                  log.LoggerProvider
 	Traces                trace.TracerProvider
 }
@@ -72,6 +73,13 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("API_WEBHOOK_ALLOWED_CIDRS: %w", err)
 	}
+	plain, err := web.ParsePrefixes(cfg.WebhookHTTPCIDRs)
+	if err != nil {
+		return nil, fmt.Errorf("API_WEBHOOK_HTTP_CIDRS: %w", err)
+	}
+	if err := checkPrivateRanges(plain); err != nil {
+		return nil, fmt.Errorf("API_WEBHOOK_HTTP_CIDRS: %w", err)
+	}
 	origins, err := parseUploadOrigins(cfg.UploadOrigins)
 	if err != nil {
 		return nil, err
@@ -80,7 +88,7 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, signer, signer.Verifier(cfg.ActiveServiceAccounts), idleTimeout, model.ChunkDeadline, limits, origins), webhooks: webhookClient(allowed)}, nil
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, signer, signer.Verifier(cfg.ActiveServiceAccounts), idleTimeout, model.ChunkDeadline, limits, origins, len(plain) > 0), webhooks: webhookClient(allowed, plain)}, nil
 }
 
 func preflight(cfg Config) (int64, error) {
