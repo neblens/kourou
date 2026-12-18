@@ -94,6 +94,19 @@ const b = await client.uploadBuild(
 
 `uploadLifetime` is in seconds.
 
+For a web page that sends the chunks itself, `startUpload` only starts the upload, with the `sha256` and `size` the page sends you:
+
+```ts
+const started = await client.startUpload(modelId, versionId, {
+	runtime: "onnxruntime",
+	quantization: "int8",
+	sha256,
+	size,
+});
+```
+
+It returns `{ id, url, expires_at }`, where `url` is absolute, for the browser SDK's `upload`.
+
 </TabItem>
 <TabItem label="curl">
 

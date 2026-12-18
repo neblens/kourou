@@ -27,6 +27,7 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_STORAGE_DIR`           |        | Directory for the `fs` driver, owned by the API's user                                                                       |                    |
 | `API_MAX_FILE_SIZE`         |        | Install-wide build file size cap in bytes, from 1048576 (1 MiB) to 9999 × 5 GiB                                              | 2147483648 (2 GiB) |
 | `API_TRUSTED_PROXIES`       |        | Comma-separated IP addresses or CIDRs of your proxies, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/) | none               |
+| `API_UPLOAD_ORIGINS`        |        | Comma-separated origins of the web pages allowed to send upload chunks from a browser, see below                             | none               |
 | `API_WEBHOOK_ALLOWED_CIDRS` |        | Comma-separated non-public ranges webhooks may reach                                                                         | none               |
 | `API_RATE_LIMIT_IP`         |        | Budget per client IP address                                                                                                 | `1200/m`           |
 | `API_RATE_LIMIT_READ`       |        | Budget per service account for reads                                                                                         | `600/m`            |
@@ -35,6 +36,17 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_RATE_LIMIT_LINK`       |        | Budget per service account for minting download links                                                                        | `300/m`            |
 | `API_RATE_LIMIT_CHUNK`      |        | Budget per service account for sending chunks, counted once the upload link verifies                                         | `240/m`            |
 | `API_LOG_LEVEL`             |        | `debug`, `info`, `warn` or `error`                                                                                           | `info`             |
+
+`API_UPLOAD_ORIGINS` lets a web page upload a build from a visitor's browser:
+
+- Each origin is a bare, lowercase `https://host[:port]`, or `http://` to `localhost`, `127.0.0.1` or `[::1]`, with no default port, path, trailing slash, query, user info or `*`, as a browser sends it, and the API refuses to start, naming the variable, on any other value.
+- Spaces and empty entries are ignored.
+- Unset, the API answers no CORS header, as before.
+- For a listed origin only, every answer to `PUT /v1/models/*/versions/*/builds/*/file`, refusals included, carries `Access-Control-Allow-Origin` set to that origin, `Access-Control-Expose-Headers: Range, Retry-After` and `Vary: Origin`.
+- The browser's preflight, `OPTIONS` on the same path, answers `204` with `Access-Control-Allow-Methods: PUT`, `Access-Control-Allow-Headers: Content-Range, Content-Type` and `Access-Control-Max-Age: 600` for a listed origin, and `404` otherwise.
+- Kourou never answers `*` nor allows credentials, see [browser uploads](/operate/security/browser-uploads/).
+- The visitors' browsers must reach the services API's chunk route, so it cannot stay on a private network only.
+- A `429` from `API_RATE_LIMIT_IP` carries no CORS headers, so a browser sees a network error and the browser SDK retries it.
 
 You can set a different file size cap per organization, see [Set an organization's limits](/operate/guides/limits/set-organization-limits/), and a request budget shared by an organization's service accounts, see [Set an organization's rate limits](/operate/guides/limits/set-organization-rate-limits/).
 
@@ -118,6 +130,7 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `TRUSTED_PROXIES`              |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                                                   | none            |
 | `DEVICES_ADDRESS`              |        | Host address the devices API's port 3101 is published on                                                      | every address   |
 | `KOUROU_SUBNET`                |        | Subnet of the Docker network `kourou`                                                                         | `10.213.0.0/24` |
+| `API_UPLOAD_ORIGINS`           |        | Passed to the services API, see above                                                                         | none            |
 | `API_RATE_LIMIT_IP`            |        | Passed to the services API, see above                                                                         | `1200/m`        |
 | `API_RATE_LIMIT_CHUNK`         |        | Passed to the services API, see above                                                                         | `240/m`         |
 | `STORAGE_DRIVER`               |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER` and `DEVICES_STORAGE_DRIVER` | `fs`            |

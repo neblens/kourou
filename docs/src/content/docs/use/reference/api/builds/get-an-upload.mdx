@@ -62,6 +62,12 @@ console.log(status.state, status.received, "of", status.size);
 const b = await client.resumeUpload(modelId, versionId, buildId, file);
 ```
 
+For a web page that sends the chunks itself, `uploadLink` returns the same status with a fresh, absolute link, for the browser SDK's `refresh`:
+
+```ts
+const link = await client.uploadLink(modelId, versionId, buildId);
+```
+
 </TabItem>
 <TabItem label="curl">
 

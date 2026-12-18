@@ -1,0 +1,82 @@
+---
+title: Upload a build from a browser
+description: Let a web page send a build file straight to Kourou in chunks, while your backend keeps the key.
+sidebar:
+  order: 6
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, a web page sends a build file straight to Kourou with `@kourou/browser`, while your backend keeps the key and only opens the upload.
+
+## Before you start
+
+- A backend with a client set up from `@kourou/client`, see [Set up a client](/use/guides/set-up-a-client/).
+- Your operator lists the page's origin, such as `https://app.example.com`, in `API_UPLOAD_ORIGINS`, otherwise the browser blocks the chunks.
+- Your backend reaches Kourou on a URL that browsers can reach too, since the link is built on it.
+- A version to store the build under, see [Upload a build](/use/guides/upload-a-build/).
+
+## Upload from the page
+
+<Steps>
+
+1. In your backend, open the upload with `startUpload` from `@kourou/client`, and give the page the build ID and the link.
+
+   ```ts
+   const started = await client.startUpload(modelId, versionId, {
+   	runtime: "onnxruntime",
+   	quantization: "int8",
+   	sha256,
+   	size,
+   });
+   // send started.id, started.url and started.expires_at to the page
+   ```
+
+   `startUpload` takes the file's `sha256` and `size`, so the page sends them to your backend first, and `uploadLifetime`, in seconds, sets how long the upload stays open.
+   It returns `{ id, url, expires_at }`, where `url` is absolute.
+
+2. Add a route to your backend that returns a fresh link, with `uploadLink`.
+
+   ```ts
+   const link = await client.uploadLink(modelId, versionId, buildId);
+   // answer with link.url, link.expires_at, link.state and link.received
+   ```
+
+   `uploadLink` returns the upload's state and the bytes Kourou received, with a new link.
+
+3. In the page, hash the file with `sha256` and send it with `upload`.
+
+   ```ts
+   import { sha256, upload } from "@kourou/browser";
+
+   const hash = await sha256(file);
+   // ask your backend to start the upload with hash and file.size
+   await upload(file, link, async (signal) => {
+   	const res = await fetch(`/uploads/${buildId}/link`, { signal });
+   	return res.json();
+   });
+   ```
+
+   `file` is a `Blob`, such as a `File` from an `<input type="file">`, and `sha256` reads it in pieces, so a file of several GiB is never loaded whole.
+   `link` is what step 1 returned, and the last argument asks your backend for the fresh link of step 2.
+
+</Steps>
+
+## How `upload` behaves
+
+- It starts from `link.received` when the link has it, and sends chunks of 64 MiB, or 32, 128 or 256 MiB with the `chunkSize` option.
+- It calls your refresh function when the link is within 5 minutes of expiring and after a failure it can resume, and it stops when the refreshed link says the build is `stored`.
+- It rejects with an `UploadError` after 3 failures without progress, and at once when Kourou refuses a chunk.
+- It refuses a link that is not `https`, or `http` to `localhost`.
+- It calls the `onProgress` option with the bytes Kourou holds after each chunk, ending at the file's size, for a progress bar that moves one chunk at a time.
+- It takes an `AbortSignal` in its options, and `sha256` takes one too.
+- It cancels the upload in Kourou when the signal aborts and you pass a `cancel` function, which asks your backend to call `cancelUpload`: it stops sending, awaits `cancel`, and rejects with the signal's reason, or with `cancel`'s error if it fails.
+- An aborted upload rejects with the signal's reason, never an `UploadError`, and an abort that lands as the last chunk is stored makes `cancelUpload` answer `409`, so `cancel` rejects and the page learns the build was stored.
+- A failed upload never calls `cancel`, so your backend can still resume it.
+- A closed page stops the upload: your backend resumes it or cancels it with the build ID, as in [resume a cut upload](/use/guides/upload-a-build/#resume-a-cut-upload).
+
+## Next steps
+
+- [Upload a build](/use/guides/upload-a-build/): resume or cancel an upload from your backend.
+- [Send a chunk](/use/reference/api/builds/send-a-chunk/#browser-uploads): the CORS headers each chunk answer carries.
+- [Receive build notifications](/use/guides/receive-build-notifications/): let your platform learn when the build is stored.
