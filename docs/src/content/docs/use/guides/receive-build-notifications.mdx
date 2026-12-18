@@ -13,8 +13,9 @@ By the end, Kourou posts a signed event to your endpoint for every build stored 
 
 - A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
 - An `https` endpoint with a publicly trusted certificate, reachable from your Kourou install, that answers within the [delivery timeout](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
+- Or, on a private network your operator opens to plain `http`, a plain `http` endpoint, such as a local server while you develop.
 
-A subscription is an `https` URL that Kourou calls once for each build stored in your organization, see [build stored event](/use/reference/api/subscriptions/build-stored-event/).
+A subscription is an `https` URL, or `http` on a range your operator opens to it, that Kourou calls once for each build stored in your organization, see [build stored event](/use/reference/api/subscriptions/build-stored-event/).
 
 ## Subscribe and verify
 
@@ -181,6 +182,8 @@ The full event body is in [build stored event](/use/reference/api/subscriptions/
 
 - Kourou refuses an endpoint on a private or loopback address unless your operator allows its range.
 - A certificate that is self-signed or from a private authority fails every delivery.
+- A plain `http` endpoint receives deliveries only on a range your operator opens to plain `http`, which no install does by default.
+- When Kourou runs in a container, `localhost` is Kourou itself, so point a local endpoint at your machine's address as Kourou sees it, such as `host.docker.internal`.
 - An endpoint that keeps failing piles up pending deliveries, and past a cap it receives no new events until they drain, see the [delivery rules](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
 
 ## Next steps

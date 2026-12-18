@@ -28,7 +28,8 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_MAX_FILE_SIZE`         |        | Install-wide build file size cap in bytes, from 1048576 (1 MiB) to 9999 × 5 GiB                                              | 2147483648 (2 GiB) |
 | `API_TRUSTED_PROXIES`       |        | Comma-separated IP addresses or CIDRs of your proxies, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/) | none               |
 | `API_UPLOAD_ORIGINS`        |        | Comma-separated origins of the web pages allowed to send upload chunks from a browser, see below                             | none               |
-| `API_WEBHOOK_ALLOWED_CIDRS` |        | Comma-separated non-public ranges webhooks may reach                                                                         | none               |
+| `API_WEBHOOK_ALLOWED_CIDRS` |        | Comma-separated non-public ranges `https` webhooks may reach                                                                 | none               |
+| `API_WEBHOOK_HTTP_CIDRS`    |        | Comma-separated private or loopback ranges webhooks may reach over plain `http` as well as `https`, see below                | none               |
 | `API_RATE_LIMIT_IP`         |        | Budget per client IP address                                                                                                 | `1200/m`           |
 | `API_RATE_LIMIT_READ`       |        | Budget per service account for reads                                                                                         | `600/m`            |
 | `API_RATE_LIMIT_WRITE`      |        | Budget per service account for writes                                                                                        | `120/m`            |
@@ -36,6 +37,8 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_RATE_LIMIT_LINK`       |        | Budget per service account for minting download links                                                                        | `300/m`            |
 | `API_RATE_LIMIT_CHUNK`      |        | Budget per service account for sending chunks, counted once the upload link verifies                                         | `240/m`            |
 | `API_LOG_LEVEL`             |        | `debug`, `info`, `warn` or `error`                                                                                           | `info`             |
+
+`API_WEBHOOK_HTTP_CIDRS` takes only ranges inside `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `fc00::/7` or `::1/128`, and the API refuses to start, naming the variable, on any other, link-local addresses such as the cloud metadata endpoint included.
 
 `API_UPLOAD_ORIGINS` lets a web page upload a build from a visitor's browser:
 
@@ -131,6 +134,8 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `DEVICES_ADDRESS`              |        | Host address the devices API's port 3101 is published on                                                      | every address   |
 | `KOUROU_SUBNET`                |        | Subnet of the Docker network `kourou`                                                                         | `10.213.0.0/24` |
 | `API_UPLOAD_ORIGINS`           |        | Passed to the services API, see above                                                                         | none            |
+| `API_WEBHOOK_ALLOWED_CIDRS`    |        | Passed to the services API, see above                                                                         | none            |
+| `API_WEBHOOK_HTTP_CIDRS`       |        | Passed to the services API, see above                                                                         | none            |
 | `API_RATE_LIMIT_IP`            |        | Passed to the services API, see above                                                                         | `1200/m`        |
 | `API_RATE_LIMIT_CHUNK`         |        | Passed to the services API, see above                                                                         | `240/m`         |
 | `STORAGE_DRIVER`               |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER` and `DEVICES_STORAGE_DRIVER` | `fs`            |
@@ -145,6 +150,9 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 - The `S3_*` and key variables apply only when `STORAGE_DRIVER` is `s3`, which `kouadm compose init --storage s3` writes with the others empty, to fill before `docker compose up`.
 - Switching an existing install to `s3` means adding these lines to `.env`, and `kouadm` does not move the build files already in `storage` into the bucket.
 - The devices API's port 3101 is published on every host address, IPv4 and IPv6, unless you set `DEVICES_ADDRESS`, such as `127.0.0.1` when a proxy on the host is the only entry point.
+- The services API resolves `host.docker.internal` to the Docker host's gateway address, such as `172.17.0.1` on Linux, so a webhook reaches a server on the host once you list that address alone, as `172.17.0.1/32`, in `API_WEBHOOK_HTTP_CIDRS`.
+- That address opens every port on the host to webhooks, so list it on a development machine only, never on a host running other services.
+- A broader Docker range, such as `172.16.0.0/12`, also lets webhooks reach Kourou's own containers, so never list one.
 - The services API and the devices API also join the Docker network `kourou`, for a proxy run from another Compose file, and `KOUROU_SUBNET` lets that proxy pin an address on it.
 - The passwords go into connection URLs, so a password you change keeps to letters and digits, such as the output of `openssl rand -hex 32`.
 - `migrate up` refuses a login password that is not printable ASCII.
