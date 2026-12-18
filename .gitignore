@@ -13,4 +13,5 @@ node_modules/
 .turbo/
 /docs/dist/
 /client/kourou-node/dist/
+/client/kourou-browser/dist/
 /docs/.astro/
