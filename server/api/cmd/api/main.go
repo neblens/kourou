@@ -78,6 +78,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		DevicesURL:          os.Getenv("API_DEVICES_URL"),
 		MaxFileSize:         os.Getenv("API_MAX_FILE_SIZE"),
 		TrustedProxies:      os.Getenv("API_TRUSTED_PROXIES"),
+		UploadOrigins:       os.Getenv("API_UPLOAD_ORIGINS"),
 		WebhookAllowedCIDRs: os.Getenv("API_WEBHOOK_ALLOWED_CIDRS"),
 		RateLimits: api.RateLimits{
 			IP:       os.Getenv("API_RATE_LIMIT_IP"),
