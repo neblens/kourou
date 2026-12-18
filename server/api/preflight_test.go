@@ -40,6 +40,11 @@ func TestServerRefusesToStart(t *testing.T) {
 		{"API_RATE_LIMIT_IP finer than a nanosecond", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{IP: "2000000000/s"}}, "API_RATE_LIMIT_IP"},
 		{"API_TRUSTED_PROXIES not an address", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, TrustedProxies: "10.0.0.0/8, proxy"}, "API_TRUSTED_PROXIES"},
 		{"API_WEBHOOK_ALLOWED_CIDRS not a range", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, WebhookAllowedCIDRs: "127.0.0.0/8, internal"}, "API_WEBHOOK_ALLOWED_CIDRS"},
+		{"API_WEBHOOK_HTTP_CIDRS not a range", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, WebhookHTTPCIDRs: "127.0.0.0/8, internal"}, "API_WEBHOOK_HTTP_CIDRS"},
+		{"API_WEBHOOK_HTTP_CIDRS public address", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, WebhookHTTPCIDRs: "127.0.0.0/8, 93.184.215.14"}, "API_WEBHOOK_HTTP_CIDRS"},
+		{"API_WEBHOOK_HTTP_CIDRS link-local cloud metadata", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, WebhookHTTPCIDRs: "169.254.169.254"}, "API_WEBHOOK_HTTP_CIDRS"},
+		{"API_WEBHOOK_HTTP_CIDRS the whole internet", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, WebhookHTTPCIDRs: "0.0.0.0/0"}, "API_WEBHOOK_HTTP_CIDRS"},
+		{"API_WEBHOOK_HTTP_CIDRS straddling a private range", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, WebhookHTTPCIDRs: "10.0.0.0/7"}, "API_WEBHOOK_HTTP_CIDRS"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

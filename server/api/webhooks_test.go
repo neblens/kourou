@@ -27,7 +27,7 @@ func TestWebhookToANonPublicAddressIsRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := checkDestination(destination(tt.addr), nil); !errors.Is(err, errPrivateDestination) {
+			if err := secureDialer(nil).Control("tcp", destination(tt.addr), nil); !errors.Is(err, errPrivateDestination) {
 				t.Fatalf("check %s = %v, want %v", tt.addr, err, errPrivateDestination)
 			}
 		})
@@ -45,8 +45,22 @@ func TestWebhookToAPublicOrAllowedAddressIsAccepted(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := checkDestination(destination(tt.addr), allowed); err != nil {
+			if err := secureDialer(allowed).Control("tcp", destination(tt.addr), nil); err != nil {
 				t.Fatalf("check %s = %v, want accepted", tt.addr, err)
+			}
+		})
+	}
+}
+
+func TestPlainHTTPWebhookOutsideTheHTTPRangesIsRefused(t *testing.T) {
+	tests := []struct{ name, addr string }{
+		{"public address", "93.184.215.14"},
+		{"private address", "10.1.2.3"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := plainDialer(testLoopback).Control("tcp", destination(tt.addr), nil); !errors.Is(err, errPlainDestination) {
+				t.Fatalf("check %s = %v, want %v", tt.addr, err, errPlainDestination)
 			}
 		})
 	}

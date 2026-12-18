@@ -51,6 +51,7 @@ var (
 	testOwner        *postgres.DB
 	testWebhookRoots *x509.CertPool
 	testWebhooks     *http.Client
+	testLoopback     = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
 	testSigner       links.Signer
 	testS3           s3.Config
 	testDatabaseURL  string
@@ -109,6 +110,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		Subscriptions:         db.Subscriptions(),
 		MaxFileSize:           strconv.Itoa(testMaxFileSize),
 		RateLimits:            RateLimits{IP: "off"},
+		WebhookHTTPCIDRs:      "127.0.0.0/8",
 		Logs:                  lognoop.NewLoggerProvider(),
 		Traces:                tracenoop.NewTracerProvider(),
 	}
@@ -116,7 +118,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 	testWebhookRoots = x509.NewCertPool()
 	testWebhookRoots.AddCert(tlsReceiver.Certificate())
 	tlsReceiver.Close()
-	testWebhooks = trustingTestReceivers(webhookClient([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}))
+	testWebhooks = trustingTestReceivers(webhookClient(testLoopback, nil))
 	testAPI, err = New(testConfig)
 	return err
 }

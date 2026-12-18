@@ -37,8 +37,13 @@ type receiver struct {
 
 func newReceiver(t *testing.T, answers ...int) *receiver {
 	t.Helper()
+	return receiveOn(t, httptest.NewTLSServer, answers...)
+}
+
+func receiveOn(t *testing.T, serve func(http.Handler) *httptest.Server, answers ...int) *receiver {
+	t.Helper()
 	rc := &receiver{answers: answers}
-	rc.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	rc.server = serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Error(err)
@@ -297,6 +302,30 @@ func TestCanceledUploadNotifiesNobody(t *testing.T) {
 	wantNoDelivery(t, rc)
 }
 
+func TestSubscriberInAnHTTPRangeReceivesTheSignedNotificationOverHTTPOrHTTPS(t *testing.T) {
+	server := newServer(t)
+	httpRangeOnly := trustingTestReceivers(webhookClient(nil, testLoopback))
+	tests := []struct {
+		name  string
+		serve func(http.Handler) *httptest.Server
+	}{
+		{"plain http", httptest.NewServer},
+		{"https", httptest.NewTLSServer},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			org := newTenant(t)
+			rc := receiveOn(t, tt.serve)
+			s := subscribe(t, server, org.key, rc.server.URL)
+
+			if err := deliverAttempt(t, org, s.ID, 1, httpRangeOnly); err != nil {
+				t.Fatalf("delivery = %v, want delivered", err)
+			}
+			onlyEvent(t, rc, s.Secret)
+		})
+	}
+}
+
 func TestRefusedDeliveryReachesNobodyAndFailsForARetry(t *testing.T) {
 	server := newServer(t)
 	redirectTo := func(t *testing.T, url string) string {
@@ -304,18 +333,21 @@ func TestRefusedDeliveryReachesNobodyAndFailsForARetry(t *testing.T) {
 		t.Cleanup(redirecting.Close)
 		return redirecting.URL
 	}
+	direct := func(_ *testing.T, url string) string { return url }
 	tests := []struct {
 		name       string
+		serve      func(http.Handler) *httptest.Server
 		subscriber func(t *testing.T, url string) string
 		client     *http.Client
 	}{
-		{"redirect not followed", redirectTo, testWebhooks},
-		{"loopback outside the allowed ranges", func(_ *testing.T, url string) string { return url }, trustingTestReceivers(webhookClient(nil))},
+		{"redirect not followed", httptest.NewTLSServer, redirectTo, testWebhooks},
+		{"loopback outside the allowed ranges", httptest.NewTLSServer, direct, trustingTestReceivers(webhookClient(nil, nil))},
+		{"plain http in a range opened to https only", httptest.NewServer, direct, testWebhooks},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			org := newTenant(t)
-			rc := newReceiver(t)
+			rc := receiveOn(t, tt.serve)
 			s := subscribe(t, server, org.key, tt.subscriber(t, rc.server.URL))
 
 			err := deliverAttempt(t, org, s.ID, 1, tt.client)

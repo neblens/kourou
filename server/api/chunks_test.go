@@ -49,7 +49,7 @@ func cuttingServer(t *testing.T, cfg Config, chunkDeadline func(time.Time, int64
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(newHandler(cfg, testMaxFileSize, testSigner, testSigner.Verifier(cfg.ActiveServiceAccounts), idleTimeout, chunkDeadline, limits, nil))
+	server := httptest.NewServer(newHandler(cfg, testMaxFileSize, testSigner, testSigner.Verifier(cfg.ActiveServiceAccounts), idleTimeout, chunkDeadline, limits, nil, false))
 	t.Cleanup(server.Close)
 	return server, watch
 }

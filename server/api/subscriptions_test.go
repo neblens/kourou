@@ -85,14 +85,14 @@ func TestDeletingAnotherOrganizationsSubscriptionAnswersLikeAMissingOne(t *testi
 	}
 }
 
-func TestSubscriptionURLThatIsNotAPlainHTTPSAddressIsRefused(t *testing.T) {
+func TestSubscriptionURLThatIsNotAPlainWebAddressIsRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	tests := []struct {
 		name string
 		url  string
 	}{
-		{"http", "http://hooks.example/kourou"},
+		{"not http", "ftp://hooks.example/kourou"},
 		{"with credentials", "https://user:pass@hooks.example/kourou"},
 		{"relative", "/kourou"},
 		{"over 2048 characters", "https://hooks.example/" + strings.Repeat("a", 2049-len("https://hooks.example/"))},
@@ -107,6 +107,17 @@ func TestSubscriptionURLThatIsNotAPlainHTTPSAddressIsRefused(t *testing.T) {
 	if listed := listSubscriptions(t, server, org.key); len(listed) != 0 {
 		t.Fatalf("list = %+v, want none created", listed)
 	}
+}
+
+func TestPlainHTTPSubscriptionIsRefusedOnAnInstallOpeningNoRangeToIt(t *testing.T) {
+	cfg := testConfig
+	cfg.WebhookHTTPCIDRs = ""
+	server := newServerWith(t, cfg)
+	org := newTenant(t)
+
+	res := call(t, http.MethodPost, subscriptionsURL(server), org.key, map[string]string{"url": "http://hooks.example/kourou"})
+
+	wantStatus(t, res, http.StatusBadRequest)
 }
 
 func TestEleventhSubscriptionIsRefused(t *testing.T) {

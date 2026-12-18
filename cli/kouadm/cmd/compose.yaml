@@ -46,8 +46,12 @@ services:
       API_S3_SECRET_ACCESS_KEY: ${API_S3_SECRET_ACCESS_KEY:-}
       API_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       API_UPLOAD_ORIGINS: ${API_UPLOAD_ORIGINS:-}
+      API_WEBHOOK_ALLOWED_CIDRS: ${API_WEBHOOK_ALLOWED_CIDRS:-}
+      API_WEBHOOK_HTTP_CIDRS: ${API_WEBHOOK_HTTP_CIDRS:-}
       API_RATE_LIMIT_IP: ${API_RATE_LIMIT_IP:-}
       API_RATE_LIMIT_CHUNK: ${API_RATE_LIMIT_CHUNK:-}
+    extra_hosts:
+      - host.docker.internal:host-gateway
     volumes:
       - ./storage:/storage
     secrets:
