@@ -15,8 +15,10 @@ for service in api devices admin; do
 	fi
 done
 version=${highest#v}
-if npm view "@kourou/client@$version" version >/dev/null 2>&1; then
-	npm dist-tag add "@kourou/client@$version" latest
-else
-	echo "@kourou/client@$version is not live yet: once approved, re-run this job if it was staged under next."
-fi
+for pkg in @kourou/client @kourou/browser; do
+	if npm view "$pkg@$version" version >/dev/null 2>&1; then
+		npm dist-tag add "$pkg@$version" latest
+	else
+		echo "$pkg@$version is not live yet: once approved, re-run this job if it was staged under next."
+	fi
+done
