@@ -105,6 +105,48 @@ test("an upload resumed by build ID stores the build once", async () => {
 	assert.deepEqual((await c.version(modelId, versionId)).builds, [b]);
 });
 
+async function putWhole(link, bytes) {
+	return fetch(link, {
+		method: "PUT",
+		body: bytes,
+		headers: {
+			"content-range": `bytes 0-${bytes.length - 1}/${bytes.length}`,
+		},
+	});
+}
+
+test("an upload started for a browser stores the build from its link alone", async () => {
+	const [modelId, versionId] = await newVersion();
+	const bytes = randomBytes(1024);
+	const started = await c.startUpload(modelId, versionId, {
+		...onnxInt8,
+		sha256: sha256(bytes),
+		size: bytes.length,
+	});
+	assert.ok(started.url.startsWith(`${url}/`), started.url);
+	const res = await putWhole(started.url, bytes);
+	assert.equal(res.status, 201, await res.clone().text());
+	assert.deepEqual((await c.version(modelId, versionId)).builds, [
+		await res.json(),
+	]);
+});
+
+test("a fresh link for a started upload reports its progress and accepts a chunk", async () => {
+	const [modelId, versionId] = await newVersion();
+	const bytes = randomBytes(1024);
+	const started = await c.startUpload(modelId, versionId, {
+		...onnxInt8,
+		sha256: sha256(bytes),
+		size: bytes.length,
+	});
+	const link = await c.uploadLink(modelId, versionId, started.id);
+	assert.deepEqual(
+		[link.id, link.state, link.received, link.url.startsWith(`${url}/`)],
+		[started.id, "uploading", 0, true],
+	);
+	assert.equal((await putWhole(link.url, bytes)).status, 201);
+});
+
 test("protecting then unprotecting a version returns it with its new protection", async () => {
 	const [modelId, versionId] = await newVersion();
 	assert.equal(

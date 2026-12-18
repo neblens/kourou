@@ -47,6 +47,8 @@ export type NewBuild = {
 
 export type Link = { url: string; expires_at: string };
 
+export type StartedUpload = Link & { id: string };
+
 export type File = {
 	body: ReadableStream<Uint8Array>;
 	size: number;

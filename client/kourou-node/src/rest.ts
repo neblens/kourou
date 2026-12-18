@@ -1,4 +1,3 @@
-// client/internal/rest/rest.go
 const drainLimit = 4 << 10;
 const rateLimitRetries = 3;
 const maxWait = 60;

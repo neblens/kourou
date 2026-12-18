@@ -11,6 +11,7 @@ import type {
 	NewBuild,
 	Options,
 	OrganizationStorage,
+	StartedUpload,
 	Subscription,
 	Tag,
 	TagStorage,
@@ -19,22 +20,22 @@ import type {
 	VersionDetail,
 } from "./types.ts";
 import {
+	apiLink,
 	linkState,
 	sha256,
 	type Upload,
 	UploadError,
 	upload,
+	uploadLink,
 	uploadPath,
 	versionPath,
 } from "./upload.ts";
 
-// client/kourou/client.go
 const apiVersion = "/v1";
 const mib = 1 << 20;
 export const defaultChunkSize = 64 * mib;
 const chunkSizes = [32 * mib, defaultChunkSize, 128 * mib, 256 * mib];
 
-// core/domain/serviceaccount/serviceaccount.go
 const validKey = /^kou_[0-9a-f]{64}$/;
 
 export type Config = { url: string; key: string; chunkSize?: number };
@@ -228,21 +229,20 @@ export class Client {
 		return this.#api.do("DELETE", ["subscriptions", id], { signal });
 	}
 
-	async uploadBuild(
+	async startUpload(
 		modelId: string,
 		versionId: string,
-		b: NewBuild,
-		file: Blob,
+		b: NewBuild & { sha256: string; size: number },
 		{ signal }: Options = {},
-	): Promise<Build> {
+	): Promise<StartedUpload> {
 		const body = {
 			runtime: b.runtime,
 			quantization: b.quantization || undefined,
-			sha256: b.sha256 || (await sha256(file)),
-			size: file.size,
+			sha256: b.sha256,
+			size: b.size,
 			upload_lifetime: b.uploadLifetime || undefined,
 		};
-		let started: Link & { id: string };
+		let started: StartedUpload;
 		try {
 			started = await this.#api.do(
 				"POST",
@@ -254,6 +254,42 @@ export class Client {
 				throw new UploadError(err.buildId, err);
 			throw err;
 		}
+		try {
+			return apiLink(this.#base, started);
+		} catch (err) {
+			throw new UploadError(started.id, err);
+		}
+	}
+
+	async uploadLink(
+		modelId: string,
+		versionId: string,
+		buildId: string,
+		{ signal }: Options = {},
+	): Promise<UploadStatus & Link> {
+		return uploadLink(
+			this.#api,
+			this.#base,
+			modelId,
+			versionId,
+			buildId,
+			signal,
+		);
+	}
+
+	async uploadBuild(
+		modelId: string,
+		versionId: string,
+		b: NewBuild,
+		file: Blob,
+		{ signal }: Options = {},
+	): Promise<Build> {
+		const started = await this.startUpload(
+			modelId,
+			versionId,
+			{ ...b, sha256: b.sha256 || (await sha256(file)), size: file.size },
+			{ signal },
+		);
 		return upload(
 			this.#upload(modelId, versionId, started.id, file),
 			linkState(started),
