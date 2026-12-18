@@ -7,6 +7,7 @@ The `kourou` CLI, the Go SDK and the Node SDK call the services API with your se
 Run `kourou help <command>` for a command's flags, and `go doc github.com/neblens/kourou/client/kourou` for every Go SDK method.
 The Node SDK is `@kourou/client`: it needs Node.js 24 or later, runs on a server only, and ships its TypeScript types.
 Its methods are the Go SDK's in camelCase, such as `client.uploadBuild`, and each takes an optional last argument `{ signal }`, an `AbortSignal` that stops the call, the counterpart of Go's context.
+A web page sends a file with `@kourou/browser`, see [Upload a build from a browser](/use/guides/upload-a-build-from-a-browser/).
 
 ## Profiles
 

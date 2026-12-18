@@ -7,7 +7,7 @@ It calls the services API of your Kourou install with a service account key: reg
 - No runtime dependencies: it uses Node's own `fetch`, streams and `crypto`.
 - Requires Node.js 24 or later.
 
-> **Run the SDK on a server only**, never in a browser: the service account key would reach every visitor.
+> **Run the SDK on a server only**, never in a browser: the service account key would reach every visitor; a browser uploads with `@kourou/browser` instead.
 
 ## Install
 
@@ -70,6 +70,23 @@ try {
 }
 ```
 
+To upload from a browser, open the upload here and send its signed link to the page, which sends the file with `@kourou/browser` and no key:
+
+```ts
+const { id, url } = await client.startUpload(modelId, versionId, {
+	runtime: "onnxruntime",
+	quantization: "int8",
+	sha256, // the file's SHA-256 in hex, computed by the page
+	size,
+});
+// Later, for a page resuming or whose link expired:
+const {
+	state,
+	received,
+	url: fresh,
+} = await client.uploadLink(modelId, versionId, id);
+```
+
 ## Downloads
 
 `download` returns the build as a stream, checked against its size and SHA-256 as you read it:
@@ -103,16 +120,17 @@ await client.models(undefined, { signal: AbortSignal.timeout(30_000) });
 
 ## Methods
 
-| Area          | Methods                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| Models        | `createModel`, `models`, `model`, `deleteModel`, `addDeclaredBuild`, `deleteDeclaredBuild` |
-| Tags          | `setTag`, `removeTag`, `setTagLimit`                                                       |
-| Storage       | `storage`, `keyStorage`, `tagStorage`                                                      |
-| Versions      | `createVersion`, `versions`, `version`, `deleteVersion`                                    |
-| Builds        | `uploadBuild`, `resumeUpload`, `uploadState`, `cancelUpload`, `deleteBuild`                |
-| Downloads     | `downloadLink`, `download`                                                                 |
-| Formats       | `formats`                                                                                  |
-| Subscriptions | `createSubscription`, `listSubscriptions`, `deleteSubscription`                            |
+| Area            | Methods                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| Models          | `createModel`, `models`, `model`, `deleteModel`, `addDeclaredBuild`, `deleteDeclaredBuild` |
+| Tags            | `setTag`, `removeTag`, `setTagLimit`                                                       |
+| Storage         | `storage`, `keyStorage`, `tagStorage`                                                      |
+| Versions        | `createVersion`, `versions`, `version`, `deleteVersion`                                    |
+| Builds          | `uploadBuild`, `resumeUpload`, `uploadState`, `cancelUpload`, `deleteBuild`                |
+| Browser uploads | `startUpload`, `uploadLink`                                                                |
+| Downloads       | `downloadLink`, `download`                                                                 |
+| Formats         | `formats`                                                                                  |
+| Subscriptions   | `createSubscription`, `listSubscriptions`, `deleteSubscription`                            |
 
 ## Documentation
 

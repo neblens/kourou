@@ -21,3 +21,11 @@ func TestNodeSDKPassesItsSuiteAgainstTheAPI(t *testing.T) {
 		t.Fatalf("node --test: %v\n%s", err, out)
 	}
 }
+
+func TestBrowserSDKPassesItsSuite(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "node", "--test")
+	cmd.Dir = filepath.Join("..", "..", "client", "kourou-browser")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("node --test: %v\n%s", err, out)
+	}
+}

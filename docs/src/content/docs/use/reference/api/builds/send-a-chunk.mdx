@@ -41,7 +41,7 @@ The body is the chunk's raw bytes.
 ### Chunk size
 
 The CLI and the SDKs send 64 MiB chunks, and a cut chunk is sent again whole, so a cut costs up to one chunk.
-Pick another size with `--chunk-size` on `kourou builds upload` and `kourou builds resume`, `Config.ChunkSize` in the Go SDK, or `chunkSize` in the Node SDK's `Client` options: `32MiB`, `64MiB`, `128MiB` or `256MiB`, and any other value is refused before any request.
+Pick another size with `--chunk-size` on `kourou builds upload` and `kourou builds resume`, `Config.ChunkSize` in the Go SDK, `chunkSize` in the Node SDK's `Client` options, or `chunkSize` in the browser SDK's `upload` options: `32MiB`, `64MiB`, `128MiB` or `256MiB`, and any other value is refused before any request.
 Choose 32 MiB on an unstable link and a larger size on a fast link with high latency.
 A file too large for the chosen size keeps the size it needs, and a resume may use a size other than the one the upload started with.
 
@@ -57,6 +57,30 @@ The budget caps the throughput of one account, so a larger chunk raises the ceil
 | 32 MiB     | 128 MiB/s (1.07 Gbit/s)                  |
 | 64 MiB     | 256 MiB/s (2.1 Gbit/s)                   |
 | 256 MiB    | 1 GiB/s                                  |
+
+### Browser uploads
+
+A web page can send chunks when your operator lists its origin: an unlisted origin gets no CORS header.
+For a listed `Origin`, every answer to the `PUT`, refusals included, carries:
+
+| Header                          | Value                                    |
+| ------------------------------- | ---------------------------------------- |
+| `Access-Control-Allow-Origin`   | The request's origin, never `*`          |
+| `Access-Control-Expose-Headers` | `Range, Retry-After`                     |
+| `Vary`                          | `Origin`                                 |
+
+The browser's preflight is `OPTIONS` on the same path.
+It needs no link, spends no chunk budget, and for a listed origin answers `204 No Content` with:
+
+| Header                         | Value                         |
+| ------------------------------ | ----------------------------- |
+| `Access-Control-Allow-Methods` | `PUT`                         |
+| `Access-Control-Allow-Headers` | `Content-Range, Content-Type` |
+| `Access-Control-Max-Age`       | `600`                         |
+
+- An unlisted origin gets `404` to the preflight.
+- Kourou never allows credentials.
+- A `429` from the per-IP limit carries no CORS header, so a browser sees a network error, which the browser SDK retries.
 
 ## Example
 
@@ -98,6 +122,15 @@ const b = await client.uploadBuild(
 	{ runtime: "onnxruntime", quantization: "int8" },
 	file,
 );
+```
+
+</TabItem>
+<TabItem label="Browser">
+
+```ts
+// upload sends every chunk to the link your backend got from startUpload,
+// resumes on its own after a cut, and asks refresh for a fresh link before this one expires.
+await upload(file, link, refresh);
 ```
 
 </TabItem>

@@ -107,8 +107,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      - run: pnpm install --frozen-lockfile --filter @kourou/client
-      - name: Stage the Node SDK on npm
+      - run: pnpm install --frozen-lockfile --filter @kourou/client --filter @kourou/browser
+      - name: Stage the Node and browser SDKs on npm
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/stage-node-sdk.sh "$TAG"

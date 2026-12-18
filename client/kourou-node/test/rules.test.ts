@@ -81,6 +81,9 @@ test("an ID that could reach another route is refused before any request", async
 			uploadBuild: () =>
 				c.uploadBuild("m", id, { runtime: "onnxruntime" }, blob),
 			resumeUpload: () => c.resumeUpload("m", "v", id, blob),
+			startUpload: () =>
+				c.startUpload(id, "v", { runtime: "onnxruntime", sha256: "", size: 1 }),
+			uploadLink: () => c.uploadLink("m", "v", id),
 			uploadState: () => c.uploadState(id, "v", "b"),
 			cancelUpload: () => c.cancelUpload("m", id, "b"),
 			download: () => c.download("m", "v", id),
@@ -363,18 +366,102 @@ test("starting an upload that conflicts with one in progress names its build", a
 			build_id: "b9",
 		}),
 	);
-	await assert.rejects(
-		api.client.uploadBuild(
-			"m1",
-			"v1",
-			{ runtime: "onnxruntime" },
-			new Blob(["x"]),
-		),
-		(err) =>
-			err instanceof UploadError &&
-			err.buildId === "b9" &&
-			err.cause instanceof KourouError,
+	const calls = {
+		uploadBuild: () =>
+			api.client.uploadBuild(
+				"m1",
+				"v1",
+				{ runtime: "onnxruntime" },
+				new Blob(["x"]),
+			),
+		startUpload: () =>
+			api.client.startUpload("m1", "v1", {
+				runtime: "onnxruntime",
+				sha256: "0".repeat(64),
+				size: 1,
+			}),
+	};
+	for (const [name, call] of Object.entries(calls)) {
+		await assert.rejects(
+			call,
+			(err) =>
+				err instanceof UploadError &&
+				err.buildId === "b9" &&
+				err.cause instanceof KourouError,
+			name,
+		);
+	}
+});
+
+function linkAPI(t, url) {
+	const link = {
+		id: "b1",
+		state: "uploading",
+		size: 6,
+		received: 2,
+		url,
+		expires_at: "2026-01-01T00:00:00Z",
+	};
+	return serve(t, (_req, res) => json(res, 200, link));
+}
+
+const linkCalls = {
+	startUpload: (c) =>
+		c.startUpload("m1", "v1", {
+			runtime: "onnxruntime",
+			quantization: "int8",
+			sha256: "0".repeat(64),
+			size: 6,
+			uploadLifetime: 60,
+		}),
+	uploadLink: (c) => c.uploadLink("m1", "v1", "b1"),
+};
+
+test("an upload link handed out for a browser is absolute under the client's URL", async (t) => {
+	for (const [name, call] of Object.entries(linkCalls)) {
+		const api = await linkAPI(t, "/v1/uploads/b1?signature=abc");
+		const got = await call(new Client({ url: `${api.url}/api/`, key }));
+		assert.deepEqual(
+			got,
+			{
+				id: "b1",
+				state: "uploading",
+				size: 6,
+				received: 2,
+				url: `${api.url}/api/v1/uploads/b1?signature=abc`,
+				expires_at: "2026-01-01T00:00:00Z",
+			},
+			name,
+		);
+	}
+});
+
+test("starting an upload sends the build's runtime, quantization, SHA-256, size and link lifetime", async (t) => {
+	const api = await linkAPI(t, "/v1/uploads/b1");
+	await linkCalls.startUpload(api.client);
+	assert.deepEqual(
+		api.requests.map((r) => [r.method, r.url, JSON.parse(r.body)]),
+		[
+			[
+				"POST",
+				"/v1/models/m1/versions/v1/builds",
+				{
+					runtime: "onnxruntime",
+					quantization: "int8",
+					sha256: "0".repeat(64),
+					size: 6,
+					upload_lifetime: 60,
+				},
+			],
+		],
 	);
+});
+
+test("an upload link that is not a path on the API is refused", async (t) => {
+	for (const [name, call] of Object.entries(linkCalls)) {
+		const api = await linkAPI(t, "https://elsewhere.example/v1/uploads/b1");
+		await assert.rejects(call(api.client), /is not a path on the API/, name);
+	}
 });
 
 test("a download whose bytes do not match its size or SHA-256 errors on read", async (t) => {

@@ -18,7 +18,7 @@ type routes struct {
 	limits        limits
 }
 
-func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier links.Verifier, idleTimeout time.Duration, chunkDeadline func(time.Time, int64) time.Time, limits limits) http.Handler {
+func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier links.Verifier, idleTimeout time.Duration, chunkDeadline func(time.Time, int64) time.Time, limits limits, origins []string) http.Handler {
 	mux := http.NewServeMux()
 	rt := routes{cfg, maxFileSize, signer, verifier, idleTimeout, chunkDeadline, limits}
 	mux.Handle("POST /v1/models", rt.authed(rt.limits.write, rt.createModel))
@@ -35,7 +35,8 @@ func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier lin
 	mux.Handle("POST /v1/models/{model_id}/versions/{version_id}/builds", rt.authed(rt.limits.transfer, rt.startBuildUpload))
 	mux.Handle("GET /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/upload", rt.authed(rt.limits.read, rt.uploadStatus))
 	mux.Handle("DELETE /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/upload", rt.authed(rt.limits.write, rt.cancelUpload))
-	mux.Handle("PUT /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/file", rt.requireUploadLink(rt.receiveChunk))
+	mux.Handle("PUT /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/file", allowUploadOrigins(origins, rt.requireUploadLink(rt.receiveChunk)))
+	mux.Handle("OPTIONS /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/file", preflightUpload(origins))
 	mux.Handle("POST /v1/models/{model_id}/versions/{version_id}/builds/{build_id}/links", rt.authed(rt.limits.link, rt.createDownloadLink))
 	mux.Handle("DELETE /v1/models/{model_id}/versions/{version_id}/builds/{build_id}", rt.authed(rt.limits.write, rt.deleteBuild))
 	mux.Handle("PUT /v1/models/{model_id}/tags/{key}", rt.authed(rt.limits.write, rt.setTag))

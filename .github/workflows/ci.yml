@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter kourou --filter @kourou/client
+      - run: pnpm install --frozen-lockfile --filter kourou --filter @kourou/client --filter @kourou/browser
       - run: make lint-check fmt-check
 
   docs:
@@ -82,9 +82,11 @@ jobs:
           cache-dependency-path: |
             **/go.sum
             go.work.sum
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+      - run: pnpm install --frozen-lockfile --filter @kourou/browser
       - name: Wait for SeaweedFS
         run: timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:3900; do sleep 1; done'
       - name: Run the Go tests, failing on a skipped one

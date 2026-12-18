@@ -269,7 +269,8 @@ In a `proxy` folder next to the install's, create the two files of your proxy, t
   </TabItem>
 </Tabs>
 
-When the services API stays on your private network, drop its route and keep only the devices one.
+When the services API stays on your private network, drop its route and keep only the devices one, unless you list web page origins in `API_UPLOAD_ORIGINS`: browsers then need the route of the upload chunks, `PUT` and `OPTIONS` on `/v1/models/*/versions/*/builds/*/file`.
+Pass that route's `Origin` header and `OPTIONS` requests through, and add no CORS header in the proxy, so Kourou alone decides which pages are allowed, see [browser uploads](/operate/security/browser-uploads/).
 
 The network `kourou` uses the subnet `KOUROU_SUBNET`, `10.213.0.0/24` by default, so pick a fixed address inside it for the proxy, such as `10.213.0.10`, and inside your own subnet if you set one.
 Set `TRUSTED_PROXIES` in the install's `.env` to that single address, never the whole subnet, since every other container on the network could then forge the client's address: it sets both `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`.

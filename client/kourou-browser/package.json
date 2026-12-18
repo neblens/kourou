@@ -1,0 +1,32 @@
+{
+	"name": "@kourou/browser",
+	"version": "0.0.0",
+	"description": "Browser SDK to upload a build to Kourou through a signed upload link",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/neblens/kourou.git",
+		"directory": "client/kourou-browser"
+	},
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsc",
+		"prepack": "tsc",
+		"test": "node --test test/upload.test.ts"
+	},
+	"dependencies": {
+		"@noble/hashes": "catalog:"
+	},
+	"devDependencies": {
+		"typescript": "catalog:"
+	}
+}

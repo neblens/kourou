@@ -46,6 +46,17 @@ The chunk rules a client sees are published in [send a chunk](https://kourou.neb
 - The last chunk extends its claim before the file is assembled, and stops if another chunk took the build meanwhile, so a resent last chunk never assembles the same file twice.
 - The chunk budget charges the account the link carries, never one the request names.
 
+## Browser origins
+
+A browser page can send chunks only when the operator opts in with `API_UPLOAD_ORIGINS`, since Kourou answers no CORS otherwise. The chunk route is the only one that answers CORS, and the signed link stays the only capability, so CORS widens who can read an answer, never who may upload.
+
+- An origin is listed exactly as a browser sends it: a lowercase `https` origin or an `http` one to localhost, with no default port, path, wildcard or credentials, or the API refuses to start.
+- A listed origin gets its own value echoed back with `Vary: Origin`, never `*`, and the API never allows credentials.
+- Every chunk answer for a listed origin carries the headers, refusals included, so the page can read `Range` and `Retry-After`.
+- The preflight needs no link and spends no chunk budget.
+- A 429 from the per-IP limit carries no CORS headers, so a browser sees a network error and the SDK retries it.
+- Listing an origin means visitors' browsers reach the services API, so its chunk route is on the public network, while the rest of the services API may stay private.
+
 ## Telemetry
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).

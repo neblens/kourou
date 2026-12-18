@@ -31,6 +31,8 @@ Outside the Go workspace, [docs/](../../docs/) holds the public documentation si
 
 `client/kourou-node` is the Node SDK, `@kourou/client`: a pnpm workspace package that ports the Go API SDK one for one, with the same operations and client rules. It imports nothing from the workspace and has no runtime dependency, so it needs only Node 24 or later.
 
+`client/kourou-browser` is the browser SDK, `@kourou/browser`: a pnpm workspace package that hashes a file, then sends it in chunks to a link the page's backend gets from the Node SDK. It ports the Node SDK's chunk loop rather than sharing a package, so there is no third internal package for an upload helper. Its one runtime dependency is `@noble/hashes`, since WebCrypto hashes only a whole buffer in memory and a build can weigh gigabytes.
+
 A new module is added to `go.work` only: the makefile and CI derive the module list from it. Because `go mod tidy` ignores `go.work`, each module keeps a `replace` directive to the workspace modules it requires.
 
 ## Conventions
@@ -71,9 +73,9 @@ Run `make test` for everything, or `go test ./<package>/...` for one package.
 
 ## Releasing
 
-A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [get the images](https://kourou.neblens.com/operate/guides/custom-deployment/get-the-images/)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`. Its `npm` job also stages the Node SDK, `@kourou/client`, on npm.
+A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [get the images](https://kourou.neblens.com/operate/guides/custom-deployment/get-the-images/)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`. Its `npm` job also stages the Node SDK, `@kourou/client`, and the browser SDK, `@kourou/browser`, on npm with the same version.
 
-The same release commit sets the version in `client/kourou-node/package.json`, which stays `0.0.0` on `main`. The `npm` job stages that version from the `client/vX.Y.Z` tag through npm trusted publishing, with no stored token and with provenance attached. Staging does not make it installable: a maintainer approves it with 2FA, using `npm stage approve <stage-id>` or the Staged Packages tab on npmjs.com, and the run summary gives the stage id.
+The same release commit sets the version in `client/kourou-node/package.json` and `client/kourou-browser/package.json`, which stay `0.0.0` on `main`. The `npm` job stages that version from the `client/vX.Y.Z` tag through npm trusted publishing, with no stored token and with provenance attached. Staging does not make it installable: a maintainer approves it with 2FA, using `npm stage approve <stage-id>` or the Staged Packages tab on npmjs.com, and the run summary gives the stage id.
 
 - Until the first stable `vX.Y.Z` release, npm `latest` follows the newest version.
 - After that, `latest` is the highest stable full release, like the images, and every other release is staged under `next`.
@@ -83,7 +85,7 @@ To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a cand
 
 Once, after the first release, set each of the three GHCR packages to Public in its package settings, since a new package is private and operators could not pull it.
 
-Once, on npmjs.com, add the trusted publisher to `@kourou/client` with the workflow `release.yml`, allowing npm stage publish and npm dist-tag but not direct publish, so a run can stage a version but only a maintainer's 2FA approves it.
+Once, on npmjs.com, add the trusted publisher to `@kourou/client` and `@kourou/browser` with the workflow `release.yml`, allowing npm stage publish and npm dist-tag but not direct publish, so a run can stage a version but only a maintainer's 2FA approves it.
 
 ### Docs site
 

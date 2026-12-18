@@ -18,6 +18,7 @@ services:
       API_LINK_SIGNING_KEY: /workspaces/kourou/.certs/link-signing.key
       API_DEVICES_URL: http://localhost:3101
       API_TRUSTED_PROXIES: ""
+      API_UPLOAD_ORIGINS: ""
       API_WEBHOOK_ALLOWED_CIDRS: 127.0.0.0/8
       API_RATE_LIMIT_IP: ""
       API_RATE_LIMIT_CHUNK: ""

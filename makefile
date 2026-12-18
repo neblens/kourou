@@ -27,15 +27,15 @@ link-keys: .certs/link-signing.key		## Generate the dev ML-DSA link signing key 
 .certs/link-signing.key:
 	@$(KOUADM) certs link-keys .certs
 
-build:									## Build the binaries into bin/ and the Node SDK into client/kourou-node/dist/
-	@pnpm exec turbo run go-workspace#build @kourou/client#build
+build:									## Build the binaries into bin/, the Node SDK into client/kourou-node/dist/ and the browser SDK into client/kourou-browser/dist/
+	@pnpm exec turbo run go-workspace#build @kourou/client#build @kourou/browser#build
 
 test:									## Run the tests
 	@go test work
 
-lint-check:								## Lint the Go code, type-check the Node SDK and check the other files with Biome, without writing fixes
+lint-check:								## Lint the Go code, type-check the Node and browser SDKs and check the other files with Biome, without writing fixes
 	@golangci-lint run $(MODULES)
-	@pnpm --filter @kourou/client exec tsc --noEmit
+	@pnpm --filter @kourou/client --filter @kourou/browser exec tsc --noEmit
 	@pnpm exec biome check
 
 lint-apply:								## Lint the Go code and check the other files with Biome, writing fixes

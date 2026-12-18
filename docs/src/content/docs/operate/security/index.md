@@ -15,16 +15,17 @@ Its design assumes that:
 
 ## Boundaries
 
-| Boundary                                                            | Threat it answers                                            |
-| ------------------------------------------------------------------- | ------------------------------------------------------------ |
-| [Hostile uploads](/operate/security/hostile-uploads/)               | A model file that runs code when opened                      |
-| [Organization isolation](/operate/security/organization-isolation/) | One organization reading or probing another's models         |
-| [Signed links](/operate/security/signed-links/)                     | A stolen device exposing more than one build                 |
-| [Admin access](/operate/security/admin-access/)                     | Someone without an operator certificate managing the install |
-| [Process separation](/operate/security/process-separation/)         | A compromised process reaching what it does not need         |
-| [Keys and secrets](/operate/security/keys-and-secrets/)             | A database or backup leak yielding usable keys               |
-| [Webhooks](/operate/security/webhooks/)                             | A webhook URL pointing at your internal network              |
-| [Rate limits](/operate/security/rate-limits/)                       | A flood of requests reaching the database                    |
+| Boundary                                                            | Threat it answers                                             |
+| ------------------------------------------------------------------- | ------------------------------------------------------------- |
+| [Hostile uploads](/operate/security/hostile-uploads/)               | A model file that runs code when opened                       |
+| [Organization isolation](/operate/security/organization-isolation/) | One organization reading or probing another's models          |
+| [Signed links](/operate/security/signed-links/)                     | A stolen device exposing more than one build                  |
+| [Admin access](/operate/security/admin-access/)                     | Someone without an operator certificate managing the install  |
+| [Process separation](/operate/security/process-separation/)         | A compromised process reaching what it does not need          |
+| [Keys and secrets](/operate/security/keys-and-secrets/)             | A database or backup leak yielding usable keys                |
+| [Webhooks](/operate/security/webhooks/)                             | A webhook URL pointing at your internal network               |
+| [Rate limits](/operate/security/rate-limits/)                       | A flood of requests reaching the database                     |
+| [Browser uploads](/operate/security/browser-uploads/)               | A web page on another domain reaching more than upload chunks |
 
 ## Reporting a vulnerability
 

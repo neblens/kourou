@@ -33,6 +33,7 @@ type Config struct {
 	DevicesURL            string
 	MaxFileSize           string
 	TrustedProxies        string
+	UploadOrigins         string
 	RateLimits            RateLimits
 	ServiceAccounts       serviceaccount.Authenticator
 	ActiveServiceAccounts serviceaccount.ActiveChecker
@@ -71,11 +72,15 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("API_WEBHOOK_ALLOWED_CIDRS: %w", err)
 	}
+	origins, err := parseUploadOrigins(cfg.UploadOrigins)
+	if err != nil {
+		return nil, err
+	}
 	limits, err := newLimits(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, signer, signer.Verifier(cfg.ActiveServiceAccounts), idleTimeout, model.ChunkDeadline, limits), webhooks: webhookClient(allowed)}, nil
+	return &Server{cfg: cfg, handler: newHandler(cfg, maxFileSize, signer, signer.Verifier(cfg.ActiveServiceAccounts), idleTimeout, model.ChunkDeadline, limits, origins), webhooks: webhookClient(allowed)}, nil
 }
 
 func preflight(cfg Config) (int64, error) {

@@ -2,11 +2,9 @@ import { createHash } from "node:crypto";
 import { type Api, delays, KourouError, send, wait } from "./rest.ts";
 import type { Build, Link, UploadStatus, VersionDetail } from "./types.ts";
 
-// client/kourou/upload.go
 const linkMargin = 5 * 60_000;
 const maxStalls = 3;
 
-// core/domain/model/upload.go
 const minChunkSize = 5 << 20;
 const maxNonFinalChunks = 9_999;
 
@@ -56,6 +54,12 @@ export function uploadPath(
 	return versionPath(modelId, versionId, "builds", buildId, "upload");
 }
 
+export function apiLink<T extends Link>(base: string, link: T): T {
+	if (!link.url.startsWith("/"))
+		throw new Error(`upload link "${link.url}" is not a path on the API`);
+	return { ...link, url: base + link.url };
+}
+
 export function linkState(link: Link): State {
 	return {
 		received: 0,
@@ -101,11 +105,32 @@ export async function upload(
 	}
 }
 
+export async function uploadLink(
+	api: Api,
+	base: string,
+	modelId: string,
+	versionId: string,
+	buildId: string,
+	signal?: AbortSignal,
+): Promise<UploadStatus & Link> {
+	return apiLink(
+		base,
+		await api.do<UploadStatus & Link>(
+			"GET",
+			uploadPath(modelId, versionId, buildId),
+			{ signal },
+		),
+	);
+}
+
 async function fresh(u: Upload, signal?: AbortSignal): Promise<State> {
-	const s = await u.api.do<UploadStatus & Link>(
-		"GET",
-		uploadPath(u.modelId, u.versionId, u.buildId),
-		{ signal },
+	const s = await uploadLink(
+		u.api,
+		u.base,
+		u.modelId,
+		u.versionId,
+		u.buildId,
+		signal,
 	);
 	return { ...linkState(s), state: s.state, received: s.received };
 }
@@ -115,14 +140,12 @@ async function put(
 	s: State,
 	signal?: AbortSignal,
 ): Promise<Build | number> {
-	if (!s.url.startsWith("/"))
-		throw new Error(`upload link "${s.url}" is not a path on the API`);
 	const size = u.file.size;
 	const end = Math.min(
 		s.received + Math.max(u.chunkSize, chunkFloor(size)),
 		size,
 	);
-	const res = await send(u.base + s.url, {
+	const res = await send(s.url, {
 		method: "PUT",
 		body: u.file.slice(s.received, end),
 		headers: { "content-range": `bytes ${s.received}-${end - 1}/${size}` },
