@@ -27,7 +27,7 @@ Whoever reaches the admin API controls every client credential, so it runs in it
 
 ## Webhooks
 
-A webhook URL is chosen by a client, so it could point at an internal service or a cloud metadata endpoint (server-side request forgery), see [webhooks](https://kourou.neblens.com/operate/security/webhooks/). A subscription's secret is stored as is, since signing needs it.
+A webhook URL is chosen by a client, so it could point at an internal service or a cloud metadata endpoint (server-side request forgery), see [webhooks](https://kourou.neblens.com/operate/security/webhooks/). A subscription's secret is stored as is, since signing needs it. The webhook client dials `https` and plain `http` through separate dialers, and the plain one connects only to a range in `API_WEBHOOK_HTTP_CIDRS`, which startup keeps inside private and loopback blocks, so a change to it must keep that split.
 
 ## Rate limits
 
