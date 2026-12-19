@@ -32,9 +32,10 @@ var (
 )
 
 type Client struct {
-	URL    string
-	HTTP   *http.Client
-	Header http.Header
+	URL     string
+	HTTP    *http.Client
+	Header  http.Header
+	Timeout time.Duration
 }
 
 type Error struct {
@@ -137,7 +138,16 @@ func (c Client) Send(req *http.Request) (*http.Response, error) {
 	}
 }
 
+func (c Client) bound(ctx context.Context) (context.Context, context.CancelFunc) {
+	if c.Timeout > 0 {
+		return context.WithTimeout(ctx, c.Timeout)
+	}
+	return ctx, func() {}
+}
+
 func (c Client) Do(ctx context.Context, method string, segments []string, query url.Values, body, out any) error {
+	ctx, cancel := c.bound(ctx)
+	defer cancel()
 	path, err := Endpoint(segments)
 	if err != nil {
 		return err
@@ -172,6 +182,8 @@ func (c Client) Do(ctx context.Context, method string, segments []string, query 
 }
 
 func All[T any](ctx context.Context, c Client, segments []string, query url.Values) ([]T, error) {
+	ctx, cancel := c.bound(ctx)
+	defer cancel()
 	query = maps.Clone(query)
 	if query == nil {
 		query = url.Values{}

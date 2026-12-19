@@ -27,27 +27,45 @@ type downloadLinkRequest struct {
 
 type checkedBody struct {
 	io.ReadCloser
-	hash   hash.Hash
-	read   int64
-	size   int64
-	sha256 string
+	release context.CancelCauseFunc
+	hash    hash.Hash
+	read    int64
+	size    int64
+	sha256  string
 }
 
 func (c *Client) Download(ctx context.Context, modelID, versionID, buildID string) (model.File, error) {
-	l, err := c.DownloadLink(ctx, modelID, versionID, buildID, 0)
-	if err != nil {
-		return model.File{}, err
+	ctx, release := context.WithCancelCause(ctx)
+	timer := time.AfterFunc(c.api.Timeout, func() { release(context.DeadlineExceeded) })
+	res, err := c.fetch(ctx, modelID, versionID, buildID)
+	if !timer.Stop() {
+		release(context.DeadlineExceeded)
+		if err == nil {
+			rest.Close(res)
+			err = context.Cause(ctx)
+		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.URL, nil)
 	if err != nil {
-		return model.File{}, err
-	}
-	res, err := c.link.Send(req)
-	if err != nil {
+		if ctx.Err() != nil {
+			err = fmt.Errorf("download build %s: %w", buildID, context.Cause(ctx))
+		}
+		release(nil)
 		return model.File{}, err
 	}
 	sum := res.Header.Get("Kourou-Sha256")
-	return model.File{Body: &checkedBody{ReadCloser: res.Body, hash: sha256.New(), size: res.ContentLength, sha256: sum}, Size: res.ContentLength, SHA256: sum}, nil
+	return model.File{Body: &checkedBody{ReadCloser: res.Body, release: release, hash: sha256.New(), size: res.ContentLength, sha256: sum}, Size: res.ContentLength, SHA256: sum}, nil
+}
+
+func (c *Client) fetch(ctx context.Context, modelID, versionID, buildID string) (*http.Response, error) {
+	l, err := c.DownloadLink(ctx, modelID, versionID, buildID, 0)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.link.Send(req)
 }
 
 func (c *Client) DownloadLink(ctx context.Context, modelID, versionID, buildID string, lifetime time.Duration) (Link, error) {
@@ -75,6 +93,11 @@ func deviceURL(link string) error {
 		return fmt.Errorf("download link %q is not https://, or http:// to localhost", link)
 	}
 	return nil
+}
+
+func (b *checkedBody) Close() error {
+	defer b.release(nil)
+	return b.ReadCloser.Close()
 }
 
 func (b *checkedBody) Read(p []byte) (int, error) {
