@@ -70,6 +70,9 @@ The Node SDK throws the same two errors as classes, with camelCase fields:
 - They refuse a URL carrying a user, a query or a fragment.
 - They never follow a redirect, so point them at the services API itself.
 - They resume a cut upload on their own, sending only the bytes Kourou is missing.
+- They send an [idempotency key](/use/reference/api-conventions/#retrying-a-creation) when you give one, with `--idempotency-key <key>` on `kourou models create`, `kourou versions create` and `kourou builds upload`, `client.WithIdempotencyKey(key)` in Go, and `idempotencyKey` in the options of `createModel`, `createVersion`, `startUpload` and `uploadBuild` in Node.
+- An upload started again with a key Kourou already holds resumes from the bytes received, or returns the stored build without sending a byte.
+- `kourou models create` takes `--tag key=value`, repeatable and split on the first `=`, as `CreateModel` takes tags in Go and `createModel` a `tags` option in Node.
 - They check a download's size and SHA-256 as they read it, and the CLI writes the file only once both match.
 - They never send the key on a signed link.
 - They wait out a short `Retry-After` and retry a few times, and return a long one at once.

@@ -298,6 +298,13 @@ A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one 
 
 Kourou refuses an upload before any byte is sent when the model does not declare its runtime and quantization (`400`), when the version already holds that build (`409`), or when the file would pass a size cap or a [storage limit](/use/concepts/storage-and-download-limits/) (`413`).
 
+## Retry a creation safely
+
+When the answer to a creation is lost, repeating the call could fail on the name it already took.
+Send an idempotency key of your choosing with [create a model](/use/reference/api/models/create-a-model/), [create a version](/use/reference/api/versions/create-a-version/) or [start an upload](/use/reference/api/builds/start-an-upload/), such as `--idempotency-key retry-1` in the CLI, and repeating the call returns what the first one created.
+A repeated upload with its key resumes from the bytes Kourou received.
+[API conventions](/use/reference/api-conventions/#retrying-a-creation) lists the rules of a key.
+
 ## Resume a cut upload
 
 An upload stays resumable for its whole [upload lifetime](/use/reference/api/builds/start-an-upload/), so a dropped connection or an expired link costs only the chunk in flight.

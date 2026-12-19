@@ -28,7 +28,18 @@ POST /v1/models/<model_id>/versions/<version_id>/builds
 | `size`            | integer | yes      | The file's size in bytes.                                                                                               |
 | `upload_lifetime` | integer | no       | How long the upload stays resumable, in seconds, from 3600 (1 hour) to 2592000 (30 days), 86400 (24 hours) if unset.    |
 
+| Header            | Required | Description                                                                                                                                       |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key` | no       | A key of your choosing that makes a repeat of this call return the upload it started, see [retrying a creation](/use/reference/api-conventions/#retrying-a-creation). |
+
 Kourou checks the size cap and the storage limits here, from the size you declare, so a `413` arrives before you send a byte.
+
+## Repeat a start with its key
+
+A repeat with the same key and request is answered before the declared-build check, the size cap, your organization's storage limit and the tag storage limits, so a limit that changed since the first call never refuses it.
+
+- While the upload is uploading or stored, it answers `201` with the upload, in its current `state`, and a fresh signed link for the service account that repeats the call.
+- Once the upload is canceled or expired, it answers `410`, and a new key starts a new upload.
 
 ## Example
 
@@ -45,6 +56,7 @@ ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256
 ```
 
 The CLI starts the upload and sends every chunk in one command, resuming on its own after a cut.
+With `--idempotency-key <key>`, running the command again resumes the upload from the bytes Kourou received, or prints the stored build without sending anything.
 `--upload-lifetime` sets how long the upload stays resumable, as a Go duration such as `48h`, from 1 hour to 30 days:
 
 ```sh
@@ -72,6 +84,8 @@ b, err := client.UploadBuild(ctx, modelID, versionID, kourou.NewBuild{
 }, f, info.Size())
 ```
 
+`client.WithIdempotencyKey(key).UploadBuild(...)` sends the key: with a key Kourou already holds, `UploadBuild` resumes from the bytes received, or returns the stored build without sending.
+
 </TabItem>
 <TabItem label="Node">
 
@@ -93,6 +107,7 @@ const b = await client.uploadBuild(
 ```
 
 `uploadLifetime` is in seconds.
+Add `idempotencyKey` to the options of `uploadBuild` or `startUpload`: with a key Kourou already holds, `uploadBuild` resumes from the bytes received, or returns the stored build.
 
 For a web page that sends the chunks itself, `startUpload` only starts the upload, with the `sha256` and `size` the page sends you:
 
@@ -105,7 +120,7 @@ const started = await client.startUpload(modelId, versionId, {
 });
 ```
 
-It returns `{ id, url, expires_at }`, where `url` is absolute, for the browser SDK's `upload`.
+It returns the fields of the [response](#response) below, where `url` is absolute, for the browser SDK's `upload`.
 
 </TabItem>
 <TabItem label="curl">
@@ -113,6 +128,7 @@ It returns `{ id, url, expires_at }`, where `url` is absolute, for the browser S
 ```sh
 curl -X POST "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds" \
   -H "Authorization: Bearer $KOUROU_KEY" \
+  -H "Idempotency-Key: retry-1" \
   -d "{
     \"runtime\": \"onnxruntime\",
     \"quantization\": \"int8\",
@@ -130,16 +146,22 @@ curl -X POST "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds" \
 
 ```json
 {
-  "id": "01a264bd-4e38-7c92-bf7a-c8d55be88f2e",
-  "url": "/v1/models/01a264b4-d9c2-7915-a14d-a916e11471d5/versions/01a264bd-4df2-711b-97ab-c3899c16ca0b/builds/01a264bd-4e38-7c92-bf7a-c8d55be88f2e/file?account=01a264b4-c437-70f6-a210-bfd6f9cf6910&expires=1796990057&org=01a26164-0f3a-79e0-b2a9-cf4a8da87f82&signature=...",
-  "expires_at": "2026-12-11T11:54:17Z",
-  "upload_expires_at": "2026-12-12T10:54:17Z"
+  "id": "01a28d1f-59ba-7c9a-9b91-019d2890647b",
+  "state": "uploading",
+  "upload_expires_at": "2026-12-20T07:06:11Z",
+  "size": 3047424,
+  "received": 0,
+  "url": "/v1/models/01a28d1f-1c16-7364-a9ce-2fea73ea707d/versions/01a28d1f-1c23-763d-b858-153870a49c6e/builds/01a28d1f-59ba-7c9a-9b91-019d2890647b/file?account=01a28d1e-33f6-747b-997a-18f85b644d16&expires=1797667571&org=01a28d1e-33cb-7610-865f-575b522be1f6&signature=...",
+  "expires_at": "2026-12-19T08:06:11Z"
 }
 ```
 
 | Field               | Type   | Description                                                                                         |
 | ------------------- | ------ | --------------------------------------------------------------------------------------------------- |
 | `id`                | string | The build's ID, which every later call on the upload uses.                                          |
+| `state`             | string | `uploading`, or `stored` when a repeat finds the build stored.                           |
+| `size`              | integer | The declared size, in bytes.                                                                       |
+| `received`          | integer | The bytes Kourou holds so far, `0` on a first call.                                                |
 | `url`               | string | The signed upload link, relative to the services API, which carries its own signature.             |
 | `expires_at`        | string | When the link stops working, 1 hour from now, in RFC 3339; [get the upload](/use/reference/api/builds/get-an-upload/) for a fresh one. |
 | `upload_expires_at` | string | When the whole upload stops being resumable, in RFC 3339.                                           |
@@ -150,9 +172,11 @@ Until it is stored, canceled or expired, the upload holds its runtime and quanti
 
 | Status | When                                                                                                                                                             |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | The model does not declare the runtime and quantization, or a field breaks a rule above, and the body names which.                                              |
+| `400`  | The model does not declare the runtime and quantization, or a field or the `Idempotency-Key` breaks a rule above, and the body names which.                                              |
 | `409`  | The version already holds a build with this runtime and quantization; if it is still uploading, the body carries its `build_id`, so you resume or cancel it. |
+| `410`  | You repeat a start with a key whose upload was canceled or has expired.                                                                                         |
 | `413`  | The size is over your organization's file size cap, or the upload would pass a storage limit.                                                                   |
+| `422`  | The `Idempotency-Key` was already used for another request.                                                                                                     |
 
 A `409` for an unfinished upload looks like this, and the Go SDK returns it as a `*kourou.UploadError` carrying `BuildID`, as the Node SDK throws an `UploadError` carrying `buildId`:
 

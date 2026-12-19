@@ -22,7 +22,17 @@ POST /v1/models
 | `builds[].runtime`        | string          | yes      | `onnxruntime`, `litert` or `executorch`, each declared once, with `onnx` accepted as a shorthand for `onnxruntime`, so giving both is a runtime declared twice. |
 | `builds[].quantizations`  | array of string | yes      | At least one of `fp32`, `fp16`, `int8` and `int4`, each declared once per runtime.                               |
 
+| Field  | Type   | Required | Description                                                                                                                                  |
+| ------ | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tags` | object | no       | Tags to set on the model, each a key and a string value following the rules of [set a tag](/use/reference/api/tags/set-a-tag/#request), at most 20. |
+
+| Header            | Required | Description                                                                                                                   |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key` | no       | A key of your choosing that makes a repeat of this call return the model it created, see [retrying a creation](/use/reference/api-conventions/#retrying-a-creation). |
+
 A client reads the accepted runtimes and quantizations from [list formats](/use/reference/api/formats/list-formats/).
+
+A creation never fails on a [tag storage limit](/use/reference/api/storage/set-a-tag-storage-limit/), and a body over 64 KiB answers `413`, where other JSON bodies stop at 4 KiB.
 
 ## Example
 
@@ -76,6 +86,63 @@ curl -X POST "$KOUROU_URL/v1/models" \
 </TabItem>
 </Tabs>
 
+To tag the model at creation and make the call safe to repeat:
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou models create "Defect detector" --build onnxruntime:fp32,int8 --tag project=acme --tag site=lyon --idempotency-key retry-1
+```
+
+```txt
+ID                                    NAME             CREATED               BUILDS                 TAGS
+01a28d1f-1c16-7364-a9ce-2fea73ea707d  Defect detector  2026-12-19T07:05:55Z  onnxruntime:fp32,int8  project=acme,site=lyon
+```
+
+Running the same command again prints the same model. `--tag` is repeatable and splits on the first `=`, so a tag without `=` or a key given twice is a usage error.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+m, err := client.WithIdempotencyKey("retry-1").CreateModel(ctx, "Defect detector", []model.DeclaredBuild{
+	{Runtime: "onnxruntime", Quantizations: []string{"fp32", "int8"}},
+}, model.Tag{Key: "project", Value: "acme"}, model.Tag{Key: "site", Value: "lyon"})
+```
+
+`WithIdempotencyKey` returns a copy of the client that sends the key, and `CreateModel` refuses a tag key given twice before any request.
+
+</TabItem>
+<TabItem label="Node">
+
+```ts
+const m = await client.createModel(
+	"Defect detector",
+	[{ runtime: "onnxruntime", quantizations: ["fp32", "int8"] }],
+	{ tags: { project: "acme", site: "lyon" }, idempotencyKey: "retry-1" },
+);
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X POST "$KOUROU_URL/v1/models" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -H "Idempotency-Key: retry-1" \
+  -d '{
+    "name": "Defect detector",
+    "builds": [{"runtime": "onnxruntime", "quantizations": ["fp32", "int8"]}],
+    "tags": {"project": "acme", "site": "lyon"}
+  }'
+```
+
+</TabItem>
+</Tabs>
+
+Repeating the call with the same key and body answers `201` with the same model as it is now.
+
 ## Response
 
 `201 Created` with the model:
@@ -93,14 +160,16 @@ curl -X POST "$KOUROU_URL/v1/models" \
 }
 ```
 
-The model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response), with `tags` empty on creation.
+The model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response), with `tags` holding the ones you sent, empty if none.
 
 ## Errors
 
 | Status | When                                                                                                    |
 | ------ | ------------------------------------------------------------------------------------------------------- |
-| `400`  | The name or a declared build breaks a rule above, and the body names which.                             |
+| `400`  | The name, a declared build, a tag or the `Idempotency-Key` breaks a rule above, and the body names which. A tag key given twice, more than 20 tags, or a tag value that is not a string, `null` included, creates no model. |
 | `409`  | Another model of your organization has the same name, ignoring case, spaces, `_` and `-` at either end, and counting each run of them inside as one separator. |
+| `413`  | The body is over 64 KiB.                                                                                |
+| `422`  | The `Idempotency-Key` was already used for another request.                                             |
 
 The `409` body reads `a model with this name already exists, ignoring case, spaces, '_' and '-' at either end, and counting each run of them inside as one separator`: `My Model`, `my_model`, `my--model` and `_my model-` collide, while `MyModel` and `My Model` do not.
 

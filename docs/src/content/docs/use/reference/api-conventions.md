@@ -50,22 +50,47 @@ Every error except `401` and the devices API's `412` comes back as JSON with one
 { "error": "a build with this runtime and quantization already exists" }
 ```
 
-| Status | When you get it                                                                                                                                                         | What to do                                         |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `400`  | A field, name or value breaks a rule                                                                                                                                    | Fix the request using the sentence                 |
-| `401`  | Your key is missing, wrong or withdrawn, with an empty body                                                                                                             | Check the key with your operator                   |
-| `403`  | A link is expired, altered, for another file, of the wrong kind or from a withdrawn account, or you sent a key to the devices API without a link                        | Ask for a new link                                 |
-| `404`  | The resource does not exist in your organization                                                                                                                        | Check the ID                                       |
-| `409`  | The request clashes with the current state, such as a taken name, a chunk at the wrong offset or a chunk sent while another of the build is in progress (`Retry-After`) | Read the current state, then retry                 |
-| `410`  | The upload was canceled or its lifetime ended                                                                                                                           | Start a new upload                                 |
-| `413`  | The file is over the size cap, an upload would pass a storage limit, or a JSON body is over 4 KiB                                                                       | Send less, or ask your operator for a higher limit |
-| `416`  | A download range falls outside the file                                                                                                                                 | Request a range within the file's size             |
-| `422`  | The file's SHA-256 does not match the one you declared                                                                                                                  | Send the file again from byte 0                    |
-| `429`  | You hit a rate limit or your organization's monthly download limit                                                                                                      | Wait for `Retry-After` seconds                     |
-| `500`  | Kourou failed internally, and the body gives no detail                                                                                                                  | Retry, then report it with the request ID          |
+| Status | When you get it                                                                                                                                                              | What to do                                         |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `400`  | A field, name or value breaks a rule                                                                                                                                         | Fix the request using the sentence                 |
+| `401`  | Your key is missing, wrong or withdrawn, with an empty body                                                                                                                  | Check the key with your operator                   |
+| `403`  | A link is expired, altered, for another file, of the wrong kind or from a withdrawn account, or you sent a key to the devices API without a link                             | Ask for a new link                                 |
+| `404`  | The resource does not exist in your organization                                                                                                                             | Check the ID                                       |
+| `409`  | The request clashes with the current state, such as a taken name, a chunk at the wrong offset or a chunk sent while another of the build is in progress (`Retry-After`)      | Read the current state, then retry                 |
+| `410`  | The upload was canceled or its lifetime ended                                                                                                                                | Start a new upload                                 |
+| `413`  | The file is over the size cap, an upload would pass a storage limit, or a JSON body is over 4 KiB, or 64 KiB for [create a model](/use/reference/api/models/create-a-model/) | Send less, or ask your operator for a higher limit |
+| `416`  | A download range falls outside the file                                                                                                                                      | Request a range within the file's size             |
+| `422`  | The file's SHA-256 does not match the one you declared, or an [idempotency key](#retrying-a-creation) was already used for another request                                   | Send the file again from byte 0, or use a new key  |
+| `429`  | You hit a rate limit or your organization's monthly download limit                                                                                                           | Wait for `Retry-After` seconds                     |
+| `500`  | Kourou failed internally, and the body gives no detail                                                                                                                       | Retry, then report it with the request ID          |
 
 - A resource of another organization looks exactly like a missing one, so a `404` never reveals what others hold.
 - Every response except the health check's carries a `traceresponse` header: quote its trace ID as the request ID when you report a problem.
+
+## Retrying a creation
+
+Send an `Idempotency-Key` header on [create a model](/use/reference/api/models/create-a-model/), [create a version](/use/reference/api/versions/create-a-version/) and [start an upload](/use/reference/api/builds/start-an-upload/), so that repeating a call whose answer you lost returns the object the first call created, never a second one.
+
+```http
+POST /v1/models
+Idempotency-Key: 3f6c1e2a-retry-1
+```
+
+- A key is 1 to 255 printable ASCII characters (`0x20` to `0x7E`, so spaces inside are allowed), and is case-sensitive.
+- A malformed key answers `400` and creates nothing, while an absent or empty header means no key.
+- Every other route ignores the header.
+- A key belongs to your organization: any service account of it that repeats the key gets the same object, and two organizations never clash.
+- Repeating a key with the same request answers `201` with the object as it is now, with its current tags, declared builds and protected flag, not a copy of the first answer.
+- Repeating a key with a different request answers `422` and creates nothing, a different request including another kind of creation, such as a model key reused for a version, or another parent model or version.
+- Two requests are the same when their values match once validated: `onnx` equals `onnxruntime`, an unset quantization equals `fp32`, a name equals its form without surrounding spaces (case still counts, so `My Model` and `my model` differ), and absent `tags` equals `{}`.
+- The order of declared builds, of quantizations and of tags does not count, nor does the case of a checksum, while `upload_lifetime` does.
+- A key lives as long as the object it created, and is forgotten when that object or its parent is deleted: the same call then creates a new object, or answers `409` if its name was taken since.
+- A first call that fails with `400`, `404`, `409` or `413` stores no key, so the next call with it runs as a first one.
+- A taken name, or a build already held for that runtime and quantization, still answers `409` with or without a key when no key matches.
+- Two identical calls sent at once with one key create one object and both answer `201` with its ID.
+
+The `422` body reads `this idempotency key was already used for a different request`, and the `400` body reads `invalid idempotency key: must be 1 to 255 printable ASCII characters`.
+The kourou CLI and the SDKs send a key you choose, never one of their own, see [client conventions](/use/reference/client-conventions/#what-the-cli-and-the-sdk-do-for-you).
 
 ## Rate limits
 
