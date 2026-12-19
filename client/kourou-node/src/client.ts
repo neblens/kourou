@@ -11,6 +11,7 @@ import type {
 	Model,
 	ModelDetail,
 	NewBuild,
+	NotificationSettings,
 	Options,
 	OrganizationStorage,
 	StartedUpload,
@@ -252,6 +253,22 @@ export class Client {
 
 	deleteSubscription(id: string, { signal }: Options = {}): Promise<void> {
 		return this.#api.do("DELETE", ["subscriptions", id], { signal });
+	}
+
+	notificationSettings({
+		signal,
+	}: Options = {}): Promise<NotificationSettings> {
+		return this.#api.do("GET", ["notifications"], { signal });
+	}
+
+	setNotificationRetries(
+		retries: number,
+		{ signal }: Options = {},
+	): Promise<NotificationSettings> {
+		return this.#api.do("PATCH", ["notifications"], {
+			body: { retries },
+			signal,
+		});
 	}
 
 	async startUpload(

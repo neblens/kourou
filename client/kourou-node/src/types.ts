@@ -96,3 +96,5 @@ export type Subscription = {
 	secret?: string;
 	created_at: string;
 };
+
+export type NotificationSettings = { retries: number };
