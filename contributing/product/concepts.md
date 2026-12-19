@@ -88,9 +88,11 @@ See [retrying a creation](https://kourou.neblens.com/use/reference/api-conventio
 
 ## Subscriptions and notifications
 
-A subscription lets a client react when a build is stored instead of polling for it. The organization registers an `https` URL, and Kourou sends it a signed notification for every build stored in that organization, carrying the model's storage usage so a receiver can track quotas without another call.
+A subscription lets a client react to storage changes instead of polling for them. The organization registers an `https` URL, and Kourou sends it a signed notification for every change in that organization that uses or frees storage: a build stored, a build, version or model deleted, or an upload canceled or expired. Each carries the model's storage usage so a receiver can track quotas without another call.
 
-See [the build stored event](https://kourou.neblens.com/use/reference/api/subscriptions/build-stored-event/) and [create a subscription](https://kourou.neblens.com/use/reference/api/subscriptions/create-a-subscription/).
+The storage is read when each delivery is attempted, never fixed when the event is created, so a retry of a late or failed delivery shows current figures rather than stale ones. A receiver therefore switches on the event type and ignores the types it does not handle.
+
+See [the events](https://kourou.neblens.com/use/reference/api/subscriptions/events/) and [create a subscription](https://kourou.neblens.com/use/reference/api/subscriptions/create-a-subscription/).
 
 ## Names
 

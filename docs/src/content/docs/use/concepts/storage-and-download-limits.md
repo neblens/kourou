@@ -27,7 +27,7 @@ Storage counts the space promised to unfinished uploads, so an upload that start
 - An expired upload counts the bytes it received until Kourou sweeps it, which frees its space.
 - An upload that would push your organization past its limit is refused with `413`.
 - Canceling an upload, and deleting a build, a version or a model, frees its space at once.
-- Read the totals [for your organization](/use/reference/api/storage/get-organization-storage/), [per value of a tag key](/use/reference/api/storage/get-tag-key-storage/) or [per model carrying one tag](/use/reference/api/storage/get-tag-storage/).
+- Read the totals [for your organization](/use/reference/api/storage/get-organization-storage/), [per value of a tag key](/use/reference/api/storage/get-a-tag-key/) or [per model carrying one tag](/use/reference/api/storage/get-a-tag/).
 
 ## Tag storage limits
 

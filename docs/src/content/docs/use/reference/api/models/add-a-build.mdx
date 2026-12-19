@@ -75,7 +75,8 @@ curl -X PUT "$KOUROU_URL/v1/models/<model_id>/builds/litert/fp16" \
   "builds": [
     { "runtime": "onnxruntime", "quantizations": ["fp32", "int8"] },
     { "runtime": "litert", "quantizations": ["int8", "fp16"] }
-  ]
+  ],
+  "used_storage": 0
 }
 ```
 

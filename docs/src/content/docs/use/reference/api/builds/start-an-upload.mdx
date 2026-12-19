@@ -167,6 +167,7 @@ curl -X POST "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds" \
 | `upload_expires_at` | string | When the whole upload stops being resumable, in RFC 3339.                                           |
 
 Until it is stored, canceled or expired, the upload holds its runtime and quantization in the version, and the build is neither listed nor downloadable.
+Each [subscription](/use/reference/api/subscriptions/create-a-subscription/) receives a [`build.stored` event](/use/reference/api/subscriptions/events/#build-stored) when the upload is stored, or an [`upload.canceled` event](/use/reference/api/subscriptions/events/#upload-canceled) when it is canceled or expires.
 
 ## Errors
 

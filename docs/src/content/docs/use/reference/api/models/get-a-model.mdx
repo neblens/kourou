@@ -66,11 +66,13 @@ curl "$KOUROU_URL/v1/models/<model_id>" \
 
 ```json
 {
-  "id": "01a264bd-7965-742d-b868-e0c8f2d5bcee",
-  "name": "Line counter",
-  "created_at": "2026-12-11T10:54:28.709459Z",
+  "id": "01a28e09-632c-7da0-b623-50288cde99b7",
+  "name": "Defect detector",
+  "created_at": "2026-12-19T11:21:49.612809Z",
   "tags": { "project": "acme" },
-  "builds": [{ "runtime": "litert", "quantizations": ["int8"] }]
+  "builds": [{ "runtime": "onnxruntime", "quantizations": ["int8", "fp16", "fp32", "int4"] }],
+  "used_storage": 3000000,
+  "tag_storage": [{ "key": "project", "value": "acme", "used_storage": 3000000, "storage_limit": -1 }]
 }
 ```
 
@@ -81,6 +83,8 @@ curl "$KOUROU_URL/v1/models/<model_id>" \
 | `created_at` | string | When the model was created, in RFC 3339.                                      |
 | `tags`       | object | The model's tags as `key: value`, at most 20.                                 |
 | `builds`     | array  | The declared builds, each a `runtime` and its `quantizations`, which change through [add a build](/use/reference/api/models/add-a-build/) and [delete a build](/use/reference/api/models/delete-a-build/). |
+| `used_storage` | integer | Bytes used by every build of every version of the model, unfinished uploads counted at their declared size. |
+| `tag_storage` | array  | One entry per tag of the model, each with its `key`, `value`, `used_storage` across every model carrying it and `storage_limit`, `-1` for no limit, or `[]` when untagged. |
 
 ## Errors
 

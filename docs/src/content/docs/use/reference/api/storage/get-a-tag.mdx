@@ -1,5 +1,5 @@
 ---
-title: Get tag storage
+title: Get a tag
 description: Read the storage one tag uses, its limit, and each model carrying it.
 sidebar:
   order: 3
@@ -10,7 +10,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 Reads the storage used by one [tag](/use/overview/#concepts), such as `project=acme`, against its limit, model by model.
 
 ```http
-GET /v1/tags/<key>/<value>/storage
+GET /v1/tags/<key>/<value>
 ```
 
 `<key>` is the tag key, 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or a digit.
@@ -56,7 +56,7 @@ const s = await client.tagStorage({ key: "project", value: "acme" });
 <TabItem label="curl">
 
 ```sh
-curl "$KOUROU_URL/v1/tags/project/acme/storage" \
+curl "$KOUROU_URL/v1/tags/project/acme" \
   -H "Authorization: Bearer $KOUROU_KEY"
 ```
 

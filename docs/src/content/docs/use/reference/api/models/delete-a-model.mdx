@@ -8,6 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Deletes a [model](/use/concepts/models-versions-and-builds/#models) with its versions, builds, unfinished uploads and tags, at once and for good.
+Each [subscription](/use/reference/api/subscriptions/create-a-subscription/) receives a [`model.deleted` event](/use/reference/api/subscriptions/events/#model-deleted).
 
 ```http
 DELETE /v1/models/<model_id>

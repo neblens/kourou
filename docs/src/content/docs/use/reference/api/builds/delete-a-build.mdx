@@ -63,6 +63,7 @@ curl -X DELETE "$KOUROU_URL/v1/models/$MODEL_ID/versions/$VERSION_ID/builds/$BUI
 
 `204 No Content`, with no body.
 Download links already minted for the build answer `404` from then on.
+Each [subscription](/use/reference/api/subscriptions/create-a-subscription/) receives a [`build.deleted` event](/use/reference/api/subscriptions/events/#build-deleted).
 
 ## Errors
 

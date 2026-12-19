@@ -25,7 +25,7 @@ sequenceDiagram
 ```
 
 1. Your pipeline uploads the build, and resumes from the last byte Kourou received if the connection drops, see [upload a build](/use/guides/upload-a-build/).
-2. Kourou calls your webhook once the build is stored, see [receive build notifications](/use/guides/receive-build-notifications/).
+2. Kourou calls your webhook once the build is stored, and again when a build, version or model is deleted or an upload is canceled, see [receive build notifications](/use/guides/receive-build-notifications/).
 3. Your fleet platform mints a short-lived link for that build and hands it to the device, see [send a build to a device](/use/guides/send-a-build-to-a-device/).
 4. The device downloads with the link alone, no key, and resumes where it stopped after a cut.
 

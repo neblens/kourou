@@ -153,7 +153,7 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
    <TabItem label="curl">
 
    ```sh
-   curl -s -X PUT "$KOUROU_URL/v1/tags/project/acme/storage-limit" \
+   curl -s -X PATCH "$KOUROU_URL/v1/tags/project/acme" \
      -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
      -d '{"storage_limit":10737418240}'
    ```
@@ -175,7 +175,7 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
 ## Read storage
 
 [Storage](/use/concepts/storage-and-download-limits/#storage) counts every stored build and every unfinished upload at its declared size.
-Read it [per value of a tag key](/use/reference/api/storage/get-tag-key-storage/), [per model carrying one tag](/use/reference/api/storage/get-tag-storage/) or [for your whole organization](/use/reference/api/storage/get-organization-storage/).
+Read it [per value of a tag key](/use/reference/api/storage/get-a-tag-key/), [per model carrying one tag](/use/reference/api/storage/get-a-tag/) or [for your whole organization](/use/reference/api/storage/get-organization-storage/).
 
 ## Remove a tag
 

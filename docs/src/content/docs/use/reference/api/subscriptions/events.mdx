@@ -1,0 +1,381 @@
+---
+title: Notification events
+description: The signed request Kourou sends to each subscription when a build is stored or deleted, a version or model is deleted, or an upload is canceled, and its delivery rules.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Kourou sends one of five events to every [subscription](/use/reference/api/subscriptions/create-a-subscription/) of your organization when something changes, so your fleet platform learns of it without polling.
+The step-by-step setup is in [receive build notifications](/use/guides/receive-build-notifications/).
+
+| `type`            | Sent when                                                         |
+| ----------------- | ----------------------------------------------------------------- |
+| `build.stored`    | A build is stored.                                                |
+| `build.deleted`   | A build is deleted.                                               |
+| `version.deleted` | A version is deleted, once whatever its number of builds.         |
+| `model.deleted`   | A model is deleted.                                               |
+| `upload.canceled` | An upload is canceled by a client, or by Kourou when it expires.  |
+
+Switch on `type`, and ignore a type you do not handle: Kourou may add types.
+
+An event is created only when the change succeeds, a change Kourou refuses, such as deleting a protected version or a model that does not exist, sends nothing, and a change succeeds even when its event cannot be created.
+
+```http
+POST <your subscription URL>
+```
+
+## Request
+
+| Header             | Value                                       |
+| ------------------ | ------------------------------------------- |
+| `Content-Type`     | `application/json`                          |
+| `Kourou-Event-Id`  | The event's `id`, the same for every subscription. |
+| `Kourou-Signature` | `t=<unix seconds>,v1=<hex>`, see [verify the signature](#example). |
+
+The body is the event, which also carries the model's storage, so you can track limits without a second call.
+Every event has these fields:
+
+| Field                         | Type    | Description                                                                              |
+| ----------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `id`                          | string  | The event's ID, equal to `Kourou-Event-Id`.                                               |
+| `type`                        | string  | One of the types above.                                                                   |
+| `created_at`                  | string  | When the change happened, in RFC 3339.                                                    |
+| `model`                       | object  | The `id` and `name` of the model.                                                         |
+| `storage`                     | object  | The model's storage, see [storage](#storage).                                             |
+
+`version` is the `id` and `name` of the version, and `build` is the build's `id`, `runtime`, `quantization`, `size` in bytes and `sha256`, in the events below that carry them.
+
+### Storage
+
+Kourou reads `storage` at each delivery attempt, not when the event is created, so a retry carries fresh figures.
+`storage.computed_at` is the time of that attempt, while `id`, `Kourou-Event-Id` and `created_at` stay the event's own.
+The body of a retry can therefore differ from the first attempt's, `id` aside.
+
+| Field                         | Type    | Description                                                                              |
+| ----------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `storage.computed_at`         | string  | When the storage figures were read.                                                       |
+| `storage.model_used_storage`  | integer | Bytes used by every build of every version of the model, even those `storage.versions` leaves out. |
+| `storage.versions`            | array   | The model's 100 newest versions at most, newest first, each with its `id`, `name`, `used_storage` and `builds`, or `[]`. |
+| `storage.tags`                | array   | Each tag of the model with its `key`, `value`, `used_storage` and `storage_limit`, `-1` for no limit, or `[]`. |
+
+- Storage counts unfinished uploads at their declared size.
+- The figures are a snapshot as of `computed_at`: read them again with [get a model](/use/reference/api/models/get-a-model/) (`model_used_storage` and `tag_storage`), [list](/use/reference/api/versions/list-versions/) or [get a version](/use/reference/api/versions/get-a-version/) (each `used_storage`), [get a tag](/use/reference/api/storage/get-a-tag/) (any tag) or [get organization storage](/use/reference/api/storage/get-organization-storage/) (the total).
+- Except for `model.deleted`, `storage.tags` are the model's tags at delivery, so an event delivered after its model was deleted shows `versions` as `[]`, a `model_used_storage` of `0` and no tags.
+
+## Build stored
+
+`build.stored`: a build is stored.
+
+```json
+{
+  "id": "01a264c0-1d4a-7019-957e-d1c8e749186e",
+  "type": "build.stored",
+  "created_at": "2026-12-11T10:45:07Z",
+  "model": { "id": "01a264b4-d9c2-7915-a14d-a916e11471d5", "name": "Defect detector" },
+  "version": { "id": "01a264b4-e8c5-77e3-a46d-b4d006badde2", "name": "1.0.0" },
+  "build": {
+    "id": "01a264b4-e8fd-78d9-80cb-cce45665fd38",
+    "runtime": "onnxruntime",
+    "quantization": "int8",
+    "size": 3000000,
+    "sha256": "def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d"
+  },
+  "storage": {
+    "computed_at": "2026-12-11T10:45:07Z",
+    "model_used_storage": 3000000,
+    "versions": [
+      {
+        "id": "01a264b4-e8c5-77e3-a46d-b4d006badde2",
+        "name": "1.0.0",
+        "used_storage": 3000000,
+        "builds": [
+          { "id": "01a264b4-e8fd-78d9-80cb-cce45665fd38", "runtime": "onnxruntime", "quantization": "int8", "size": 3000000 }
+        ]
+      }
+    ],
+    "tags": [{ "key": "project", "value": "acme", "used_storage": 3000000, "storage_limit": -1 }]
+  }
+}
+```
+
+The event carries `model`, `version`, `build` and `storage`.
+
+## Build deleted
+
+`build.deleted`: a build is deleted, by [delete a build](/use/reference/api/builds/delete-a-build/).
+It carries `model`, `version`, `build` and `storage`, with the same shape as above.
+
+```json
+{
+  "id": "01a28e12-438b-7aba-81f7-78a31756a434",
+  "type": "build.deleted",
+  "created_at": "2026-12-19T11:31:31.339670009Z",
+  "model": {
+    "id": "01a28e09-632c-7da0-b623-50288cde99b7",
+    "name": "Defect detector"
+  },
+  "version": {
+    "id": "01a28e09-63c7-769e-9358-4249f83ae375",
+    "name": "1.1.0"
+  },
+  "build": {
+    "id": "01a28e09-757a-7ad9-aeec-55ade59d3bb0",
+    "runtime": "onnxruntime",
+    "quantization": "int8",
+    "size": 4000000,
+    "sha256": "4b7c1adfe163cba0ccc303d04beb5260d2066f50f334f82fd47e187a755bfabf"
+  },
+  "storage": {
+    "computed_at": "2026-12-19T11:31:31.662828634Z",
+    "model_used_storage": 3000000,
+    "versions": [
+      {
+        "id": "01a28e12-2746-70f6-9496-e91951df93df",
+        "name": "1.2.0",
+        "used_storage": 3000000,
+        "builds": [
+          {
+            "id": "01a28e12-27a1-760a-9065-249c20e0d29a",
+            "runtime": "onnxruntime",
+            "quantization": "fp32",
+            "size": 3000000
+          }
+        ]
+      },
+      {
+        "id": "01a28e09-63c7-769e-9358-4249f83ae375",
+        "name": "1.1.0",
+        "used_storage": 0,
+        "builds": []
+      }
+    ],
+    "tags": [
+      {
+        "key": "project",
+        "value": "acme",
+        "used_storage": 3000000,
+        "storage_limit": -1
+      }
+    ]
+  }
+}
+```
+
+## Version deleted
+
+`version.deleted`: a version is deleted, by [delete a version](/use/reference/api/versions/delete-a-version/).
+One event is sent whatever the version's number of builds, and it carries `model`, `version` and `storage`, with no `build`.
+
+```json
+{
+  "id": "01a28e12-7ac0-7ba9-8b64-b85432722571",
+  "type": "version.deleted",
+  "created_at": "2026-12-19T11:31:45.472728376Z",
+  "model": {
+    "id": "01a28e09-632c-7da0-b623-50288cde99b7",
+    "name": "Defect detector"
+  },
+  "version": {
+    "id": "01a28e09-63c7-769e-9358-4249f83ae375",
+    "name": "1.1.0"
+  },
+  "storage": {
+    "computed_at": "2026-12-19T11:31:46.664517335Z",
+    "model_used_storage": 3000000,
+    "versions": [
+      {
+        "id": "01a28e12-2746-70f6-9496-e91951df93df",
+        "name": "1.2.0",
+        "used_storage": 3000000,
+        "builds": [
+          {
+            "id": "01a28e12-27a1-760a-9065-249c20e0d29a",
+            "runtime": "onnxruntime",
+            "quantization": "fp32",
+            "size": 3000000
+          }
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "key": "project",
+        "value": "acme",
+        "used_storage": 3000000,
+        "storage_limit": -1
+      }
+    ]
+  }
+}
+```
+
+## Model deleted
+
+`model.deleted`: a model is deleted, by [delete a model](/use/reference/api/models/delete-a-model/).
+It carries `model` and `storage`, with no `version` or `build`.
+Its `storage.model_used_storage` is `0`, `storage.versions` is `[]`, and `storage.tags` lists the tags the model had, with each total after the deletion.
+
+```json
+{
+  "id": "01a28e12-96c8-793f-9179-01705bb60cd7",
+  "type": "model.deleted",
+  "created_at": "2026-12-19T11:31:52.648577796Z",
+  "model": {
+    "id": "01a28e09-632c-7da0-b623-50288cde99b7",
+    "name": "Defect detector"
+  },
+  "storage": {
+    "computed_at": "2026-12-19T11:31:56.670372965Z",
+    "model_used_storage": 0,
+    "versions": [],
+    "tags": [
+      {
+        "key": "project",
+        "value": "acme",
+        "used_storage": 0,
+        "storage_limit": -1
+      }
+    ]
+  }
+}
+```
+
+## Upload canceled
+
+`upload.canceled`: an upload is canceled, by [cancel an upload](/use/reference/api/builds/cancel-an-upload/) or by Kourou when it expires.
+It carries `model`, `version`, `build`, `reason` and `storage`.
+The build's `size` and `sha256` are the ones the upload declared.
+
+| Field    | Type   | Description                                                                          |
+| -------- | ------ | ------------------------------------------------------------------------------------ |
+| `reason` | string | `canceled` when a client canceled the upload, or `expired` when Kourou did. Only this event has it. |
+
+```json
+{
+  "id": "01a28e12-5f10-7973-bca5-ee4f1a1af2a2",
+  "type": "upload.canceled",
+  "created_at": "2026-12-19T11:31:38.384589929Z",
+  "model": {
+    "id": "01a28e09-632c-7da0-b623-50288cde99b7",
+    "name": "Defect detector"
+  },
+  "version": {
+    "id": "01a28e12-2746-70f6-9496-e91951df93df",
+    "name": "1.2.0"
+  },
+  "build": {
+    "id": "01a28e12-5efe-726f-9117-d044d3e05a16",
+    "runtime": "onnxruntime",
+    "quantization": "int8",
+    "size": 1000000,
+    "sha256": "6e25860587ee502d3ca263f3d853e8fbd61c9350fd3103167804ccc48128616f"
+  },
+  "reason": "canceled",
+  "storage": {
+    "computed_at": "2026-12-19T11:31:41.660254972Z",
+    "model_used_storage": 3000000,
+    "versions": [
+      {
+        "id": "01a28e12-2746-70f6-9496-e91951df93df",
+        "name": "1.2.0",
+        "used_storage": 3000000,
+        "builds": [
+          {
+            "id": "01a28e12-27a1-760a-9065-249c20e0d29a",
+            "runtime": "onnxruntime",
+            "quantization": "fp32",
+            "size": 3000000
+          }
+        ]
+      },
+      {
+        "id": "01a28e09-63c7-769e-9358-4249f83ae375",
+        "name": "1.1.0",
+        "used_storage": 0,
+        "builds": []
+      }
+    ],
+    "tags": [
+      {
+        "key": "project",
+        "value": "acme",
+        "used_storage": 3000000,
+        "storage_limit": -1
+      }
+    ]
+  }
+}
+```
+
+## Example
+
+Verify every delivery before acting on it: recompute the HMAC-SHA256 of `<t>.<raw body>`, keyed with the subscription's secret exactly as Kourou returned it, compare it in constant time, and reject a `t` more than a few minutes from your clock.
+
+<Tabs syncKey="client">
+<TabItem label="Go">
+
+[Receive build notifications](/use/guides/receive-build-notifications/#subscribe-and-verify) has a complete Go receiver that verifies each delivery.
+
+</TabItem>
+<TabItem label="Node">
+
+[Receive build notifications](/use/guides/receive-build-notifications/#subscribe-and-verify) shows how to verify each delivery, and its receiver is in Go.
+
+</TabItem>
+<TabItem label="curl">
+
+With the raw body saved as `body.json`, the `Kourou-Signature` header in `$SIG` and the secret in `$KOUROU_SECRET`:
+
+```sh
+T=${SIG#t=}; T=${T%%,*}
+V1=${SIG#*v1=}
+EXPECTED=$({ printf '%s.' "$T"; cat body.json; } | openssl dgst -sha256 -hmac "$KOUROU_SECRET" | awk '{print $NF}')
+[ "$EXPECTED" = "$V1" ] && [ $(( $(date +%s) - T )) -lt 300 ] && echo valid || echo invalid
+```
+
+```txt
+valid
+```
+
+</TabItem>
+</Tabs>
+
+Kourou signs each attempt again, so `t` changes between retries of one event.
+
+## Response
+
+Answer any `2xx` status to acknowledge the event: Kourou reads at most 4 KiB of your answer's headers and 4 KiB of its body, and ignores the content.
+Any other answer is a failure, a redirect included, since Kourou follows none.
+
+## Delivery rules
+
+- An attempt times out after 5 seconds.
+- Kourou needs HTTP/1.1, TLS 1.2 or later and a publicly trusted certificate, opens a new connection each time, and uses no proxy.
+- A destination on a private, loopback or other non-public address is refused, unless your operator allows its range.
+- A failed delivery is retried 14 times, the last one 24 hours after the event, then dropped.
+- A subscription with 100 deliveries pending, failing or waiting for a retry gets no new event until it drains, and other subscriptions are unaffected.
+- An organization has at most 2 deliveries in progress at once, so a slow receiver delays only its own organization.
+
+| Retry | About this long after the event |
+| ----- | ------------------------------- |
+| 1     | 10.5 s                          |
+| 2     | 21 s                            |
+| 3     | 42 s                            |
+| 4     | 1 min 24 s                      |
+| 5     | 2 min 49 s                      |
+| 6     | 5 min 38 s                      |
+| 7     | 11 min 15 s                     |
+| 8     | 22 min 30 s                     |
+| 9     | 45 min                          |
+| 10    | 1 h 30 min                      |
+| 11    | 3 h                             |
+| 12    | 6 h                             |
+| 13    | 12 h                            |
+| 14    | 24 h                            |
+
+## Delivery guarantees
+
+- Each event queued for a subscription is delivered at least once within 24 hours if the receiver answers `2xx`, so drop duplicates by `Kourou-Event-Id`.
+- A change succeeds even when its events cannot be queued.

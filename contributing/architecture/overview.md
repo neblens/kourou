@@ -42,7 +42,7 @@ sequenceDiagram
     A->>S: write part
   end
   A->>A: check SHA-256, store build
-  A-)F: webhook build.stored
+  A-)F: webhook (build.stored)
   F->>A: POST .../links
   A-->>F: signed download link
   F-->>D: hands over the link
@@ -107,7 +107,9 @@ The design choices that matter when you add a job kind:
 The two kinds today:
 
 - **`purge-files`** removes the files of canceled uploads and deleted versions or models. The cancel or delete clears the database rows at once, so storage totals drop immediately, and only the job touches the storage.
-- **`notify-upload`** is one delivery of one event to one subscription. It is enqueued with the build's store, but in a savepoint, so a failure to enqueue is logged and never fails the store. It follows the delivery schedule in [the HTTP API reference](https://kourou.neblens.com/use/reference/api/subscriptions/build-stored-event/).
+- **`notify-upload`** is one delivery of one event to one subscription. It is enqueued by a build's store, a build, version or model delete, an upload cancel and the expiry sweep, each in a savepoint, so a failure to enqueue is logged and never fails the change. It keeps its name from when it only announced stored builds, so jobs queued before an upgrade still run. It follows the delivery schedule in [the events reference](https://kourou.neblens.com/use/reference/api/subscriptions/events/).
+  - The delivery reads the model's storage at each attempt, in a read-only transaction, and the job never holds it, so a retry never posts stale figures. Only `model.deleted` keeps data in the job, the deleted tags, since the model is gone by delivery time.
+  - The expiry sweep runs one transaction per organization, so one organization's failure leaves the others' cancels and events intact.
 
 ### Observability
 
