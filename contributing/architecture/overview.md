@@ -62,6 +62,7 @@ What it does beyond serving routes, and why:
 - **Authentication.** It checks each key through one database function owned by the admin schema, and holds no other privilege on admin data, see [database.md](database.md#functions-across-the-schemas).
 - **Streaming.** It streams every upload to the storage, never holding a whole file in memory, so the storage stays private and a multi-gigabyte build costs no more memory than a small one.
 - **Sweeping.** It periodically cancels unfinished uploads past their lifetime, each instance skipping the uploads another one is canceling, so several instances can run side by side.
+- **Purging kept notifications.** A second sweep loop deletes the notifications kept for replay once they pass 30 days, every 10 minutes in batches of 10,000.
 - **Background jobs.** It drains the job queue, see [Job queue](#job-queue).
 - **Rate limits and webhook safety**, see [security.md](security.md#rate-limits).
 
@@ -112,6 +113,7 @@ The two kinds today:
   - The delivery reads the model's storage at each attempt, in a read-only transaction, and the job never holds it, so a retry never posts stale figures. Only `model.deleted` keeps data in the job, the deleted tags, since the model is gone by delivery time.
   - A subscription has at most its organization's cap of pending notifications (the install default, `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`, at least 100 and 100 when unset, unless an operator sets one for the organization with no maximum): a notification that would exceed it is skipped and logged. Each subscription keeps a `pending` counter that a trigger on `api.jobs` raises on every insert and lowers on every delete, cascades included, so notify compares the counter with the cap rather than counting jobs, and no path through the queue can leave it wrong. Lowering the cap deletes nothing, it only skips the next notifications until the queue drains.
   - The job's `subscription_id` is a generated column with a cascading foreign key, so deleting a subscription deletes its queued notifications at once, and a worker finishing a dropped job succeeds. A subscription delete takes the organization's subscriptions lock, like create and notify, so the counter and the cap check never race it, and locks its jobs before itself, the order a finishing worker takes them in, so the two never deadlock.
+  - A replay enqueues this same job for a kept notification, so the cap, the retries and the signing are the ones of a first delivery. It queues at most the smaller of the room under the cap and the organization's replay batch, oldest first, and answers where to resume. The job carries the kept event, signed again with the subscription's current secret, and for a deleted model the tags kept with the event.
   - The expiry sweep runs one transaction per organization, so one organization's failure leaves the others' cancels and events intact.
 
 ### Observability

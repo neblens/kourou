@@ -14,7 +14,7 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
-- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps.
+- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and `admin.max_replay_notifications` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps.
 - `kourou_admin` reads and writes the `admin` tables (the registered operators it can only add and revoke, never delete), and may run `api.used_storage`, `api.downloaded_bytes` and `api.notification_retries` and nothing else in `api`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.downloaded_bytes`, `admin.service_account_active` and `admin.download_limit` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
@@ -30,6 +30,7 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 - **`admin.organization_rate_limits`**: the API reads an organization's rate budgets on the chunk route, which authenticates by upload link rather than by key and so never calls `admin.authenticate`. A budget is a request count and a period in seconds per family, both NULL when the organization has none, and a check constraint refuses one half set or a non-positive value.
 - **`admin.service_account_active`**: the API and the devices API check, on every request, that the service account named by a signed link is not withdrawn, see [signed links](security.md#signed-links).
 - **`admin.max_pending_notifications`**: the API reads an organization's cap of pending notifications per subscription when it queues a notification, 100 or more, or null when the organization has none of its own and the API applies the install default it read at startup.
+- **`admin.max_replay_notifications`**: the API reads an organization's replay batch when it replays, 1 or more, or null when the organization has none of its own and the API applies the default of 1,000, which Go binds into the query.
 - **`admin.download_limit`**: the devices API reads an organization's monthly download limit when a download starts, see [download usage and limits](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#monthly-downloads).
 - **`api.used_storage`**: the admin process reports an organization's usage, through the one view that counts used storage, see [storage and limits](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#storage).
 - **`api.downloaded_bytes`**: the admin process and the devices API read an organization's downloaded bytes for a month.
@@ -46,6 +47,15 @@ Both schemas share one migration history, kept in `admin.schema_migrations` and 
 `admin migrate` sends each login password as a SCRAM-SHA-256 verifier computed in the process, so no clear password reaches a statement log, and it refuses a password that is not printable ASCII.
 
 An upload row carries `receiving_until`, the deadline of the one chunk its build is receiving, and the claim lives in Postgres rather than in memory so it holds across API replicas, see [chunks](security.md#chunks).
+
+`api.notifications` keeps every notification of an organization for 30 days so it can be replayed, see [concepts](../product/concepts.md#subscriptions-and-notifications):
+
+- A row is the event and, for a model delete, the deleted tags, written in the same savepoint as the notification itself, so a failure to keep one never fails the change.
+- It has no foreign key to subscriptions, so deleting a subscription keeps its notifications, and a subscription created later can replay them.
+- It is indexed on `(organization_id, created_at, id)` for a replay and on `created_at` for the purge.
+- `kourou_api` has `SELECT, INSERT, DELETE`, the delete being the purge, see [the API process](overview.md#api).
+
+The job queue claims by `run_after, id`. A job's queue time is read from its `uuidv7` id rather than stored, and a notification's retries count from it, so a replayed notification retries from when the replay queued it, not from when the event happened.
 
 A version's `protected` flag is checked under a row lock on the version, so a protection racing a deletion resolves one way: either the version is protected and the delete is refused, or it is deleted and the protection finds nothing. Deleting a version or a model locks the version `FOR UPDATE`, and deleting a build locks it `FOR SHARE`, so two build deletions still run together while the protecting `UPDATE` waits for them. A new delete path must take the same lock before it reads the flag.
 
