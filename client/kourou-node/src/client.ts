@@ -9,6 +9,7 @@ import type {
 	KeyStorage,
 	Link,
 	Model,
+	ModelDetail,
 	NewBuild,
 	Options,
 	OrganizationStorage,
@@ -100,7 +101,7 @@ export class Client {
 		return this.#api.all(["models"], { query, signal });
 	}
 
-	model(id: string, { signal }: Options = {}): Promise<Model> {
+	model(id: string, { signal }: Options = {}): Promise<ModelDetail> {
 		return this.#api.do("GET", ["models", id], { signal });
 	}
 
@@ -155,7 +156,7 @@ export class Client {
 	}
 
 	keyStorage(key: string, { signal }: Options = {}): Promise<KeyStorage> {
-		return this.#api.do("GET", ["tags", key, "storage"], { signal });
+		return this.#api.do("GET", ["tags", key], { signal });
 	}
 
 	formats({ signal }: Options = {}): Promise<Formats> {
@@ -167,9 +168,7 @@ export class Client {
 	}
 
 	tagStorage(tag: Tag, { signal }: Options = {}): Promise<TagStorage> {
-		return this.#api.do("GET", ["tags", tag.key, tag.value, "storage"], {
-			signal,
-		});
+		return this.#api.do("GET", ["tags", tag.key, tag.value], { signal });
 	}
 
 	setTagLimit(
@@ -177,7 +176,7 @@ export class Client {
 		limit: number,
 		{ signal }: Options = {},
 	): Promise<void> {
-		return this.#api.do("PUT", ["tags", tag.key, tag.value, "storage-limit"], {
+		return this.#api.do("PATCH", ["tags", tag.key, tag.value], {
 			body: { storage_limit: limit },
 			signal,
 		});

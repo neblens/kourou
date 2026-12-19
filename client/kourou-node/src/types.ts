@@ -10,15 +10,21 @@ export type Model = {
 	created_at: string;
 	tags: Record<string, string>;
 	builds: DeclaredBuild[];
+	used_storage: number;
 };
 
 export type Tag = { key: string; value: string };
+
+export type ModelTagStorage = TagUsage & { key: string };
+
+export type ModelDetail = Model & { tag_storage: ModelTagStorage[] };
 
 export type Version = {
 	id: string;
 	name: string;
 	created_at: string;
 	protected: boolean;
+	used_storage: number;
 };
 
 export type Build = {
