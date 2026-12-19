@@ -84,7 +84,7 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "set-limit <key> <value> <size|unlimited>", "Set a tag's storage limit, as bytes or a size such as 10GB, or lift it", setTagLimit, cmdline.ExactArgs("key", "value", "size|unlimited")),
 			leaf(s, "storage <key> [<value>]", "Show the storage used per value of a tag key, or per model carrying a tag", tagStorage, cobra.MatchAll(cobra.RangeArgs(1, 2), cmdline.NonEmpty("key", "value"))),
 		)),
-		online(s, cmdline.Group("subscriptions", "Subscribe a URL to a signed POST for every stored build",
+		online(s, cmdline.Group("subscriptions", "Subscribe a URL to a signed POST for every build stored or deleted, version or model deleted, and upload canceled or expired",
 			leaf(s, "create <url>", "Subscribe a URL, showing its signing secret this once", createSubscription, cmdline.ExactArgs("url")),
 			leaf(s, "list", "List the organization's subscriptions", listSubscriptions, cmdline.ExactArgs()),
 			leaf(s, "delete <subscription_id>", "Delete a subscription, dropping its pending notifications", deleteSubscription, cmdline.ExactArgs("subscription_id")),

@@ -51,10 +51,12 @@ func TestVersionIsReadWithItsStoredBuilds(t *testing.T) {
 			t.Fatalf("stored build = %+v, want %+v", got, build)
 		}
 		want = append(want, build)
+		version.UsedStorage += build.Size
 	}
-	res, _ := startPair(t, tg, org.key, "executorch", "int4")
+	res, reserved := startPair(t, tg, org.key, "executorch", "int4")
 	wantStatus(t, res, http.StatusCreated)
 	unfinished := decode[pendingUpload](t, res)
+	version.UsedStorage += sizeOf(reserved)
 
 	res = call(t, http.MethodGet, versionURL(server, modelID, version.ID), org.key, nil)
 

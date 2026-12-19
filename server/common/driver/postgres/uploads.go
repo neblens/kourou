@@ -13,6 +13,7 @@ import (
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 const fileOwner = "builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id AND m.id = $1 AND v.id = $2 AND f.id = $3"
@@ -109,23 +110,31 @@ func lockStored(ctx context.Context, tx pgx.Tx, organizationID string, f model.F
 	return nil
 }
 
+type storedFile struct {
+	model.Build
+	OrganizationID, ModelName, VersionName string
+}
+
 func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, object string) (model.Build, error) {
-	var stored model.Build
-	var capped []string
-	var notifyErr error
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `WITH f AS (UPDATE builds AS f SET size = $2, object = $3
-				WHERE f.id = $1 AND f.size IS NULL AND NOT `+fileCanceled+` RETURNING `+buildColumns+`),
+	var stored storedFile
+	err := r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
+		rows, err := tx.Query(ctx, `WITH f AS (UPDATE builds AS f SET size = $2, object = $3 FROM versions v JOIN models m ON m.id = v.model_id
+				WHERE f.id = $1 AND v.id = f.version_id AND f.size IS NULL AND NOT `+fileCanceled+` RETURNING `+buildColumns+`, m.organization_id::text, m.name, v.name),
 			done AS (DELETE FROM uploads u USING f WHERE u.id = f.id)
 			SELECT * FROM f`, f.BuildID, size, object)
 		if err != nil {
-			return fmt.Errorf("store file: %w", err)
+			return nil, fmt.Errorf("store file: %w", err)
 		}
-		if stored, err = one[model.Build](rows, model.ErrAlreadyStored); err != nil {
-			return err
+		if stored, err = one[storedFile](rows, model.ErrAlreadyStored); err != nil {
+			return nil, err
 		}
-		capped, notifyErr = tryNotifyStored(ctx, tx, f, stored)
-		return nil
+		b := stored.Build
+		return []notified{tryNotify(ctx, tx, stored.OrganizationID, subscription.Event{
+			Type:    subscription.TypeBuildStored,
+			Model:   subscription.Named{ID: f.ModelID, Name: stored.ModelName},
+			Version: subscription.Named{ID: f.VersionID, Name: stored.VersionName},
+			Build:   subscription.StoredBuild{Build: subscription.Build{ID: b.ID, Runtime: b.Runtime, Quantization: b.Quantization, Size: b.Size}, SHA256: b.SHA256},
+		}, nil)}, nil
 	})
 	if errors.Is(err, model.ErrAlreadyStored) {
 		return model.Build{}, r.refusal(ctx, f, err)
@@ -133,8 +142,7 @@ func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, obj
 	if err != nil {
 		return model.Build{}, err
 	}
-	reportNotified(ctx, r.logger, stored.ID, capped, notifyErr)
-	return stored, nil
+	return stored.Build, nil
 }
 
 func (r models) UploadStatus(ctx context.Context, organizationID string, f model.FileRef) (model.UploadStatus, error) {
@@ -155,48 +163,79 @@ func (r models) UploadStatus(ctx context.Context, organizationID string, f model
 }
 
 func (r models) CancelUpload(ctx context.Context, f model.FileRef) error {
-	var canceled bool
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) (err error) {
-		canceled, err = cancel(ctx, tx, "UPDATE builds AS f SET canceled_at = now() WHERE f.id = $1 AND "+fileUnfinished+" RETURNING f.id::text", f.BuildID)
-		return err
+	var canceled []notified
+	err := r.notifying(ctx, func(tx pgx.Tx) (_ []notified, err error) {
+		canceled, err = cancel(ctx, tx, subscription.ReasonCanceled, "UPDATE builds AS f SET canceled_at = now() WHERE f.id = $1 AND "+fileUnfinished, f.BuildID)
+		return canceled, err
 	})
-	if err == nil && !canceled {
+	if err == nil && len(canceled) == 0 {
 		return r.refusal(ctx, f, model.ErrAlreadyStored)
 	}
 	return err
 }
 
 func (r models) CancelExpired(ctx context.Context, now time.Time) error {
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		_, err := cancel(ctx, tx, `UPDATE builds SET canceled_at = now()
-			WHERE id IN (SELECT f.id FROM builds f WHERE f.upload_expires_at <= $1 AND `+fileUnfinished+` FOR UPDATE SKIP LOCKED)
-			RETURNING id::text`, now)
-		return err
-	})
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT m.organization_id::text FROM builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id
+		WHERE f.upload_expires_at <= $1 AND `+fileUnfinished, now)
+	if err != nil {
+		return fmt.Errorf("find expired uploads: %w", err)
+	}
+	organizations, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("find expired uploads: %w", err)
+	}
+	var errs []error
+	for _, organizationID := range organizations {
+		errs = append(errs, r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
+			return cancel(ctx, tx, subscription.ReasonExpired, `UPDATE builds SET canceled_at = now()
+				WHERE id IN (SELECT f.id FROM builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id
+					WHERE m.organization_id = $2 AND f.upload_expires_at <= $1 AND `+fileUnfinished+` FOR UPDATE OF f SKIP LOCKED)`, now, organizationID)
+		}))
+	}
+	return errors.Join(errs...)
 }
 
-func cancel(ctx context.Context, tx pgx.Tx, update string, args ...any) (bool, error) {
-	rows, err := tx.Query(ctx, update, args...)
+type canceledUpload struct {
+	OrganizationID string
+	Event          subscription.Event
+}
+
+func cancel(ctx context.Context, tx pgx.Tx, reason, update string, args ...any) ([]notified, error) {
+	rows, err := tx.Query(ctx, `WITH c AS (`+update+` RETURNING id, version_id, runtime, quantization, sha256)
+		SELECT m.organization_id::text, m.id::text, m.name, v.id::text, v.name, c.id::text, c.runtime, c.quantization, coalesce(u.size, 0), c.sha256
+		FROM c JOIN versions v ON v.id = c.version_id JOIN models m ON m.id = v.model_id LEFT JOIN uploads u ON u.id = c.id`, args...)
 	if err != nil {
-		return false, fmt.Errorf("cancel uploads: %w", err)
+		return nil, fmt.Errorf("cancel uploads: %w", err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	canceled, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (canceledUpload, error) {
+		c := canceledUpload{Event: subscription.Event{Type: subscription.TypeUploadCanceled, Reason: reason}}
+		e, b := &c.Event, &c.Event.Build
+		return c, row.Scan(&c.OrganizationID, &e.Model.ID, &e.Model.Name, &e.Version.ID, &e.Version.Name, &b.ID, &b.Runtime, &b.Quantization, &b.Size, &b.SHA256)
+	})
 	if err != nil {
-		return false, fmt.Errorf("cancel uploads: %w", err)
+		return nil, fmt.Errorf("cancel uploads: %w", err)
 	}
-	if len(ids) == 0 {
-		return false, nil
+	if len(canceled) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(canceled))
+	for i, c := range canceled {
+		ids[i] = c.Event.Build.ID
 	}
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads WHERE id = ANY($1::uuid[]) FOR UPDATE", ids); err != nil {
-		return false, fmt.Errorf("lock uploads: %w", err)
+		return nil, fmt.Errorf("lock uploads: %w", err)
 	}
 	if err := enqueuePurges(ctx, tx, "file_id = ANY($1::uuid[])", ids); err != nil {
-		return false, err
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM uploads WHERE id = ANY($1::uuid[])", ids); err != nil {
-		return false, fmt.Errorf("release uploads: %w", err)
+		return nil, fmt.Errorf("release uploads: %w", err)
 	}
-	return true, nil
+	notices := make([]notified, len(canceled))
+	for i, c := range canceled {
+		notices[i] = tryNotify(ctx, tx, c.OrganizationID, c.Event, nil)
+	}
+	return notices, nil
 }
 
 func enqueuePurges(ctx context.Context, tx pgx.Tx, filter string, args ...any) error {

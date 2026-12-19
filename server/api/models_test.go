@@ -223,7 +223,7 @@ func TestVersionsAreListedNewestFirstWithoutTheirBuilds(t *testing.T) {
 
 	wantStatus(t, res, http.StatusOK)
 	listed := func(v model.Version) map[string]any {
-		return map[string]any{"id": v.ID, "name": v.Name, "created_at": v.CreatedAt.Format(time.RFC3339Nano), "protected": v.Protected}
+		return map[string]any{"id": v.ID, "name": v.Name, "created_at": v.CreatedAt.Format(time.RFC3339Nano), "protected": v.Protected, "used_storage": float64(0)}
 	}
 	if got, want := decode[web.Page[map[string]any]](t, res).Items, []map[string]any{listed(second), listed(first)}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("versions = %+v, want %+v", got, want)
@@ -239,7 +239,7 @@ func TestVersionWithoutBuildsIsReadWithAnEmptyBuildList(t *testing.T) {
 	res := call(t, http.MethodGet, versionURL(server, modelID, created.ID), org.key, nil)
 
 	wantStatus(t, res, http.StatusOK)
-	want := map[string]any{"id": created.ID, "name": "v1", "created_at": created.CreatedAt.Format(time.RFC3339Nano), "protected": false, "builds": []any{}}
+	want := map[string]any{"id": created.ID, "name": "v1", "created_at": created.CreatedAt.Format(time.RFC3339Nano), "protected": false, "used_storage": float64(0), "builds": []any{}}
 	if got := decode[map[string]any](t, res); !reflect.DeepEqual(got, want) {
 		t.Fatalf("version = %+v, want %+v", got, want)
 	}

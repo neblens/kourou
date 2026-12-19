@@ -1,8 +1,10 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 	"uuid"
@@ -25,34 +27,51 @@ const subscribersUnderCap = `SELECT coalesce(array_agg(s.id::text) FILTER (WHERE
 	) p
 	WHERE s.organization_id = $1`
 
-func tryNotifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build) (capped []string, err error) {
-	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
-		capped, err = notifyStored(ctx, tx, f, b)
+type notified struct {
+	event  subscription.Event
+	capped []string
+	err    error
+}
+
+func (r models) notifying(ctx context.Context, change func(pgx.Tx) ([]notified, error)) error {
+	var notices []notified
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) (err error) {
+		notices, err = change(tx)
 		return err
 	})
-	return capped, err
+	if err != nil {
+		return err
+	}
+	for _, n := range notices {
+		n.report(ctx, r.logger)
+	}
+	return nil
 }
 
-func reportNotified(ctx context.Context, logger log.Logger, buildID string, capped []string, err error) {
-	if err != nil {
-		telemetry.Error(ctx, logger, "build stored without notifying its subscribers", attribute.String("build", buildID), telemetry.ErrorAttr(err))
+func tryNotify(ctx context.Context, tx pgx.Tx, organizationID string, event subscription.Event, deletedTags map[string]string) notified {
+	n := notified{event: event}
+	n.err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) (err error) {
+		n.capped, err = notify(ctx, tx, organizationID, event, deletedTags)
+		return err
+	})
+	return n
+}
+
+func (n notified) report(ctx context.Context, logger log.Logger) {
+	event, subject := attribute.String("event", n.event.Type), attribute.String("subject", cmp.Or(n.event.Build.ID, n.event.Version.ID, n.event.Model.ID))
+	if n.err != nil {
+		telemetry.Error(ctx, logger, "changed without notifying its subscribers", event, subject, telemetry.ErrorAttr(n.err))
 	}
-	for _, id := range capped {
-		telemetry.Warn(ctx, logger, "notification skipped for a subscription at its cap of pending notifications", attribute.String("build", buildID), attribute.String("subscription", id), attribute.Int("pending", subscription.MaxPendingNotifications))
+	for _, id := range n.capped {
+		telemetry.Warn(ctx, logger, "notification skipped for a subscription at its cap of pending notifications", event, subject, attribute.String("subscription", id), attribute.Int("pending", subscription.MaxPendingNotifications))
 	}
 }
 
-func notifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build) ([]string, error) {
-	var organizationID string
-	var m, v subscription.Named
-	err := tx.QueryRow(ctx, `SELECT m.organization_id::text, m.id::text, m.name, v.id::text, v.name FROM `+fileOwner,
-		f.ModelID, f.VersionID, f.BuildID).Scan(&organizationID, &m.ID, &m.Name, &v.ID, &v.Name)
-	if err != nil {
-		return nil, fmt.Errorf("find stored build: %w", err)
-	}
+func notify(ctx context.Context, tx pgx.Tx, organizationID string, event subscription.Event, deletedTags map[string]string) ([]string, error) {
 	if err := lockSubscriptions(ctx, tx, organizationID); err != nil {
 		return nil, err
 	}
+	event.ID, event.CreatedAt = uuid.NewV7().String(), time.Now().UTC()
 	var subscribers, capped []string
 	if err := tx.QueryRow(ctx, subscribersUnderCap, organizationID, subscription.MaxPendingNotifications).Scan(&subscribers, &capped); err != nil {
 		return nil, fmt.Errorf("find subscribers: %w", err)
@@ -60,21 +79,12 @@ func notifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build
 	if len(subscribers) == 0 {
 		return capped, nil
 	}
-	storage, err := modelUsage(ctx, tx, f.ModelID)
-	if err != nil {
-		return nil, err
-	}
-	if storage.Tags, err = tagUsage(ctx, tx, organizationID, f.ModelID); err != nil {
-		return nil, err
-	}
-	stored := subscription.StoredBuild{Build: subscription.Build{ID: b.ID, Runtime: b.Runtime, Quantization: b.Quantization, Size: b.Size}, SHA256: b.SHA256}
-	event := subscription.BuildStored(m, v, stored, storage, time.Now().UTC())
 	encoded, err := json.Marshal(event)
 	if err != nil {
 		return nil, fmt.Errorf("encode event: %w", err)
 	}
 	for _, id := range subscribers {
-		payload, err := json.Marshal(subscription.Notification{SubscriptionID: id, Event: encoded})
+		payload, err := json.Marshal(subscription.Notification{SubscriptionID: id, Event: encoded, DeletedTags: deletedTags})
 		if err != nil {
 			return nil, fmt.Errorf("encode notification: %w", err)
 		}
@@ -85,15 +95,35 @@ func notifyStored(ctx context.Context, tx pgx.Tx, f model.FileRef, b model.Build
 	return capped, nil
 }
 
-func modelUsage(ctx context.Context, tx pgx.Tx, modelID string) (subscription.Storage, error) {
+func (r subscriptions) Storage(ctx context.Context, organizationID, modelID string, deletedTags map[string]string) (subscription.Storage, error) {
+	var s subscription.Storage
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) (err error) {
+		tags := deletedTags
+		if tags == nil {
+			err := tx.QueryRow(ctx, "SELECT "+modelTags+" FROM models m WHERE m.id = $1 AND m.organization_id = $2", modelID, organizationID).Scan(&tags)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("read model tags: %w", err)
+			}
+		}
+		if s, err = modelUsage(ctx, tx, organizationID, modelID); err != nil {
+			return err
+		}
+		s.Tags, err = tagUsage(ctx, tx, organizationID, tags)
+		return err
+	})
+	return s, err
+}
+
+func modelUsage(ctx context.Context, tx pgx.Tx, organizationID, modelID string) (subscription.Storage, error) {
 	rows, err := tx.Query(ctx, `SELECT n.id::text, n.name, n.used,
 			coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'runtime', f.runtime, 'quantization', f.quantization, 'size', f.size) ORDER BY f.created_at, f.id)
 				FROM builds f WHERE f.version_id = n.id AND `+fileStored+`), '[]'),
 			n.total
 		FROM (SELECT v.id, v.name, u.used, sum(u.used) OVER ()::bigint AS total
-			FROM versions v CROSS JOIN LATERAL (SELECT coalesce(sum(s.used), 0)::bigint AS used FROM build_usage s WHERE s.version_id = v.id) u
+			FROM versions v CROSS JOIN LATERAL (SELECT `+versionUsedStorage+` AS used) u
+			JOIN models m ON m.id = v.model_id AND m.organization_id = $3
 			WHERE v.model_id = $1 ORDER BY v.id DESC LIMIT $2) n
-		ORDER BY n.id DESC`, modelID, subscription.MaxEventVersions)
+		ORDER BY n.id DESC`, modelID, subscription.MaxEventVersions, organizationID)
 	if err != nil {
 		return subscription.Storage{}, fmt.Errorf("sum model storage: %w", err)
 	}
@@ -108,20 +138,18 @@ func modelUsage(ctx context.Context, tx pgx.Tx, modelID string) (subscription.St
 	return s, nil
 }
 
-func tagUsage(ctx context.Context, tx pgx.Tx, organizationID, modelID string) ([]subscription.TagUsage, error) {
+func tagUsage(ctx context.Context, tx pgx.Tx, organizationID string, tags map[string]string) ([]model.TagTotal, error) {
 	rows, err := tx.Query(ctx, `SELECT t.key, t.value, coalesce(sum(`+modelUsedStorage+`), 0)::bigint, coalesce(l.storage_limit, $3)
-		FROM model_tags t
+		FROM jsonb_each_text($2::jsonb) AS t(key, value)
 		LEFT JOIN tag_limits l ON l.organization_id = $1 AND l.key = t.key AND l.value = t.value
-		JOIN model_tags o ON o.key = t.key AND o.value = t.value
-		JOIN models m ON m.id = o.model_id AND m.organization_id = $1
-		WHERE t.model_id = $2
-		GROUP BY t.key, t.value, l.storage_limit ORDER BY t.key`, organizationID, modelID, organization.Unlimited)
+		LEFT JOIN (model_tags o JOIN models m ON m.id = o.model_id AND m.organization_id = $1) ON o.key = t.key AND o.value = t.value
+		GROUP BY t.key, t.value, l.storage_limit ORDER BY t.key`, organizationID, tags, organization.Unlimited)
 	if err != nil {
 		return nil, fmt.Errorf("sum tag storage: %w", err)
 	}
-	tags, err := pgx.CollectRows(rows, pgx.RowToStructByPos[subscription.TagUsage])
+	totals, err := pgx.CollectRows(rows, pgx.RowToStructByPos[model.TagTotal])
 	if err != nil {
 		return nil, fmt.Errorf("sum tag storage: %w", err)
 	}
-	return tags, nil
+	return totals, nil
 }

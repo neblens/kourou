@@ -112,7 +112,11 @@ func TestAReplayReturnsTheObjectAsItIsNow(t *testing.T) {
 				id := idOf(t, created)
 				setTag(t, server, org.key, id, "project", "beta")
 				setTag(t, server, org.key, id, "site", "lyon")
-				return call(t, http.MethodGet, modelURL(server, id), org.key, nil).body
+				now, err := json.Marshal(decode[model.ModelDetail](t, call(t, http.MethodGet, modelURL(server, id), org.key, nil)).Model)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return now
 			}
 		}},
 		{"version protected", func(t *testing.T, org tenant) (attempt, func(response) []byte) {

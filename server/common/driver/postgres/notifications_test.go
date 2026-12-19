@@ -66,7 +66,7 @@ func TestSubscriptionAtItsCapOfPendingNotificationsGetsNoNewOneWhileTheOthersSti
 	}
 }
 
-func TestBuildStoredInAModelOfManyVersionsNotifiesTheNewestVersionsAndTheFullUsedStorage(t *testing.T) {
+func TestStorageOfAModelOfManyVersionsListsTheNewestVersionsAndTheFullUsedStorage(t *testing.T) {
 	db, repo, orgID, modelID := modelSchema(t)
 	ctx := context.Background()
 	var oldest string
@@ -81,25 +81,20 @@ func TestBuildStoredInAModelOfManyVersionsNotifiesTheNewestVersionsAndTheFullUse
 		t.Fatal(err)
 	}
 	f, file := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
-	if _, err := db.Subscriptions().Create(ctx, orgID, "https://hook.example", "secret", 10); err != nil {
-		t.Fatal(err)
-	}
-
 	if _, err := repo.StoreBuild(ctx, f, file.Size, file.Object); err != nil {
 		t.Fatal(err)
 	}
 
-	j, ok := claim(t, db.Jobs(), subscription.KindNotifyUpload, time.Minute)
-	var notification subscription.Notification
-	var event subscription.Event
-	if !ok || json.Unmarshal(j.Payload, &notification) != nil || json.Unmarshal(notification.Event, &event) != nil {
-		t.Fatalf("notification = %s, want one event", j.Payload)
+	storage, err := db.Subscriptions().Storage(ctx, orgID, modelID, nil)
+
+	if err != nil {
+		t.Fatal(err)
 	}
-	versions := event.Storage.Versions
+	versions := storage.Versions
 	if len(versions) != subscription.MaxEventVersions || versions[0].ID != f.VersionID || slices.ContainsFunc(versions, func(v subscription.VersionUsage) bool { return v.ID == oldest }) {
 		t.Fatalf("event versions = %+v, want the %d newest, starting with %s and without %s", versions, subscription.MaxEventVersions, f.VersionID, oldest)
 	}
-	if got, want := event.Storage.ModelUsedStorage, file.Size+7; got != want {
+	if got, want := storage.ModelUsedStorage, file.Size+7; got != want {
 		t.Fatalf("model used storage = %d, want %d", got, want)
 	}
 }

@@ -38,6 +38,7 @@ type Repository interface {
 	List(ctx context.Context, organizationID string) ([]Subscription, error)
 	Delete(ctx context.Context, organizationID, id string) error
 	Get(ctx context.Context, organizationID, id string) (Subscription, error)
+	Storage(ctx context.Context, organizationID, modelID string, deletedTags map[string]string) (Storage, error)
 }
 
 func Create(ctx context.Context, repo Repository, organizationID, rawURL string, plainHTTP bool) (Subscription, error) {

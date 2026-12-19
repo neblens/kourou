@@ -21,6 +21,10 @@ func (r oneSubscription) Get(context.Context, string, string) (Subscription, err
 	return r.subscription, nil
 }
 
+func (r oneSubscription) Storage(context.Context, string, string, map[string]string) (Storage, error) {
+	return Storage{}, nil
+}
+
 func TestDeliveryFailingItsLastRetryDropsTheNotificationNamingItWithoutItsURL(t *testing.T) {
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

@@ -30,14 +30,11 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 		if err := json.Unmarshal(j.Payload, &n); err != nil {
 			return fmt.Errorf("decode notification: %w", err)
 		}
-		var event struct {
-			ID        string    `json:"id"`
-			CreatedAt time.Time `json:"created_at"`
-		}
+		var event Event
 		if err := json.Unmarshal(n.Event, &event); err != nil {
 			return fmt.Errorf("decode event: %w", err)
 		}
-		err := notify(ctx, repo, client, j.OrganizationID, n, event.ID, now())
+		err := notify(ctx, repo, client, j.OrganizationID, n, event, now())
 		if err == nil {
 			return nil
 		}
@@ -45,7 +42,7 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 	}
 }
 
-func notify(ctx context.Context, repo Repository, client *http.Client, organizationID string, n Notification, eventID string, at time.Time) error {
+func notify(ctx context.Context, repo Repository, client *http.Client, organizationID string, n Notification, event Event, at time.Time) error {
 	s, err := repo.Get(ctx, organizationID, n.SubscriptionID)
 	if errors.Is(err, ErrNotFound) {
 		return nil
@@ -53,7 +50,15 @@ func notify(ctx context.Context, repo Repository, client *http.Client, organizat
 	if err != nil {
 		return err
 	}
-	return post(ctx, client, s, eventID, n.Event, at)
+	if event.Storage, err = repo.Storage(ctx, organizationID, event.Model.ID, n.DeletedTags); err != nil {
+		return err
+	}
+	event.Storage.ComputedAt = at.UTC()
+	body, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("encode event: %w", err)
+	}
+	return post(ctx, client, s, event.ID, body, at)
 }
 
 // the n-th retry runs 24h / 2^(14-n) after the event, so the last one runs a day after it

@@ -31,18 +31,25 @@ var (
 )
 
 type Model struct {
-	ID        string            `json:"id"`
-	Name      string            `json:"name"`
-	CreatedAt time.Time         `json:"created_at"`
-	Tags      map[string]string `json:"tags"`
-	Builds    []DeclaredBuild   `json:"builds"`
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	CreatedAt   time.Time         `json:"created_at"`
+	Tags        map[string]string `json:"tags"`
+	Builds      []DeclaredBuild   `json:"builds"`
+	UsedStorage int64             `json:"used_storage"`
+}
+
+type ModelDetail struct {
+	Model
+	TagStorage []TagTotal `json:"tag_storage"`
 }
 
 type Version struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
-	Protected bool      `json:"protected"`
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	CreatedAt   time.Time `json:"created_at"`
+	Protected   bool      `json:"protected"`
+	UsedStorage int64     `json:"used_storage"`
 }
 
 type VersionDetail struct {
@@ -59,7 +66,7 @@ type File struct {
 type Repository interface {
 	CreateModel(ctx context.Context, organizationID, name, slug string, builds []DeclaredBuild, tags map[string]string, key Idempotency) (Model, error)
 	IdempotentCreation(ctx context.Context, organizationID, key string) (string, FileRef, error)
-	Model(ctx context.Context, organizationID, modelID string) (Model, error)
+	Model(ctx context.Context, organizationID, modelID string) (ModelDetail, error)
 	DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]DeclaredBuild, error)
 	UpdateDeclaredBuilds(ctx context.Context, organizationID, modelID string, change func([]DeclaredBuild) ([]DeclaredBuild, error)) (Model, error)
 	ListModels(ctx context.Context, organizationID string, tag Tag, after string, limit int) ([]Model, error)
@@ -124,13 +131,14 @@ func CreateModel(ctx context.Context, repo Repository, organizationID, name stri
 	}
 	m, err := repo.CreateModel(ctx, organizationID, name, slug, builds, tagged, id)
 	return replay(ctx, repo, organizationID, id, m, err, func(f FileRef) (Model, error) {
-		return repo.Model(ctx, organizationID, f.ModelID)
+		existing, err := repo.Model(ctx, organizationID, f.ModelID)
+		return existing.Model, err
 	})
 }
 
-func GetModel(ctx context.Context, repo Repository, organizationID, modelID string) (Model, error) {
+func GetModel(ctx context.Context, repo Repository, organizationID, modelID string) (ModelDetail, error) {
 	if !ValidID(modelID) {
-		return Model{}, ErrNotFound
+		return ModelDetail{}, ErrNotFound
 	}
 	return repo.Model(ctx, organizationID, modelID)
 }

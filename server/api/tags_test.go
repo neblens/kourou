@@ -30,12 +30,12 @@ func setTag(t *testing.T, server *httptest.Server, apiKey, modelID, key, value s
 }
 
 func tagStorageURL(server *httptest.Server, key, value string) string {
-	return server.URL + "/v1/tags/" + url.PathEscape(key) + "/" + url.PathEscape(value) + "/storage"
+	return server.URL + "/v1/tags/" + url.PathEscape(key) + "/" + url.PathEscape(value)
 }
 
 func keyStorage(t *testing.T, server *httptest.Server, apiKey, key string) model.KeyStorage {
 	t.Helper()
-	res := call(t, http.MethodGet, server.URL+"/v1/tags/"+url.PathEscape(key)+"/storage", apiKey, nil)
+	res := call(t, http.MethodGet, server.URL+"/v1/tags/"+url.PathEscape(key), apiKey, nil)
 	wantStatus(t, res, http.StatusOK)
 	return decode[model.KeyStorage](t, res)
 }

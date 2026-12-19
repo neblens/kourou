@@ -13,12 +13,12 @@ import (
 )
 
 func tagLimitURL(server *httptest.Server, key, value string) string {
-	return server.URL + "/v1/tags/" + url.PathEscape(key) + "/" + url.PathEscape(value) + "/storage-limit"
+	return server.URL + "/v1/tags/" + url.PathEscape(key) + "/" + url.PathEscape(value)
 }
 
 func setTagLimit(t *testing.T, server *httptest.Server, apiKey, key, value string, limit int64) {
 	t.Helper()
-	wantStatus(t, call(t, http.MethodPut, tagLimitURL(server, key, value), apiKey, map[string]int64{"storage_limit": limit}), http.StatusNoContent)
+	wantStatus(t, call(t, http.MethodPatch, tagLimitURL(server, key, value), apiKey, map[string]int64{"storage_limit": limit}), http.StatusNoContent)
 }
 
 func nextVersion(t *testing.T, server *httptest.Server, org tenant, tg target) target {
@@ -146,7 +146,7 @@ func TestInvalidTagLimitRequestsAreRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := call(t, http.MethodPut, tagLimitURL(server, tt.key, tt.value), org.key, tt.body)
+			res := call(t, http.MethodPatch, tagLimitURL(server, tt.key, tt.value), org.key, tt.body)
 
 			wantRefusal(t, res, http.StatusBadRequest, tt.reason)
 		})
