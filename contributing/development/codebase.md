@@ -73,15 +73,19 @@ Run `make test` for everything, or `go test ./<package>/...` for one package.
 
 ## Releasing
 
-A release is published by hand on GitHub, and publishing it runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [get the images](https://kourou.neblens.com/operate/guides/custom-deployment/get-the-images/)) and attaches the `kourou` and `kouadm` archives with a `SHA256SUMS` file. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`. Its `npm` job also stages the Node SDK, `@kourou/client`, and the browser SDK, `@kourou/browser`, on npm with the same version.
+The repository uses GitHub immutable releases: once a release is published, its tag and assets are locked, so nothing can be attached afterwards and the tag name can never be reused. A release therefore starts with pushing a tag, and the maintainer publishes it by hand only after everything is built.
+
+Pushing a tag `vX.Y.Z` runs the [release workflow](../../.github/workflows/release.yml), which builds the three images (see [get the images](https://kourou.neblens.com/operate/guides/custom-deployment/get-the-images/)) and creates a draft release holding the `kourou` and `kouadm` archives with a `SHA256SUMS` file, marked as a prerelease when the tag has `-rc.N`. It also tags the `core`, `client` and `cli` Go modules as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files require each other at the release tag without `replace`, since `go install` and `go get` read those tags and refuse a `replace`. Its `npm` job also stages the Node SDK, `@kourou/client`, and the browser SDK, `@kourou/browser`, on npm with the same version.
 
 The same release commit sets the version in `client/kourou-node/package.json` and `client/kourou-browser/package.json`, which stay `0.0.0` on `main`. The `npm` job stages that version from the `client/vX.Y.Z` tag through npm trusted publishing, with no stored token and with provenance attached. Re-running it skips a package whose version is already published, so it can finish a release where one package failed. Staging does not make it installable: a maintainer approves it with 2FA, using `npm stage approve <stage-id>` or the Staged Packages tab on npmjs.com, and the run summary gives the stage id.
 
-- Until the first stable `vX.Y.Z` release, npm `latest` follows the newest version.
-- After that, `latest` is the highest stable full release, like the images, and every other release is staged under `next`.
-- A stable release cut as a prerelease is staged under `next`. When it becomes a full release, the `latest` job moves npm `latest` to it if it was already approved, so re-run that job if you approved it later.
+- Until the first stable `vX.Y.Z` release is published, npm `latest` follows the newest version.
+- After that, `latest` is the highest stable full release, like the images, and every other version is staged under `next`.
+- Staging runs before publication, so a new stable version is staged under `next` too. Publishing it as a full release makes the `latest` job move the images' `latest` and npm `latest` to it, the latter only if it was already approved, so re-run that job if you approved it later.
 
-To cut one, publish a GitHub release from `main` with a tag `vX.Y.Z`. For a candidate, tag `vX.Y.Z-rc.N` and mark the release as a prerelease, so it moves `latest` only once you switch it to a full release.
+To cut one, push a tag `vX.Y.Z` at a commit on `main`, or `vX.Y.Z-rc.N` for a candidate. When the run is green, write the notes in the draft and publish it. Publishing a full release, or turning a prerelease into one, moves `latest` and deploys the docs site, so a candidate moves nothing until you do that.
+
+A failed run can be re-run before you publish. After publishing, a missing asset cannot be added, so the fix is a new patch tag.
 
 Once, after the first release, set each of the three GHCR packages to Public in its package settings, since a new package is private and operators could not pull it.
 

@@ -11,7 +11,7 @@ for service in api devices admin; do
 	if docker buildx imagetools inspect "$image:$highest" >/dev/null 2>&1; then
 		docker buildx imagetools create -t "$image:latest" "$image:$highest"
 	else
-		echo "$image:$highest is not pushed yet: its own run moves latest."
+		echo "$image:$highest is not pushed yet: re-run this job once its tag run is green."
 	fi
 done
 version=${highest#v}
