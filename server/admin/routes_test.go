@@ -219,6 +219,8 @@ func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 	unlimited := organization.Unlimited
 	uncapped := want(nil, unlimited, unlimited)
 	uncapped.MaxPendingNotifications = new(math.MaxInt64)
+	smallestReplay := want(nil, unlimited, unlimited)
+	smallestReplay.MaxReplayNotifications = new(1)
 	tests := []struct {
 		name  string
 		patch map[string]any
@@ -232,6 +234,8 @@ func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 		{"limits reset to unlimited", map[string]any{"storage_limit": -1, "download_limit": -1}, want(nil, unlimited, unlimited)},
 		{"pending notifications cap set with no maximum", map[string]any{"max_pending_notifications": math.MaxInt64}, uncapped},
 		{"pending notifications cap reset to the install default", map[string]any{"max_pending_notifications": nil}, want(nil, unlimited, unlimited)},
+		{"replay batch lowered to 1", map[string]any{"max_replay_notifications": 1}, smallestReplay},
+		{"replay batch reset to the default", map[string]any{"max_replay_notifications": nil}, want(nil, unlimited, unlimited)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -324,6 +328,7 @@ func TestInvalidOrganizationPatchesAreRefused(t *testing.T) {
 		{"download limit not a number", map[string]any{"download_limit": "10GB"}, "invalid request: download_limit must be a number of bytes, or -1 for unlimited"},
 		{"pending notifications cap under 100", map[string]any{"max_pending_notifications": 99}, "max_pending_notifications: invalid cap: must be at least 100 pending notifications"},
 		{"pending notifications cap not a whole number", map[string]any{"max_pending_notifications": 150.5}, "invalid request: max_pending_notifications must be a whole number of at least 100"},
+		{"replay batch under 1", map[string]any{"max_replay_notifications": 0}, "max_replay_notifications: invalid cap: must be at least 1 notification per replay"},
 		{"unknown field", map[string]any{"x": 1}, "invalid request: expected a JSON object with only the documented fields"},
 	}
 	for _, tt := range tests {

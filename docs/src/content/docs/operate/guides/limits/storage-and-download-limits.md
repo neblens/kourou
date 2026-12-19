@@ -15,6 +15,7 @@ Each limit refuses a request before any byte moves, so a client learns at once t
 | Monthly download limit | An organization | Unlimited                                                                                                      | `429`               |
 | Tag storage limit      | A tag           | Unlimited, set by the organization's service accounts                                                          | `413`               |
 | Pending notifications  | A subscription  | `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`, see [configuration](/operate/guides/custom-deployment/configuration/) | No new notification |
+| Replay batch           | A replay        | 1,000, set per organization with `kouadm limits set --replay-notifications`                                    | Fewer queued        |
 
 - A limit of `-1` means unlimited, in the API and in every answer.
 - The refusal names the limit it hit.

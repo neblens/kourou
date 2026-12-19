@@ -1,0 +1,82 @@
+---
+title: Replay notifications
+description: Send a subscription the notifications of the last 30 days again, after an outage or for a new endpoint, and drop the ones it already processed.
+sidebar:
+  order: 8
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+By the end, your endpoint has received again the notifications of your organization since the instant you chose, and processed each one once.
+
+## Before you start
+
+- A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
+- A subscription, see [Receive build notifications](/use/guides/receive-build-notifications/).
+
+Kourou keeps every notification of your organization for 30 days, whether it was delivered, given up after its last retry, or never queued because the subscription was at its cap of pending notifications.
+Deleting a subscription keeps them, and notifications from before Kourou kept them are not there.
+
+## Replay
+
+<Steps>
+
+1. Replay from the instant your endpoint stopped receiving.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou subscriptions replay <subscription_id> --since 24h
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   replayed, err := client.ReplayNotifications(ctx, subscriptionID, time.Now().Add(-24*time.Hour))
+   ```
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const replayed = await client.replayNotifications(subscriptionId, new Date(Date.now() - 24 * 60 * 60 * 1000));
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -X POST "$KOUROU_URL/v1/subscriptions/<subscription_id>/replay" \
+     -H "Authorization: Bearer $KOUROU_KEY" \
+     -d '{"since": "<since>"}'
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   `<subscription_id>` is the subscription's ID, and `<since>` an RFC 3339 instant within the last 30 days.
+   You see how many notifications Kourou queued, and `resume_from` when more remain.
+
+2. Replay again from `resume_from` while it is set.
+
+   One replay queues at most the smaller of the room left under your cap of pending notifications and your replay batch, 1,000 by default, so a long outage takes several replays.
+   Pass `resume_from` as the next `since`, and stop when the answer has none.
+
+3. Drop duplicates by event ID.
+
+   A replayed notification keeps its `id`, so `Kourou-Event-Id` is the one you already processed if you received it before.
+   Answer `2xx` without acting on an ID you have seen, as for a retry.
+
+</Steps>
+
+A replayed notification is signed again with the subscription's current secret, and carries the storage computed at its delivery, so its figures are fresh while its `id`, `type` and `created_at` are the original ones.
+It follows the usual [delivery rules](/use/reference/api/subscriptions/events/#delivery-rules), and its retries count from when the replay queued it.
+A `since` older than 30 days is refused with a `400`.
+
+## Next steps
+
+- [Replay notifications](/use/reference/api/subscriptions/replay-notifications/): the request, the response and the errors.
+- [Receive build notifications](/use/guides/receive-build-notifications/): verify each delivery and drop duplicates.
+- [Notification events](/use/reference/api/subscriptions/events/): every event body and delivery rule.

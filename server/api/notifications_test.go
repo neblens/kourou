@@ -117,7 +117,7 @@ func deliverAttempt(t *testing.T, org tenant, subscriptionID string, attempt int
 		t.Fatal(err)
 	}
 	notify := jobHandlers(testConfig, client, func() time.Time { return eventAt })[subscription.KindNotifyUpload]
-	return notify(context.Background(), job.Job{OrganizationID: org.id, Kind: subscription.KindNotifyUpload, Payload: payload, Attempts: attempt})
+	return notify(context.Background(), job.Job{OrganizationID: org.id, Kind: subscription.KindNotifyUpload, Payload: payload, Attempts: attempt, QueuedAt: eventAt})
 }
 
 func retriedAfter(t *testing.T, err error) time.Duration {

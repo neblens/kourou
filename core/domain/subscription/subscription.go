@@ -15,6 +15,8 @@ const (
 	maxSubscriptions = 10
 	maxURLLength     = 2048
 	secretBytes      = 32
+
+	replayClockLeeway = time.Hour
 )
 
 var (
@@ -22,6 +24,7 @@ var (
 	ErrInvalidSubscription  = errors.New("invalid subscription")
 	ErrTooManySubscriptions = fmt.Errorf("%w: an organization has at most %d subscriptions", ErrInvalidSubscription, maxSubscriptions)
 	ErrInvalidRetries       = fmt.Errorf("invalid retries: must be %d to %d", MinRetries, MaxRetries)
+	ErrInvalidReplay        = fmt.Errorf("invalid replay: since must be within the last %d days", KeptFor/(24*time.Hour))
 
 	errInvalidURL      = fmt.Errorf("%w: url must be an absolute http or https URL without credentials, of at most %d characters", ErrInvalidSubscription, maxURLLength)
 	errPlainHTTPClosed = fmt.Errorf("%w: url must be https, since this install opens no range to plain http", ErrInvalidSubscription)
@@ -46,6 +49,8 @@ type Repository interface {
 	Storage(ctx context.Context, organizationID, modelID string, deletedTags map[string]string) (Storage, error)
 	Settings(ctx context.Context, organizationID string) (Settings, error)
 	SetRetries(ctx context.Context, organizationID string, retries int) error
+	Replay(ctx context.Context, organizationID, id string, since time.Time) (Replayed, error)
+	Purge(ctx context.Context, before time.Time) error
 }
 
 func ReadSettings(ctx context.Context, repo Repository, organizationID string) (Settings, error) {
@@ -80,6 +85,16 @@ func Delete(ctx context.Context, repo Repository, organizationID, id string) err
 		return ErrNotFound
 	}
 	return repo.Delete(ctx, organizationID, id)
+}
+
+func Replay(ctx context.Context, repo Repository, organizationID, id string, since, now time.Time) (Replayed, error) {
+	if !validID(id) {
+		return Replayed{}, ErrNotFound
+	}
+	if since.Before(now.Add(-KeptFor - replayClockLeeway)) {
+		return Replayed{}, ErrInvalidReplay
+	}
+	return repo.Replay(ctx, organizationID, id, since)
 }
 
 func validURL(raw string, plainHTTP bool) error {

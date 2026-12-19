@@ -162,6 +162,21 @@ func TestSDKCreatesListsAndDeletesASubscription(t *testing.T) {
 	}
 }
 
+func TestSDKReplaysNotificationsAndAnswersWhatTheServerAnswered(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	s := subscribe(t, server, org.key, "https://hooks.example/kourou")
+	t.Cleanup(func() { unsubscribe(t, server, org.key, s.ID) })
+	newTarget(t, server, org).upload(t, server, org.key, newArchive())
+	fillQueue(t, org, s.ID, 99)
+
+	got, err := newSDK(t, server.URL, org.key).ReplayNotifications(t.Context(), s.ID, time.Now().Add(-time.Hour))
+
+	if err != nil || got.Queued != 0 || got.ResumeFrom.IsZero() {
+		t.Fatalf("replay = %+v (%v), want nothing queued at the cap and a resume point", got, err)
+	}
+}
+
 func TestSDKSetsAndReadsTheNotificationRetries(t *testing.T) {
 	c := newSDK(t, newServer(t).URL, newTenant(t).key)
 

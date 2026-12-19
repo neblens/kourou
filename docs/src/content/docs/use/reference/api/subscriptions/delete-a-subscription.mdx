@@ -8,6 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Deletes a [subscription](/use/reference/api/subscriptions/create-a-subscription/), so its URL gets no further event, and drops its deliveries still pending or waiting for a retry at once, so nothing more is sent to its URL.
+The notifications your organization kept stay for 30 days, and [replay](/use/reference/api/subscriptions/replay-notifications/) them to another subscription.
 
 ```http
 DELETE /v1/subscriptions/<subscription_id>

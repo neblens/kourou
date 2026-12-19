@@ -96,7 +96,9 @@ A failed delivery is retried on a fixed schedule: the first retry comes about 10
 
 A subscription also has a cap on its pending notifications, so a receiver that is down cannot fill the queue. It is 100 by default, an operator can change that default for the whole install or set it per organization with no maximum, and it cannot go below 100. A notification that would exceed it is skipped, and lowering the cap never deletes the notifications already pending. Deleting a subscription deletes its pending notifications.
 
-See [the events](https://kourou.neblens.com/use/reference/api/subscriptions/events/) and [create a subscription](https://kourou.neblens.com/use/reference/api/subscriptions/create-a-subscription/).
+Kourou also keeps every notification of an organization for 30 days, delivered or not, including those skipped by the cap, so a receiver that was down or is new can catch up. A replay queues a subscription's organization's kept notifications since an instant, oldest first, and a replayed notification keeps its id so a receiver drops one it already processed, as for a retry. A replay is bounded by the room under the cap and by a per-organization batch, an operator setting of 1,000 by default, and answers where to resume. Deleting a subscription keeps the notifications.
+
+See [the events](https://kourou.neblens.com/use/reference/api/subscriptions/events/), [create a subscription](https://kourou.neblens.com/use/reference/api/subscriptions/create-a-subscription/) and [replay notifications](https://kourou.neblens.com/use/guides/replay-notifications/).
 
 ## Names
 

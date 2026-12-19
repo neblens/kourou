@@ -104,7 +104,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		Models:                db.Models(providers.Logs, maxPendingNotifications),
 		Storage:               store,
 		Jobs:                  db.Jobs(),
-		Subscriptions:         db.Subscriptions(),
+		Subscriptions:         db.Subscriptions(maxPendingNotifications),
 		Logs:                  providers.Logs,
 		Traces:                providers.Traces,
 	})

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/kourou"
@@ -109,6 +110,14 @@ func writeSubscriptions(w io.Writer, list ...subscription.Subscription) error {
 func writeNotificationSettings(w io.Writer, s subscription.Settings) error {
 	last := fmt.Sprintf("%dh", int(subscription.RetryAfterEvent(s.Retries).Hours()))
 	return cmdline.WriteTable(w, []string{"RETRIES\tLAST RETRY AFTER THE EVENT", strconv.Itoa(s.Retries) + "\t" + last})
+}
+
+func writeReplayed(w io.Writer, r subscription.Replayed) error {
+	resume := "-"
+	if !r.ResumeFrom.IsZero() {
+		resume = r.ResumeFrom.UTC().Format(time.RFC3339Nano)
+	}
+	return cmdline.WriteTable(w, []string{"QUEUED\tRESUME FROM", strconv.Itoa(r.Queued) + "\t" + resume})
 }
 
 func writeNewSubscription(w io.Writer, s subscription.Subscription) error {

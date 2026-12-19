@@ -10,7 +10,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 Sets one or more of an organization's [limits](/operate/guides/limits/storage-and-download-limits/) together, leaving the others as they are.
 
 ```sh
-kouadm limits set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>] [--pending-notifications <count|default>] [--rate-read <rate|off>] [--rate-write <rate|off>] [--rate-transfer <rate|off>] [--rate-link <rate|off>] [--rate-chunk <rate|off>]
+kouadm limits set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>] [--pending-notifications <count|default>] [--replay-notifications <count|default>] [--rate-read <rate|off>] [--rate-write <rate|off>] [--rate-transfer <rate|off>] [--rate-link <rate|off>] [--rate-chunk <rate|off>]
 ```
 
 ## Arguments
@@ -22,6 +22,7 @@ kouadm limits set <org_id> [--file-size <size|default>] [--storage <size|unlimit
 | `--storage`       | one of the flags | The storage limit, or `unlimited`.                           |
 | `--download`      | one of the flags | The monthly download limit, or `unlimited`.                  |
 | `--pending-notifications` | one of the flags | How many notifications each of the organization's subscriptions may have pending, a whole number of at least 100 with no maximum, or `default` for the install's cap, `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`. |
+| `--replay-notifications` | one of the flags | How many notifications one replay queues at most, under the room its pending cap leaves, a whole number of at least 1 with no maximum, or `default` for 1,000. |
 | `--rate-read`     | one of the flags | The organization's budget for reads.                         |
 | `--rate-write`    | one of the flags | The organization's budget for writes.                        |
 | `--rate-transfer` | one of the flags | The organization's budget for starting uploads.              |
@@ -41,8 +42,8 @@ kouadm limits set 01a265dd-36b0-79af-bd8d-f7a44fbad72f --storage 50GB --download
 ```
 
 ```txt
-ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  PENDING NOTIFICATIONS  RATE LIMITS
-01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  3.7 GiB        46.6 GiB       1.8 TiB         default                -
+ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  PENDING NOTIFICATIONS  REPLAY NOTIFICATIONS  RATE LIMITS
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  3.7 GiB        46.6 GiB       1.8 TiB         default                default               -
 ```
 
 </TabItem>
@@ -62,6 +63,8 @@ org, err := client.SetLimits(ctx, orgID, organization.Patch{
 - `SetsMaxFileSize` with a `nil` `MaxFileSize` returns to the install's cap.
 - `MaxPendingNotifications` takes an `*int` of at least 100, and is left as it is unless `SetsMaxPendingNotifications` is set.
 - `SetsMaxPendingNotifications` with a `nil` `MaxPendingNotifications` returns to the install's cap.
+- `MaxReplayNotifications` takes an `*int` of at least 1, and is left as it is unless `SetsMaxReplayNotifications` is set.
+- `SetsMaxReplayNotifications` with a `nil` `MaxReplayNotifications` returns to the default of 1,000.
 - `RateLimits` maps a family (`read`, `write`, `transfer`, `link` or `chunk`) to an `*organization.Rate`, `nil` removes that budget, and a family left out stays as it is.
 
 </TabItem>
@@ -80,10 +83,11 @@ A subscription at its pending notifications cap gets no new notification until i
 | Message                                                                                                                                | When                                                  |
 | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `organization not found`                                                                                                               | No organization has this ID.                          |
-| `set at least one of --file-size, --storage, --download, --pending-notifications, --rate-read, --rate-write, --rate-transfer, --rate-link or --rate-chunk` | No flag is given.                                     |
+| `set at least one of --file-size, --storage, --download, --pending-notifications, --replay-notifications, --rate-read, --rate-write, --rate-transfer, --rate-link or --rate-chunk` | No flag is given.                                     |
 | `invalid argument "<value>" for "--storage" flag: invalid size ...`                                                                    | A value is not a size, nor the word the flag accepts. |
 | `invalid argument "<value>" for "--rate-read" flag: invalid rate ...`                                                                  | A value is not a rate, nor `off`.                     |
 | `invalid argument "<value>" for "--pending-notifications" flag: must be a whole number, or default`                                    | The value is not a whole number, nor `default`.       |
 | `max_pending_notifications: invalid cap: must be at least 100 pending notifications`                                                   | The value is under 100.                               |
+| `max_replay_notifications: invalid cap: must be at least 1 notification per replay`                                                    | The value is under 1.                                 |
 
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

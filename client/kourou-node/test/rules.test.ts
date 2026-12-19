@@ -715,6 +715,22 @@ test("the notification retry count is read and set on the notifications route", 
 	);
 });
 
+test("notifications are replayed to a subscription since an instant", async (t) => {
+	const replayed = { queued: 1000, resume_from: "2026-12-18T10:00:00.000Z" };
+	const api = await serve(t, (_req, res) => json(res, 200, replayed));
+	assert.deepEqual(
+		await api.client.replayNotifications(
+			"s1",
+			new Date("2026-12-01T00:00:00Z"),
+		),
+		replayed,
+	);
+	assert.deepEqual(
+		api.requests.map((r) => `${r.method} ${r.url} ${r.body}`),
+		['POST /v1/subscriptions/s1/replay {"since":"2026-12-01T00:00:00.000Z"}'],
+	);
+});
+
 test("a list page that does not move forward errors", async (t) => {
 	const pages = [
 		{ name: "next without items", page: { items: [], next: "m1" } },

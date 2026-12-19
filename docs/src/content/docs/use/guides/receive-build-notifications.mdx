@@ -188,6 +188,12 @@ The storage in an event is read at each delivery attempt, so a retry carries fre
 It is still a snapshot as of `storage.computed_at`: read it again with [get a model](/use/reference/api/models/get-a-model/) or [get a tag](/use/reference/api/storage/get-a-tag/) when you need the current value.
 The full event bodies are in [notification events](/use/reference/api/subscriptions/events/).
 
+## Catch up after an outage
+
+Kourou keeps every notification of your organization for 30 days, delivered or not.
+[Replay notifications](/use/guides/replay-notifications/) to queue them again to a subscription from an instant of those 30 days.
+A replayed notification keeps its `id`, so drop a duplicate by `Kourou-Event-Id`, and it carries the storage computed at its delivery.
+
 ## Manage subscriptions
 
 [List your subscriptions](/use/reference/api/subscriptions/list-subscriptions/) to find one, and [delete a subscription](/use/reference/api/subscriptions/delete-a-subscription/) to stop its deliveries.
@@ -205,4 +211,4 @@ The full event bodies are in [notification events](/use/reference/api/subscripti
 - [Send a build to a device](/use/guides/send-a-build-to-a-device/): mint links for the build an event names.
 - [Notification events](/use/reference/api/subscriptions/events/): every event body and every delivery rule.
 - [Choose how long notifications are retried](/use/guides/choose-how-long-notifications-are-retried/): retry a failed delivery from 11 to 16 times.
-- [Track storage with tags](/use/guides/track-storage-with-tags/): group models by project or customer.
+- [Replay notifications](/use/guides/replay-notifications/): catch up on the last 30 days.

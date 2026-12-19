@@ -123,7 +123,7 @@ func setup(ctx context.Context) (func() error, error) {
 		Models:                apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
 		Storage:               bucket,
 		Jobs:                  apiDB.Jobs(),
-		Subscriptions:         apiDB.Subscriptions(),
+		Subscriptions:         apiDB.Subscriptions(organization.MinPendingNotifications),
 		Logs:                  lognoop.NewLoggerProvider(),
 		Traces:                tracenoop.NewTracerProvider(),
 	})

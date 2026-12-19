@@ -386,6 +386,26 @@ func TestCLISubscriptionsCreateListAndDelete(t *testing.T) {
 	}
 }
 
+func TestCLISubscriptionsReplayTakesADurationOrAnInstantAndPrintsWhereToResume(t *testing.T) {
+	org := newTenant(t)
+	u := newCLIUserOf(t, org)
+	s := stdoutAs[subscription.Subscription](t, u.succeed(t, "--json", "subscriptions", "create", "https://hooks.example/kourou"))
+	t.Cleanup(func() { seedRows(t, "DELETE FROM api.subscriptions WHERE id = $1::uuid", s.ID) })
+	seedRows(t, `INSERT INTO api.notifications (id, organization_id, created_at, event)
+		SELECT k.id, $1::uuid, k.at, jsonb_build_object('id', k.id, 'created_at', k.at)
+		FROM (SELECT uuidv7() AS id, now() - interval '1 hour' + i * interval '1 millisecond' AS at FROM generate_series(1, 3) i) k`, org.id)
+	if _, err := testOwner.Organizations().Update(context.Background(), org.id, organization.Patch{SetsMaxReplayNotifications: true, MaxReplayNotifications: new(2)}); err != nil {
+		t.Fatal(err)
+	}
+
+	first := tableRows(u.succeed(t, "subscriptions", "replay", s.ID, "--since", "24h").stdout)
+	second := stdoutAs[subscription.Replayed](t, u.succeed(t, "--json", "subscriptions", "replay", s.ID, "--since", first[1][1]))
+
+	if first[1][0] != "2" || second != (subscription.Replayed{Queued: 1}) {
+		t.Fatalf("replays = %q then %+v, want 2 queued with a resume point, then the last one from it", first, second)
+	}
+}
+
 func TestCLINotificationsShowTheRetriesAndWhenTheLastRunsAfterTheEvent(t *testing.T) {
 	u := newCLIUser(t)
 

@@ -1,0 +1,98 @@
+---
+title: Replay notifications
+description: Queue again to a subscription the notifications of your organization since an instant of the last 30 days, oldest first.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Queues to a [subscription](/use/reference/api/subscriptions/create-a-subscription/) the notifications your organization kept since an instant of the last 30 days, oldest first, so a receiver that was down or is new catches up.
+Any service account of your organization can replay to its subscriptions.
+
+```http
+POST /v1/subscriptions/<subscription_id>/replay
+```
+
+`<subscription_id>` is the ID that [create a subscription](/use/reference/api/subscriptions/create-a-subscription/) returned.
+
+## Request
+
+| Field   | Type   | Required | Description                                                                 |
+| ------- | ------ | -------- | --------------------------------------------------------------------------- |
+| `since` | string | yes      | The instant to replay from, in RFC 3339, at most 30 days ago. |
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou subscriptions replay <subscription_id> --since 24h
+```
+
+`--since` is required and takes an RFC 3339 instant, or a duration such as `24h` meaning that long ago.
+It prints a table with the columns `QUEUED` and `RESUME FROM`, `-` when nothing is left to replay, and `--json` prints the answer.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+replayed, err := client.ReplayNotifications(ctx, subscriptionID, time.Now().Add(-24*time.Hour))
+```
+
+</TabItem>
+<TabItem label="Node">
+
+```ts
+const replayed = await client.replayNotifications(subscriptionId, new Date(Date.now() - 24 * 60 * 60 * 1000));
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X POST "$KOUROU_URL/v1/subscriptions/<subscription_id>/replay" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{"since": "<since>"}'
+```
+
+`<since>` is an RFC 3339 instant, such as `2026-12-18T10:00:00Z`.
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with how many notifications Kourou queued:
+
+```json
+{
+  "queued": 1000,
+  "resume_from": "<RFC 3339 instant>"
+}
+```
+
+| Field         | Type    | Description                                                                                       |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `queued`      | integer | How many notifications this replay queued.                                                        |
+| `resume_from` | string  | The instant to replay from next, in RFC 3339, to deliver the rest. Omitted when everything was queued. |
+
+## What a replay does
+
+- It queues at most the smaller of the room left under the organization's cap of pending notifications and its replay batch, 1,000 unless your operator changed it.
+- When more notifications match, `resume_from` is set: replay again with it as `since` to deliver the next ones.
+- A replayed notification keeps its `id`, `type`, `created_at` and what it names, so drop a duplicate by its `Kourou-Event-Id`.
+- It is signed again with the subscription's current secret, and carries the storage computed at its delivery, see [notification events](/use/reference/api/subscriptions/events/#storage).
+- It follows the same delivery, retry and cap rules as any notification, and its retries count from when the replay queued it.
+- A subscription created after the notifications can replay them too.
+- A `since` in the future queues nothing.
+
+## Errors
+
+| Status | When                                                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `since` is missing, or older than 30 days: `invalid replay: since must be within the last 30 days`. A clock up to an hour behind Kourou's is tolerated, and the replay then starts at the 30-day edge. |
+| `404`  | No subscription of your organization has this ID, or it is already deleted.                                                  |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

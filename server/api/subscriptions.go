@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/core/domain/subscription"
@@ -53,6 +54,23 @@ func (m routes) setNotificationSettings(w http.ResponseWriter, r *http.Request, 
 		return err
 	}
 	web.WriteJSON(w, r, http.StatusOK, settings)
+	return nil
+}
+
+type replayRequest struct {
+	Since time.Time `json:"since"`
+}
+
+func (m routes) replaySubscription(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+	var req replayRequest
+	if err := web.DecodeJSON(w, r, &req); err != nil {
+		return err
+	}
+	replayed, err := subscription.Replay(r.Context(), m.Subscriptions, s.OrganizationID, r.PathValue("subscription_id"), req.Since, time.Now())
+	if err != nil {
+		return err
+	}
+	web.WriteJSON(w, r, http.StatusOK, replayed)
 	return nil
 }
 

@@ -29,7 +29,7 @@ func showLimits(ctx context.Context, s session, args []string) error {
 
 func setLimits(ctx context.Context, s session, args []string) error {
 	if reflect.DeepEqual(s.limits, organization.Patch{}) {
-		flags := []string{"--file-size", "--storage", "--download", "--pending-notifications"}
+		flags := []string{"--file-size", "--storage", "--download", "--pending-notifications", "--replay-notifications"}
 		for _, family := range organization.RateFamilies {
 			flags = append(flags, "--rate-"+family)
 		}

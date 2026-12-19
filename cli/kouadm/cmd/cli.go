@@ -56,11 +56,12 @@ func execute(ctx context.Context, s *session, args []string) error {
 var maxGrace = fmt.Sprintf("%dh", serviceaccount.MaxGrace/3600)
 
 func newRoot(s *session) *cobra.Command {
-	setLimits := leaf(s, "set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>] [--pending-notifications <count|default>] [--rate-<family> <rate|off>]", "Set one or more of an organization's limits together, as bytes or a size such as 10GB, and request rates such as 100/m", setLimits, cmdline.ExactArgs("org_id"))
+	setLimits := leaf(s, "set <org_id> [--file-size <size|default>] [--storage <size|unlimited>] [--download <size|unlimited>] [--pending-notifications <count|default>] [--replay-notifications <count|default>] [--rate-<family> <rate|off>]", "Set one or more of an organization's limits together, as bytes or a size such as 10GB, and request rates such as 100/m", setLimits, cmdline.ExactArgs("org_id"))
 	setLimits.Flags().Func("file-size", "The build file size cap, or default for the install default", parseOrDefault(&s.limits.SetsMaxFileSize, &s.limits.MaxFileSize, cmdline.ParseSize))
 	setLimits.Flags().Func("storage", "The storage limit, or unlimited", parseLimit(&s.limits.StorageLimit))
 	setLimits.Flags().Func("download", "The monthly download limit, or unlimited", parseLimit(&s.limits.DownloadLimit))
 	setLimits.Flags().Func("pending-notifications", fmt.Sprintf("How many notifications each subscription may have pending, at least %d, or default for the install default", organization.MinPendingNotifications), parseOrDefault(&s.limits.SetsMaxPendingNotifications, &s.limits.MaxPendingNotifications, parseCount))
+	setLimits.Flags().Func("replay-notifications", fmt.Sprintf("How many notifications one replay queues at most, under the room the pending cap leaves, at least 1, or default for %d", organization.DefaultReplayNotifications), parseOrDefault(&s.limits.SetsMaxReplayNotifications, &s.limits.MaxReplayNotifications, parseCount))
 	for _, family := range organization.RateFamilies {
 		setLimits.Flags().Func("rate-"+family, "The "+family+" request rate all the organization's service accounts share, as <count>/[<n>]<s|m|h>, or off", parseRateLimit(&s.limits, family))
 	}

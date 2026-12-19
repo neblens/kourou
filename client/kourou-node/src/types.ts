@@ -98,3 +98,5 @@ export type Subscription = {
 };
 
 export type NotificationSettings = { retries: number };
+
+export type Replayed = { queued: number; resume_from?: string };

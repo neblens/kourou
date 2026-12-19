@@ -33,17 +33,17 @@ func (s session) showKey(r serviceaccount.Registered, notes ...string) error {
 }
 
 func writeOrganizations(w io.Writer, list ...organization.Organization) error {
-	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED\tNOTIFICATION RETRIES\tPENDING NOTIFICATIONS"}
+	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED\tNOTIFICATION RETRIES\tPENDING NOTIFICATIONS\tREPLAY NOTIFICATIONS"}
 	for _, o := range list {
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatOrDefault(o.MaxFileSize, cmdline.FormatSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage), strconv.Itoa(o.NotificationRetries), formatOrDefault(o.MaxPendingNotifications, strconv.Itoa)}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatOrDefault(o.MaxFileSize, cmdline.FormatSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage), strconv.Itoa(o.NotificationRetries), formatOrDefault(o.MaxPendingNotifications, strconv.Itoa), formatOrDefault(o.MaxReplayNotifications, strconv.Itoa)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }
 
 func writeLimits(w io.Writer, list ...organization.Organization) error {
-	rows := []string{"ID\tNAME\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tPENDING NOTIFICATIONS\tRATE LIMITS"}
+	rows := []string{"ID\tNAME\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tPENDING NOTIFICATIONS\tREPLAY NOTIFICATIONS\tRATE LIMITS"}
 	for _, o := range list {
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, formatOrDefault(o.MaxFileSize, cmdline.FormatSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), formatOrDefault(o.MaxPendingNotifications, strconv.Itoa), formatRates(o.RateLimits)}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, formatOrDefault(o.MaxFileSize, cmdline.FormatSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), formatOrDefault(o.MaxPendingNotifications, strconv.Itoa), formatOrDefault(o.MaxReplayNotifications, strconv.Itoa), formatRates(o.RateLimits)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

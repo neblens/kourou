@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -11,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/log/noop"
 
-	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/subscription"
@@ -28,7 +28,7 @@ func pendingNotifications(t *testing.T, db *DB, subscriptionID string) int {
 
 func newSubscription(t *testing.T, db *DB, orgID string) subscription.Subscription {
 	t.Helper()
-	s, err := db.Subscriptions().Create(context.Background(), orgID, "https://"+uuid.NewV7().String()+".example", "secret", 10)
+	s, err := subscriptionsOf(db).Create(context.Background(), orgID, "https://"+uuid.NewV7().String()+".example", "secret", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,15 +42,10 @@ func queueNotifications(t *testing.T, db *DB, orgID, subscriptionID string, n in
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := make([]string, n)
-	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		for i := range ids {
-			ids[i] = uuid.NewV7().String()
-			if err := enqueue(ctx, tx, job.Job{ID: ids[i], OrganizationID: orgID, Kind: subscription.KindNotifyUpload, Payload: payload}); err != nil {
-				return err
-			}
-		}
-		return nil
+	var ids []string
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) (err error) {
+		ids, err = enqueue(ctx, tx, orgID, subscription.KindNotifyUpload, slices.Repeat([][]byte{payload}, n)...)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +131,7 @@ func TestDeletingASubscriptionDropsItsQueuedNotificationsAndTheirWorkersFinishWi
 	s := newSubscription(t, db, orgID)
 	queued := queueNotifications(t, db, orgID, s.ID, 3)
 
-	if err := db.Subscriptions().Delete(ctx, orgID, s.ID); err != nil {
+	if err := subscriptionsOf(db).Delete(ctx, orgID, s.ID); err != nil {
 		t.Fatal(err)
 	}
 	finished := db.Jobs().Done(ctx, queued[0])
@@ -165,7 +160,7 @@ func TestStorageOfAModelOfManyVersionsListsTheNewestVersionsAndTheFullUsedStorag
 		t.Fatal(err)
 	}
 
-	storage, err := db.Subscriptions().Storage(ctx, orgID, modelID, nil)
+	storage, err := subscriptionsOf(db).Storage(ctx, orgID, modelID, nil)
 
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +188,7 @@ func TestDeletingASubscriptionWhileAWorkerFinishesOneOfItsNotificationsSucceedsF
 		t.Fatal(err)
 	}
 	deleted := make(chan error, 1)
-	go func() { deleted <- db.Subscriptions().Delete(ctx, orgID, s.ID) }()
+	go func() { deleted <- subscriptionsOf(db).Delete(ctx, orgID, s.ID) }()
 	waitForALockWait(t, db)
 
 	_, finished := worker.Exec(ctx, "DELETE FROM jobs WHERE id = $1", queued[0])
@@ -203,6 +198,185 @@ func TestDeletingASubscriptionWhileAWorkerFinishesOneOfItsNotificationsSucceedsF
 
 	if err := <-deleted; finished != nil || err != nil {
 		t.Fatalf("finishing the notification = %v, deleting its subscription = %v, want both to succeed", finished, err)
+	}
+}
+
+func subscriptionsOf(db *DB) subscription.Repository {
+	return db.Subscriptions(organization.MinPendingNotifications)
+}
+
+type kept struct {
+	ID        string
+	CreatedAt time.Time
+}
+
+func keptNotifications(t *testing.T, db *DB, orgID string) []kept {
+	t.Helper()
+	rows, err := db.pool.Query(context.Background(), "SELECT id::text, created_at FROM notifications WHERE organization_id = $1 ORDER BY created_at, id", orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[kept])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+func keepNotifications(t *testing.T, db *DB, orgID string, n int) []kept {
+	t.Helper()
+	_, err := db.pool.Exec(context.Background(), `INSERT INTO notifications (id, organization_id, created_at, event)
+		SELECT k.id, $1, k.at, jsonb_build_object('id', k.id, 'created_at', k.at)
+		FROM (SELECT uuidv7() AS id, now() - interval '1 hour' + i * interval '1 millisecond' AS at FROM generate_series(1, $2::int) i) k`, orgID, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keptNotifications(t, db, orgID)
+}
+
+func replayedEvents(t *testing.T, db *DB, subscriptionID string) []string {
+	t.Helper()
+	rows, err := db.pool.Query(context.Background(), "SELECT payload->'event'->>'id' FROM jobs WHERE subscription_id = $1 AND payload->'event'->>'id' IS NOT NULL ORDER BY run_after, id", subscriptionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func setReplayBatch(t *testing.T, db *DB, orgID string, batch int) {
+	t.Helper()
+	if _, err := db.Organizations().Update(context.Background(), orgID, organization.Patch{SetsMaxReplayNotifications: true, MaxReplayNotifications: &batch}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAChangeIsKeptOnceForItsOrganizationWhateverItsSubscriptions(t *testing.T) {
+	tests := []struct {
+		name      string
+		subscribe func(t *testing.T, db *DB, orgID string)
+	}{
+		{"no subscription", func(*testing.T, *DB, string) {}},
+		{"two subscriptions", func(t *testing.T, db *DB, orgID string) {
+			newSubscription(t, db, orgID)
+			newSubscription(t, db, orgID)
+		}},
+		{"every subscription at its cap", func(t *testing.T, db *DB, orgID string) {
+			queueNotifications(t, db, orgID, newSubscription(t, db, orgID).ID, organization.MinPendingNotifications)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db, repo, orgID, modelID := modelSchema(t)
+			tt.subscribe(t, db, orgID)
+
+			storeBuilds(t, repo, orgID, modelID, 1)
+
+			if got := len(keptNotifications(t, db, orgID)); got != 1 {
+				t.Fatalf("kept notifications = %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestReplayQueuesTheOldestKeptNotificationsUpToTheRoomUnderTheCapAndTheReplayBatch(t *testing.T) {
+	tests := []struct {
+		name    string
+		cap     int
+		batch   int
+		pending int
+		kept    int
+		queued  int
+	}{
+		{"everything, with room to spare", 0, 0, 0, 2, 2},
+		{"up to the room under the cap", 0, 0, 98, 3, 2},
+		{"nothing at the cap", 0, 0, organization.MinPendingNotifications, 1, 0},
+		{"up to the default batch of 1,000 under a higher cap", 2000, 0, 0, 1001, 1000},
+		{"up to the batch under the room", 0, 5, 0, 6, 5},
+		{"up to the room under a batch above the cap", 0, 500, 0, 101, 100},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db, _, orgID, _ := modelSchema(t)
+			if tt.cap != 0 {
+				setPendingNotificationsCap(t, db, orgID, tt.cap)
+			}
+			if tt.batch != 0 {
+				setReplayBatch(t, db, orgID, tt.batch)
+			}
+			s := newSubscription(t, db, orgID)
+			queueNotifications(t, db, orgID, s.ID, tt.pending)
+			kept := keepNotifications(t, db, orgID, tt.kept)
+
+			got, err := subscriptionsOf(db).Replay(context.Background(), orgID, s.ID, time.Now().Add(-2*time.Hour))
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			var resumeFrom time.Time
+			if tt.queued < tt.kept {
+				resumeFrom = kept[tt.queued].CreatedAt
+			}
+			if got.Queued != tt.queued || !got.ResumeFrom.Equal(resumeFrom) {
+				t.Fatalf("replay = %+v, want %d queued and a resume from %v", got, tt.queued, resumeFrom)
+			}
+			want := make([]string, tt.queued)
+			for i, k := range kept[:tt.queued] {
+				want[i] = k.ID
+			}
+			if events := replayedEvents(t, db, s.ID); !slices.Equal(events, want) {
+				t.Fatalf("queued events = %v, want the oldest %d in order", events, tt.queued)
+			}
+		})
+	}
+}
+
+func TestReplayOfAnotherOrganizationsSubscriptionIsNotFound(t *testing.T) {
+	db, _, orgID, _ := modelSchema(t)
+	other, err := db.Organizations().Create(context.Background(), "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSubscription(t, db, other.ID)
+
+	_, err = subscriptionsOf(db).Replay(context.Background(), orgID, s.ID, time.Now().Add(-time.Hour))
+
+	if !errors.Is(err, subscription.ErrNotFound) {
+		t.Fatalf("replay = %v, want not found", err)
+	}
+}
+
+func TestDeletingASubscriptionKeepsTheOrganizationsKeptNotifications(t *testing.T) {
+	db, repo, orgID, modelID := modelSchema(t)
+	s := newSubscription(t, db, orgID)
+	storeBuilds(t, repo, orgID, modelID, 1)
+
+	if err := subscriptionsOf(db).Delete(context.Background(), orgID, s.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := len(keptNotifications(t, db, orgID)); got != 1 {
+		t.Fatalf("kept notifications = %d, want 1", got)
+	}
+}
+
+func TestPurgeRemovesTheNotificationsKeptOver30DaysAndKeepsTheRest(t *testing.T) {
+	db, _, orgID, _ := modelSchema(t)
+	ctx := context.Background()
+	kept := keepNotifications(t, db, orgID, 2)
+	if _, err := db.pool.Exec(ctx, "UPDATE notifications SET created_at = now() - interval '31 days' WHERE id = $1", kept[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := subscriptionsOf(db).Purge(ctx, time.Now().Add(-subscription.KeptFor)); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := keptNotifications(t, db, orgID); len(got) != 1 || got[0].ID != kept[1].ID {
+		t.Fatalf("kept notifications = %v, want only %s", got, kept[1].ID)
 	}
 }
 

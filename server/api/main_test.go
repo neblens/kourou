@@ -107,7 +107,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		Models:                db.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
 		Storage:               bucket,
 		Jobs:                  db.Jobs(),
-		Subscriptions:         db.Subscriptions(),
+		Subscriptions:         db.Subscriptions(organization.MinPendingNotifications),
 		MaxFileSize:           strconv.Itoa(testMaxFileSize),
 		RateLimits:            RateLimits{IP: "off"},
 		WebhookHTTPCIDRs:      "127.0.0.0/8",

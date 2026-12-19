@@ -39,7 +39,7 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 		if err == nil {
 			return nil
 		}
-		return retryOrDrop(fmt.Errorf("subscription %s, event %s: %w", n.SubscriptionID, event.ID, err), event.CreatedAt, j.Attempts, cmp.Or(n.Retries, DefaultRetries), now())
+		return retryOrDrop(fmt.Errorf("subscription %s, event %s: %w", n.SubscriptionID, event.ID, err), j.QueuedAt, j.Attempts, cmp.Or(n.Retries, DefaultRetries), now())
 	}
 }
 
@@ -62,11 +62,11 @@ func notify(ctx context.Context, repo Repository, client *http.Client, organizat
 	return post(ctx, client, s, event.ID, body, at)
 }
 
-func retryOrDrop(err error, eventAt time.Time, attempts, retries int, now time.Time) error {
+func retryOrDrop(err error, queuedAt time.Time, attempts, retries int, now time.Time) error {
 	if attempts > retries {
 		return job.GiveUp(err)
 	}
-	next := eventAt.Add(RetryAfterEvent(attempts))
+	next := queuedAt.Add(RetryAfterEvent(attempts))
 	return &job.RetryLater{Err: err, After: max(next.Sub(now), 0)}
 }
 
