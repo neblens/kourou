@@ -152,7 +152,7 @@ try {
 | Downloads       | `downloadLink`, `download`                                                                 |
 | Formats         | `formats`                                                                                  |
 | Subscriptions   | `createSubscription`, `listSubscriptions`, `deleteSubscription`                            |
-| Notifications   | `notificationSettings`, `setNotificationRetries`                                           |
+| Notifications   | `notificationSettings`, `setNotificationRetries`, `replayNotifications`                    |
 
 ## Documentation
 

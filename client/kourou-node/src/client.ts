@@ -14,6 +14,7 @@ import type {
 	NotificationSettings,
 	Options,
 	OrganizationStorage,
+	Replayed,
 	StartedUpload,
 	Subscription,
 	Tag,
@@ -267,6 +268,17 @@ export class Client {
 	): Promise<NotificationSettings> {
 		return this.#api.do("PATCH", ["notifications"], {
 			body: { retries },
+			signal,
+		});
+	}
+
+	replayNotifications(
+		subscriptionId: string,
+		since: Date,
+		{ signal }: Options = {},
+	): Promise<Replayed> {
+		return this.#api.do("POST", ["subscriptions", subscriptionId, "replay"], {
+			body: { since: since.toISOString() },
 			signal,
 		});
 	}
