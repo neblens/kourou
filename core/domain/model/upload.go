@@ -268,6 +268,7 @@ func UploadState(ctx context.Context, repo Repository, organizationID string, f 
 	if s.State == StateCanceled {
 		return UploadStatus{}, ErrCanceled
 	}
+	s.File = f
 	return s, nil
 }
 

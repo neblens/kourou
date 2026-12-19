@@ -81,9 +81,27 @@ func versionPath(modelID, versionID string, more ...string) []string {
 	return append([]string{"models", modelID, "versions", versionID}, more...)
 }
 
-func (c *Client) CreateModel(ctx context.Context, name string, builds []model.DeclaredBuild) (model.Model, error) {
+func (c *Client) WithIdempotencyKey(key string) *Client {
+	keyed := *c
+	keyed.api.Header = c.api.Header.Clone()
+	keyed.api.Header.Set("Idempotency-Key", key)
+	return &keyed
+}
+
+func (c *Client) CreateModel(ctx context.Context, name string, builds []model.DeclaredBuild, tags ...model.Tag) (model.Model, error) {
+	body := map[string]any{"name": name, "builds": builds}
+	if len(tags) > 0 {
+		byKey := make(map[string]string, len(tags))
+		for _, t := range tags {
+			if _, twice := byKey[t.Key]; twice {
+				return model.Model{}, fmt.Errorf("tag key %s is given twice", t.Key)
+			}
+			byKey[t.Key] = t.Value
+		}
+		body["tags"] = byKey
+	}
 	var m model.Model
-	err := c.api.Do(ctx, http.MethodPost, []string{"models"}, nil, map[string]any{"name": name, "builds": builds}, &m)
+	err := c.api.Do(ctx, http.MethodPost, []string{"models"}, nil, body, &m)
 	return m, err
 }
 

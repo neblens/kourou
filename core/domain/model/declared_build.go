@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 var (
@@ -75,6 +76,15 @@ func deleteBuild(declared []DeclaredBuild, runtime, quantization string) []Decla
 		}
 	}
 	return left
+}
+
+func sortedBuilds(builds []DeclaredBuild) []DeclaredBuild {
+	sorted := make([]DeclaredBuild, len(builds))
+	for i, b := range builds {
+		sorted[i] = DeclaredBuild{Runtime: b.Runtime, Quantizations: slices.Sorted(slices.Values(b.Quantizations))}
+	}
+	slices.SortFunc(sorted, func(a, b DeclaredBuild) int { return strings.Compare(a.Runtime, b.Runtime) })
+	return sorted
 }
 
 func parseBuilds(builds []DeclaredBuild) ([]DeclaredBuild, error) {

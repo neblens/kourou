@@ -14,7 +14,7 @@ import (
 
 const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sha256, f.created_at, coalesce(f.object::text, '')"
 
-func (r models) CreateBuild(ctx context.Context, organizationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload, storageLimit int64) error {
+func (r models) CreateBuild(ctx context.Context, organizationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload, storageLimit int64, key model.Idempotency) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organization_id = $2 FOR SHARE", f.ModelID, organizationID); err != nil {
 			return fmt.Errorf("lock model: %w", err)
@@ -51,7 +51,10 @@ func (r models) CreateBuild(ctx context.Context, organizationID string, f model.
 		if err != nil {
 			return fmt.Errorf("insert build: %w", err)
 		}
-		return insertUpload(ctx, tx, f, u)
+		if err := insertUpload(ctx, tx, f, u); err != nil {
+			return err
+		}
+		return insertIdempotencyKey(ctx, tx, organizationID, key, f)
 	})
 }
 

@@ -57,7 +57,8 @@ type File struct {
 }
 
 type Repository interface {
-	CreateModel(ctx context.Context, organizationID, name, slug string, builds []DeclaredBuild) (Model, error)
+	CreateModel(ctx context.Context, organizationID, name, slug string, builds []DeclaredBuild, tags map[string]string, key Idempotency) (Model, error)
+	IdempotentCreation(ctx context.Context, organizationID, key string) (string, FileRef, error)
 	Model(ctx context.Context, organizationID, modelID string) (Model, error)
 	DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]DeclaredBuild, error)
 	UpdateDeclaredBuilds(ctx context.Context, organizationID, modelID string, change func([]DeclaredBuild) ([]DeclaredBuild, error)) (Model, error)
@@ -71,8 +72,8 @@ type Repository interface {
 	UsedStorage(ctx context.Context, organizationID string) (int64, error)
 	ListVersions(ctx context.Context, organizationID, modelID, after string, limit int) ([]Version, error)
 	Version(ctx context.Context, organizationID, modelID, versionID string) (VersionDetail, error)
-	CreateVersion(ctx context.Context, organizationID, modelID string, v Version) (Version, error)
-	CreateBuild(ctx context.Context, organizationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload, storageLimit int64) error
+	CreateVersion(ctx context.Context, organizationID, modelID string, v Version, key Idempotency) (Version, error)
+	CreateBuild(ctx context.Context, organizationID string, f FileRef, b Build, uploadExpiresAt time.Time, u Upload, storageLimit int64, key Idempotency) error
 	BuildReader
 	PendingFile(ctx context.Context, f FileRef) (PendingFile, error)
 	Upload(ctx context.Context, f FileRef) (Upload, error)
@@ -99,7 +100,7 @@ type Storage interface {
 	Delete(ctx context.Context, keys ...string) error
 }
 
-func CreateModel(ctx context.Context, repo Repository, organizationID, name string, builds []DeclaredBuild) (Model, error) {
+func CreateModel(ctx context.Context, repo Repository, organizationID, name string, builds []DeclaredBuild, tags []Tag, idempotencyKey string) (Model, error) {
 	name = strings.TrimSpace(name)
 	slug, err := modelSlug(name)
 	if err != nil {
@@ -109,7 +110,22 @@ func CreateModel(ctx context.Context, repo Repository, organizationID, name stri
 	if err != nil {
 		return Model{}, err
 	}
-	return repo.CreateModel(ctx, organizationID, name, slug, builds)
+	tagged, err := parseTags(tags)
+	if err != nil {
+		return Model{}, err
+	}
+	id, err := newIdempotency(idempotencyKey, struct {
+		Kind, Name string
+		Builds     []DeclaredBuild
+		Tags       map[string]string
+	}{"model", name, sortedBuilds(builds), tagged})
+	if err != nil {
+		return Model{}, err
+	}
+	m, err := repo.CreateModel(ctx, organizationID, name, slug, builds, tagged, id)
+	return replay(ctx, repo, organizationID, id, m, err, func(f FileRef) (Model, error) {
+		return repo.Model(ctx, organizationID, f.ModelID)
+	})
 }
 
 func GetModel(ctx context.Context, repo Repository, organizationID, modelID string) (Model, error) {
@@ -129,7 +145,7 @@ func ListVersions(ctx context.Context, repo Repository, organizationID, modelID,
 	return repo.ListVersions(ctx, organizationID, modelID, after, limit)
 }
 
-func CreateVersion(ctx context.Context, repo Repository, organizationID, modelID, name string) (Version, error) {
+func CreateVersion(ctx context.Context, repo Repository, organizationID, modelID, name, idempotencyKey string) (Version, error) {
 	if !ValidID(modelID) {
 		return Version{}, ErrNotFound
 	}
@@ -137,7 +153,15 @@ func CreateVersion(ctx context.Context, repo Repository, organizationID, modelID
 	if err := validVersionName(name); err != nil {
 		return Version{}, err
 	}
-	return repo.CreateVersion(ctx, organizationID, modelID, Version{ID: uuid.NewV7().String(), Name: name})
+	id, err := newIdempotency(idempotencyKey, struct{ Kind, ModelID, Name string }{"version", modelID, name})
+	if err != nil {
+		return Version{}, err
+	}
+	v, err := repo.CreateVersion(ctx, organizationID, modelID, Version{ID: uuid.NewV7().String(), Name: name}, id)
+	return replay(ctx, repo, organizationID, id, v, err, func(f FileRef) (Version, error) {
+		existing, err := repo.Version(ctx, organizationID, f.ModelID, f.VersionID)
+		return existing.Version, err
+	})
 }
 
 func GetVersion(ctx context.Context, repo Repository, organizationID string, f FileRef) (VersionDetail, error) {

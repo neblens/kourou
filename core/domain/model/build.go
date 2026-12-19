@@ -56,41 +56,32 @@ func (b Build) parse() (Build, error) {
 	return b, oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
 }
 
-func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, organizationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64) (UploadStatus, error) {
+func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, organizationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64, idempotencyKey string) (UploadStatus, error) {
 	if !f.validVersion() {
 		return UploadStatus{}, ErrNotFound
 	}
-	b, err := b.parse()
+	b, err := b.parseStart(lifetimeSeconds)
 	if err != nil {
 		return UploadStatus{}, err
 	}
-	sha256, err := parseSHA256(b.SHA256)
+	id, err := newIdempotency(idempotencyKey, struct {
+		Kind, ModelID, VersionID, Runtime, Quantization, SHA256 string
+		Size, UploadLifetime                                    int64
+	}{"build", f.ModelID, f.VersionID, b.Runtime, b.Quantization, b.SHA256, b.Size, lifetimeSeconds})
 	if err != nil {
 		return UploadStatus{}, err
 	}
-	if b.Size < 1 {
-		return UploadStatus{}, fmt.Errorf("%w: size must be at least 1 byte", ErrInvalidUpload)
-	}
-	if lifetimeSeconds < minUploadLifetime || lifetimeSeconds > maxUploadLifetime {
-		return UploadStatus{}, fmt.Errorf("%w: upload lifetime must be %d to %d seconds", ErrInvalidUpload, minUploadLifetime, maxUploadLifetime)
-	}
-	if b.Size > maxSize {
-		return UploadStatus{}, fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, maxSize)
-	}
-	builds, err := repo.DeclaredBuilds(ctx, organizationID, f.ModelID)
+	started, found, err := previous(ctx, repo, organizationID, id)
 	if err != nil {
 		return UploadStatus{}, err
 	}
-	if !declares(builds, b.Runtime, b.Quantization) {
-		return UploadStatus{}, fmt.Errorf("%w: model does not declare %s with %s", ErrInvalidUpload, b.Runtime, b.Quantization)
+	if found {
+		return UploadState(ctx, repo, organizationID, started)
 	}
-	if err := checkFreeStorage(ctx, repo, organizationID, storageLimit, b.Size); err != nil {
+	if err := checkRoom(ctx, repo, organizationID, f, b, maxSize, storageLimit); err != nil {
 		return UploadStatus{}, err
 	}
-	if err := repo.CheckTagLimits(ctx, organizationID, f.ModelID, b.Size); err != nil {
-		return UploadStatus{}, err
-	}
-	b.ID, b.SHA256 = uuid.NewV7().String(), sha256
+	b.ID = uuid.NewV7().String()
 	f.BuildID = b.ID
 	object := uuid.NewV7().String()
 	key := f.objectKey(organizationID, object)
@@ -99,11 +90,47 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 		return UploadStatus{}, err
 	}
 	expiresAt := time.Now().Add(time.Duration(lifetimeSeconds) * time.Second).Truncate(time.Second).UTC()
-	if err := repo.CreateBuild(ctx, organizationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}, storageLimit); err != nil {
+	if err := repo.CreateBuild(ctx, organizationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}, storageLimit, id); err != nil {
 		abort(ctx, logs, storage, key, uploadID)
-		return UploadStatus{}, err
+		return replay(ctx, repo, organizationID, id, UploadStatus{}, err, func(f FileRef) (UploadStatus, error) {
+			return UploadState(ctx, repo, organizationID, f)
+		})
 	}
-	return UploadStatus{ID: f.BuildID, UploadExpiresAt: expiresAt, File: f}, nil
+	return UploadStatus{ID: f.BuildID, State: StateUploading, UploadExpiresAt: expiresAt, Size: b.Size, File: f}, nil
+}
+
+func (b Build) parseStart(lifetimeSeconds int64) (Build, error) {
+	b, err := b.parse()
+	if err != nil {
+		return Build{}, err
+	}
+	if b.SHA256, err = parseSHA256(b.SHA256); err != nil {
+		return Build{}, err
+	}
+	if b.Size < 1 {
+		return Build{}, fmt.Errorf("%w: size must be at least 1 byte", ErrInvalidUpload)
+	}
+	if lifetimeSeconds < minUploadLifetime || lifetimeSeconds > maxUploadLifetime {
+		return Build{}, fmt.Errorf("%w: upload lifetime must be %d to %d seconds", ErrInvalidUpload, minUploadLifetime, maxUploadLifetime)
+	}
+	return b, nil
+}
+
+func checkRoom(ctx context.Context, repo Repository, organizationID string, f FileRef, b Build, maxSize, storageLimit int64) error {
+	if b.Size > maxSize {
+		return fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, maxSize)
+	}
+	builds, err := repo.DeclaredBuilds(ctx, organizationID, f.ModelID)
+	if err != nil {
+		return err
+	}
+	if !declares(builds, b.Runtime, b.Quantization) {
+		return fmt.Errorf("%w: model does not declare %s with %s", ErrInvalidUpload, b.Runtime, b.Quantization)
+	}
+	if err := checkFreeStorage(ctx, repo, organizationID, storageLimit, b.Size); err != nil {
+		return err
+	}
+	return repo.CheckTagLimits(ctx, organizationID, f.ModelID, b.Size)
 }
 
 func DeleteBuild(ctx context.Context, repo Repository, organizationID string, f FileRef) error {

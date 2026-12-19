@@ -14,7 +14,7 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
-- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits` and `admin.service_account_active` and nothing else in `admin`.
+- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits` and `admin.service_account_active` and nothing else in `admin`.
 - `kourou_admin` reads and writes the `admin` tables (the registered operators it can only add and revoke, never delete), and may run `api.used_storage` and `api.downloaded_bytes` and nothing else in `api`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.downloaded_bytes`, `admin.service_account_active` and `admin.download_limit` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
@@ -46,6 +46,14 @@ Both schemas share one migration history, kept in `admin.schema_migrations` and 
 An upload row carries `receiving_until`, the deadline of the one chunk its build is receiving, and the claim lives in Postgres rather than in memory so it holds across API replicas, see [chunks](security.md#chunks).
 
 A version's `protected` flag is checked under a row lock on the version, so a protection racing a deletion resolves one way: either the version is protected and the delete is refused, or it is deleted and the protection finds nothing. Deleting a version or a model locks the version `FOR UPDATE`, and deleting a build locks it `FOR SHARE`, so two build deletions still run together while the protecting `UPDATE` waits for them. A new delete path must take the same lock before it reads the flag.
+
+An idempotency key, the header a client sends to retry a creation safely (see [concepts](../product/concepts.md#idempotency-keys)), is a row of `api.idempotency_keys`, written in the same transaction as the model, version or build it names:
+
+- The primary key `(organization_id, key)` is the scope: two organizations never conflict, and any service account of one organization finds the same object.
+- The row stores a SHA-256 fingerprint of the validated request, so a replay compares requests rather than raw bodies, and the object it points to, answered as it is now.
+- Foreign keys to the model, version and build cascade on delete, so a key is forgotten with its object or a parent, and nothing sweeps keys.
+- `kourou_api` has `SELECT, INSERT` and no `DELETE`: a cascade runs with the table owner's rights, so the role needs none, and the API can never drop a key on its own.
+- Two simultaneous creations with one key need no lock of their own: the loser fails on a unique index, the name's, the build's or the key's, or on a storage limit the winner just filled, rolls back, then finds the winner's key and answers it.
 
 When you write a migration:
 

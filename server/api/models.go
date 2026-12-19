@@ -15,7 +15,11 @@ import (
 	"github.com/neblens/kourou/server/common/web"
 )
 
-const idleTimeout = time.Minute
+const (
+	idleTimeout        = time.Minute
+	idempotencyKey     = "Idempotency-Key"
+	maxCreateModelBody = 64 << 10
+)
 
 var contentRange = regexp.MustCompile(`^bytes (\d+)-(\d+)/(\d+)$`)
 
@@ -49,6 +53,7 @@ func (b *chunkBody) Read(p []byte) (int, error) {
 type createModelRequest struct {
 	Name   string                `json:"name"`
 	Builds []model.DeclaredBuild `json:"builds"`
+	Tags   tagList               `json:"tags"`
 }
 
 type createVersionRequest struct {
@@ -66,10 +71,10 @@ func (m routes) formats(w http.ResponseWriter, r *http.Request, _ serviceaccount
 
 func (m routes) createModel(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	var req createModelRequest
-	if err := web.DecodeJSON(w, r, &req); err != nil {
+	if err := web.DecodeJSONUpTo(w, r, &req, maxCreateModelBody); err != nil {
 		return err
 	}
-	created, err := model.CreateModel(r.Context(), m.Models, s.OrganizationID, req.Name, req.Builds)
+	created, err := model.CreateModel(r.Context(), m.Models, s.OrganizationID, req.Name, req.Builds, req.Tags, r.Header.Get(idempotencyKey))
 	if err != nil {
 		return err
 	}
@@ -133,7 +138,7 @@ func (m routes) createVersion(w http.ResponseWriter, r *http.Request, s servicea
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	created, err := model.CreateVersion(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), req.Name)
+	created, err := model.CreateVersion(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), req.Name, r.Header.Get(idempotencyKey))
 	if err != nil {
 		return err
 	}
@@ -178,24 +183,19 @@ func (m routes) fileCap(s serviceaccount.Authenticated) int64 {
 	return *cmp.Or(s.MaxFileSize, &m.maxFileSize)
 }
 
-func (m routes) writeStarted(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated, started model.UploadStatus) {
-	web.WriteJSON(w, r, http.StatusCreated, struct {
-		ID string `json:"id"`
+func (m routes) writeUpload(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated, code int, u model.UploadStatus) {
+	web.WriteJSON(w, r, code, struct {
+		model.UploadStatus
 		signedLink
-		UploadExpiresAt time.Time `json:"upload_expires_at"`
-	}{started.ID, m.uploadLink(s, started.File), started.UploadExpiresAt})
+	}{u, m.uploadLink(s, u.File)})
 }
 
 func (m routes) uploadStatus(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	f := fileRef(r)
-	status, err := model.UploadState(r.Context(), m.Models, s.OrganizationID, f)
+	status, err := model.UploadState(r.Context(), m.Models, s.OrganizationID, fileRef(r))
 	if err != nil {
 		return err
 	}
-	web.WriteJSON(w, r, http.StatusOK, struct {
-		model.UploadStatus
-		signedLink
-	}{status, m.uploadLink(s, f)})
+	m.writeUpload(w, r, s, http.StatusOK, status)
 	return nil
 }
 

@@ -74,7 +74,7 @@ func TestBuildStoredInAModelOfManyVersionsNotifiesTheNewestVersionsAndTheFullUse
 		t.Fatal(err)
 	}
 	held := model.FileRef{ModelID: modelID, VersionID: oldest, BuildID: uuid.NewV7().String()}
-	if err := repo.CreateBuild(ctx, orgID, held, model.Build{ID: held.BuildID, Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}, time.Now().Add(time.Hour), model.Upload{Size: 7, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organization.Unlimited); err != nil {
+	if err := repo.CreateBuild(ctx, orgID, held, model.Build{ID: held.BuildID, Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}, time.Now().Add(time.Hour), model.Upload{Size: 7, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organization.Unlimited, model.Idempotency{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.pool.Exec(ctx, "INSERT INTO versions (id, model_id, name) SELECT uuidv7(interval '-1 minute'), $1, 'v' || n FROM generate_series(1, $2::int) n", modelID, subscription.MaxEventVersions); err != nil {

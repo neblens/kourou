@@ -211,19 +211,115 @@ test("an API error exposes the body's error, or the status text without one", as
 	}
 });
 
-function uploadAPI(onChunk) {
+function uploadAPI(onChunk, start = {}) {
 	return (req, res, body) => {
 		if (req.method === "POST") {
 			return json(res, 201, {
 				id: "b1",
+				state: "uploading",
+				size: 6 * mib,
+				received: 0,
 				url: "/v1/uploads/b1",
 				expires_at: new Date(Date.now() + 3600_000).toISOString(),
 				upload_expires_at: new Date(Date.now() + 3600_000).toISOString(),
+				...start,
 			});
 		}
 		onChunk(req, res, body);
 	};
 }
+
+test("a creation given an idempotency key sends it on its creation request only", async (t) => {
+	const blob = new Blob(["x"]);
+	const sha256 = "0".repeat(64);
+	const calls = {
+		createModel: (c, opts) => c.createModel("detector", [], opts),
+		createVersion: (c, opts) => c.createVersion("m1", "v1", opts),
+		uploadBuild: (c, opts) =>
+			c.uploadBuild("m1", "v1", { runtime: "onnxruntime", sha256 }, blob, opts),
+	};
+	for (const [name, call] of Object.entries(calls)) {
+		for (const idempotencyKey of ["k1", undefined]) {
+			const api = await serve(
+				t,
+				uploadAPI((_req, res) => json(res, 201, build)),
+			);
+			await call(api.client, { idempotencyKey });
+			assert.deepEqual(
+				api.requests.map((r) => [r.method, r.headers["idempotency-key"]]),
+				name === "uploadBuild"
+					? [
+							["POST", idempotencyKey],
+							["PUT", undefined],
+						]
+					: [["POST", idempotencyKey]],
+				`${name} ${idempotencyKey}`,
+			);
+		}
+	}
+});
+
+test("a model created with tags sends them in its body", async (t) => {
+	for (const tags of [{ team: "vision", site: "lyon" }, undefined]) {
+		const api = await serve(t, (_req, res) => json(res, 201, model));
+		await api.client.createModel("detector", [], { tags });
+		assert.deepEqual(
+			JSON.parse(api.requests[0].body),
+			tags
+				? { name: "detector", builds: [], tags }
+				: { name: "detector", builds: [] },
+			JSON.stringify(tags),
+		);
+	}
+});
+
+test("an upload whose start answers received bytes resumes from them", async (t) => {
+	const api = await serve(
+		t,
+		uploadAPI((_req, res) => json(res, 201, build), { received: 2 * mib }),
+	);
+	const got = await api.client.uploadBuild(
+		"m1",
+		"v1",
+		{ runtime: "onnxruntime" },
+		sixMiB,
+	);
+	assert.deepEqual(got, build);
+	assert.deepEqual(
+		api.requests
+			.filter((r) => r.method === "PUT")
+			.map((r) => r.headers["content-range"]),
+		[`bytes ${2 * mib}-${6 * mib - 1}/${6 * mib}`],
+	);
+});
+
+test("an upload whose start answers stored returns the build without sending a chunk", async (t) => {
+	const api = await serve(
+		t,
+		uploadAPI(
+			(_req, res) =>
+				json(res, 200, {
+					id: "v1",
+					name: "1.0.0",
+					created_at: "2026-01-01T00:00:00Z",
+					protected: false,
+					builds: [build],
+				}),
+			{ state: "stored", received: 6 * mib },
+		),
+	);
+	const got = await api.client.uploadBuild(
+		"m1",
+		"v1",
+		{ runtime: "onnxruntime" },
+		sixMiB,
+	);
+	assert.deepEqual(got, build);
+	assert.deepEqual(
+		api.requests.map((r) => `${r.method} ${r.url}`),
+		["POST /v1/models/m1/versions/v1/builds", "GET /v1/models/m1/versions/v1"],
+	);
+});
 
 test("a cut chunk resumes from the server's Range and the build is returned", async (t) => {
 	const blob = sixMiB;

@@ -49,6 +49,8 @@ var statuses = []struct {
 	{model.ErrStorageLimit, http.StatusRequestEntityTooLarge},
 	{model.ErrDownloadLimit, http.StatusTooManyRequests},
 	{model.ErrChecksumMismatch, http.StatusUnprocessableEntity},
+	{model.ErrInvalidIdempotencyKey, http.StatusBadRequest},
+	{model.ErrIdempotencyKeyReused, http.StatusUnprocessableEntity},
 	{subscription.ErrNotFound, http.StatusNotFound},
 	{subscription.ErrInvalidSubscription, http.StatusBadRequest},
 	{operator.ErrInvalidName, http.StatusBadRequest},

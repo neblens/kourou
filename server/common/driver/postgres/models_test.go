@@ -34,7 +34,7 @@ func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
 	db, _ := migratedDatabase(t)
 	repo, orgID := db.Models(noop.NewLoggerProvider()), defaultOrganization(t, db)
-	m, err := repo.CreateModel(context.Background(), orgID, "detector", "detector", onnxBuild)
+	m, err := repo.CreateModel(context.Background(), orgID, "detector", "detector", onnxBuild, nil, model.Idempotency{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 
 func newVersion(t *testing.T, repo model.Repository, orgID, modelID string) model.Version {
 	t.Helper()
-	v, err := repo.CreateVersion(context.Background(), orgID, modelID, model.Version{ID: uuid.NewV7().String(), Name: uuid.NewV7().String()})
+	v, err := repo.CreateVersion(context.Background(), orgID, modelID, model.Version{ID: uuid.NewV7().String(), Name: uuid.NewV7().String()}, model.Idempotency{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func pendingBuild(t *testing.T, repo model.Repository, orgID, modelID string, up
 	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 	file := model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
-	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file, organization.Unlimited); err != nil {
+	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file, organization.Unlimited, model.Idempotency{}); err != nil {
 		t.Fatal(err)
 	}
 	return f, file
@@ -101,7 +101,7 @@ func TestBuildPastItsLifetimeFreesItsRuntimeAndQuantizationAtOnce(t *testing.T) 
 	again := model.FileRef{ModelID: modelID, VersionID: expired.VersionID, BuildID: uuid.NewV7().String()}
 	b := model.Build{ID: again.BuildID, Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 
-	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organization.Unlimited)
+	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organization.Unlimited, model.Idempotency{})
 
 	if err != nil {
 		t.Fatalf("CreateBuild = %v, want the expired build's pair free", err)

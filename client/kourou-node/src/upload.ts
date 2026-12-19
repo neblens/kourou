@@ -60,11 +60,12 @@ export function apiLink<T extends Link>(base: string, link: T): T {
 	return { ...link, url: base + link.url };
 }
 
-export function linkState(link: Link): State {
+export function linkState(s: UploadStatus & Link): State {
 	return {
-		received: 0,
-		url: link.url,
-		expiresAt: Date.parse(link.expires_at) || 0,
+		state: s.state,
+		received: s.received ?? 0,
+		url: s.url,
+		expiresAt: Date.parse(s.expires_at) || 0,
 	};
 }
 
@@ -124,15 +125,9 @@ export async function uploadLink(
 }
 
 async function fresh(u: Upload, signal?: AbortSignal): Promise<State> {
-	const s = await uploadLink(
-		u.api,
-		u.base,
-		u.modelId,
-		u.versionId,
-		u.buildId,
-		signal,
+	return linkState(
+		await uploadLink(u.api, u.base, u.modelId, u.versionId, u.buildId, signal),
 	);
-	return { ...linkState(s), state: s.state, received: s.received };
 }
 
 async function put(

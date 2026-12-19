@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -17,6 +19,32 @@ type tagRequest struct {
 
 type tagLimitRequest struct {
 	StorageLimit json.RawMessage `json:"storage_limit"`
+}
+
+type tagList []model.Tag
+
+func (l *tagList) UnmarshalJSON(data []byte) error {
+	d := json.NewDecoder(bytes.NewReader(data))
+	open, err := d.Token()
+	if err == nil && open == nil {
+		return nil
+	}
+	if open != json.Delim('{') {
+		return errors.New("tags must be an object")
+	}
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return err
+		}
+		value, err := d.Token()
+		text, ok := value.(string)
+		if err != nil || !ok {
+			return errors.New("tag values must be strings")
+		}
+		*l = append(*l, model.Tag{Key: key.(string), Value: text})
+	}
+	return nil
 }
 
 func tagFilter(r *http.Request) (model.Tag, error) {

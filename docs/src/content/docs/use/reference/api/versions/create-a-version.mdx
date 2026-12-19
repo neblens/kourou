@@ -20,6 +20,10 @@ POST /v1/models/<model_id>/versions
 | `model_id` | path   | yes      | The model's ID.                                                                                        |
 | `name`     | string | yes      | 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.` or `-`, such as `1.4.0`; surrounding spaces are dropped before the check, and the name keeps the case you typed. |
 
+| Header            | Required | Description                                                                                                                                          |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key` | no       | A key of your choosing that makes a repeat of this call return the version it created, see [retrying a creation](/use/reference/api-conventions/#retrying-a-creation). |
+
 ## Example
 
 <Tabs syncKey="client">
@@ -34,6 +38,8 @@ ID                                    NAME   CREATED               PROTECTED
 01a264cb-9b52-79ca-a1f6-2af3ec36c99d  1.0.0  2026-12-11T11:09:54Z  no
 ```
 
+`--idempotency-key <key>` makes a repeat of the command return the same version.
+
 </TabItem>
 <TabItem label="Go">
 
@@ -41,11 +47,13 @@ ID                                    NAME   CREATED               PROTECTED
 v, err := client.CreateVersion(ctx, modelID, "1.4.0")
 ```
 
+`client.WithIdempotencyKey(key)` returns a copy of the client that sends the key.
+
 </TabItem>
 <TabItem label="Node">
 
 ```ts
-const v = await client.createVersion(modelId, "1.4.0");
+const v = await client.createVersion(modelId, "1.4.0", { idempotencyKey: "retry-1" });
 ```
 
 </TabItem>
@@ -54,6 +62,7 @@ const v = await client.createVersion(modelId, "1.4.0");
 ```sh
 curl -X POST "$KOUROU_URL/v1/models/<model_id>/versions" \
   -H "Authorization: Bearer $KOUROU_KEY" \
+  -H "Idempotency-Key: retry-1" \
   -d '{"name": "1.4.0"}'
 ```
 
@@ -84,8 +93,9 @@ curl -X POST "$KOUROU_URL/v1/models/<model_id>/versions" \
 
 | Status | When                                                                   |
 | ------ | ---------------------------------------------------------------------- |
-| `400`  | The name breaks the rule above.                                        |
+| `400`  | The name or the `Idempotency-Key` breaks a rule above.                 |
 | `404`  | No model of your organization has this ID.                             |
 | `409`  | The model already has a version with this name, ignoring case.         |
+| `422`  | The `Idempotency-Key` was already used for another request.            |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

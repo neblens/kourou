@@ -77,6 +77,23 @@ func (t Tag) validate() error {
 	return nil
 }
 
+func parseTags(tags []Tag) (map[string]string, error) {
+	if len(tags) > maxTags {
+		return nil, ErrTooManyTags
+	}
+	parsed := make(map[string]string, len(tags))
+	for _, t := range tags {
+		if err := t.validate(); err != nil {
+			return nil, err
+		}
+		if _, twice := parsed[t.Key]; twice {
+			return nil, fmt.Errorf("%w: key %s is given twice", ErrInvalidTag, t.Key)
+		}
+		parsed[t.Key] = t.Value
+	}
+	return parsed, nil
+}
+
 func ListModels(ctx context.Context, repo Repository, organizationID string, tag Tag, after string, limit int) ([]Model, error) {
 	if tag != (Tag{}) {
 		if err := tag.validate(); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
@@ -18,13 +19,35 @@ func listModels(ctx context.Context, s session, _ []string) error {
 	return s.show(list, func() error { return writeModels(s.stdout, list...) })
 }
 
+func splitTag(flag string) (model.Tag, error) {
+	key, value, ok := strings.Cut(flag, "=")
+	if !ok {
+		return model.Tag{}, errors.New("want key=value")
+	}
+	return model.Tag{Key: key, Value: value}, nil
+}
+
 func parseTag(s *session) func(string) error {
 	return func(flag string) error {
-		key, value, ok := strings.Cut(flag, "=")
-		if !ok {
-			return errors.New("want key=value")
+		t, err := splitTag(flag)
+		if err != nil {
+			return err
 		}
-		s.tag = &model.Tag{Key: key, Value: value}
+		s.tag = &t
+		return nil
+	}
+}
+
+func addTag(s *session) func(string) error {
+	return func(flag string) error {
+		t, err := splitTag(flag)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(s.tags, func(given model.Tag) bool { return given.Key == t.Key }) {
+			return fmt.Errorf("key %s is given twice", t.Key)
+		}
+		s.tags = append(s.tags, t)
 		return nil
 	}
 }
@@ -34,7 +57,7 @@ func createModel(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	m, err := s.client.CreateModel(ctx, args[0], builds)
+	m, err := s.client.CreateModel(ctx, args[0], builds, s.tags...)
 	if err != nil {
 		return err
 	}

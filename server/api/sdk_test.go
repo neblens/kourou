@@ -49,6 +49,46 @@ func TestSDKReportsAnUndeclaredBuildWithTheAPIReason(t *testing.T) {
 	}
 }
 
+func TestSDKReplaysAModelCreationWithItsKeyAndItsTags(t *testing.T) {
+	c := newSDK(t, newServer(t).URL, newTenant(t).key).WithIdempotencyKey("retry-1")
+	builds := []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}
+	tag := model.Tag{Key: "project", Value: "acme"}
+
+	created, err := c.CreateModel(t.Context(), "detector", builds, tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := c.CreateModel(t.Context(), "detector", builds, tag)
+
+	if err != nil || !reflect.DeepEqual(replayed, created) || !reflect.DeepEqual(created.Tags, map[string]string{"project": "acme"}) {
+		t.Fatalf("created %+v then %+v (%v), want the same model tagged project=acme", created, replayed, err)
+	}
+}
+
+type unreadFile struct{}
+
+func (unreadFile) ReadAt([]byte, int64) (int, error) {
+	return 0, errors.New("file read on a replay")
+}
+
+func TestSDKReturnsAStoredBuildOnAReplayedUploadWithoutSendingBytes(t *testing.T) {
+	c := newSDK(t, newServer(t).URL, newTenant(t).key)
+	m, v := sdkTarget(t, c)
+	c = c.WithIdempotencyKey("retry-1")
+	archive := newArchive()
+	b := kourou.NewBuild{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(archive)}
+	stored, err := c.UploadBuild(t.Context(), m.ID, v.ID, b, bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	replayed, err := c.UploadBuild(t.Context(), m.ID, v.ID, b, unreadFile{}, int64(len(archive)))
+
+	if err != nil || !reflect.DeepEqual(replayed, stored) {
+		t.Fatalf("replay = %+v (%v), want %+v", replayed, err, stored)
+	}
+}
+
 func TestSDKClientOfAnOrganizationListsOnlyItsModels(t *testing.T) {
 	server := newServer(t)
 	first, second := newSDK(t, server.URL, newTenant(t).key), newSDK(t, server.URL, newTenant(t).key)

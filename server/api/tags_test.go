@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -352,6 +353,72 @@ func TestConcurrentNewKeysNeverPassTwentyTags(t *testing.T) {
 	slices.Sort(statuses)
 	if want := []int{http.StatusNoContent, http.StatusBadRequest}; !slices.Equal(statuses, want) {
 		t.Fatalf("statuses = %v, want %v", statuses, want)
+	}
+}
+
+func TestAModelCreatedWithUpToTwentyFullSizeTagsIsListedUnderThem(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	tags := map[string]string{}
+	for i := range 20 {
+		tags[fmt.Sprintf("%02d", i)+strings.Repeat("k", 61)] = strings.Repeat("😀", 255)
+	}
+
+	res := call(t, http.MethodPost, server.URL+"/v1/models", org.key, map[string]any{"name": "detector", "builds": everyBuild(), "tags": tags})
+
+	wantStatus(t, res, http.StatusCreated)
+	created := decode[model.Model](t, res)
+	if !reflect.DeepEqual(created.Tags, tags) {
+		t.Fatalf("got %d tags, want the 20 sent", len(created.Tags))
+	}
+	for key, value := range tags {
+		if models := modelsTagged(t, server, org.key, key+"="+value); !reflect.DeepEqual(models, []model.Model{created}) {
+			t.Fatalf("%d models listed under tag key %.2s…, want only model %s", len(models), key, created.ID)
+		}
+	}
+}
+
+func TestTagsBreakingARuleAtCreationCreateNoModel(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	tooMany := map[string]string{}
+	for i := range 21 {
+		tooMany[fmt.Sprintf("k%d", i)] = "v"
+	}
+	withTags := func(tags any) map[string]any {
+		return map[string]any{"name": "detector", "builds": everyBuild(), "tags": tags}
+	}
+	tests := []struct {
+		name string
+		body any
+	}{
+		{"21 tags", withTags(tooMany)},
+		{"invalid key", withTags(map[string]string{"Project": "acme"})},
+		{"invalid value", withTags(map[string]string{"project": " acme"})},
+		{"null value", withTags(map[string]any{"project": nil})},
+		{"key given twice", json.RawMessage(`{"name":"detector","builds":[{"runtime":"onnxruntime","quantizations":["fp32"]}],"tags":{"project":"acme","project":"beta"}}`)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := call(t, http.MethodPost, server.URL+"/v1/models", org.key, tt.body)
+
+			wantStatus(t, res, http.StatusBadRequest)
+			if models := listModels(t, server, org.key); len(models) != 0 {
+				t.Fatalf("models = %+v, want none", models)
+			}
+		})
+	}
+}
+
+func TestAModelCreationOverTheBodyCapIsRefusedAsTooLarge(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+
+	res := call(t, http.MethodPost, server.URL+"/v1/models", org.key, map[string]any{"name": strings.Repeat(" ", 64<<10) + "detector", "builds": everyBuild()})
+
+	wantStatus(t, res, http.StatusRequestEntityTooLarge)
+	if models := listModels(t, server, org.key); len(models) != 0 {
+		t.Fatalf("models = %+v, want none", models)
 	}
 }
 

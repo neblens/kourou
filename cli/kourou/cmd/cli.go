@@ -24,6 +24,8 @@ type session struct {
 	profile        string
 	json           bool
 	tag            *model.Tag
+	tags           []model.Tag
+	idempotencyKey string
 	builds         []string
 	quantization   string
 	uploadLifetime time.Duration
@@ -50,12 +52,17 @@ func newRoot(s *session) *cobra.Command {
 	listModels.Flags().Func("tag", "List only the models carrying this tag, as key=value", parseTag(s))
 	createModel := leaf(s, "create <name>", "Create a model declaring the builds it accepts", createModel, cmdline.ExactArgs("name"))
 	createModel.Flags().StringArrayVar(&s.builds, "build", nil, "A build the model accepts, as runtime:quantization[,quantization], repeatable, at least one")
+	createModel.Flags().Func("tag", "A tag the model is created with, as key=value, repeatable", addTag(s))
+	createVersion := leaf(s, "create <model_id> <name>", "Create a version of a model", createVersion, cmdline.ExactArgs("model_id", "name"))
 	upload := leaf(s, "upload <model_id> <version_id> <runtime> <file>", "Upload a file as a build of a version", uploadBuild, cmdline.ExactArgs("model_id", "version_id", "runtime", "file"))
 	upload.Flags().StringVar(&s.quantization, "quantization", model.DefaultQuantization, "The build's quantization")
 	upload.Flags().Func("upload-lifetime", "How long the upload stays resumable, as a duration of at least 1s, the server default if unset", parseLifetime(s))
 	resume := leaf(s, "resume <model_id> <version_id> <build_id> <file>", "Resume a cut upload with the same file", resumeBuild, cmdline.ExactArgs("model_id", "version_id", "build_id", "file"))
 	for _, send := range []*cobra.Command{upload, resume} {
 		send.Flags().Func("chunk-size", chunkSizeHelp(), parseChunkSize(s))
+	}
+	for _, create := range []*cobra.Command{createModel, createVersion, upload} {
+		create.Flags().StringVar(&s.idempotencyKey, "idempotency-key", "", "A key of your choosing that makes a retry of this creation return what the first attempt created")
 	}
 	link := leaf(s, "link <model_id> <version_id> <build_id>", "Mint a signed link a device downloads the build with, no key needed", downloadLink, cmdline.ExactArgs("model_id", "version_id", "build_id"))
 	link.Flags().DurationVar(&s.linkLifetime, "lifetime", 0, "How long the link works, from 1m to 24h, the server default if unset")
@@ -86,7 +93,7 @@ func newRoot(s *session) *cobra.Command {
 		online(s, leaf(s, "storage", "Show the organization's used storage, storage limit and remaining storage", showStorage, cmdline.ExactArgs())),
 		online(s, cmdline.Group("versions", "List, create, show, protect and delete a model's versions",
 			leaf(s, "list <model_id>", "List a model's versions", listVersions, cmdline.ExactArgs("model_id")),
-			leaf(s, "create <model_id> <name>", "Create a version of a model", createVersion, cmdline.ExactArgs("model_id", "name")),
+			createVersion,
 			leaf(s, "get <model_id> <version_id>", "Show a version and its builds", getVersion, cmdline.ExactArgs("model_id", "version_id")),
 			leaf(s, "protect <model_id> <version_id>", "Protect a version so neither it, its builds nor its model can be deleted", protectVersion(true), cmdline.ExactArgs("model_id", "version_id")),
 			leaf(s, "unprotect <model_id> <version_id>", "Lift a version's protection so it can be deleted again", protectVersion(false), cmdline.ExactArgs("model_id", "version_id")),
@@ -111,6 +118,9 @@ func newRoot(s *session) *cobra.Command {
 func online(s *session, group *cobra.Command) *cobra.Command {
 	return cmdline.Online(func() (err error) {
 		s.client, err = openProfile(s.home, s.profile, s.chunkSize)
+		if err == nil && s.idempotencyKey != "" {
+			s.client = s.client.WithIdempotencyKey(s.idempotencyKey)
+		}
 		return err
 	}, group)
 }
