@@ -25,6 +25,7 @@ erDiagram
 | Upload          | A build's file sent in byte ranges, resumable until it completes        | A 4 GB build cut halfway and resumed                           |
 | Signed link     | A short-lived URL opening one build's file, to upload or download it    | A link a device downloads a build with, valid an hour          |
 | Tag             | A key with one value set on a model, to group models and report on them | `project=acme`                                                 |
+| Idempotency key | A client-chosen label on a creation, so a retry finds the object made   | A pipeline's run ID sent with each version it creates          |
 | Subscription    | An organization's webhook, called each time a build is stored           | The fleet platform's webhook endpoint                          |
 
 A typical flow: an operator registers a service account for the training pipeline; the pipeline registers a model once, creates a version for each training run, and uploads one build per runtime and quantization; the fleet platform, notified by webhook, mints a signed link for each device that needs the build.
@@ -74,6 +75,16 @@ See [signed links](https://kourou.neblens.com/operate/security/signed-links/), [
 Tags group models for filtering and for reporting storage: by project, team, site or customer. Each tag can also carry its own storage limit, which lets an organization share its storage between projects without asking the operator for more organizations.
 
 See [set a tag](https://kourou.neblens.com/use/reference/api/tags/set-a-tag/) and [tag storage limits](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#tag-storage-limits).
+
+## Idempotency keys
+
+A creation can take longer than a client waits: a caller that gave up on a slow call cannot tell whether Kourou finished it, and retrying blindly either fails on the taken name or creates a second object. A client can instead send an idempotency key with a model, version or build creation, and a retry with the same key and the same request finds what the first call made instead of creating again. A key belongs to the organization, and the same key with a different request is refused rather than answered with the wrong object.
+
+A key lives exactly as long as the object it created and is forgotten with it, rather than expiring after a delay. No sweep has to run, and a client can retry for as long as the object exists, however late.
+
+A model can also be created with its tags, so a client that retries a creation never leaves a model untagged between two calls.
+
+See [retrying a creation](https://kourou.neblens.com/use/reference/api-conventions/) and [create a model](https://kourou.neblens.com/use/reference/api/models/create-a-model/).
 
 ## Subscriptions and notifications
 
