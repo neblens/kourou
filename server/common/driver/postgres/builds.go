@@ -10,51 +10,52 @@ import (
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sha256, f.created_at, coalesce(f.object::text, '')"
 
 func (r models) CreateBuild(ctx context.Context, organizationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload, storageLimit int64, key model.Idempotency) error {
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+	return r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organization_id = $2 FOR SHARE", f.ModelID, organizationID); err != nil {
-			return fmt.Errorf("lock model: %w", err)
+			return nil, fmt.Errorf("lock model: %w", err)
 		}
 		if _, err := lockVersion(ctx, tx, organizationID, f.ModelID, f.VersionID, "FOR KEY SHARE OF v"); err != nil {
-			return err
+			return nil, err
 		}
-		_, err := cancel(ctx, tx, `UPDATE builds AS f SET canceled_at = now()
-			WHERE f.version_id = $1 AND f.runtime = $2 AND f.quantization = $3 AND f.upload_expires_at <= now() AND `+fileUnfinished+` RETURNING f.id::text`,
+		notices, err := cancel(ctx, tx, subscription.ReasonExpired, `UPDATE builds AS f SET canceled_at = now()
+			WHERE f.version_id = $1 AND f.runtime = $2 AND f.quantization = $3 AND f.upload_expires_at <= now() AND `+fileUnfinished,
 			f.VersionID, b.Runtime, b.Quantization)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		var unfinished string
 		err = tx.QueryRow(ctx, "SELECT f.id::text FROM builds f WHERE f.version_id = $1 AND f.runtime = $2 AND f.quantization = $3 AND "+fileUnfinished,
 			f.VersionID, b.Runtime, b.Quantization).Scan(&unfinished)
 		if err == nil {
-			return &model.UnfinishedBuildError{BuildID: unfinished}
+			return nil, &model.UnfinishedBuildError{BuildID: unfinished}
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("find unfinished build: %w", err)
+			return nil, fmt.Errorf("find unfinished build: %w", err)
 		}
 		if err := reserveStorage(ctx, tx, organizationID, u.Size, storageLimit); err != nil {
-			return err
+			return nil, err
 		}
 		if err := reserveTagStorage(ctx, tx, organizationID, f.ModelID, u.Size); err != nil {
-			return err
+			return nil, err
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at) VALUES ($1, $2, $3, $4, $5, $6)",
 			f.BuildID, f.VersionID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt)
 		if isUniqueViolation(err) {
-			return model.ErrBuildExists
+			return nil, model.ErrBuildExists
 		}
 		if err != nil {
-			return fmt.Errorf("insert build: %w", err)
+			return nil, fmt.Errorf("insert build: %w", err)
 		}
 		if err := insertUpload(ctx, tx, f, u); err != nil {
-			return err
+			return nil, err
 		}
-		return insertIdempotencyKey(ctx, tx, organizationID, key, f)
+		return notices, insertIdempotencyKey(ctx, tx, organizationID, key, f)
 	})
 }
 
@@ -128,23 +129,28 @@ func (r models) Build(ctx context.Context, organizationID string, f model.FileRe
 }
 
 func (r models) DeleteBuild(ctx context.Context, organizationID string, f model.FileRef) error {
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+	return r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
 		protected, err := lockVersion(ctx, tx, organizationID, f.ModelID, f.VersionID, "FOR SHARE OF v")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := lockStored(ctx, tx, organizationID, f); err != nil {
-			return err
+			return nil, err
 		}
 		if protected {
-			return model.ErrVersionProtected
+			return nil, model.ErrVersionProtected
 		}
 		if err := enqueuePurges(ctx, tx, "organization_id = $1 AND file_id = $2", organizationID, f.BuildID); err != nil {
-			return err
+			return nil, err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM builds WHERE id = $1", f.BuildID); err != nil {
-			return fmt.Errorf("delete build: %w", err)
+		e := subscription.Event{Type: subscription.TypeBuildDeleted, Model: subscription.Named{ID: f.ModelID}, Version: subscription.Named{ID: f.VersionID}}
+		b := &e.Build
+		err = tx.QueryRow(ctx, `WITH f AS (DELETE FROM builds WHERE id = $1 RETURNING id, version_id, runtime, quantization, size, sha256)
+			SELECT m.name, v.name, f.id::text, f.runtime, f.quantization, f.size, f.sha256 FROM f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id`,
+			f.BuildID).Scan(&e.Model.Name, &e.Version.Name, &b.ID, &b.Runtime, &b.Quantization, &b.Size, &b.SHA256)
+		if err != nil {
+			return nil, fmt.Errorf("delete build: %w", err)
 		}
-		return nil
+		return []notified{tryNotify(ctx, tx, organizationID, e, nil)}, nil
 	})
 }

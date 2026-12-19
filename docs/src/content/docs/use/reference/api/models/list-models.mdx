@@ -87,7 +87,8 @@ curl -G "$KOUROU_URL/v1/models" \
       "builds": [
         { "runtime": "onnxruntime", "quantizations": ["fp32", "int8"] },
         { "runtime": "litert", "quantizations": ["int8"] }
-      ]
+      ],
+      "used_storage": 3000000
     }
   ]
 }
@@ -99,7 +100,7 @@ curl -G "$KOUROU_URL/v1/models" \
 | `next`  | string | The ID of the page's last model, to pass as `after`. Absent on the last page. |
 
 [Reading a list](/use/reference/api-conventions/#reading-a-list) explains paging.
-Each model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response).
+Each model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response), `used_storage` included but not `tag_storage`.
 
 ## Errors
 

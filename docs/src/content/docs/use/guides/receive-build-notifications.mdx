@@ -1,21 +1,21 @@
 ---
 title: Receive build notifications
-description: Subscribe an https endpoint to every stored build, verify each delivery's signature, and drop duplicates.
+description: Subscribe an https endpoint to every build stored or deleted, version or model deleted and upload canceled, verify each delivery's signature, and drop duplicates.
 sidebar:
   order: 4
 ---
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-By the end, Kourou posts a signed event to your endpoint for every build stored in your organization, and your endpoint accepts only genuine ones.
+By the end, Kourou posts a signed event to your endpoint for every build stored or deleted, version or model deleted, and upload canceled in your organization, and your endpoint accepts only genuine ones.
 
 ## Before you start
 
 - A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
-- An `https` endpoint with a publicly trusted certificate, reachable from your Kourou install, that answers within the [delivery timeout](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
+- An `https` endpoint with a publicly trusted certificate, reachable from your Kourou install, that answers within the [delivery timeout](/use/reference/api/subscriptions/events/#delivery-rules).
 - Or, on a private network your operator opens to plain `http`, a plain `http` endpoint, such as a local server while you develop.
 
-A subscription is an `https` URL, or `http` on a range your operator opens to it, that Kourou calls once for each build stored in your organization, see [build stored event](/use/reference/api/subscriptions/build-stored-event/).
+A subscription is an `https` URL, or `http` on a range your operator opens to it, that Kourou calls once for each event of your organization, see [notification events](/use/reference/api/subscriptions/events/).
 
 ## Subscribe and verify
 
@@ -159,20 +159,34 @@ A subscription is an `https` URL, or `http` on a range your operator opens to it
 3. Answer fast, then process.
 
    Answer any `2xx` quickly, and do the slow work, such as minting links for your fleet, after answering.
-   Any other answer, a redirect included, counts as a failure, and Kourou retries it, see the [delivery rules](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
+   Any other answer, a redirect included, counts as a failure, and Kourou retries it, see the [delivery rules](/use/reference/api/subscriptions/events/#delivery-rules).
 
 4. Drop duplicates by event ID.
 
    Kourou delivers each event at least once, so the same event can arrive twice.
    Keep the `Kourou-Event-Id` values you processed, and answer `2xx` without acting on one you have seen.
 
+5. Switch on the event's `type`.
+
+   Act on the types you handle, and answer `2xx` without acting on any other, since Kourou may add types.
+
 </Steps>
 
 ## What an event tells you
 
-A `build.stored` event names the model, the version and the build, with its runtime, quantization, size and SHA-256, so you can mint a link without another call, see [Send a build to a device](/use/guides/send-a-build-to-a-device/).
-It also carries the model's storage and its tags' usage and limits, so you can track storage without polling.
-The full event body is in [build stored event](/use/reference/api/subscriptions/build-stored-event/).
+Every event names the model and carries its storage and its tags' usage and limits, so you can track storage without polling.
+
+| `type`            | Sent when                                    | Also names                                                                 |
+| ----------------- | -------------------------------------------- | -------------------------------------------------------------------------- |
+| `build.stored`    | A build is stored.                           | The version and the build, with its runtime, quantization, size and SHA-256, so you can mint a link without another call, see [Send a build to a device](/use/guides/send-a-build-to-a-device/). |
+| `build.deleted`   | A build is deleted.                          | The version and the build, with the same fields as `build.stored`.          |
+| `version.deleted` | A version is deleted.                        | The version, once whatever its number of builds.                           |
+| `model.deleted`   | A model is deleted.                          | Nothing more, and the tags the model had, with their totals after the deletion. |
+| `upload.canceled` | An upload is canceled or expires.            | The version, the build as the upload declared it, and a `reason`, `canceled` or `expired`. |
+
+The storage in an event is read at each delivery attempt, so a retry carries fresh figures and its body can differ from the first attempt's, while `id` stays the same.
+It is still a snapshot as of `storage.computed_at`: read it again with [get a model](/use/reference/api/models/get-a-model/) or [get a tag](/use/reference/api/storage/get-a-tag/) when you need the current value.
+The full event bodies are in [notification events](/use/reference/api/subscriptions/events/).
 
 ## Manage subscriptions
 
@@ -184,10 +198,10 @@ The full event body is in [build stored event](/use/reference/api/subscriptions/
 - A certificate that is self-signed or from a private authority fails every delivery.
 - A plain `http` endpoint receives deliveries only on a range your operator opens to plain `http`, which no install does by default.
 - When Kourou runs in a container, `localhost` is Kourou itself, so point a local endpoint at your machine's address as Kourou sees it, such as `host.docker.internal`.
-- An endpoint that keeps failing piles up pending deliveries, and past a cap it receives no new events until they drain, see the [delivery rules](/use/reference/api/subscriptions/build-stored-event/#delivery-rules).
+- An endpoint that keeps failing piles up pending deliveries, and past a cap it receives no new events until they drain, see the [delivery rules](/use/reference/api/subscriptions/events/#delivery-rules).
 
 ## Next steps
 
 - [Send a build to a device](/use/guides/send-a-build-to-a-device/): mint links for the build an event names.
-- [Build stored event](/use/reference/api/subscriptions/build-stored-event/): the event body and every delivery rule.
+- [Notification events](/use/reference/api/subscriptions/events/): every event body and every delivery rule.
 - [Track storage with tags](/use/guides/track-storage-with-tags/): group models by project or customer.

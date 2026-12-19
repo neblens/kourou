@@ -1,13 +1,13 @@
 ---
 title: Create a subscription
-description: Subscribe an https URL to a signed notification for every build stored in your organization.
+description: Subscribe an https URL to a signed notification for every build stored or deleted, version or model deleted, and upload canceled in your organization.
 sidebar:
   order: 1
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Subscribes an `https` URL to a [build stored event](/use/reference/api/subscriptions/build-stored-event/), sent each time a build is stored in your organization, and returns the secret that signs every delivery.
+Subscribes an `https` URL to a [notification event](/use/reference/api/subscriptions/events/), sent each time a build is stored or deleted, a version or model is deleted, or an upload is canceled in your organization, and returns the secret that signs every delivery.
 Any service account of your organization can create, list and delete its subscriptions.
 
 ```http

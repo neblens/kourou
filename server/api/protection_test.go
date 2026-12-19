@@ -23,7 +23,7 @@ func protect(t *testing.T, server *httptest.Server, key string, v model.Version,
 	return v
 }
 
-func TestDeletingAProtectedVersionItsBuildOrItsModelIsRefusedAndTheBuildStillDownloads(t *testing.T) {
+func TestDeletingAProtectedVersionItsBuildOrItsModelIsRefusedNotifyingNobodyAndTheBuildStillDownloads(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
 	tests := []struct {
@@ -41,11 +41,16 @@ func TestDeletingAProtectedVersionItsBuildOrItsModelIsRefusedAndTheBuildStillDow
 			tg := buildTarget(server, org, modelID, v.ID)
 			archive := newArchive()
 			stored := decode[model.Build](t, tg.upload(t, server, org.key, archive))
+			v.UsedStorage = stored.Size
 			v = protect(t, server, org.key, v, modelID, true)
+			rc := newReceiver(t)
+			subscribeUntilDone(t, server, org.key, rc.server.URL)
 
 			res := call(t, http.MethodDelete, tt.deleted(tg, stored.ID), org.key, nil)
+			drain(t)
 
 			wantRefusal(t, res, http.StatusConflict, model.ErrVersionProtected.Error())
+			wantNoDelivery(t, rc)
 			read := call(t, http.MethodGet, versionURL(server, modelID, v.ID), org.key, nil)
 			if got, want := decode[model.VersionDetail](t, read), (model.VersionDetail{Version: v, Builds: []model.Build{stored}}); !reflect.DeepEqual(got, want) {
 				t.Fatalf("version = %+v, want %+v", got, want)

@@ -10,10 +10,10 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 Caps the storage all models carrying one [tag](/use/overview/#concepts) may use together, such as 10 GB for `project=acme`, or lifts the cap with `-1`.
 
 ```http
-PUT /v1/tags/<key>/<value>/storage-limit
+PATCH /v1/tags/<key>/<value>
 ```
 
-`<key>` and `<value>` are the tag's key and value, URL-encoded, following the rules in [get tag storage](/use/reference/api/storage/get-tag-storage/).
+`<key>` and `<value>` are the tag's key and value, URL-encoded, following the rules in [get a tag](/use/reference/api/storage/get-a-tag/).
 The tag needs no model carrying it yet.
 
 ## Request
@@ -51,7 +51,7 @@ await client.setTagLimit({ key: "project", value: "acme" }, 10_000_000_000);
 <TabItem label="curl">
 
 ```sh
-curl -X PUT "$KOUROU_URL/v1/tags/project/acme/storage-limit" \
+curl -X PATCH "$KOUROU_URL/v1/tags/project/acme" \
   -H "Authorization: Bearer $KOUROU_KEY" \
   -d '{"storage_limit": 10000000000}'
 ```

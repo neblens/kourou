@@ -121,8 +121,8 @@ func (c *Client) Models(ctx context.Context, tag *model.Tag) ([]model.Model, err
 	return rest.All[model.Model](ctx, c.api, []string{"models"}, query)
 }
 
-func (c *Client) Model(ctx context.Context, id string) (model.Model, error) {
-	var m model.Model
+func (c *Client) Model(ctx context.Context, id string) (model.ModelDetail, error) {
+	var m model.ModelDetail
 	err := c.api.Do(ctx, http.MethodGet, []string{"models", id}, nil, nil, &m)
 	return m, err
 }
@@ -153,7 +153,7 @@ func (c *Client) RemoveTag(ctx context.Context, modelID, key string) error {
 
 func (c *Client) KeyStorage(ctx context.Context, key string) (model.KeyStorage, error) {
 	var s model.KeyStorage
-	err := c.api.Do(ctx, http.MethodGet, []string{"tags", key, "storage"}, nil, nil, &s)
+	err := c.api.Do(ctx, http.MethodGet, []string{"tags", key}, nil, nil, &s)
 	return s, err
 }
 
@@ -171,12 +171,12 @@ func (c *Client) Storage(ctx context.Context) (model.OrganizationStorage, error)
 
 func (c *Client) TagStorage(ctx context.Context, tag model.Tag) (model.TagStorage, error) {
 	var s model.TagStorage
-	err := c.api.Do(ctx, http.MethodGet, []string{"tags", tag.Key, tag.Value, "storage"}, nil, nil, &s)
+	err := c.api.Do(ctx, http.MethodGet, []string{"tags", tag.Key, tag.Value}, nil, nil, &s)
 	return s, err
 }
 
 func (c *Client) SetTagLimit(ctx context.Context, tag model.Tag, limit int64) error {
-	return c.api.Do(ctx, http.MethodPut, []string{"tags", tag.Key, tag.Value, "storage-limit"}, nil, map[string]int64{"storage_limit": limit}, nil)
+	return c.api.Do(ctx, http.MethodPatch, []string{"tags", tag.Key, tag.Value}, nil, map[string]int64{"storage_limit": limit}, nil)
 }
 
 func (c *Client) CreateVersion(ctx context.Context, modelID, name string) (model.Version, error) {

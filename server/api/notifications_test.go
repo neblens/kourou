@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
@@ -107,7 +108,7 @@ func wantNoDelivery(t *testing.T, rc *receiver) {
 func deliverAttempt(t *testing.T, org tenant, subscriptionID string, attempt int, client *http.Client) error {
 	t.Helper()
 	eventAt := time.Now()
-	event, err := json.Marshal(subscription.Event{ID: "event", CreatedAt: eventAt})
+	event, err := json.Marshal(subscription.Event{ID: "event", CreatedAt: eventAt, Model: subscription.Named{ID: uuid.NewV7().String()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,8 +163,8 @@ func TestStoredBuildIsPostedSignedToEverySubscriberNamingItsModelVersionAndBuild
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("event = %+v, want %+v", got, want)
 	}
-	if !reflect.DeepEqual(got, other) {
-		t.Fatalf("events = %+v and %+v, want the same event for both subscribers", got, other)
+	if other.Storage.ComputedAt = got.Storage.ComputedAt; !reflect.DeepEqual(got, other) {
+		t.Fatalf("events = %+v and %+v, want the same event for both subscribers, storage computed at each delivery", got, other)
 	}
 }
 
@@ -188,7 +189,7 @@ func TestNotificationListsEveryVersionWithItsSizeAndTheModelTotalAndNoTag(t *tes
 			{ID: v2.ID, Name: "v2", UsedStorage: second.Size, Builds: []subscription.Build{usageOf(second)}},
 			{ID: v1.ID, Name: "v1", UsedStorage: first.Size, Builds: []subscription.Build{usageOf(first)}},
 		},
-		Tags: []subscription.TagUsage{},
+		Tags: []model.TagTotal{},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("storage = %+v, want %+v", got, want)
@@ -213,7 +214,7 @@ func TestNotificationTagTotalsEqualTheTagStorage(t *testing.T) {
 
 	got := onlyEvent(t, rc, s.Secret).Storage.Tags
 	project, site := tagStorage(t, server, org.key, "project", "acme"), tagStorage(t, server, org.key, "site", "lyon")
-	want := []subscription.TagUsage{
+	want := []model.TagTotal{
 		{Key: "project", Value: "acme", UsedStorage: project.UsedStorage, StorageLimit: project.StorageLimit},
 		{Key: "site", Value: "lyon", UsedStorage: site.UsedStorage, StorageLimit: site.StorageLimit},
 	}
@@ -237,8 +238,9 @@ func TestSubscriberFailingOnceIsRetriedWithAFreshSignatureUntilItReceivesTheNoti
 	if len(got) != 2 || queue.retried != 1 {
 		t.Fatalf("deliveries = %d, retries = %d, want 2 and 1", len(got), queue.retried)
 	}
-	if failed, recovered := signed(t, got[0], s.Secret), signed(t, got[1], s.Secret); !reflect.DeepEqual(failed, recovered) {
-		t.Fatalf("events = %+v then %+v, want the same event resent", failed, recovered)
+	failed, recovered := signed(t, got[0], s.Secret), signed(t, got[1], s.Secret)
+	if failed.Storage.ComputedAt = recovered.Storage.ComputedAt; !reflect.DeepEqual(failed, recovered) {
+		t.Fatalf("events = %+v then %+v, want the same event resent with its storage computed again", failed, recovered)
 	}
 }
 
@@ -280,14 +282,14 @@ func TestDeletedSubscriptionReceivesNothing(t *testing.T) {
 	wantNoDelivery(t, rc)
 }
 
-func TestCanceledUploadNotifiesNobody(t *testing.T) {
+func TestUploadCanceledDuringItsTransferIsPostedAsCanceledAndNeverAsStored(t *testing.T) {
 	storage := &cancelDuring{Storage: testConfig.Storage, step: "after its file is completed"}
 	cfg := testConfig
 	cfg.Storage = storage
 	server := newServerWith(t, cfg)
 	org := newTenant(t)
 	rc := newReceiver(t)
-	subscribe(t, server, org.key, rc.server.URL)
+	s := subscribe(t, server, org.key, rc.server.URL)
 	tg := newTarget(t, server, org)
 	archive := newArchive()
 	links := tg.start(t, org.key, archive)
@@ -299,7 +301,9 @@ func TestCanceledUploadNotifiesNobody(t *testing.T) {
 	drain(t)
 
 	wantCanceled(t, res)
-	wantNoDelivery(t, rc)
+	if got := onlyEvent(t, rc, s.Secret); got.Type != "upload.canceled" || got.Reason != "canceled" || got.Build.ID != links.ID {
+		t.Fatalf("event = %+v, want upload.canceled of build %s for reason canceled", got, links.ID)
+	}
 }
 
 func TestSubscriberInAnHTTPRangeReceivesTheSignedNotificationOverHTTPOrHTTPS(t *testing.T) {

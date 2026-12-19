@@ -8,6 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Stops an unfinished [build](/use/concepts/models-versions-and-builds/#builds) upload, frees the storage it counted against at once, and lets the version take a new upload for that runtime and quantization.
+Each [subscription](/use/reference/api/subscriptions/create-a-subscription/) receives an [`upload.canceled` event](/use/reference/api/subscriptions/events/#upload-canceled) with the reason `canceled`, as it does with `expired` when Kourou cancels an upload that expired.
 
 ```http
 DELETE /v1/models/<model_id>/versions/<version_id>/builds/<build_id>/upload

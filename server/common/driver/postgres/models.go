@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 const (
@@ -22,7 +23,7 @@ const (
 	firstID           = "00000000-0000-0000-0000-000000000000"
 	lastID            = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 	purgeBatchSize    = 100
-	versionColumns    = "v.id, v.name, v.created_at, v.protected"
+	versionColumns    = "v.id, v.name, v.created_at, v.protected, " + versionUsedStorage
 	fileStored        = "f.size IS NOT NULL"
 	fileUnfinished    = "f.canceled_at IS NULL AND f.size IS NULL"
 	fileCanceled      = "(f.canceled_at IS NOT NULL OR (f.upload_expires_at <= now() AND f.size IS NULL))"
@@ -32,9 +33,11 @@ const (
 			LEFT JOIN uploads u ON u.id = b.id
 			WHERE coalesce(u.object, b.object) IS NOT NULL
 		) f WHERE `
-	modelColumns     = "m.id, m.name, m.created_at, coalesce((SELECT jsonb_object_agg(t.key, t.value) FROM model_tags t WHERE t.model_id = m.id), '{}'), m.builds"
-	usedStorage      = "SELECT api.used_storage($1)"
-	modelUsedStorage = `coalesce((SELECT sum(s.used) FROM build_usage s JOIN versions v ON v.id = s.version_id WHERE v.model_id = m.id), 0)::bigint`
+	modelTags          = "coalesce((SELECT jsonb_object_agg(t.key, t.value) FROM model_tags t WHERE t.model_id = m.id), '{}')"
+	modelColumns       = "m.id, m.name, m.created_at, " + modelTags + ", m.builds, " + modelUsedStorage
+	usedStorage        = "SELECT api.used_storage($1)"
+	modelUsedStorage   = `coalesce((SELECT sum(s.used) FROM build_usage s JOIN versions v ON v.id = s.version_id WHERE v.model_id = m.id), 0)::bigint`
+	versionUsedStorage = "coalesce((SELECT sum(s.used) FROM build_usage s WHERE s.version_id = v.id), 0)::bigint"
 )
 
 type models struct {
@@ -81,12 +84,20 @@ func (r models) ListModels(ctx context.Context, organizationID string, tag model
 	return list, nil
 }
 
-func (r models) Model(ctx context.Context, organizationID, modelID string) (model.Model, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+modelColumns+" FROM models m WHERE m.organization_id = $1 AND m.id = $2", organizationID, modelID)
-	if err != nil {
-		return model.Model{}, fmt.Errorf("find model: %w", err)
-	}
-	return one[model.Model](rows, model.ErrNotFound)
+func (r models) Model(ctx context.Context, organizationID, modelID string) (model.ModelDetail, error) {
+	var d model.ModelDetail
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT "+modelColumns+" FROM models m WHERE m.organization_id = $1 AND m.id = $2", organizationID, modelID)
+		if err != nil {
+			return fmt.Errorf("find model: %w", err)
+		}
+		if d.Model, err = one[model.Model](rows, model.ErrNotFound); err != nil {
+			return err
+		}
+		d.TagStorage, err = tagUsage(ctx, tx, organizationID, d.Tags)
+		return err
+	})
+	return d, err
 }
 
 func (r models) DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]model.DeclaredBuild, error) {
@@ -190,74 +201,79 @@ func (r models) CreateVersion(ctx context.Context, organizationID, modelID strin
 }
 
 func (r models) DeleteVersion(ctx context.Context, organizationID, modelID, versionID string) error {
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+	return r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
 		protected, err := lockVersion(ctx, tx, organizationID, modelID, versionID, "FOR UPDATE OF v")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if protected {
-			return model.ErrVersionProtected
+			return nil, model.ErrVersionProtected
 		}
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM builds WHERE version_id = $1 FOR UPDATE", versionID); err != nil {
-			return fmt.Errorf("lock builds: %w", err)
+			return nil, fmt.Errorf("lock builds: %w", err)
 		}
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN builds b ON b.id = u.id WHERE b.version_id = $1 FOR UPDATE OF u", versionID); err != nil {
-			return fmt.Errorf("lock uploads: %w", err)
+			return nil, fmt.Errorf("lock uploads: %w", err)
 		}
 		if err := enqueuePurges(ctx, tx, "organization_id = $1 AND version_id = $2", organizationID, versionID); err != nil {
-			return err
+			return nil, err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM versions WHERE id = $1", versionID); err != nil {
-			return fmt.Errorf("delete version: %w", err)
+		e := subscription.Event{Type: subscription.TypeVersionDeleted, Model: subscription.Named{ID: modelID}, Version: subscription.Named{ID: versionID}}
+		if err := tx.QueryRow(ctx, "DELETE FROM versions v USING models m WHERE v.id = $1 AND m.id = v.model_id RETURNING m.name, v.name", versionID).Scan(&e.Model.Name, &e.Version.Name); err != nil {
+			return nil, fmt.Errorf("delete version: %w", err)
 		}
-		return nil
+		return []notified{tryNotify(ctx, tx, organizationID, e, nil)}, nil
 	})
 }
 
 func (r models) DeleteModel(ctx context.Context, organizationID, modelID string) error {
 	for attempt := 1; ; attempt++ {
-		err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return deleteModel(ctx, tx, organizationID, modelID) })
+		err := r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
+			return deleteModel(ctx, tx, organizationID, modelID)
+		})
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != deadlockDetected || attempt == maxDeleteAttempts {
 			return err
 		}
 	}
 }
 
-func deleteModel(ctx context.Context, tx pgx.Tx, organizationID, modelID string) error {
-	locked, err := tx.Exec(ctx, "SELECT 1 FROM models WHERE id = $1 AND organization_id = $2 FOR UPDATE", modelID, organizationID)
-	if err != nil {
-		return fmt.Errorf("lock model: %w", err)
+func deleteModel(ctx context.Context, tx pgx.Tx, organizationID, modelID string) ([]notified, error) {
+	e := subscription.Event{Type: subscription.TypeModelDeleted, Model: subscription.Named{ID: modelID}}
+	var tags map[string]string
+	err := tx.QueryRow(ctx, "SELECT m.name, "+modelTags+" FROM models m WHERE m.id = $1 AND m.organization_id = $2 FOR UPDATE OF m", modelID, organizationID).Scan(&e.Model.Name, &tags)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, model.ErrNotFound
 	}
-	if locked.RowsAffected() == 0 {
-		return model.ErrNotFound
+	if err != nil {
+		return nil, fmt.Errorf("lock model: %w", err)
 	}
 	rows, err := tx.Query(ctx, "SELECT protected FROM versions WHERE model_id = $1 FOR UPDATE", modelID)
 	if err != nil {
-		return fmt.Errorf("lock versions: %w", err)
+		return nil, fmt.Errorf("lock versions: %w", err)
 	}
 	protected, err := pgx.CollectRows(rows, pgx.RowTo[bool])
 	if err != nil {
-		return fmt.Errorf("lock versions: %w", err)
+		return nil, fmt.Errorf("lock versions: %w", err)
 	}
 	if slices.Contains(protected, true) {
-		return model.ErrVersionProtected
+		return nil, model.ErrVersionProtected
 	}
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM builds b JOIN versions v ON v.id = b.version_id WHERE v.model_id = $1 FOR UPDATE OF b", modelID); err != nil {
-		return fmt.Errorf("lock builds: %w", err)
+		return nil, fmt.Errorf("lock builds: %w", err)
 	}
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM uploads u JOIN builds b ON b.id = u.id JOIN versions v ON v.id = b.version_id WHERE v.model_id = $1 FOR UPDATE OF u", modelID); err != nil {
-		return fmt.Errorf("lock uploads: %w", err)
+		return nil, fmt.Errorf("lock uploads: %w", err)
 	}
 	if err := enqueuePurges(ctx, tx, "model_id = $1", modelID); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM versions WHERE model_id = $1", modelID); err != nil {
-		return fmt.Errorf("delete versions: %w", err)
+		return nil, fmt.Errorf("delete versions: %w", err)
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM models WHERE id = $1", modelID); err != nil {
-		return fmt.Errorf("delete model: %w", err)
+		return nil, fmt.Errorf("delete model: %w", err)
 	}
-	return nil
+	return []notified{tryNotify(ctx, tx, organizationID, e, tags)}, nil
 }
 
 func (r models) UsedStorage(ctx context.Context, organizationID string) (int64, error) {

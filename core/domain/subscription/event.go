@@ -3,19 +3,27 @@ package subscription
 import (
 	"encoding/json"
 	"time"
-	"uuid"
+
+	"github.com/neblens/kourou/core/domain/model"
 )
 
 const (
 	KindNotifyUpload        = "notify-upload"
-	typeBuildStored         = "build.stored"
+	TypeBuildStored         = "build.stored"
+	TypeBuildDeleted        = "build.deleted"
+	TypeVersionDeleted      = "version.deleted"
+	TypeModelDeleted        = "model.deleted"
+	TypeUploadCanceled      = "upload.canceled"
+	ReasonCanceled          = "canceled"
+	ReasonExpired           = "expired"
 	MaxPendingNotifications = 100
 	MaxEventVersions        = 100
 )
 
 type Notification struct {
-	SubscriptionID string          `json:"subscription_id"`
-	Event          json.RawMessage `json:"event"`
+	SubscriptionID string            `json:"subscription_id"`
+	Event          json.RawMessage   `json:"event"`
+	DeletedTags    map[string]string `json:"deleted_tags,omitempty"`
 }
 
 type Event struct {
@@ -23,9 +31,10 @@ type Event struct {
 	Type      string      `json:"type"`
 	CreatedAt time.Time   `json:"created_at"`
 	Model     Named       `json:"model"`
-	Version   Named       `json:"version"`
-	Build     StoredBuild `json:"build"`
-	Storage   Storage     `json:"storage"`
+	Version   Named       `json:"version,omitzero"`
+	Build     StoredBuild `json:"build,omitzero"`
+	Reason    string      `json:"reason,omitempty"`
+	Storage   Storage     `json:"storage,omitzero"`
 }
 
 type Named struct {
@@ -46,10 +55,10 @@ type StoredBuild struct {
 }
 
 type Storage struct {
-	ComputedAt       time.Time      `json:"computed_at"`
-	ModelUsedStorage int64          `json:"model_used_storage"`
-	Versions         []VersionUsage `json:"versions"`
-	Tags             []TagUsage     `json:"tags"`
+	ComputedAt       time.Time        `json:"computed_at"`
+	ModelUsedStorage int64            `json:"model_used_storage"`
+	Versions         []VersionUsage   `json:"versions"`
+	Tags             []model.TagTotal `json:"tags"`
 }
 
 type VersionUsage struct {
@@ -57,16 +66,4 @@ type VersionUsage struct {
 	Name        string  `json:"name"`
 	UsedStorage int64   `json:"used_storage"`
 	Builds      []Build `json:"builds"`
-}
-
-type TagUsage struct {
-	Key          string `json:"key"`
-	Value        string `json:"value"`
-	UsedStorage  int64  `json:"used_storage"`
-	StorageLimit int64  `json:"storage_limit"`
-}
-
-func BuildStored(m, v Named, b StoredBuild, s Storage, at time.Time) Event {
-	s.ComputedAt = at
-	return Event{ID: uuid.NewV7().String(), Type: typeBuildStored, CreatedAt: at, Model: m, Version: v, Build: b, Storage: s}
 }

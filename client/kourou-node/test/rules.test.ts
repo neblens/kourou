@@ -688,6 +688,21 @@ test("a list follows every page", async (t) => {
 	);
 });
 
+test("tags are read and limited on the tag key and the tag routes", async (t) => {
+	const api = await serve(t, (_req, res) => json(res, 200, {}));
+	await api.client.keyStorage("team");
+	await api.client.tagStorage({ key: "team", value: "vision" });
+	await api.client.setTagLimit({ key: "team", value: "vision" }, 1000);
+	assert.deepEqual(
+		api.requests.map((r) => `${r.method} ${r.url}`),
+		[
+			"GET /v1/tags/team",
+			"GET /v1/tags/team/vision",
+			"PATCH /v1/tags/team/vision",
+		],
+	);
+});
+
 test("a list page that does not move forward errors", async (t) => {
 	const pages = [
 		{ name: "next without items", page: { items: [], next: "m1" } },

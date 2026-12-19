@@ -249,7 +249,7 @@ func TestTagsWithReservedCharactersReachTheAPIIntact(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []string{"/v1/tags/team/vision%2Fedge=1&x/storage ", "/v1/models team=vision/edge=1&x"}
+	want := []string{"/v1/tags/team/vision%2Fedge=1&x ", "/v1/models team=vision/edge=1&x"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("requests = %q, want %q", got, want)
 	}

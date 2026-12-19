@@ -78,7 +78,8 @@ curl -X POST "$KOUROU_URL/v1/models/<model_id>/versions" \
   "id": "01a264bd-9776-7d08-8d13-38d87f7d28e1",
   "name": "1.4.0",
   "created_at": "2026-12-11T10:54:36.407059Z",
-  "protected": false
+  "protected": false,
+  "used_storage": 0
 }
 ```
 
@@ -88,6 +89,7 @@ curl -X POST "$KOUROU_URL/v1/models/<model_id>/versions" \
 | `name`       | string  | The name, without surrounding spaces.                                                                                                |
 | `created_at` | string  | When the version was created, in RFC 3339.                                                                                           |
 | `protected`  | boolean | Whether the version is [protected](/use/reference/api/versions/protect-a-version/) from deletion, `false` for a new version.         |
+| `used_storage` | integer | Bytes used by the version's builds, unfinished uploads counted at their declared size, `0` for a new version. |
 
 ## Errors
 

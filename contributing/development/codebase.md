@@ -41,6 +41,7 @@ These rules are not visible from any one file, but every change is expected to k
 
 - Reach for the standard library first, and add a dependency only with a maintainer's agreement, see [CONTRIBUTING.md](../../CONTRIBUTING.md#dependencies).
 - A binary's `main` only reads environment variables into a config, opens the drivers they name, and calls the service. Nothing deeper reads the environment, except the OpenTelemetry SDK for its own `OTEL_*` variables, so every setting is visible in one place.
+- An API path names a resource, never one of its fields: a resource is read with `GET` on its path and partly changed with `PATCH` on it, and a further path segment names a distinct resource, such as an upload or a collection of links, so every route reads the same way.
 - Domain errors are sentinels, mapped to HTTP statuses in one shared place only, so a status never drifts between routes.
 - A model file is streamed, never read whole into memory, since a build can weigh gigabytes.
 - IDs are UUIDv7, generated in Go rather than by the database, except in migrations.

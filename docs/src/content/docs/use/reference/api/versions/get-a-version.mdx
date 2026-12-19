@@ -74,6 +74,7 @@ curl "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
   "name": "1.4.0",
   "created_at": "2026-12-11T10:54:36.407059Z",
   "protected": false,
+  "used_storage": 3000000,
   "builds": [
     {
       "id": "01a264bd-97a5-786c-8020-276d1c4a0f67",
@@ -93,6 +94,7 @@ curl "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
 | `name`                  | string  | The version's name.                                                                 |
 | `created_at`            | string  | When the version was created, in RFC 3339.                                          |
 | `protected`             | boolean | Whether the version is [protected](/use/reference/api/versions/protect-a-version/) from deletion.   |
+| `used_storage`          | integer | Bytes used by the version's builds, unfinished uploads counted at their declared size. |
 | `builds`                | array   | The stored builds, oldest first; a build still uploading is not listed.             |
 | `builds[].id`           | string  | The build's ID.                                                                     |
 | `builds[].runtime`      | string  | `onnxruntime`, `litert` or `executorch`.                                            |

@@ -100,7 +100,7 @@ func getModel(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	return s.show(m, func() error { return writeModels(s.stdout, m) })
+	return s.show(m, func() error { return writeModels(s.stdout, m.Model) })
 }
 
 func deleteModel(ctx context.Context, s session, args []string) error {

@@ -38,6 +38,13 @@ type TagUsage struct {
 	StorageLimit int64  `json:"storage_limit"`
 }
 
+type TagTotal struct {
+	Key          string `json:"key"`
+	Value        string `json:"value"`
+	UsedStorage  int64  `json:"used_storage"`
+	StorageLimit int64  `json:"storage_limit"`
+}
+
 type KeyStorage struct {
 	Key      string     `json:"key"`
 	Values   []TagUsage `json:"values"`

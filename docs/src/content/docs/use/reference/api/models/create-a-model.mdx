@@ -156,11 +156,12 @@ Repeating the call with the same key and body answers `201` with the same model 
   "builds": [
     { "runtime": "onnxruntime", "quantizations": ["fp32", "int8"] },
     { "runtime": "litert", "quantizations": ["int8"] }
-  ]
+  ],
+  "used_storage": 0
 }
 ```
 
-The model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response), with `tags` holding the ones you sent, empty if none.
+The model has the fields described in [get a model](/use/reference/api/models/get-a-model/#response), with `tags` holding the ones you sent, empty if none, and `used_storage` at `0`.
 
 ## Errors
 
