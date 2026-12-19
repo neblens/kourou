@@ -20,6 +20,7 @@ const (
 	MinRetries         = 11
 	MaxRetries         = 16
 	DefaultRetries     = 14
+	KeptFor            = 30 * 24 * time.Hour
 )
 
 type Notification struct {
@@ -27,6 +28,11 @@ type Notification struct {
 	Event          json.RawMessage   `json:"event"`
 	DeletedTags    map[string]string `json:"deleted_tags,omitempty"`
 	Retries        int               `json:"retries,omitempty"`
+}
+
+type Replayed struct {
+	Queued     int       `json:"queued"`
+	ResumeFrom time.Time `json:"resume_from,omitzero"`
 }
 
 type Event struct {

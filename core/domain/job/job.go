@@ -30,6 +30,7 @@ type Job struct {
 	Kind           string
 	Payload        json.RawMessage
 	Attempts       int
+	QueuedAt       time.Time
 }
 
 type Handler func(ctx context.Context, j Job) error

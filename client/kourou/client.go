@@ -225,6 +225,12 @@ func (c *Client) DeleteSubscription(ctx context.Context, id string) error {
 	return c.api.Do(ctx, http.MethodDelete, []string{"subscriptions", id}, nil, nil, nil)
 }
 
+func (c *Client) ReplayNotifications(ctx context.Context, subscriptionID string, since time.Time) (subscription.Replayed, error) {
+	var r subscription.Replayed
+	err := c.api.Do(ctx, http.MethodPost, []string{"subscriptions", subscriptionID, "replay"}, nil, map[string]time.Time{"since": since}, &r)
+	return r, err
+}
+
 func (c *Client) NotificationSettings(ctx context.Context) (subscription.Settings, error) {
 	var s subscription.Settings
 	err := c.api.Do(ctx, http.MethodGet, []string{"notifications"}, nil, nil, &s)

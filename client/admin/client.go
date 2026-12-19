@@ -75,6 +75,9 @@ func (c *Client) SetLimits(ctx context.Context, orgID string, p organization.Pat
 	if p.SetsMaxPendingNotifications {
 		body["max_pending_notifications"] = p.MaxPendingNotifications
 	}
+	if p.SetsMaxReplayNotifications {
+		body["max_replay_notifications"] = p.MaxReplayNotifications
+	}
 	if len(p.RateLimits) > 0 {
 		rates := map[string]string{}
 		for family, rate := range p.RateLimits {

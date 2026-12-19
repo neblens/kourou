@@ -2,17 +2,22 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 type subscriptions struct {
-	pool *pgxpool.Pool
+	pool                           *pgxpool.Pool
+	defaultMaxPendingNotifications int
 }
 
 func (r subscriptions) Create(ctx context.Context, organizationID, url, secret string, max int) (subscription.Subscription, error) {
@@ -86,6 +91,70 @@ func (r subscriptions) SetRetries(ctx context.Context, organizationID string, re
 		return fmt.Errorf("set notification retries: %w", err)
 	}
 	return nil
+}
+
+const (
+	replayBatch = `SELECT least(greatest(coalesce(admin.max_pending_notifications($1), $3) - s.pending, 0), coalesce(admin.max_replay_notifications($1), $4)), api.notification_retries($1)
+	FROM subscriptions s WHERE s.organization_id = $1 AND s.id = $2`
+	replayKept = `SELECT created_at, event, deleted_tags FROM notifications
+	WHERE organization_id = $1 AND created_at >= greatest($2::timestamptz, now() - $3::interval) ORDER BY created_at, id LIMIT $4::bigint + 1`
+	purgeBatch = 10_000
+)
+
+type keptNotification struct {
+	CreatedAt   time.Time
+	Event       json.RawMessage
+	DeletedTags map[string]string
+}
+
+func (r subscriptions) Replay(ctx context.Context, organizationID, id string, since time.Time) (subscription.Replayed, error) {
+	var replayed subscription.Replayed
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := lockSubscriptions(ctx, tx, organizationID); err != nil {
+			return err
+		}
+		var batch, retries int
+		err := tx.QueryRow(ctx, replayBatch, organizationID, id, r.defaultMaxPendingNotifications, organization.DefaultReplayNotifications).Scan(&batch, &retries)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return subscription.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read replay batch: %w", err)
+		}
+		rows, err := tx.Query(ctx, replayKept, organizationID, since, subscription.KeptFor, batch)
+		if err != nil {
+			return fmt.Errorf("read kept notifications: %w", err)
+		}
+		list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[keptNotification])
+		if err != nil {
+			return fmt.Errorf("read kept notifications: %w", err)
+		}
+		if len(list) > batch {
+			replayed.ResumeFrom, list = list[batch].CreatedAt.UTC(), list[:batch]
+		}
+		payloads := make([][]byte, len(list))
+		for i, k := range list {
+			if payloads[i], err = json.Marshal(subscription.Notification{SubscriptionID: id, Event: k.Event, DeletedTags: k.DeletedTags, Retries: retries}); err != nil {
+				return fmt.Errorf("encode notification: %w", err)
+			}
+		}
+		replayed.Queued = len(list)
+		_, err = enqueue(ctx, tx, organizationID, subscription.KindNotifyUpload, payloads...)
+		return err
+	})
+	return replayed, err
+}
+
+func (r subscriptions) Purge(ctx context.Context, before time.Time) error {
+	for {
+		purged, err := r.pool.Exec(ctx, "DELETE FROM notifications WHERE id IN (SELECT id FROM notifications WHERE created_at < $1 LIMIT $2)", before, purgeBatch)
+		if err != nil {
+			return fmt.Errorf("purge kept notifications: %w", err)
+		}
+		if purged.RowsAffected() < purgeBatch {
+			return nil
+		}
+	}
 }
 
 func (r subscriptions) Get(ctx context.Context, organizationID, id string) (subscription.Subscription, error) {

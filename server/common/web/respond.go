@@ -54,6 +54,7 @@ var statuses = []struct {
 	{subscription.ErrNotFound, http.StatusNotFound},
 	{subscription.ErrInvalidSubscription, http.StatusBadRequest},
 	{subscription.ErrInvalidRetries, http.StatusBadRequest},
+	{subscription.ErrInvalidReplay, http.StatusBadRequest},
 	{operator.ErrInvalidName, http.StatusBadRequest},
 	{operator.ErrInvalidCertificate, http.StatusBadRequest},
 	{operator.ErrUnknownAfter, http.StatusBadRequest},

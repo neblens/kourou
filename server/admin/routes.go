@@ -157,6 +157,7 @@ type organizationPatch struct {
 	DownloadLimit           json.RawMessage   `json:"download_limit"`
 	RateLimits              map[string]string `json:"rate_limits"`
 	MaxPendingNotifications json.RawMessage   `json:"max_pending_notifications"`
+	MaxReplayNotifications  json.RawMessage   `json:"max_replay_notifications"`
 }
 
 func (a routes) getOrganization(w http.ResponseWriter, r *http.Request) error {
@@ -173,7 +174,7 @@ func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error 
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	p := organization.Patch{SetsMaxFileSize: req.MaxFileSize != nil, SetsMaxPendingNotifications: req.MaxPendingNotifications != nil}
+	p := organization.Patch{SetsMaxFileSize: req.MaxFileSize != nil, SetsMaxPendingNotifications: req.MaxPendingNotifications != nil, SetsMaxReplayNotifications: req.MaxReplayNotifications != nil}
 	var err error
 	if p.SetsMaxFileSize {
 		if p.MaxFileSize, err = parseNullable("max_file_size", "a number of bytes or null", req.MaxFileSize, organization.ValidCap); err != nil {
@@ -195,6 +196,11 @@ func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error 
 	}
 	if p.SetsMaxPendingNotifications {
 		if p.MaxPendingNotifications, err = parseNullable("max_pending_notifications", fmt.Sprintf("a whole number of at least %d", organization.MinPendingNotifications), req.MaxPendingNotifications, organization.ValidPendingNotifications); err != nil {
+			return err
+		}
+	}
+	if p.SetsMaxReplayNotifications {
+		if p.MaxReplayNotifications, err = parseNullable("max_replay_notifications", "a whole number of at least 1", req.MaxReplayNotifications, organization.ValidReplayNotifications); err != nil {
 			return err
 		}
 	}

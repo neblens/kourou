@@ -17,7 +17,7 @@ const usageColumns = "id, name, to_char($1::date, 'YYYY-MM'), api.downloaded_byt
 
 var (
 	rateColumns         = rateColumnList()
-	organizationColumns = "id, name, created_at, max_file_size, storage_limit, download_limit, api.used_storage(id), api.notification_retries(id), max_pending_notifications, " + rateColumns
+	organizationColumns = "id, name, created_at, max_file_size, storage_limit, download_limit, api.used_storage(id), api.notification_retries(id), max_pending_notifications, max_replay_notifications, " + rateColumns
 )
 
 func rateColumnList() string {
@@ -55,7 +55,7 @@ func (p ratePairs) limits() map[string]organization.Rate {
 func scanOrganization(row pgx.CollectableRow) (organization.Organization, error) {
 	var o organization.Organization
 	pairs := newRatePairs()
-	if err := row.Scan(append([]any{&o.ID, &o.Name, &o.CreatedAt, &o.MaxFileSize, &o.StorageLimit, &o.DownloadLimit, &o.UsedStorage, &o.NotificationRetries, &o.MaxPendingNotifications}, pairs.targets()...)...); err != nil {
+	if err := row.Scan(append([]any{&o.ID, &o.Name, &o.CreatedAt, &o.MaxFileSize, &o.StorageLimit, &o.DownloadLimit, &o.UsedStorage, &o.NotificationRetries, &o.MaxPendingNotifications, &o.MaxReplayNotifications}, pairs.targets()...)...); err != nil {
 		return organization.Organization{}, err
 	}
 	o.RateLimits = pairs.limits()
@@ -100,8 +100,9 @@ func (r organizations) Update(ctx context.Context, id string, p organization.Pat
 		"storage_limit = coalesce($4::bigint, storage_limit)",
 		"download_limit = coalesce($5::bigint, download_limit)",
 		"max_pending_notifications = CASE WHEN $6::boolean THEN $7::bigint ELSE max_pending_notifications END",
+		"max_replay_notifications = CASE WHEN $8::boolean THEN $9::bigint ELSE max_replay_notifications END",
 	}
-	args := []any{id, p.SetsMaxFileSize, p.MaxFileSize, p.StorageLimit, p.DownloadLimit, p.SetsMaxPendingNotifications, p.MaxPendingNotifications}
+	args := []any{id, p.SetsMaxFileSize, p.MaxFileSize, p.StorageLimit, p.DownloadLimit, p.SetsMaxPendingNotifications, p.MaxPendingNotifications, p.SetsMaxReplayNotifications, p.MaxReplayNotifications}
 	for _, family := range organization.RateFamilies {
 		rate, ok := p.RateLimits[family]
 		if !ok {

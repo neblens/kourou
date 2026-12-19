@@ -108,6 +108,11 @@ func (s *Server) Run(ctx context.Context) error {
 			return s.cfg.Models.CancelExpired(ctx, time.Now())
 		})
 	})
+	sweeper.Go(func() {
+		job.Every(sweepCtx, s.cfg.Logs, sweepInterval, "purge notifications kept over 30 days", func(ctx context.Context) error {
+			return s.cfg.Subscriptions.Purge(ctx, time.Now().Add(-subscription.KeptFor))
+		})
+	})
 	handlers := jobHandlers(s.cfg, s.webhooks, time.Now)
 	sweeper.Go(func() { runJobs(sweepCtx, s.cfg.Logs, s.cfg.Jobs, jobInterval, handlers) })
 

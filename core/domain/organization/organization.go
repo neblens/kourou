@@ -14,7 +14,8 @@ const (
 	MaxFileCap = 9_999 * (5 << 30)
 	defaultCap = 2 << 30
 
-	MinPendingNotifications = 100
+	MinPendingNotifications    = 100
+	DefaultReplayNotifications = 1000
 
 	Unlimited int64 = -1
 )
@@ -36,6 +37,7 @@ type Organization struct {
 	RateLimits              map[string]Rate `json:"rate_limits"`
 	NotificationRetries     int             `json:"notification_retries"`
 	MaxPendingNotifications *int            `json:"max_pending_notifications"`
+	MaxReplayNotifications  *int            `json:"max_replay_notifications"`
 }
 
 type Repository interface {
@@ -55,6 +57,8 @@ type Patch struct {
 	RateLimits                  map[string]*Rate
 	SetsMaxPendingNotifications bool
 	MaxPendingNotifications     *int
+	SetsMaxReplayNotifications  bool
+	MaxReplayNotifications      *int
 }
 
 func Find(ctx context.Context, repo Repository, id string) (Organization, error) {
@@ -86,6 +90,13 @@ func ValidCap(size int64) error {
 func ValidPendingNotifications(n int) error {
 	if n < MinPendingNotifications {
 		return fmt.Errorf("%w: must be at least %d pending notifications", ErrInvalidCap, MinPendingNotifications)
+	}
+	return nil
+}
+
+func ValidReplayNotifications(n int) error {
+	if n < 1 {
+		return fmt.Errorf("%w: must be at least 1 notification per replay", ErrInvalidCap)
 	}
 	return nil
 }

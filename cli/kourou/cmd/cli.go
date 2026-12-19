@@ -34,6 +34,7 @@ type session struct {
 	chunkSize      int64
 	linkLifetime   time.Duration
 	retries        int
+	since          time.Time
 	client         *kourou.Client
 	stdin          io.Reader
 	stdout         io.Writer
@@ -72,6 +73,9 @@ func newRoot(s *session) *cobra.Command {
 	setRetries := leaf(s, "set", "Set how many times a notification its subscriber fails to receive is retried", setNotificationRetries, cmdline.ExactArgs())
 	setRetries.Flags().IntVar(&s.retries, "retries", 0, fmt.Sprintf("The number of retries, from %d (the last 3h after the event) to %d (3 days after)", subscription.MinRetries, subscription.MaxRetries))
 	_ = setRetries.MarkFlagRequired("retries")
+	replay := leaf(s, "replay <subscription_id>", "Queue again to a subscription the notifications of the last 30 days, from an instant on", replayNotifications, cmdline.ExactArgs("subscription_id"))
+	replay.Flags().Func("since", "The instant to replay from, as RFC 3339 or a duration ago such as 24h", parseSince(s))
+	_ = replay.MarkFlagRequired("since")
 
 	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.home, &s.json,
 		online(s, cmdline.Group("models", "List, create, show and delete models, and add or delete the builds one accepts",
@@ -94,6 +98,7 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "create <url>", "Subscribe a URL, showing its signing secret this once", createSubscription, cmdline.ExactArgs("url")),
 			leaf(s, "list", "List the organization's subscriptions", listSubscriptions, cmdline.ExactArgs()),
 			leaf(s, "delete <subscription_id>", "Delete a subscription, dropping its pending notifications", deleteSubscription, cmdline.ExactArgs("subscription_id")),
+			replay,
 		)),
 		online(s, cmdline.Group("notifications", "Show or set how many times the organization's failed notifications are retried",
 			leaf(s, "show", "Show the number of retries and when the last one runs after the event", showNotifications, cmdline.ExactArgs()),

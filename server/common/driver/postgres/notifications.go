@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 
-	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/subscription"
@@ -71,26 +70,26 @@ func (r models) notify(ctx context.Context, tx pgx.Tx, organizationID string, ev
 		return nil, 0, err
 	}
 	event.ID, event.CreatedAt = uuid.NewV7().String(), time.Now().UTC()
+	encoded, err := json.Marshal(event)
+	if err != nil {
+		return nil, 0, fmt.Errorf("encode event: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO notifications (id, organization_id, created_at, event, deleted_tags) VALUES ($1, $2, $3, $4, $5)", event.ID, organizationID, event.CreatedAt, encoded, deletedTags); err != nil {
+		return nil, 0, fmt.Errorf("keep notification: %w", err)
+	}
 	var subscribers, capped []string
 	var retries, maxPending int
 	if err := tx.QueryRow(ctx, subscribersUnderCap, organizationID, r.defaultMaxPendingNotifications).Scan(&subscribers, &capped, &retries, &maxPending); err != nil {
 		return nil, 0, fmt.Errorf("find subscribers: %w", err)
 	}
-	if len(subscribers) == 0 {
-		return capped, maxPending, nil
-	}
-	encoded, err := json.Marshal(event)
-	if err != nil {
-		return nil, 0, fmt.Errorf("encode event: %w", err)
-	}
-	for _, id := range subscribers {
-		payload, err := json.Marshal(subscription.Notification{SubscriptionID: id, Event: encoded, DeletedTags: deletedTags, Retries: retries})
-		if err != nil {
+	payloads := make([][]byte, len(subscribers))
+	for i, id := range subscribers {
+		if payloads[i], err = json.Marshal(subscription.Notification{SubscriptionID: id, Event: encoded, DeletedTags: deletedTags, Retries: retries}); err != nil {
 			return nil, 0, fmt.Errorf("encode notification: %w", err)
 		}
-		if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganizationID: organizationID, Kind: subscription.KindNotifyUpload, Payload: payload}); err != nil {
-			return nil, 0, err
-		}
+	}
+	if _, err := enqueue(ctx, tx, organizationID, subscription.KindNotifyUpload, payloads...); err != nil {
+		return nil, 0, err
 	}
 	return capped, maxPending, nil
 }

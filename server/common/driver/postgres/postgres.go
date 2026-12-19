@@ -53,4 +53,6 @@ func (db *DB) Models(logs log.LoggerProvider, defaultMaxPendingNotifications int
 
 func (db *DB) Jobs() job.Queue { return jobs{db.pool} }
 
-func (db *DB) Subscriptions() subscription.Repository { return subscriptions{db.pool} }
+func (db *DB) Subscriptions(defaultMaxPendingNotifications int) subscription.Repository {
+	return subscriptions{db.pool, defaultMaxPendingNotifications}
+}

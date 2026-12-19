@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"slices"
 	"time"
-	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/subscription"
 )
@@ -257,7 +255,7 @@ func enqueuePurges(ctx context.Context, tx pgx.Tx, filter string, args ...any) e
 			if err != nil {
 				return fmt.Errorf("encode files to purge: %w", err)
 			}
-			if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganizationID: organizationID, Kind: model.KindPurgeFiles, Payload: payload}); err != nil {
+			if _, err := enqueue(ctx, tx, organizationID, model.KindPurgeFiles, payload); err != nil {
 				return err
 			}
 		}

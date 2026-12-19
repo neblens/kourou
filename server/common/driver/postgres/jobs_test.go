@@ -28,8 +28,13 @@ func enqueueJob(t *testing.T, db *DB, kind string) job.Job {
 func enqueueJobOf(t *testing.T, db *DB, kind, organizationID string) job.Job {
 	t.Helper()
 	ctx := context.Background()
-	j := job.Job{ID: uuid.NewV7().String(), OrganizationID: organizationID, Kind: kind, Payload: json.RawMessage(`{}`)}
-	if err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return enqueue(ctx, tx, j) }); err != nil {
+	j := job.Job{OrganizationID: organizationID, Kind: kind, Payload: json.RawMessage(`{}`)}
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		ids, err := enqueue(ctx, tx, organizationID, kind, j.Payload)
+		j.ID = ids[0]
+		return err
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	return j
