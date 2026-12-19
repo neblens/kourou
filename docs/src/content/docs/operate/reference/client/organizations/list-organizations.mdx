@@ -23,9 +23,9 @@ kouadm organizations list
 ```
 
 ```txt
-ID                                    NAME      CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED      NOTIFICATION RETRIES  PENDING NOTIFICATIONS
-01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default   2026-12-10T19:17:57Z  default        unlimited      unlimited       35.4 MiB  14                    default
-01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  2026-12-11T16:08:46Z  3.7 GiB        46.6 GiB       1.8 TiB         0 B       14                    default
+ID                                    NAME      CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED      NOTIFICATION RETRIES  PENDING NOTIFICATIONS  REPLAY NOTIFICATIONS
+01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default   2026-12-10T19:17:57Z  default        unlimited      unlimited       35.4 MiB  14                    default                default
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  2026-12-11T16:08:46Z  3.7 GiB        46.6 GiB       1.8 TiB         0 B       14                    default                default
 ```
 
 </TabItem>
@@ -53,6 +53,7 @@ One row per organization, in creation order, or a JSON array with `--json`:
 | `USED`           | `used_storage`   | The storage its builds and unfinished uploads use.                    |
 | `NOTIFICATION RETRIES` | `notification_retries` | How many times its failed [notifications](/use/reference/api/subscriptions/events/) are retried, from 11 to 16, or 14 when it never set it. |
 | `PENDING NOTIFICATIONS` | `max_pending_notifications` | How many notifications each of its subscriptions may have pending, 100 or more, or `default` (`null`) for the install's cap. |
+| `REPLAY NOTIFICATIONS` | `max_replay_notifications` | How many notifications one replay of its subscriptions queues at most, 1 or more, or `default` (`null`) for 1,000. |
 
 The JSON also carries `rate_limits`, the organization's [request budgets](/operate/guides/limits/set-organization-rate-limits/) by family, `{}` when none is set.
 

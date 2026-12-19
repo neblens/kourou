@@ -2,7 +2,7 @@
 title: Notification events
 description: The signed request Kourou sends to each subscription when a build is stored or deleted, a version or model is deleted, or an upload is canceled, and its delivery rules.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
@@ -360,6 +360,9 @@ Any other answer is a failure, a redirect included, since Kourou follows none.
 - The cap is 100 deliveries per subscription unless your operator changed it, and lowering it deletes no pending delivery.
 - Deleting a subscription drops its pending and retrying deliveries at once, and nothing more is sent to its URL.
 - An organization has at most 2 deliveries in progress at once, so a slow receiver delays only its own organization.
+- Kourou keeps every notification of your organization for 30 days, delivered, given up or never queued because a subscription was at its cap, and deleting a subscription keeps them.
+- [Replay notifications](/use/reference/api/subscriptions/replay-notifications/) queues them again to a subscription, oldest first, from an instant of those 30 days.
+- A replayed notification keeps its `id`, so drop a duplicate by `Kourou-Event-Id`, is signed again with the subscription's current secret, and carries the storage computed at its delivery.
 
 | Retry | About this long after the event |
 | ----- | ------------------------------- |

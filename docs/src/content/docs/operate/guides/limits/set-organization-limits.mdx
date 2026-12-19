@@ -31,10 +31,11 @@ By the end, the organization has limits on its build files, its storage and its 
    - `--download` caps the bytes its devices download per UTC month, `unlimited` to lift it.
    - `--file-size` caps one build file, `default` to return to the install's cap.
    - `--pending-notifications` is optional and sets how many notifications each of its subscriptions may have pending, from 100 with no maximum, `default` to return to the install's cap.
+   - `--replay-notifications` is optional and sets how many notifications one replay of its subscriptions queues at most, from 1 with no maximum, `default` to return to 1,000.
 
    ```txt
-   ID                                    NAME           MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  PENDING NOTIFICATIONS  RATE LIMITS
-   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  3.7 GiB        46.6 GiB       1.8 TiB         default                -
+   ID                                    NAME           MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  PENDING NOTIFICATIONS  REPLAY NOTIFICATIONS  RATE LIMITS
+   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  3.7 GiB        46.6 GiB       1.8 TiB         default                default               -
    ```
 
    `GB` and `TB` count in powers of 1000 and the table prints powers of 1024, so `50GB` shows as `46.6 GiB`.
