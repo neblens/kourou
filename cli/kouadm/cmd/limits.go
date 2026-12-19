@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
@@ -27,7 +29,7 @@ func showLimits(ctx context.Context, s session, args []string) error {
 
 func setLimits(ctx context.Context, s session, args []string) error {
 	if reflect.DeepEqual(s.limits, organization.Patch{}) {
-		flags := []string{"--file-size", "--storage", "--download"}
+		flags := []string{"--file-size", "--storage", "--download", "--pending-notifications"}
 		for _, family := range organization.RateFamilies {
 			flags = append(flags, "--rate-"+family)
 		}
@@ -40,17 +42,17 @@ func setLimits(ctx context.Context, s session, args []string) error {
 	return s.show(o, func() error { return writeLimits(s.stdout, o) })
 }
 
-func parseFileSize(p *organization.Patch) func(string) error {
+func parseOrDefault[T any](sets *bool, target **T, parse func(string) (T, error)) func(string) error {
 	return func(value string) error {
-		p.SetsMaxFileSize, p.MaxFileSize = true, nil
+		*sets, *target = true, nil
 		if value == "default" {
 			return nil
 		}
-		size, err := cmdline.ParseSize(value)
+		parsed, err := parse(value)
 		if err != nil {
 			return fmt.Errorf("%w, or default", err)
 		}
-		p.MaxFileSize = &size
+		*target = &parsed
 		return nil
 	}
 }
@@ -67,6 +69,14 @@ func parseRateLimit(p *organization.Patch, family string) func(string) error {
 		p.RateLimits[family] = rate
 		return nil
 	}
+}
+
+func parseCount(value string) (int, error) {
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, errors.New("must be a whole number")
+	}
+	return n, nil
 }
 
 func parseLimit(limit **int64) func(string) error {

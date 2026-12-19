@@ -33,7 +33,7 @@ var onnxBuild = []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []
 func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
 	db, _ := migratedDatabase(t)
-	repo, orgID := db.Models(noop.NewLoggerProvider()), defaultOrganization(t, db)
+	repo, orgID := db.Models(noop.NewLoggerProvider(), organization.MinPendingNotifications), defaultOrganization(t, db)
 	m, err := repo.CreateModel(context.Background(), orgID, "detector", "detector", onnxBuild, nil, model.Idempotency{})
 	if err != nil {
 		t.Fatal(err)

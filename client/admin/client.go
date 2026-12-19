@@ -72,6 +72,9 @@ func (c *Client) SetLimits(ctx context.Context, orgID string, p organization.Pat
 	if p.DownloadLimit != nil {
 		body["download_limit"] = *p.DownloadLimit
 	}
+	if p.SetsMaxPendingNotifications {
+		body["max_pending_notifications"] = p.MaxPendingNotifications
+	}
 	if len(p.RateLimits) > 0 {
 		rates := map[string]string{}
 		for family, rate := range p.RateLimits {

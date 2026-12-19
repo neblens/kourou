@@ -25,6 +25,43 @@ func TestDefaultCapIsReadFromItsSetting(t *testing.T) {
 	}
 }
 
+func TestDefaultPendingNotificationsIsReadFromItsSetting(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  int
+	}{
+		{"unset", "", 100},
+		{"a whole number", "500", 500},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseDefaultPendingNotifications(tt.value)
+
+			if err != nil || got != tt.want {
+				t.Fatalf("ParseDefaultPendingNotifications(%q) = %d, %v, want %d", tt.value, got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestInvalidDefaultPendingNotificationsAreRefused(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+	}{
+		{"under 100", "99"},
+		{"not a number", "abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := ParseDefaultPendingNotifications(tt.value); err == nil {
+				t.Fatalf("ParseDefaultPendingNotifications(%q) = nil error, want one", tt.value)
+			}
+		})
+	}
+}
+
 func TestInvalidDefaultCapsAreRefused(t *testing.T) {
 	tests := []struct {
 		name  string

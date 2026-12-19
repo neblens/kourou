@@ -14,6 +14,8 @@ const (
 	MaxFileCap = 9_999 * (5 << 30)
 	defaultCap = 2 << 30
 
+	MinPendingNotifications = 100
+
 	Unlimited int64 = -1
 )
 
@@ -24,15 +26,16 @@ var (
 )
 
 type Organization struct {
-	ID                  string          `json:"id"`
-	Name                string          `json:"name"`
-	CreatedAt           time.Time       `json:"created_at"`
-	MaxFileSize         *int64          `json:"max_file_size"`
-	StorageLimit        int64           `json:"storage_limit"`
-	DownloadLimit       int64           `json:"download_limit"`
-	UsedStorage         int64           `json:"used_storage"`
-	RateLimits          map[string]Rate `json:"rate_limits"`
-	NotificationRetries int             `json:"notification_retries"`
+	ID                      string          `json:"id"`
+	Name                    string          `json:"name"`
+	CreatedAt               time.Time       `json:"created_at"`
+	MaxFileSize             *int64          `json:"max_file_size"`
+	StorageLimit            int64           `json:"storage_limit"`
+	DownloadLimit           int64           `json:"download_limit"`
+	UsedStorage             int64           `json:"used_storage"`
+	RateLimits              map[string]Rate `json:"rate_limits"`
+	NotificationRetries     int             `json:"notification_retries"`
+	MaxPendingNotifications *int            `json:"max_pending_notifications"`
 }
 
 type Repository interface {
@@ -45,11 +48,13 @@ type Repository interface {
 }
 
 type Patch struct {
-	SetsMaxFileSize bool
-	MaxFileSize     *int64
-	StorageLimit    *int64
-	DownloadLimit   *int64
-	RateLimits      map[string]*Rate
+	SetsMaxFileSize             bool
+	MaxFileSize                 *int64
+	StorageLimit                *int64
+	DownloadLimit               *int64
+	RateLimits                  map[string]*Rate
+	SetsMaxPendingNotifications bool
+	MaxPendingNotifications     *int
 }
 
 func Find(ctx context.Context, repo Repository, id string) (Organization, error) {
@@ -78,6 +83,13 @@ func ValidCap(size int64) error {
 	return nil
 }
 
+func ValidPendingNotifications(n int) error {
+	if n < MinPendingNotifications {
+		return fmt.Errorf("%w: must be at least %d pending notifications", ErrInvalidCap, MinPendingNotifications)
+	}
+	return nil
+}
+
 func ValidLimit(limit int64) error {
 	if limit < Unlimited {
 		return ErrInvalidLimit
@@ -97,4 +109,18 @@ func ParseDefaultCap(value string) (int64, error) {
 		return 0, err
 	}
 	return size, nil
+}
+
+func ParseDefaultPendingNotifications(value string) (int, error) {
+	if value == "" {
+		return MinPendingNotifications, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, errors.New("must be a whole number")
+	}
+	if err := ValidPendingNotifications(n); err != nil {
+		return 0, err
+	}
+	return n, nil
 }

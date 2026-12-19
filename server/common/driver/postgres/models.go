@@ -41,8 +41,9 @@ const (
 )
 
 type models struct {
-	pool   *pgxpool.Pool
-	logger log.Logger
+	pool                           *pgxpool.Pool
+	logger                         log.Logger
+	defaultMaxPendingNotifications int
 }
 
 func (r models) CreateModel(ctx context.Context, organizationID, name, slug string, builds []model.DeclaredBuild, tags map[string]string, key model.Idempotency) (model.Model, error) {
@@ -222,14 +223,14 @@ func (r models) DeleteVersion(ctx context.Context, organizationID, modelID, vers
 		if err := tx.QueryRow(ctx, "DELETE FROM versions v USING models m WHERE v.id = $1 AND m.id = v.model_id RETURNING m.name, v.name", versionID).Scan(&e.Model.Name, &e.Version.Name); err != nil {
 			return nil, fmt.Errorf("delete version: %w", err)
 		}
-		return []notified{tryNotify(ctx, tx, organizationID, e, nil)}, nil
+		return []notified{r.tryNotify(ctx, tx, organizationID, e, nil)}, nil
 	})
 }
 
 func (r models) DeleteModel(ctx context.Context, organizationID, modelID string) error {
 	for attempt := 1; ; attempt++ {
 		err := r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
-			return deleteModel(ctx, tx, organizationID, modelID)
+			return r.deleteModel(ctx, tx, organizationID, modelID)
 		})
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != deadlockDetected || attempt == maxDeleteAttempts {
 			return err
@@ -237,7 +238,7 @@ func (r models) DeleteModel(ctx context.Context, organizationID, modelID string)
 	}
 }
 
-func deleteModel(ctx context.Context, tx pgx.Tx, organizationID, modelID string) ([]notified, error) {
+func (r models) deleteModel(ctx context.Context, tx pgx.Tx, organizationID, modelID string) ([]notified, error) {
 	e := subscription.Event{Type: subscription.TypeModelDeleted, Model: subscription.Named{ID: modelID}}
 	var tags map[string]string
 	err := tx.QueryRow(ctx, "SELECT m.name, "+modelTags+" FROM models m WHERE m.id = $1 AND m.organization_id = $2 FOR UPDATE OF m", modelID, organizationID).Scan(&e.Model.Name, &tags)
@@ -273,7 +274,7 @@ func deleteModel(ctx context.Context, tx pgx.Tx, organizationID, modelID string)
 	if _, err := tx.Exec(ctx, "DELETE FROM models WHERE id = $1", modelID); err != nil {
 		return nil, fmt.Errorf("delete model: %w", err)
 	}
-	return []notified{tryNotify(ctx, tx, organizationID, e, tags)}, nil
+	return []notified{r.tryNotify(ctx, tx, organizationID, e, tags)}, nil
 }
 
 func (r models) UsedStorage(ctx context.Context, organizationID string) (int64, error) {

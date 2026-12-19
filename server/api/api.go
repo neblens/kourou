@@ -94,7 +94,7 @@ func New(cfg Config) (*Server, error) {
 func preflight(cfg Config) (int64, error) {
 	size, err := organization.ParseDefaultCap(cfg.MaxFileSize)
 	if err != nil {
-		return 0, fmt.Errorf("API_MAX_FILE_SIZE: %w", err)
+		return 0, fmt.Errorf("API_DEFAULT_MAX_FILE_SIZE: %w", err)
 	}
 	return size, nil
 }

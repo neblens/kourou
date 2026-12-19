@@ -8,19 +8,18 @@ import (
 )
 
 const (
-	KindNotifyUpload        = "notify-upload"
-	TypeBuildStored         = "build.stored"
-	TypeBuildDeleted        = "build.deleted"
-	TypeVersionDeleted      = "version.deleted"
-	TypeModelDeleted        = "model.deleted"
-	TypeUploadCanceled      = "upload.canceled"
-	ReasonCanceled          = "canceled"
-	ReasonExpired           = "expired"
-	MaxPendingNotifications = 100
-	MaxEventVersions        = 100
-	MinRetries              = 11
-	MaxRetries              = 16
-	DefaultRetries          = 14
+	KindNotifyUpload   = "notify-upload"
+	TypeBuildStored    = "build.stored"
+	TypeBuildDeleted   = "build.deleted"
+	TypeVersionDeleted = "version.deleted"
+	TypeModelDeleted   = "model.deleted"
+	TypeUploadCanceled = "upload.canceled"
+	ReasonCanceled     = "canceled"
+	ReasonExpired      = "expired"
+	MaxEventVersions   = 100
+	MinRetries         = 11
+	MaxRetries         = 16
+	DefaultRetries     = 14
 )
 
 type Notification struct {

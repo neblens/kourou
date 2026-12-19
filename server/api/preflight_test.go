@@ -30,7 +30,7 @@ func TestServerRefusesToStart(t *testing.T) {
 		{"no devices URL", Config{LinkSigningKeyFile: key}, "API_DEVICES_URL is not set"},
 		{"devices URL over plain http to a remote host", Config{LinkSigningKeyFile: key, DevicesURL: "http://devices.example.com"}, "API_DEVICES_URL"},
 		{"devices URL with a query", Config{LinkSigningKeyFile: key, DevicesURL: "https://devices.example.com?x=1"}, "API_DEVICES_URL"},
-		{"invalid API_MAX_FILE_SIZE", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, MaxFileSize: "1MiB"}, "API_MAX_FILE_SIZE"},
+		{"invalid API_DEFAULT_MAX_FILE_SIZE", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, MaxFileSize: "1MiB"}, "API_DEFAULT_MAX_FILE_SIZE"},
 		{"zero API_RATE_LIMIT_IP", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{IP: "0/m"}}, "API_RATE_LIMIT_IP"},
 		{"negative API_RATE_LIMIT_READ", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{Read: "-1/m"}}, "API_RATE_LIMIT_READ"},
 		{"API_RATE_LIMIT_WRITE per day", Config{LinkSigningKeyFile: key, DevicesURL: testDevicesURL, RateLimits: RateLimits{Write: "5/d"}}, "API_RATE_LIMIT_WRITE"},

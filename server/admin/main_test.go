@@ -32,6 +32,7 @@ import (
 
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/operator"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 )
 
@@ -81,7 +82,7 @@ func setup(ctx context.Context, url string) error {
 	if err != nil {
 		return err
 	}
-	testModels = api.Models(lognoop.NewLoggerProvider())
+	testModels = api.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications)
 	devices, err := postgres.Open(ctx, url, postgres.DevicesRole)
 	if err != nil {
 		return err

@@ -23,7 +23,7 @@ func (r models) CreateBuild(ctx context.Context, organizationID string, f model.
 		if _, err := lockVersion(ctx, tx, organizationID, f.ModelID, f.VersionID, "FOR KEY SHARE OF v"); err != nil {
 			return nil, err
 		}
-		notices, err := cancel(ctx, tx, subscription.ReasonExpired, `UPDATE builds AS f SET canceled_at = now()
+		notices, err := r.cancel(ctx, tx, subscription.ReasonExpired, `UPDATE builds AS f SET canceled_at = now()
 			WHERE f.version_id = $1 AND f.runtime = $2 AND f.quantization = $3 AND f.upload_expires_at <= now() AND `+fileUnfinished,
 			f.VersionID, b.Runtime, b.Quantization)
 		if err != nil {
@@ -151,6 +151,6 @@ func (r models) DeleteBuild(ctx context.Context, organizationID string, f model.
 		if err != nil {
 			return nil, fmt.Errorf("delete build: %w", err)
 		}
-		return []notified{tryNotify(ctx, tx, organizationID, e, nil)}, nil
+		return []notified{r.tryNotify(ctx, tx, organizationID, e, nil)}, nil
 	})
 }
