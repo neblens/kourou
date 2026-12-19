@@ -2,7 +2,7 @@ const drainLimit = 4 << 10;
 const rateLimitRetries = 3;
 const maxWait = 60;
 const pageSize = 1000;
-export const delays = { rateLimit: 1, retry: 1 };
+export const delays = { rateLimit: 1, retry: 1, timeout: 30 };
 const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 
 export class KourouError extends Error {
@@ -130,26 +130,48 @@ export async function send(url: string, init: RequestInit): Promise<Response> {
 export class Api {
 	readonly #url: string;
 	readonly #key: string;
+	readonly #timeout: number;
 
-	constructor(url: string, key: string) {
+	constructor(url: string, key: string, timeout: number) {
 		this.#url = url;
 		this.#key = key;
+		this.#timeout = timeout;
 	}
 
-	async do<T>(
+	async within<T>(
+		signal: AbortSignal | undefined,
+		call: (signal: AbortSignal) => Promise<T>,
+	): Promise<T> {
+		const late = new AbortController();
+		const timer = setTimeout(
+			() =>
+				late.abort(
+					new DOMException(
+						`Kourou did not answer within ${this.#timeout} s`,
+						"TimeoutError",
+					),
+				),
+			this.#timeout * 1000,
+		);
+		try {
+			return await call(
+				signal ? AbortSignal.any([signal, late.signal]) : late.signal,
+			);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	do<T>(method: string, segments: string[], options: Call = {}): Promise<T> {
+		return this.within(options.signal, (signal) =>
+			this.#do(method, segments, { ...options, signal }),
+		);
+	}
+
+	async #do<T>(
 		method: string,
 		segments: string[],
-		{
-			query,
-			body,
-			signal,
-			idempotencyKey,
-		}: {
-			query?: URLSearchParams;
-			body?: unknown;
-			signal?: AbortSignal;
-			idempotencyKey?: string;
-		} = {},
+		{ query, body, signal, idempotencyKey }: Call,
 	): Promise<T> {
 		let path = endpoint(segments);
 		if (query?.size) path += `?${query}`;
@@ -174,27 +196,36 @@ export class Api {
 		}
 	}
 
-	async all<T>(
+	all<T>(
 		segments: string[],
 		{ query, signal }: { query?: URLSearchParams; signal?: AbortSignal } = {},
 	): Promise<T[]> {
-		query = new URLSearchParams(query);
-		query.set("limit", String(pageSize));
-		const all: T[] = [];
-		for (;;) {
-			const page = await this.do<{ items: T[]; next?: string }>(
-				"GET",
-				segments,
-				{ query, signal },
-			);
-			all.push(...page.items);
-			if (!page.next) return all;
-			if (page.items.length === 0 || page.next === query.get("after")) {
-				throw new Error(
-					`list ${segments.join("/")}: the server answered a page that does not move forward`,
+		return this.within(signal, async (signal) => {
+			query = new URLSearchParams(query);
+			query.set("limit", String(pageSize));
+			const all: T[] = [];
+			for (;;) {
+				const page = await this.#do<{ items: T[]; next?: string }>(
+					"GET",
+					segments,
+					{ query, signal },
 				);
+				all.push(...page.items);
+				if (!page.next) return all;
+				if (page.items.length === 0 || page.next === query.get("after")) {
+					throw new Error(
+						`list ${segments.join("/")}: the server answered a page that does not move forward`,
+					);
+				}
+				query.set("after", page.next);
 			}
-			query.set("after", page.next);
-		}
+		});
 	}
 }
+
+type Call = {
+	query?: URLSearchParams;
+	body?: unknown;
+	signal?: AbortSignal;
+	idempotencyKey?: string;
+};
