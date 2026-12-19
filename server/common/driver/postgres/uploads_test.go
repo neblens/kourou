@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -17,10 +18,10 @@ func TestAChunkOfABuildHeldByAnotherIsToldToRetryAfterTheTimeLeftUpToTenSeconds(
 	tests := []struct {
 		name string
 		now  time.Time
-		want error
+		wait time.Duration
 	}{
-		{"30 s before the holder's deadline", deadline.Add(-30 * time.Second), &model.ChunkInProgressError{Wait: 10 * time.Second}},
-		{"3 s before the holder's deadline", deadline.Add(-3 * time.Second), &model.ChunkInProgressError{Wait: 3 * time.Second}},
+		{"30 s before the holder's deadline", deadline.Add(-30 * time.Second), 10 * time.Second},
+		{"3 s before the holder's deadline", deadline.Add(-3 * time.Second), 3 * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -31,8 +32,8 @@ func TestAChunkOfABuildHeldByAnotherIsToldToRetryAfterTheTimeLeftUpToTenSeconds(
 
 			_, err := repo.ClaimChunk(ctx, f, deadline.Add(time.Hour), tt.now)
 
-			if !reflect.DeepEqual(err, tt.want) {
-				t.Fatalf("claim = %v, want %v", err, tt.want)
+			if !isChunkInProgress(err, tt.wait) {
+				t.Fatalf("claim = %v, want a chunk in progress to retry after %v", err, tt.wait)
 			}
 		})
 	}
@@ -70,7 +71,12 @@ func TestALateReleaseLeavesTheBuildToTheChunkThatTookItOver(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := repo.ClaimChunk(ctx, f, takeover.Add(time.Hour), deadline); !reflect.DeepEqual(err, &model.ChunkInProgressError{Wait: 10 * time.Second}) {
+	if _, err := repo.ClaimChunk(ctx, f, takeover.Add(time.Hour), deadline); !isChunkInProgress(err, 10*time.Second) {
 		t.Fatalf("claim after a late release = %v, want the build still held", err)
 	}
+}
+
+func isChunkInProgress(err error, wait time.Duration) bool {
+	got, ok := errors.AsType[*model.ChunkInProgressError](err)
+	return ok && got.Wait == wait
 }
