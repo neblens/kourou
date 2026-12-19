@@ -135,6 +135,7 @@ Store it in your secret store, never in a script, a repository or your shell his
    ```
 
    `kourou.New` checks the URL and the key's format before any call.
+   Every call ends after 30 seconds, and `Timeout`, a `time.Duration` in `kourou.Config`, changes that.
    The other guides use this `client`, and a `ctx` from `context.Background()` or your request.
 
    </TabItem>
@@ -153,7 +154,8 @@ Store it in your secret store, never in a script, a repository or your shell his
 
    `new Client` throws if the URL or the key's format is wrong, before any call.
    The other guides use this `client`.
-   Every method takes an optional last argument `{ signal }`, an `AbortSignal` that stops the call, such as `AbortSignal.timeout(30_000)`.
+   Every call ends after 30 seconds, and `timeout`, in seconds, next to `url` and `key` changes that.
+   Every method takes an optional last argument `{ signal }`, an `AbortSignal` that stops the call earlier, such as one from an `AbortController`.
 
    </TabItem>
    <TabItem label="curl">
