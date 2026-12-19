@@ -39,6 +39,7 @@ type fakeAPI struct {
 	size         int64
 	sha256       string
 	discard      bool
+	slowStates   int
 	received     int64
 	stored       []byte
 	puts         []string
@@ -77,6 +78,15 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		started["id"] = id
 		answer(w, http.StatusCreated, started)
 	case "GET " + buildsURL + "/" + id + "/upload":
+		if f.slowStates > 0 {
+			f.slowStates--
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(time.Second):
+				f.t.Error("state refresh still waited for after a second, want it abandoned at the delay")
+			}
+		}
 		state := model.StateUploading
 		if f.received == f.size {
 			state = model.StateStored
@@ -261,6 +271,31 @@ func TestChunkWhoseConnectionDropsIsResentFromTheBytesReceived(t *testing.T) {
 
 func TestLastChunkStoredBeforeTheConnectionDropsAnswersTheStoredBuild(t *testing.T) {
 	f, c := newFakeAPI(t, storeThenDrop)
+	file := randomFile(t, 3)
+
+	got, err := uploadFile(t, c, file)
+
+	wantStored(t, f, file, got, err)
+}
+
+func TestChunkSlowerThanTheDelayIsStillStored(t *testing.T) {
+	slow := func(f *fakeAPI, w http.ResponseWriter, r *http.Request) {
+		time.Sleep(100 * time.Millisecond)
+		accept(f, w, r)
+	}
+	shortenDefaultTimeout(t, 20*time.Millisecond)
+	f, c := newFakeAPI(t, slow)
+	file := randomFile(t, 3)
+
+	got, err := uploadFile(t, c, file)
+
+	wantStored(t, f, file, got, err)
+}
+
+func TestStateRefreshTimingOutMidUploadIsRetried(t *testing.T) {
+	shortenDefaultTimeout(t, 50*time.Millisecond)
+	f, c := newFakeAPI(t, drop)
+	f.slowStates = 1
 	file := randomFile(t, 3)
 
 	got, err := uploadFile(t, c, file)

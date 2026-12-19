@@ -1,5 +1,5 @@
 import { checkedFile, deviceURL } from "./download.ts";
-import { Api, baseURL, KourouError, send } from "./rest.ts";
+import { Api, baseURL, delays, KourouError, send } from "./rest.ts";
 import type {
 	Build,
 	CreateOptions,
@@ -38,15 +38,26 @@ export const defaultChunkSize = 64 * mib;
 const chunkSizes = [32 * mib, defaultChunkSize, 128 * mib, 256 * mib];
 
 const validKey = /^kou_[0-9a-f]{64}$/;
+const maxTimeout = (2 ** 31 - 1) / 1000;
 
-export type Config = { url: string; key: string; chunkSize?: number };
+export type Config = {
+	url: string;
+	key: string;
+	chunkSize?: number;
+	timeout?: number;
+};
 
 export class Client {
 	readonly #api: Api;
 	readonly #base: string;
 	readonly #chunkSize: number;
 
-	constructor({ url, key, chunkSize = defaultChunkSize }: Config) {
+	constructor({
+		url,
+		key,
+		chunkSize = defaultChunkSize,
+		timeout = delays.timeout,
+	}: Config) {
 		this.#base = baseURL(url);
 		if (!validKey.test(key))
 			throw new Error(
@@ -57,7 +68,12 @@ export class Client {
 				`chunk size must be one of ${chunkSizes.map((size) => `${size / mib} MiB`).join(", ")}`,
 			);
 		}
-		this.#api = new Api(this.#base + apiVersion, key);
+		if (!(timeout > 0 && timeout <= maxTimeout)) {
+			throw new Error(
+				`timeout must be above 0 and at most ${maxTimeout} seconds`,
+			);
+		}
+		this.#api = new Api(this.#base + apiVersion, key, timeout);
 		this.#chunkSize = chunkSize;
 	}
 
@@ -344,21 +360,23 @@ export class Client {
 		});
 	}
 
-	async download(
+	download(
 		modelId: string,
 		versionId: string,
 		buildId: string,
 		{ signal }: Options = {},
 	): Promise<File> {
-		const link = await this.downloadLink(modelId, versionId, buildId, {
-			signal,
-		});
-		return checkedFile(
-			await send(link.url, {
-				headers: { "accept-encoding": "identity" },
+		return this.#api.within(signal, async (signal) => {
+			const link = await this.downloadLink(modelId, versionId, buildId, {
 				signal,
-			}),
-		);
+			});
+			return checkedFile(
+				await send(link.url, {
+					headers: { "accept-encoding": "identity" },
+					signal,
+				}),
+			);
+		});
 	}
 
 	async downloadLink(

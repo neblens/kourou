@@ -62,6 +62,31 @@ The Node SDK throws the same two errors as classes, with camelCase fields:
 | `KourouError` | `status`, `message`, `retryAfter` in seconds, and `buildId`, as in the table above             |
 | `UploadError` | `buildId` for `resumeUpload` or `cancelUpload`, and `cause`, the error that stopped the upload |
 
+A call that outlasts its [delay](#what-the-cli-and-the-sdk-do-for-you) fails with the platform's own error, never a `*kourou.Error` or a `KourouError`:
+
+| Cause                                | Go                                          | Node                                         |
+| ------------------------------------ | ------------------------------------------- | -------------------------------------------- |
+| The delay ran out                    | `errors.Is(err, context.DeadlineExceeded)`  | a `DOMException` named `TimeoutError`        |
+| You canceled the context or `signal` | `errors.Is(err, context.Canceled)`          | the signal's reason, such as an `AbortError` |
+| Kourou refused the call              | a `*kourou.Error`, test it with `errors.As` | a `KourouError`                              |
+
+A creation that timed out may or may not have happened: repeat it with the same [idempotency key](/use/reference/api-conventions/#retrying-a-creation) to get the object the first call created, never a second one.
+
+To give one call a shorter delay, pass your own deadline with it, and whichever ends first, yours or the client's, stops the call:
+
+- In Go, call it with a context that has its own deadline, such as `context.WithTimeout(ctx, 5*time.Second)`, and canceling that context still stops the call at once.
+- In Node, combine your `AbortController` and a timeout into one signal with `AbortSignal.any`:
+
+```ts
+const stop = new AbortController();
+const models = await client.models(undefined, {
+	signal: AbortSignal.any([stop.signal, AbortSignal.timeout(5_000)]),
+});
+```
+
+- Your timeout and the client's delay both throw a `TimeoutError`, while aborting the controller throws its reason, so test `stop.signal.aborted` to tell a cancel from a timeout.
+- A call that needs longer than the client's delay needs a client with a larger one, since a context or a signal only ends a call earlier.
+
 [API conventions](/use/reference/api-conventions/#reading-an-error) lists every status and what to do about it.
 
 ## What the CLI and the SDK do for you
@@ -79,4 +104,10 @@ The Node SDK throws the same two errors as classes, with camelCase fields:
 - The SDKs refuse an empty, `.` or `..` ID before sending anything.
 - A download link an SDK returns is checked to be `https`, or `http` to loopback, with no userinfo or fragment, and is otherwise returned unchanged, since it names the devices API.
 - Canceling the context, or aborting the `signal` in Node, always stops a `Retry-After` wait, chunks and downloads included.
+- They end every call after 30 seconds by default, a call being every page of a listing and every `Retry-After` wait and retry after a `429`.
+- Set the delay once: `Timeout` in `kourou.Config`, a `time.Duration` where `0` means the 30 seconds and a negative value is refused by `kourou.New`, or `timeout` in the options of `new Client`, in seconds.
+- `new Client` throws for a `timeout` of `0`, a negative value, `NaN`, `Infinity` or more than `2147483.647`.
+- The `kourou` CLI always uses the 30 seconds, with no flag.
+- The delay never bounds an upload's chunks or a download's body, only the calls before them, so a slow chunk is still stored and a slow body still read.
+- An upload retries a state refresh that timed out, as it does a dropped connection.
 - The Node SDK takes an upload as a `Blob`, from `fs.openAsBlob(path)` or `new Blob([buffer])`, and `download()` returns `{ body, size, sha256 }`, whose `body` is a `ReadableStream` checked as it streams.

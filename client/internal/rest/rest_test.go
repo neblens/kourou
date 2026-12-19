@@ -121,6 +121,36 @@ func TestRateLimitedRequestAskedToWaitOverAMinuteReturnsTheRefusalAtOnce(t *test
 	}
 }
 
+func TestRateLimitWaitEndsAtTheCallDelay(t *testing.T) {
+	c := newLimitedClient(t, &limitedAPI{limited: 1, retryAfter: "30", status: http.StatusTooManyRequests})
+	c.Timeout = 50 * time.Millisecond
+	start := time.Now()
+
+	err := c.Do(t.Context(), http.MethodGet, []string{"models"}, nil, nil, nil)
+
+	if elapsed := time.Since(start); !errors.Is(err, context.DeadlineExceeded) || elapsed > time.Second {
+		t.Fatalf("answered %v after %v, want the deadline at %v", err, elapsed, c.Timeout)
+	}
+}
+
+func TestListingWhosePagesTogetherExceedTheDelayTimesOut(t *testing.T) {
+	next := map[string]string{"": "1", "1": "2", "2": ""}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(40 * time.Millisecond):
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": []echo{{"vision"}}, "next": next[r.URL.Query().Get("after")]})
+	}))
+	t.Cleanup(server.Close)
+
+	got, err := All[echo](t.Context(), Client{URL: server.URL, HTTP: server.Client(), Timeout: 100 * time.Millisecond}, []string{"models"}, nil)
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("listed %+v (%v), want the deadline over three pages of 40ms each", got, err)
+	}
+}
+
 func TestListingStopsWithAnErrorWhenAPageDoesNotMoveForward(t *testing.T) {
 	tests := []struct {
 		name string

@@ -1,7 +1,9 @@
 package kourou
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -48,6 +50,65 @@ func TestDownloadFetchesAFreshLinkWithNoKey(t *testing.T) {
 
 	if want := []string{"/devices/v1/file?signature=s key="}; err != nil || string(body) != "weights" || len(sent) != 1 || sent[0] != want[0] {
 		t.Fatalf("read %q (%v) after %q, want weights after %q", body, err, sent, want)
+	}
+}
+
+func TestDownloadWhoseBodyOutlastsTheDelayCompletesAndVerifies(t *testing.T) {
+	_, link := serveDevice(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Kourou-Sha256", checksum([]byte("weights")))
+		_, _ = w.Write([]byte("wei"))
+		w.(http.Flusher).Flush()
+		time.Sleep(100 * time.Millisecond)
+		_, _ = w.Write([]byte("ghts"))
+	})
+	got, err := newTimedClient(t, serveLinkTo(t, link).URL, 20*time.Millisecond).Download(t.Context(), id, id, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = got.Body.Close() }()
+
+	body, err := io.ReadAll(got.Body)
+
+	if err != nil || string(body) != "weights" {
+		t.Fatalf("read %q (%v), want weights verified past the delay", body, err)
+	}
+}
+
+func TestDownloadWhoseResponseNeverStartsTimesOut(t *testing.T) {
+	_, link := serveDevice(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+
+	_, err := newTimedClient(t, serveLinkTo(t, link).URL, 50*time.Millisecond).Download(t.Context(), id, id, id)
+
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want the deadline, not canceled", err)
+	}
+}
+
+type lateFile struct{ delay time.Duration }
+
+func (l lateFile) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := http.DefaultTransport.RoundTrip(r)
+	if err == nil && r.URL.Path == "/devices/v1/file" {
+		time.Sleep(l.delay)
+	}
+	return res, err
+}
+
+func TestDownloadWhoseResponseStartsAfterTheDelayFailsBeforeAnyRead(t *testing.T) {
+	_, link := serveDevice(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Kourou-Sha256", checksum([]byte("weights")))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})
+	c, err := New(Config{URL: serveLinkTo(t, link).URL, Key: testKey, Timeout: 50 * time.Millisecond, HTTP: &http.Client{Transport: lateFile{100 * time.Millisecond}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = c.Download(t.Context(), id, id, id)
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the download itself to fail at the deadline", err)
 	}
 }
 

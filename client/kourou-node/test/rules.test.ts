@@ -27,7 +27,7 @@ const build = {
 	created_at: "2026-01-01T00:00:00Z",
 };
 
-async function serve(t, handler) {
+async function serve(t, handler, config = {}) {
 	const requests = [];
 	const server = createServer(async (req, res) => {
 		const chunks = [];
@@ -47,7 +47,7 @@ async function serve(t, handler) {
 		server.close();
 	});
 	const url = `http://127.0.0.1:${server.address().port}`;
-	return { url, requests, client: new Client({ url, key }) };
+	return { url, requests, client: new Client({ url, key, ...config }) };
 }
 
 function json(res, status, body, headers = {}) {
@@ -116,6 +116,13 @@ test("a client config the SDK cannot use safely is refused", () => {
 			url: "https://kourou.example",
 			chunkSize: 16 * mib,
 		},
+		...[0, -1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31 / 1000].map(
+			(timeout) => ({
+				name: `timeout ${timeout}`,
+				url: "https://kourou.example",
+				timeout,
+			}),
+		),
 	];
 	for (const { name, ...config } of refused) {
 		assert.throws(() => new Client({ key, ...config }), Error, name);
@@ -134,7 +141,13 @@ test("a client config with https, or http to loopback, is accepted", () => {
 		"http://[::1]:3100",
 	]) {
 		assert.doesNotThrow(
-			() => new Client({ url, key, chunkSize: 128 * mib }),
+			() =>
+				new Client({
+					url,
+					key,
+					chunkSize: 128 * mib,
+					timeout: (2 ** 31 - 1) / 1000,
+				}),
 			url,
 		);
 	}
@@ -710,4 +723,199 @@ test("aborting the signal stops a Retry-After wait", async (t) => {
 		{ name: "TimeoutError" },
 	);
 	assert.ok(Date.now() - started < 5000);
+});
+
+async function timesOut(call, seconds) {
+	const started = performance.now();
+	await assert.rejects(
+		call(),
+		(err) => err instanceof DOMException && err.name === "TimeoutError",
+	);
+	const took = performance.now() - started;
+	assert.ok(
+		took >= seconds * 1000 - 5 && took < seconds * 1000 + 1000,
+		`took ${took} ms, want about ${seconds * 1000} ms`,
+	);
+}
+
+function fileAPI(onFile) {
+	return (req, res) => {
+		if (req.method === "POST") {
+			return json(res, 200, {
+				url: `http://${req.headers.host}/file`,
+				expires_at: "2026-01-01T00:00:00Z",
+			});
+		}
+		onFile(req, res);
+	};
+}
+
+const silent = () => {};
+
+test("a call Kourou does not answer fails at the client's timeout with a TimeoutError", async (t) => {
+	const api = await serve(t, silent, { timeout: 0.05 });
+	await timesOut(() => api.client.formats(), 0.05);
+});
+
+test("a client without a timeout fails at the default one", async (t) => {
+	const api = await serve(t, silent);
+	const saved = delays.timeout;
+	delays.timeout = 0.05;
+	t.after(() => {
+		delays.timeout = saved;
+	});
+	await timesOut(() => new Client({ url: api.url, key }).formats(), 0.05);
+});
+
+test("a call answered within the client's timeout succeeds", async (t) => {
+	const formats = { uploads: { onnxruntime: ["int8"] } };
+	const api = await serve(
+		t,
+		(_req, res) => setTimeout(() => json(res, 200, formats), 50),
+		{ timeout: 0.5 },
+	);
+	assert.deepEqual(await api.client.formats(), formats);
+});
+
+test("aborting a call stops it at once with the abort's reason, not the timeout", async (t) => {
+	const sha256 = "0".repeat(64);
+	const cases = {
+		call: { handler: silent, call: (c, signal) => c.formats({ signal }) },
+		list: {
+			handler: silent,
+			call: (c, signal) => c.models(undefined, { signal }),
+		},
+		"upload chunk": {
+			handler: uploadAPI(silent),
+			call: (c, signal) =>
+				c.uploadBuild(
+					"m1",
+					"v1",
+					{ runtime: "onnxruntime", sha256 },
+					new Blob(["x"]),
+					{ signal },
+				),
+		},
+		"download body": {
+			handler: fileAPI((_req, res) => {
+				res.writeHead(200, { "content-length": 10, "kourou-sha256": sha256 });
+				res.write("model");
+			}),
+			call: async (c, signal) =>
+				new Response(
+					(await c.download("m1", "v1", "b1", { signal })).body,
+				).arrayBuffer(),
+		},
+	};
+	for (const [name, { handler, call }] of Object.entries(cases)) {
+		const api = await serve(t, handler, { timeout: 5 });
+		const stop = new AbortController();
+		const reason = new Error("stopped");
+		setTimeout(() => stop.abort(reason), 20);
+		await assert.rejects(
+			call(api.client, stop.signal),
+			(err) => (err instanceof UploadError ? err.cause : err) === reason,
+			name,
+		);
+	}
+});
+
+test("the client's timeout covers a Retry-After wait", async (t) => {
+	const api = await serve(
+		t,
+		(_req, res) => json(res, 429, {}, { "retry-after": "30" }),
+		{ timeout: 0.05 },
+	);
+	await timesOut(() => api.client.formats(), 0.05);
+});
+
+test("the client's timeout bounds a whole list, every page included", async (t) => {
+	const api = await serve(
+		t,
+		(req, res) => {
+			const after = Number(
+				new URL(req.url, "http://x").searchParams.get("after") ?? 0,
+			);
+			const page =
+				after < 5
+					? { items: [model], next: String(after + 1) }
+					: { items: [model] };
+			setTimeout(() => json(res, 200, page), 30);
+		},
+		{ timeout: 0.1 },
+	);
+	await timesOut(() => api.client.models(), 0.1);
+});
+
+test("a chunk slower than the client's timeout is still stored", async (t) => {
+	const api = await serve(
+		t,
+		uploadAPI((_req, res) => setTimeout(() => json(res, 201, build), 100)),
+		{ timeout: 0.05 },
+	);
+	const got = await api.client.uploadBuild(
+		"m1",
+		"v1",
+		{ runtime: "onnxruntime", sha256: "0".repeat(64) },
+		new Blob(["x"]),
+	);
+	assert.deepEqual(got, build);
+});
+
+test("an upload state refresh that times out is retried and the upload completes", async (t) => {
+	let refreshes = 0;
+	const api = await serve(
+		t,
+		uploadAPI(
+			(req, res) => {
+				if (req.method === "PUT") return json(res, 201, build);
+				if (++refreshes === 1) return;
+				json(res, 200, {
+					id: "b1",
+					state: "uploading",
+					size: 1,
+					received: 0,
+					url: "/v1/uploads/b1",
+					expires_at: new Date(Date.now() + 3600_000).toISOString(),
+				});
+			},
+			{ expires_at: new Date(0).toISOString() },
+		),
+		{ timeout: 0.05 },
+	);
+	const got = await api.client.uploadBuild(
+		"m1",
+		"v1",
+		{ runtime: "onnxruntime", sha256: "0".repeat(64) },
+		new Blob(["x"]),
+	);
+	assert.deepEqual(got, build);
+	assert.equal(refreshes, 2);
+});
+
+test("a download whose body streams longer than the client's timeout completes", async (t) => {
+	const bytes = Buffer.from("model bytes");
+	const sha256 = createHash("sha256").update(bytes).digest("hex");
+	const api = await serve(
+		t,
+		fileAPI((_req, res) => {
+			res.writeHead(200, {
+				"content-length": bytes.length,
+				"kourou-sha256": sha256,
+			});
+			res.write(bytes.subarray(0, 5));
+			setTimeout(() => res.end(bytes.subarray(5)), 100);
+		}),
+		{ timeout: 0.05 },
+	);
+	const got = await api.client.download("m1", "v1", "b1");
+	assert.deepEqual(
+		Buffer.from(await new Response(got.body).arrayBuffer()),
+		bytes,
+	);
+});
+
+test("a download whose response never starts fails at the client's timeout", async (t) => {
+	const api = await serve(t, fileAPI(silent), { timeout: 0.05 });
+	await timesOut(() => api.client.download("m1", "v1", "b1"), 0.05);
 });

@@ -183,7 +183,10 @@ function receivedRange(res: Response, from: number, to: number): number {
 function resumable(err: unknown): boolean {
 	if (err instanceof KourouError)
 		return err.status >= 500 || err.status === 409 || err.status === 403;
-	return err instanceof TypeError && err.cause !== undefined;
+	return (
+		(err instanceof TypeError && err.cause !== undefined) ||
+		(err instanceof DOMException && err.name === "TimeoutError")
+	);
 }
 
 function busyFor(err: unknown): number {

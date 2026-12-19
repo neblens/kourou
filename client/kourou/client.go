@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/model"
@@ -21,7 +22,10 @@ const (
 	DefaultChunkSize = 64 << 20
 )
 
-var chunkSizes = []int64{32 << 20, DefaultChunkSize, 128 << 20, 256 << 20}
+var (
+	chunkSizes     = []int64{32 << 20, DefaultChunkSize, 128 << 20, 256 << 20}
+	defaultTimeout = 30 * time.Second
+)
 
 func ChunkSizeChoices() string {
 	sizes := make([]string, len(chunkSizes))
@@ -43,6 +47,7 @@ type Config struct {
 	Key       string
 	HTTP      *http.Client
 	ChunkSize int64
+	Timeout   time.Duration
 }
 
 type Error = rest.Error
@@ -65,13 +70,16 @@ func New(cfg Config) (*Client, error) {
 	if err := CheckChunkSize(chunkSize); err != nil {
 		return nil, err
 	}
+	if cfg.Timeout < 0 {
+		return nil, fmt.Errorf("timeout %s is negative", cfg.Timeout)
+	}
 	var httpClient http.Client
 	if cfg.HTTP != nil {
 		httpClient = *cfg.HTTP
 	}
 	httpClient.CheckRedirect = rest.NoRedirect
 	return &Client{
-		api:       rest.Client{URL: base + apiVersion, HTTP: &httpClient, Header: http.Header{"Authorization": {"Bearer " + cfg.Key}}},
+		api:       rest.Client{URL: base + apiVersion, HTTP: &httpClient, Header: http.Header{"Authorization": {"Bearer " + cfg.Key}}, Timeout: cmp.Or(cfg.Timeout, defaultTimeout)},
 		link:      rest.Client{URL: base, HTTP: &httpClient},
 		chunkSize: chunkSize,
 	}, nil

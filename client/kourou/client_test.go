@@ -2,12 +2,15 @@ package kourou
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
 )
@@ -19,11 +22,82 @@ const (
 
 func newTestClient(t *testing.T, url string) *Client {
 	t.Helper()
-	c, err := New(Config{URL: url, Key: testKey})
+	return newTimedClient(t, url, 0)
+}
+
+func newTimedClient(t *testing.T, url string, timeout time.Duration) *Client {
+	t.Helper()
+	c, err := New(Config{URL: url, Key: testKey, Timeout: timeout})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
+}
+
+func shortenDefaultTimeout(t *testing.T, timeout time.Duration) {
+	saved := defaultTimeout
+	defaultTimeout = timeout
+	t.Cleanup(func() { defaultTimeout = saved })
+}
+
+func serveAfter(t *testing.T, delay time.Duration) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(delay):
+		}
+		_, _ = io.WriteString(w, "{}")
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+func TestCallPastTheDelayFailsWithTheDeadlineNotAnAPIError(t *testing.T) {
+	c := newTimedClient(t, serveAfter(t, time.Second), 50*time.Millisecond)
+
+	_, err := c.Formats(t.Context())
+
+	if _, refused := errors.AsType[*Error](err); !errors.Is(err, context.DeadlineExceeded) || refused {
+		t.Fatalf("err = %v, want the deadline, not an API error", err)
+	}
+}
+
+func TestCallWithoutADelayFailsAtTheDefault(t *testing.T) {
+	shortenDefaultTimeout(t, 50*time.Millisecond)
+	c := newTestClient(t, serveAfter(t, time.Second))
+
+	_, err := c.Formats(t.Context())
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the deadline at the default delay", err)
+	}
+}
+
+func TestCallCanceledBeforeTheDelayStopsAtOnceAsCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		cancel()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(server.Close)
+	c := newTimedClient(t, server.URL, time.Minute)
+
+	_, err := c.Formats(ctx)
+
+	if !errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want canceled, not the deadline", err)
+	}
+}
+
+func TestSlowCallUnderTheDelaySucceeds(t *testing.T) {
+	c := newTimedClient(t, serveAfter(t, 20*time.Millisecond), time.Second)
+
+	_, err := c.Formats(t.Context())
+
+	if err != nil {
+		t.Fatalf("err = %v, want the answer arriving under the delay", err)
+	}
 }
 
 func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
@@ -103,6 +177,7 @@ func TestConfigsLeakingTheKeyOrMistypedAreRefused(t *testing.T) {
 		{"key without prefix", Config{URL: "https://kourou.example.com", Key: strings.TrimPrefix(testKey, "kou_")}},
 		{"key too short", Config{URL: "https://kourou.example.com", Key: testKey[:len(testKey)-1]}},
 		{"key not hex", Config{URL: "https://kourou.example.com", Key: testKey[:len(testKey)-1] + "g"}},
+		{"negative timeout", Config{URL: "https://kourou.example.com", Key: testKey, Timeout: -time.Second}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

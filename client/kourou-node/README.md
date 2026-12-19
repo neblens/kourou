@@ -105,10 +105,28 @@ A read error means the bytes do not match the build, so discard the file.
 ## Errors and cancellation
 
 - A refusal from the API throws a `KourouError` with the HTTP `status`, the API's `message`, and `retryAfter` in seconds.
-- Every method takes an optional last argument `{ signal }`, an `AbortSignal` that stops the call, waits included:
+- Every call fails after the `timeout` you pass to `new Client`, in seconds, or after 30 seconds without one.
+- The timeout covers the whole call, every page of a list and every `Retry-After` wait included.
+- It leaves out the chunks of an upload and the body of a download, which take as long as the file needs.
+- A call past its timeout throws a `DOMException` named `TimeoutError`, never a `KourouError`.
+- Every method takes an optional last argument `{ signal }`, an `AbortSignal` that stops the call earlier, waits included, and throws the signal's own `reason`.
+- To cancel a call and give it a shorter timeout, combine an `AbortController` and `AbortSignal.timeout` with `AbortSignal.any`, and whichever ends first, yours or the client's, stops the call.
+- A call that needs longer than the client's `timeout` needs a client with a larger one, since a signal only ends a call earlier:
 
 ```ts
-await client.models(undefined, { signal: AbortSignal.timeout(30_000) });
+const client = new Client({ url, key, timeout: 10 });
+const stop = new AbortController();
+try {
+	await client.models(undefined, {
+		signal: AbortSignal.any([stop.signal, AbortSignal.timeout(5_000)]),
+	});
+} catch (err) {
+	if (err instanceof KourouError) console.error("refused", err.status);
+	else if (err instanceof DOMException && err.name === "TimeoutError")
+		console.error("Kourou did not answer in time");
+	else if (stop.signal.aborted) console.error("stopped");
+	else throw err;
+}
 ```
 
 ## What the SDK does for you
