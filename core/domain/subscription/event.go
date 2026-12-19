@@ -18,12 +18,16 @@ const (
 	ReasonExpired           = "expired"
 	MaxPendingNotifications = 100
 	MaxEventVersions        = 100
+	MinRetries              = 11
+	MaxRetries              = 16
+	DefaultRetries          = 14
 )
 
 type Notification struct {
 	SubscriptionID string            `json:"subscription_id"`
 	Event          json.RawMessage   `json:"event"`
 	DeletedTags    map[string]string `json:"deleted_tags,omitempty"`
+	Retries        int               `json:"retries,omitempty"`
 }
 
 type Event struct {

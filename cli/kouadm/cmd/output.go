@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,9 +33,9 @@ func (s session) showKey(r serviceaccount.Registered, notes ...string) error {
 }
 
 func writeOrganizations(w io.Writer, list ...organization.Organization) error {
-	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED"}
+	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED\tNOTIFICATION RETRIES"}
 	for _, o := range list {
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatCap(o.MaxFileSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage)}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatCap(o.MaxFileSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage), strconv.Itoa(o.NotificationRetries)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

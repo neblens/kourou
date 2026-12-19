@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/kourou"
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 const (
@@ -31,6 +33,7 @@ type session struct {
 	uploadLifetime time.Duration
 	chunkSize      int64
 	linkLifetime   time.Duration
+	retries        int
 	client         *kourou.Client
 	stdin          io.Reader
 	stdout         io.Writer
@@ -66,6 +69,9 @@ func newRoot(s *session) *cobra.Command {
 	}
 	link := leaf(s, "link <model_id> <version_id> <build_id>", "Mint a signed link a device downloads the build with, no key needed", downloadLink, cmdline.ExactArgs("model_id", "version_id", "build_id"))
 	link.Flags().DurationVar(&s.linkLifetime, "lifetime", 0, "How long the link works, from 1m to 24h, the server default if unset")
+	setRetries := leaf(s, "set", "Set how many times a notification its subscriber fails to receive is retried", setNotificationRetries, cmdline.ExactArgs())
+	setRetries.Flags().IntVar(&s.retries, "retries", 0, fmt.Sprintf("The number of retries, from %d (the last 3h after the event) to %d (3 days after)", subscription.MinRetries, subscription.MaxRetries))
+	_ = setRetries.MarkFlagRequired("retries")
 
 	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.home, &s.json,
 		online(s, cmdline.Group("models", "List, create, show and delete models, and add or delete the builds one accepts",
@@ -88,6 +94,10 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "create <url>", "Subscribe a URL, showing its signing secret this once", createSubscription, cmdline.ExactArgs("url")),
 			leaf(s, "list", "List the organization's subscriptions", listSubscriptions, cmdline.ExactArgs()),
 			leaf(s, "delete <subscription_id>", "Delete a subscription, dropping its pending notifications", deleteSubscription, cmdline.ExactArgs("subscription_id")),
+		)),
+		online(s, cmdline.Group("notifications", "Show or set how many times the organization's failed notifications are retried",
+			leaf(s, "show", "Show the number of retries and when the last one runs after the event", showNotifications, cmdline.ExactArgs()),
+			setRetries,
 		)),
 		online(s, leaf(s, "formats", "List the runtimes and quantizations a build can be uploaded in", listFormats, cmdline.ExactArgs())),
 		online(s, leaf(s, "storage", "Show the organization's used storage, storage limit and remaining storage", showStorage, cmdline.ExactArgs())),

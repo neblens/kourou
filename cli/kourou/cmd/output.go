@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"fmt"
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
@@ -102,6 +104,11 @@ func writeSubscriptions(w io.Writer, list ...subscription.Subscription) error {
 		rows = append(rows, strings.Join([]string{s.ID, s.URL, cmdline.Timestamp(s.CreatedAt)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
+}
+
+func writeNotificationSettings(w io.Writer, s subscription.Settings) error {
+	last := fmt.Sprintf("%dh", int(subscription.RetryAfterEvent(s.Retries).Hours()))
+	return cmdline.WriteTable(w, []string{"RETRIES\tLAST RETRY AFTER THE EVENT", strconv.Itoa(s.Retries) + "\t" + last})
 }
 
 func writeNewSubscription(w io.Writer, s subscription.Subscription) error {

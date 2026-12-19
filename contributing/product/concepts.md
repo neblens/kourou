@@ -92,6 +92,8 @@ A subscription lets a client react to storage changes instead of polling for the
 
 The storage is read when each delivery is attempted, never fixed when the event is created, so a retry of a late or failed delivery shows current figures rather than stale ones. A receiver therefore switches on the event type and ignores the types it does not handle.
 
+A failed delivery is retried on a fixed schedule: the first retry comes about 10.5 seconds after the event and each wait doubles, capped at one day. An organization chooses how many retries, from 11 (the last 3 hours after the event) to 16 (the last 3 days after), 14 by default (24 hours). It is a count rather than a duration because the schedule is fixed, so most durations would fall between two retries. Each notification keeps the count in force when it was created, so a change never reaches notifications already queued.
+
 See [the events](https://kourou.neblens.com/use/reference/api/subscriptions/events/) and [create a subscription](https://kourou.neblens.com/use/reference/api/subscriptions/create-a-subscription/).
 
 ## Names

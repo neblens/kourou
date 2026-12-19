@@ -703,6 +703,18 @@ test("tags are read and limited on the tag key and the tag routes", async (t) =>
 	);
 });
 
+test("the notification retry count is read and set on the notifications route", async (t) => {
+	const api = await serve(t, (_req, res) => json(res, 200, { retries: 16 }));
+	assert.deepEqual(await api.client.notificationSettings(), { retries: 16 });
+	assert.deepEqual(await api.client.setNotificationRetries(16), {
+		retries: 16,
+	});
+	assert.deepEqual(
+		api.requests.map((r) => `${r.method} ${r.url} ${r.body}`),
+		["GET /v1/notifications ", 'PATCH /v1/notifications {"retries":16}'],
+	);
+});
+
 test("a list page that does not move forward errors", async (t) => {
 	const pages = [
 		{ name: "next without items", page: { items: [], next: "m1" } },

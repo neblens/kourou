@@ -21,3 +21,19 @@ func listSubscriptions(ctx context.Context, s session, _ []string) error {
 func deleteSubscription(ctx context.Context, s session, args []string) error {
 	return s.client.DeleteSubscription(ctx, args[0])
 }
+
+func showNotifications(ctx context.Context, s session, _ []string) error {
+	settings, err := s.client.NotificationSettings(ctx)
+	if err != nil {
+		return err
+	}
+	return s.show(settings, func() error { return writeNotificationSettings(s.stdout, settings) })
+}
+
+func setNotificationRetries(ctx context.Context, s session, _ []string) error {
+	settings, err := s.client.SetNotificationRetries(ctx, s.retries)
+	if err != nil {
+		return err
+	}
+	return s.show(settings, func() error { return writeNotificationSettings(s.stdout, settings) })
+}

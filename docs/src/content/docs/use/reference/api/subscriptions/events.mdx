@@ -354,7 +354,8 @@ Any other answer is a failure, a redirect included, since Kourou follows none.
 - An attempt times out after 5 seconds.
 - Kourou needs HTTP/1.1, TLS 1.2 or later and a publicly trusted certificate, opens a new connection each time, and uses no proxy.
 - A destination on a private, loopback or other non-public address is refused, unless your operator allows its range.
-- A failed delivery is retried 14 times, the last one 24 hours after the event, then dropped.
+- A failed delivery is retried 14 times by default, the last one 24 hours after the event, then dropped, and your organization can choose from 11 to 16 retries with [set the notification retries](/use/reference/api/notifications/set-the-notification-retries/).
+- A notification keeps the number of retries in force when it is created, so a change applies only to notifications created afterwards, and never to those already queued.
 - A subscription with 100 deliveries pending, failing or waiting for a retry gets no new event until it drains, and other subscriptions are unaffected.
 - An organization has at most 2 deliveries in progress at once, so a slow receiver delays only its own organization.
 
@@ -373,9 +374,14 @@ Any other answer is a failure, a redirect included, since Kourou follows none.
 | 11    | 3 h                             |
 | 12    | 6 h                             |
 | 13    | 12 h                            |
-| 14    | 24 h                            |
+| 14    | 24 h (default last retry)       |
+| 15    | 2 days                          |
+| 16    | 3 days                          |
+
+Each wait doubles the one before, and none exceeds 1 day, so retries 15 and 16 each follow the previous one by 1 day.
+Your organization's number of retries decides the last row used.
 
 ## Delivery guarantees
 
-- Each event queued for a subscription is delivered at least once within 24 hours if the receiver answers `2xx`, so drop duplicates by `Kourou-Event-Id`.
+- Each event queued for a subscription is delivered at least once before its last retry if the receiver answers `2xx`, so drop duplicates by `Kourou-Event-Id`.
 - A change succeeds even when its events cannot be queued.

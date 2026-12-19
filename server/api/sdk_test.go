@@ -161,3 +161,17 @@ func TestSDKCreatesListsAndDeletesASubscription(t *testing.T) {
 		t.Fatalf("created %+v, listed %+v, then %+v, want it listed without its secret then gone", created, listed, left)
 	}
 }
+
+func TestSDKSetsAndReadsTheNotificationRetries(t *testing.T) {
+	c := newSDK(t, newServer(t).URL, newTenant(t).key)
+
+	set, err := c.SetNotificationRetries(t.Context(), 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := c.NotificationSettings(t.Context())
+
+	if want := (subscription.Settings{Retries: 16}); err != nil || set != want || read != want {
+		t.Fatalf("set %+v then read %+v (%v), want %+v", set, read, err, want)
+	}
+}

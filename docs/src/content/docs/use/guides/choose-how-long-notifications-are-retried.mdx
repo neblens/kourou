@@ -1,0 +1,117 @@
+---
+title: Choose how long notifications are retried
+description: Read and set how many times Kourou retries a notification your endpoint fails to receive, from 11 retries (3 hours) to 16 (3 days).
+sidebar:
+  order: 7
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+By the end, your organization retries a failed notification as many times as you chose, so the last retry runs as late after the event as your endpoint's downtime needs.
+
+## Before you start
+
+- A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
+- A subscription receiving events, see [Receive build notifications](/use/guides/receive-build-notifications/).
+
+## How the number of retries maps to time
+
+You set a number of retries, not a duration: the first retry runs about 10.5 s after the event, each next wait doubles the previous one, and no wait exceeds 1 day.
+The number you choose therefore decides when the last retry runs, after which Kourou drops the notification.
+
+| Retries | Last retry, after the event |
+| ------- | --------------------------- |
+| 11      | 3 h                         |
+| 12      | 6 h                         |
+| 13      | 12 h                        |
+| 14      | 24 h (default)              |
+| 15      | 2 days                      |
+| 16      | 3 days                      |
+
+## Choose the number
+
+<Steps>
+
+1. Read the number in force.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou notifications show
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   settings, err := client.NotificationSettings(ctx)
+   ```
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const settings = await client.notificationSettings();
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl "$KOUROU_URL/v1/notifications" \
+     -H "Authorization: Bearer $KOUROU_KEY"
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   You see `14` until you change it.
+
+2. Set the number you want, from 11 to 16.
+
+   <Tabs syncKey="client">
+   <TabItem label="CLI">
+
+   ```sh
+   kourou notifications set --retries 16
+   ```
+
+   </TabItem>
+   <TabItem label="Go">
+
+   ```go
+   settings, err := client.SetNotificationRetries(ctx, 16)
+   ```
+
+   </TabItem>
+   <TabItem label="Node">
+
+   ```ts
+   const settings = await client.setNotificationRetries(16);
+   ```
+
+   </TabItem>
+   <TabItem label="curl">
+
+   ```sh
+   curl -X PATCH "$KOUROU_URL/v1/notifications" \
+     -H "Authorization: Bearer $KOUROU_KEY" \
+     -d '{"retries": 16}'
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   You see `16`, and the CLI also prints the hours until the last retry.
+
+</Steps>
+
+The new number applies to the notifications created from now on: a notification already queued keeps the number in force when it was created.
+Any number outside 11 to 16 is refused with a `400`.
+
+## Next steps
+
+- [Set the notification retries](/use/reference/api/notifications/set-the-notification-retries/): the request, the response and the error.
+- [Notification events](/use/reference/api/subscriptions/events/#delivery-rules): every retry time and delivery rule.
+- [Receive build notifications](/use/guides/receive-build-notifications/): verify each delivery and drop duplicates.

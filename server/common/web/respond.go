@@ -53,6 +53,7 @@ var statuses = []struct {
 	{model.ErrIdempotencyKeyReused, http.StatusUnprocessableEntity},
 	{subscription.ErrNotFound, http.StatusNotFound},
 	{subscription.ErrInvalidSubscription, http.StatusBadRequest},
+	{subscription.ErrInvalidRetries, http.StatusBadRequest},
 	{operator.ErrInvalidName, http.StatusBadRequest},
 	{operator.ErrInvalidCertificate, http.StatusBadRequest},
 	{operator.ErrUnknownAfter, http.StatusBadRequest},

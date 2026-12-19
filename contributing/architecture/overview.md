@@ -108,6 +108,7 @@ The two kinds today:
 
 - **`purge-files`** removes the files of canceled uploads and deleted versions or models. The cancel or delete clears the database rows at once, so storage totals drop immediately, and only the job touches the storage.
 - **`notify-upload`** is one delivery of one event to one subscription. It is enqueued by a build's store, a build, version or model delete, an upload cancel and the expiry sweep, each in a savepoint, so a failure to enqueue is logged and never fails the change. It keeps its name from when it only announced stored builds, so jobs queued before an upgrade still run. It follows the delivery schedule in [the events reference](https://kourou.neblens.com/use/reference/api/subscriptions/events/).
+  - The job carries the retry count its organization had when the event was created (11 to 16, see [concepts](../product/concepts.md#subscriptions-and-notifications)), so changing the setting never affects a queued notification. A job queued before the upgrade has no count and keeps 14.
   - The delivery reads the model's storage at each attempt, in a read-only transaction, and the job never holds it, so a retry never posts stale figures. Only `model.deleted` keeps data in the job, the deleted tags, since the model is gone by delivery time.
   - The expiry sweep runs one transaction per organization, so one organization's failure leaves the others' cancels and events intact.
 

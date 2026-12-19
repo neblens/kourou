@@ -385,3 +385,22 @@ func TestCLISubscriptionsCreateListAndDelete(t *testing.T) {
 		t.Fatalf("created %+v, table %v, then %+v, want a secret, %v, then none", created, rows, left, want)
 	}
 }
+
+func TestCLINotificationsShowTheRetriesAndWhenTheLastRunsAfterTheEvent(t *testing.T) {
+	u := newCLIUser(t)
+
+	unset := tableRows(u.succeed(t, "notifications", "show").stdout)
+	set := tableRows(u.succeed(t, "notifications", "set", "--retries", "16").stdout)
+	asJSON := stdoutAs[subscription.Settings](t, u.succeed(t, "--json", "notifications", "show"))
+
+	header := []string{"RETRIES", "LAST", "RETRY", "AFTER", "THE", "EVENT"}
+	if want := [][]string{header, {"14", "24h"}}; !reflect.DeepEqual(unset, want) {
+		t.Fatalf("show = %v, want %v", unset, want)
+	}
+	if want := [][]string{header, {"16", "72h"}}; !reflect.DeepEqual(set, want) {
+		t.Fatalf("set = %v, want %v", set, want)
+	}
+	if want := (subscription.Settings{Retries: 16}); asJSON != want {
+		t.Fatalf("json = %+v, want %+v", asJSON, want)
+	}
+}

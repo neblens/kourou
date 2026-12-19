@@ -21,6 +21,7 @@ var (
 	ErrNotFound             = errors.New("not found")
 	ErrInvalidSubscription  = errors.New("invalid subscription")
 	ErrTooManySubscriptions = fmt.Errorf("%w: an organization has at most %d subscriptions", ErrInvalidSubscription, maxSubscriptions)
+	ErrInvalidRetries       = fmt.Errorf("invalid retries: must be %d to %d", MinRetries, MaxRetries)
 
 	errInvalidURL      = fmt.Errorf("%w: url must be an absolute http or https URL without credentials, of at most %d characters", ErrInvalidSubscription, maxURLLength)
 	errPlainHTTPClosed = fmt.Errorf("%w: url must be https, since this install opens no range to plain http", ErrInvalidSubscription)
@@ -33,12 +34,32 @@ type Subscription struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Settings struct {
+	Retries int `json:"retries"`
+}
+
 type Repository interface {
 	Create(ctx context.Context, organizationID, url, secret string, max int) (Subscription, error)
 	List(ctx context.Context, organizationID string) ([]Subscription, error)
 	Delete(ctx context.Context, organizationID, id string) error
 	Get(ctx context.Context, organizationID, id string) (Subscription, error)
 	Storage(ctx context.Context, organizationID, modelID string, deletedTags map[string]string) (Storage, error)
+	Settings(ctx context.Context, organizationID string) (Settings, error)
+	SetRetries(ctx context.Context, organizationID string, retries int) error
+}
+
+func ReadSettings(ctx context.Context, repo Repository, organizationID string) (Settings, error) {
+	return repo.Settings(ctx, organizationID)
+}
+
+func SetRetries(ctx context.Context, repo Repository, organizationID string, retries int) (Settings, error) {
+	if retries < MinRetries || retries > MaxRetries {
+		return Settings{}, ErrInvalidRetries
+	}
+	if err := repo.SetRetries(ctx, organizationID, retries); err != nil {
+		return Settings{}, err
+	}
+	return Settings{Retries: retries}, nil
 }
 
 func Create(ctx context.Context, repo Repository, organizationID, rawURL string, plainHTTP bool) (Subscription, error) {

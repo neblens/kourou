@@ -17,7 +17,7 @@ const usageColumns = "id, name, to_char($1::date, 'YYYY-MM'), api.downloaded_byt
 
 var (
 	rateColumns         = rateColumnList()
-	organizationColumns = "id, name, created_at, max_file_size, storage_limit, download_limit, api.used_storage(id), " + rateColumns
+	organizationColumns = "id, name, created_at, max_file_size, storage_limit, download_limit, api.used_storage(id), api.notification_retries(id), " + rateColumns
 )
 
 func rateColumnList() string {
@@ -55,7 +55,7 @@ func (p ratePairs) limits() map[string]organization.Rate {
 func scanOrganization(row pgx.CollectableRow) (organization.Organization, error) {
 	var o organization.Organization
 	pairs := newRatePairs()
-	if err := row.Scan(append([]any{&o.ID, &o.Name, &o.CreatedAt, &o.MaxFileSize, &o.StorageLimit, &o.DownloadLimit, &o.UsedStorage}, pairs.targets()...)...); err != nil {
+	if err := row.Scan(append([]any{&o.ID, &o.Name, &o.CreatedAt, &o.MaxFileSize, &o.StorageLimit, &o.DownloadLimit, &o.UsedStorage, &o.NotificationRetries}, pairs.targets()...)...); err != nil {
 		return organization.Organization{}, err
 	}
 	o.RateLimits = pairs.limits()

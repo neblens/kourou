@@ -21,7 +21,7 @@ import (
 )
 
 const subscribersUnderCap = `SELECT coalesce(array_agg(s.id::text) FILTER (WHERE p.pending < $2), '{}'),
-		coalesce(array_agg(s.id::text) FILTER (WHERE p.pending >= $2), '{}')
+		coalesce(array_agg(s.id::text) FILTER (WHERE p.pending >= $2), '{}'), api.notification_retries($1)
 	FROM subscriptions s CROSS JOIN LATERAL (
 		SELECT count(*) AS pending FROM (SELECT 1 FROM jobs j WHERE j.kind = '` + subscription.KindNotifyUpload + `' AND j.payload->>'subscription_id' = s.id::text LIMIT $2) c
 	) p
@@ -73,7 +73,8 @@ func notify(ctx context.Context, tx pgx.Tx, organizationID string, event subscri
 	}
 	event.ID, event.CreatedAt = uuid.NewV7().String(), time.Now().UTC()
 	var subscribers, capped []string
-	if err := tx.QueryRow(ctx, subscribersUnderCap, organizationID, subscription.MaxPendingNotifications).Scan(&subscribers, &capped); err != nil {
+	var retries int
+	if err := tx.QueryRow(ctx, subscribersUnderCap, organizationID, subscription.MaxPendingNotifications).Scan(&subscribers, &capped, &retries); err != nil {
 		return nil, fmt.Errorf("find subscribers: %w", err)
 	}
 	if len(subscribers) == 0 {
@@ -84,7 +85,7 @@ func notify(ctx context.Context, tx pgx.Tx, organizationID string, event subscri
 		return nil, fmt.Errorf("encode event: %w", err)
 	}
 	for _, id := range subscribers {
-		payload, err := json.Marshal(subscription.Notification{SubscriptionID: id, Event: encoded, DeletedTags: deletedTags})
+		payload, err := json.Marshal(subscription.Notification{SubscriptionID: id, Event: encoded, DeletedTags: deletedTags, Retries: retries})
 		if err != nil {
 			return nil, fmt.Errorf("encode notification: %w", err)
 		}
