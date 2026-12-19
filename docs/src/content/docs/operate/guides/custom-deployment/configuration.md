@@ -12,31 +12,36 @@ A variable marked secret belongs in your secret store, never in a file checked i
 
 ## Services API
 
-| Variable                    | Secret | Meaning                                                                                                                      | Default            |
-| --------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `API_DATABASE_URL`          | yes    | Postgres URL of the `kourou_api_login` user                                                                                  | required           |
-| `API_PORT`                  |        | Port it listens on                                                                                                           | `3100`             |
-| `API_LINK_SIGNING_KEY`      | yes    | Path to the private key that signs every upload and download link                                                            | required           |
-| `API_DEVICES_URL`           |        | Public root of the devices API that minted links point at, `https`, or `http` to localhost                                   | required           |
-| `API_STORAGE_DRIVER`        |        | `s3` or `fs`                                                                                                                 | `s3`               |
-| `API_S3_ENDPOINT`           |        | S3-compatible endpoint                                                                                                       |                    |
-| `API_S3_REGION`             |        | Bucket region                                                                                                                | `us-east-1`        |
-| `API_S3_BUCKET`             |        | Bucket name, which must exist: the API checks it at startup                                                                  |                    |
-| `API_S3_ACCESS_KEY_ID`      | yes    | Storage credentials with write access                                                                                        |                    |
-| `API_S3_SECRET_ACCESS_KEY`  | yes    | Storage credentials with write access                                                                                        |                    |
-| `API_STORAGE_DIR`           |        | Directory for the `fs` driver, owned by the API's user                                                                       |                    |
-| `API_MAX_FILE_SIZE`         |        | Install-wide build file size cap in bytes, from 1048576 (1 MiB) to 9999 × 5 GiB                                              | 2147483648 (2 GiB) |
-| `API_TRUSTED_PROXIES`       |        | Comma-separated IP addresses or CIDRs of your proxies, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/) | none               |
-| `API_UPLOAD_ORIGINS`        |        | Comma-separated origins of the web pages allowed to send upload chunks from a browser, see below                             | none               |
-| `API_WEBHOOK_ALLOWED_CIDRS` |        | Comma-separated non-public ranges `https` webhooks may reach                                                                 | none               |
-| `API_WEBHOOK_HTTP_CIDRS`    |        | Comma-separated private or loopback ranges webhooks may reach over plain `http` as well as `https`, see below                | none               |
-| `API_RATE_LIMIT_IP`         |        | Budget per client IP address                                                                                                 | `1200/m`           |
-| `API_RATE_LIMIT_READ`       |        | Budget per service account for reads                                                                                         | `600/m`            |
-| `API_RATE_LIMIT_WRITE`      |        | Budget per service account for writes                                                                                        | `120/m`            |
-| `API_RATE_LIMIT_TRANSFER`   |        | Budget per service account for starting uploads                                                                              | `60/m`             |
-| `API_RATE_LIMIT_LINK`       |        | Budget per service account for minting download links                                                                        | `300/m`            |
-| `API_RATE_LIMIT_CHUNK`      |        | Budget per service account for sending chunks, counted once the upload link verifies                                         | `240/m`            |
-| `API_LOG_LEVEL`             |        | `debug`, `info`, `warn` or `error`                                                                                           | `info`             |
+| Variable                                | Secret | Meaning                                                                                                                                  | Default                   |
+| --------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `API_DATABASE_URL`                      | yes    | Postgres URL of the `kourou_api_login` user                                                                                              | required                  |
+| `API_PORT`                              |        | Port it listens on                                                                                                                       | `3100`                    |
+| `API_LINK_SIGNING_KEY`                  | yes    | Path to the private key that signs every upload and download link                                                                        | required                  |
+| `API_DEVICES_URL`                       |        | Public root of the devices API that minted links point at, `https`, or `http` to localhost                                               | required                  |
+| `API_STORAGE_DRIVER`                    |        | `s3` or `fs`                                                                                                                             | `s3`                      |
+| `API_S3_ENDPOINT`                       |        | S3-compatible endpoint                                                                                                                   |                           |
+| `API_S3_REGION`                         |        | Bucket region                                                                                                                            | `us-east-1`               |
+| `API_S3_BUCKET`                         |        | Bucket name, which must exist: the API checks it at startup                                                                              |                           |
+| `API_S3_ACCESS_KEY_ID`                  | yes    | Storage credentials with write access                                                                                                    |                           |
+| `API_S3_SECRET_ACCESS_KEY`              | yes    | Storage credentials with write access                                                                                                    |                           |
+| `API_STORAGE_DIR`                       |        | Directory for the `fs` driver, owned by the API's user                                                                                   |                           |
+| `API_DEFAULT_MAX_FILE_SIZE`             |        | Install-wide build file size cap in bytes, from 1048576 (1 MiB) to 9999 × 5 GiB                                                          | 2147483648 (2 GiB)        |
+| `API_DEFAULT_MAX_PENDING_NOTIFICATIONS` |        | Install-wide cap of pending notifications per subscription, a whole number of at least 100, for each organization with no cap of its own | `100` when unset or empty |
+| `API_TRUSTED_PROXIES`                   |        | Comma-separated IP addresses or CIDRs of your proxies, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/)             | none                      |
+| `API_UPLOAD_ORIGINS`                    |        | Comma-separated origins of the web pages allowed to send upload chunks from a browser, see below                                         | none                      |
+| `API_WEBHOOK_ALLOWED_CIDRS`             |        | Comma-separated non-public ranges `https` webhooks may reach                                                                             | none                      |
+| `API_WEBHOOK_HTTP_CIDRS`                |        | Comma-separated private or loopback ranges webhooks may reach over plain `http` as well as `https`, see below                            | none                      |
+| `API_RATE_LIMIT_IP`                     |        | Budget per client IP address                                                                                                             | `1200/m`                  |
+| `API_RATE_LIMIT_READ`                   |        | Budget per service account for reads                                                                                                     | `600/m`                   |
+| `API_RATE_LIMIT_WRITE`                  |        | Budget per service account for writes                                                                                                    | `120/m`                   |
+| `API_RATE_LIMIT_TRANSFER`               |        | Budget per service account for starting uploads                                                                                          | `60/m`                    |
+| `API_RATE_LIMIT_LINK`                   |        | Budget per service account for minting download links                                                                                    | `300/m`                   |
+| `API_RATE_LIMIT_CHUNK`                  |        | Budget per service account for sending chunks, counted once the upload link verifies                                                     | `240/m`                   |
+| `API_LOG_LEVEL`                         |        | `debug`, `info`, `warn` or `error`                                                                                                       | `info`                    |
+
+`API_DEFAULT_MAX_PENDING_NOTIFICATIONS` below 100 or not a whole number stops the API at startup with an error naming the variable.
+
+`API_MAX_FILE_SIZE`, the name `API_DEFAULT_MAX_FILE_SIZE` had before, stops the API at startup with an error asking you to rename it.
 
 `API_WEBHOOK_HTTP_CIDRS` takes only ranges inside `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `fc00::/7` or `::1/128`, and the API refuses to start, naming the variable, on any other, link-local addresses such as the cloud metadata endpoint included.
 
@@ -120,32 +125,33 @@ Every process reads the standard OpenTelemetry variables, unprefixed and shared.
 The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) reads these variables from the `.env` file next to it, and sets the others for its own Postgres and storage folder.
 `kouadm compose init` writes the required ones, with a random 64-character hex password each.
 
-| Variable                       | Secret | Meaning                                                                                                       | Default         |
-| ------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------- | --------------- |
-| `KOUROU_VERSION`               |        | Release tag of every Kourou image, such as `v1.2.0`                                                           | required        |
-| `POSTGRES_PASSWORD`            | yes    | Password of the database owner                                                                                | required        |
-| `API_DB_PASSWORD`              | yes    | Password of `kourou_api_login`                                                                                | required        |
-| `DEVICES_DB_PASSWORD`          | yes    | Password of `kourou_devices_login`                                                                            | required        |
-| `ADMIN_DB_PASSWORD`            | yes    | Password of `kourou_admin_login`                                                                              | required        |
-| `DEVICES_URL`                  |        | Becomes `API_DEVICES_URL`, the public devices root that minted links point at                                 | required        |
-| `API_ADDRESS`                  |        | Host address the services API's port 3100 is published on                                                     | `127.0.0.1`     |
-| `ADMIN_ADDRESS`                |        | Host address the admin process's port 3102 is published on                                                    | `127.0.0.1`     |
-| `TRUSTED_PROXIES`              |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                                                   | none            |
-| `DEVICES_ADDRESS`              |        | Host address the devices API's port 3101 is published on                                                      | every address   |
-| `KOUROU_SUBNET`                |        | Subnet of the Docker network `kourou`                                                                         | `10.213.0.0/24` |
-| `API_UPLOAD_ORIGINS`           |        | Passed to the services API, see above                                                                         | none            |
-| `API_WEBHOOK_ALLOWED_CIDRS`    |        | Passed to the services API, see above                                                                         | none            |
-| `API_WEBHOOK_HTTP_CIDRS`       |        | Passed to the services API, see above                                                                         | none            |
-| `API_RATE_LIMIT_IP`            |        | Passed to the services API, see above                                                                         | `1200/m`        |
-| `API_RATE_LIMIT_CHUNK`         |        | Passed to the services API, see above                                                                         | `240/m`         |
-| `STORAGE_DRIVER`               |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER` and `DEVICES_STORAGE_DRIVER` | `fs`            |
-| `S3_ENDPOINT`                  |        | Becomes `API_S3_ENDPOINT` and `DEVICES_S3_ENDPOINT`                                                           | none            |
-| `S3_REGION`                    |        | Becomes `API_S3_REGION` and `DEVICES_S3_REGION`                                                               | `us-east-1`     |
-| `S3_BUCKET`                    |        | Becomes `API_S3_BUCKET` and `DEVICES_S3_BUCKET`                                                               | none            |
-| `API_S3_ACCESS_KEY_ID`         | yes    | Write-access storage credentials, passed to the services API only                                             | none            |
-| `API_S3_SECRET_ACCESS_KEY`     | yes    | Write-access storage credentials, passed to the services API only                                             | none            |
-| `DEVICES_S3_ACCESS_KEY_ID`     | yes    | Read-only storage credentials, passed to the devices API only                                                 | none            |
-| `DEVICES_S3_SECRET_ACCESS_KEY` | yes    | Read-only storage credentials, passed to the devices API only                                                 | none            |
+| Variable                            | Secret | Meaning                                                                                                       | Default         |
+| ----------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------- | --------------- |
+| `KOUROU_VERSION`                    |        | Release tag of every Kourou image, such as `v1.2.0`                                                           | required        |
+| `POSTGRES_PASSWORD`                 | yes    | Password of the database owner                                                                                | required        |
+| `API_DB_PASSWORD`                   | yes    | Password of `kourou_api_login`                                                                                | required        |
+| `DEVICES_DB_PASSWORD`               | yes    | Password of `kourou_devices_login`                                                                            | required        |
+| `ADMIN_DB_PASSWORD`                 | yes    | Password of `kourou_admin_login`                                                                              | required        |
+| `DEVICES_URL`                       |        | Becomes `API_DEVICES_URL`, the public devices root that minted links point at                                 | required        |
+| `API_ADDRESS`                       |        | Host address the services API's port 3100 is published on                                                     | `127.0.0.1`     |
+| `ADMIN_ADDRESS`                     |        | Host address the admin process's port 3102 is published on                                                    | `127.0.0.1`     |
+| `TRUSTED_PROXIES`                   |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                                                   | none            |
+| `DEVICES_ADDRESS`                   |        | Host address the devices API's port 3101 is published on                                                      | every address   |
+| `KOUROU_SUBNET`                     |        | Subnet of the Docker network `kourou`                                                                         | `10.213.0.0/24` |
+| `API_UPLOAD_ORIGINS`                |        | Passed to the services API, see above                                                                         | none            |
+| `API_WEBHOOK_ALLOWED_CIDRS`         |        | Passed to the services API, see above                                                                         | none            |
+| `API_WEBHOOK_HTTP_CIDRS`            |        | Passed to the services API, see above                                                                         | none            |
+| `DEFAULT_MAX_PENDING_NOTIFICATIONS` |        | Becomes `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`                                                               | `100`           |
+| `API_RATE_LIMIT_IP`                 |        | Passed to the services API, see above                                                                         | `1200/m`        |
+| `API_RATE_LIMIT_CHUNK`              |        | Passed to the services API, see above                                                                         | `240/m`         |
+| `STORAGE_DRIVER`                    |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER` and `DEVICES_STORAGE_DRIVER` | `fs`            |
+| `S3_ENDPOINT`                       |        | Becomes `API_S3_ENDPOINT` and `DEVICES_S3_ENDPOINT`                                                           | none            |
+| `S3_REGION`                         |        | Becomes `API_S3_REGION` and `DEVICES_S3_REGION`                                                               | `us-east-1`     |
+| `S3_BUCKET`                         |        | Becomes `API_S3_BUCKET` and `DEVICES_S3_BUCKET`                                                               | none            |
+| `API_S3_ACCESS_KEY_ID`              | yes    | Write-access storage credentials, passed to the services API only                                             | none            |
+| `API_S3_SECRET_ACCESS_KEY`          | yes    | Write-access storage credentials, passed to the services API only                                             | none            |
+| `DEVICES_S3_ACCESS_KEY_ID`          | yes    | Read-only storage credentials, passed to the devices API only                                                 | none            |
+| `DEVICES_S3_SECRET_ACCESS_KEY`      | yes    | Read-only storage credentials, passed to the devices API only                                                 | none            |
 
 - The `S3_*` and key variables apply only when `STORAGE_DRIVER` is `s3`, which `kouadm compose init --storage s3` writes with the others empty, to fill before `docker compose up`.
 - Switching an existing install to `s3` means adding these lines to `.env`, and `kouadm` does not move the build files already in `storage` into the bucket.

@@ -356,7 +356,9 @@ Any other answer is a failure, a redirect included, since Kourou follows none.
 - A destination on a private, loopback or other non-public address is refused, unless your operator allows its range.
 - A failed delivery is retried 14 times by default, the last one 24 hours after the event, then dropped, and your organization can choose from 11 to 16 retries with [set the notification retries](/use/reference/api/notifications/set-the-notification-retries/).
 - A notification keeps the number of retries in force when it is created, so a change applies only to notifications created afterwards, and never to those already queued.
-- A subscription with 100 deliveries pending, failing or waiting for a retry gets no new event until it drains, and other subscriptions are unaffected.
+- A subscription with as many deliveries pending, failing or waiting for a retry as its organization's cap gets no new event until it drains, and other subscriptions are unaffected.
+- The cap is 100 deliveries per subscription unless your operator changed it, and lowering it deletes no pending delivery.
+- Deleting a subscription drops its pending and retrying deliveries at once, and nothing more is sent to its URL.
 - An organization has at most 2 deliveries in progress at once, so a slow receiver delays only its own organization.
 
 | Retry | About this long after the event |

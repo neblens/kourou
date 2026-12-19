@@ -29,8 +29,8 @@ kouadm limits show 01a265dd-36b0-79af-bd8d-f7a44fbad72f
 ```
 
 ```txt
-ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  RATE LIMITS
-01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  default        unlimited      unlimited       -
+ID                                    NAME      MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  PENDING NOTIFICATIONS  RATE LIMITS
+01a265dd-36b0-79af-bd8d-f7a44fbad72f  ref-docs  default        unlimited      unlimited       default                -
 ```
 
 </TabItem>
@@ -56,6 +56,7 @@ One row per organization, or JSON with `--json`, an object for one organization 
 | `MAX FILE SIZE`  | `max_file_size`  | Its build file size cap, or `default` (`null`) for the install's cap. |
 | `STORAGE LIMIT`  | `storage_limit`  | Its storage limit, or `unlimited` (`-1`).                             |
 | `DOWNLOAD LIMIT` | `download_limit` | Its monthly download limit, or `unlimited` (`-1`).                    |
+| `PENDING NOTIFICATIONS` | `max_pending_notifications` | How many notifications each of its subscriptions may have pending, 100 or more, or `default` (`null`) for the install's cap. |
 | `RATE LIMITS`    | `rate_limits`    | Its [request budgets](/operate/guides/limits/set-organization-rate-limits/), such as `read=100/m chunk=5/s`, or `-` (`{}`) when none is set. |
 
 ## Errors
