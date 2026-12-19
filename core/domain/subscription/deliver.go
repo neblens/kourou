@@ -2,6 +2,7 @@ package subscription
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -19,8 +20,8 @@ import (
 )
 
 const (
-	eventLifetime    = 24 * time.Hour
-	lastRetry        = 14
+	firstRetry       = 24 * time.Hour >> 13
+	maxRetryWait     = 24 * time.Hour
 	maxResponseBytes = 4 << 10
 )
 
@@ -38,7 +39,7 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 		if err == nil {
 			return nil
 		}
-		return retryOrDrop(fmt.Errorf("subscription %s, event %s: %w", n.SubscriptionID, event.ID, err), event.CreatedAt, j.Attempts, now())
+		return retryOrDrop(fmt.Errorf("subscription %s, event %s: %w", n.SubscriptionID, event.ID, err), event.CreatedAt, j.Attempts, cmp.Or(n.Retries, DefaultRetries), now())
 	}
 }
 
@@ -61,13 +62,21 @@ func notify(ctx context.Context, repo Repository, client *http.Client, organizat
 	return post(ctx, client, s, event.ID, body, at)
 }
 
-// the n-th retry runs 24h / 2^(14-n) after the event, so the last one runs a day after it
-func retryOrDrop(err error, eventAt time.Time, attempts int, now time.Time) error {
-	if attempts > lastRetry {
+func retryOrDrop(err error, eventAt time.Time, attempts, retries int, now time.Time) error {
+	if attempts > retries {
 		return job.GiveUp(err)
 	}
-	next := eventAt.Add(eventLifetime >> (lastRetry - attempts))
+	next := eventAt.Add(RetryAfterEvent(attempts))
 	return &job.RetryLater{Err: err, After: max(next.Sub(now), 0)}
+}
+
+func RetryAfterEvent(retry int) time.Duration {
+	at := firstRetry
+	// each wait doubles the time since the event but never exceeds a day, so retry 14 runs a day after it and retry 16 three days
+	for range retry - 1 {
+		at += min(at, maxRetryWait)
+	}
+	return at
 }
 
 func post(ctx context.Context, client *http.Client, s Subscription, eventID string, body []byte, at time.Time) error {

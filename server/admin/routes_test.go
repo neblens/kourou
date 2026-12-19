@@ -55,7 +55,7 @@ func TestListedOrganizationShowsItsStorageLimitAndUsedStorage(t *testing.T) {
 	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, map[string]any{"storage_limit": 10 << 30}), http.StatusOK)
 	declareUpload(t, org.id, 1234)
 
-	wantListed(t, admin, organization.Organization{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organization.Unlimited, UsedStorage: 1234, RateLimits: map[string]organization.Rate{}})
+	wantListed(t, admin, organization.Organization{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organization.Unlimited, UsedStorage: 1234, RateLimits: map[string]organization.Rate{}, NotificationRetries: 14})
 }
 
 func TestFreeTextNamesAreAccepted(t *testing.T) {
@@ -213,7 +213,7 @@ func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 	org := admin.newTenant(t)
 	raised := int64(64 * mib)
 	want := func(maxFileSize *int64, limit, downloadLimit int64) organization.Organization {
-		return organization.Organization{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit, RateLimits: map[string]organization.Rate{}}
+		return organization.Organization{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit, RateLimits: map[string]organization.Rate{}, NotificationRetries: 14}
 	}
 	unlimited := organization.Unlimited
 	tests := []struct {

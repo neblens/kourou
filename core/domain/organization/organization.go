@@ -24,14 +24,15 @@ var (
 )
 
 type Organization struct {
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	CreatedAt     time.Time       `json:"created_at"`
-	MaxFileSize   *int64          `json:"max_file_size"`
-	StorageLimit  int64           `json:"storage_limit"`
-	DownloadLimit int64           `json:"download_limit"`
-	UsedStorage   int64           `json:"used_storage"`
-	RateLimits    map[string]Rate `json:"rate_limits"`
+	ID                  string          `json:"id"`
+	Name                string          `json:"name"`
+	CreatedAt           time.Time       `json:"created_at"`
+	MaxFileSize         *int64          `json:"max_file_size"`
+	StorageLimit        int64           `json:"storage_limit"`
+	DownloadLimit       int64           `json:"download_limit"`
+	UsedStorage         int64           `json:"used_storage"`
+	RateLimits          map[string]Rate `json:"rate_limits"`
+	NotificationRetries int             `json:"notification_retries"`
 }
 
 type Repository interface {

@@ -224,3 +224,15 @@ func (c *Client) ListSubscriptions(ctx context.Context) ([]subscription.Subscrip
 func (c *Client) DeleteSubscription(ctx context.Context, id string) error {
 	return c.api.Do(ctx, http.MethodDelete, []string{"subscriptions", id}, nil, nil, nil)
 }
+
+func (c *Client) NotificationSettings(ctx context.Context) (subscription.Settings, error) {
+	var s subscription.Settings
+	err := c.api.Do(ctx, http.MethodGet, []string{"notifications"}, nil, nil, &s)
+	return s, err
+}
+
+func (c *Client) SetNotificationRetries(ctx context.Context, retries int) (subscription.Settings, error) {
+	var s subscription.Settings
+	err := c.api.Do(ctx, http.MethodPatch, []string{"notifications"}, nil, subscription.Settings{Retries: retries}, &s)
+	return s, err
+}

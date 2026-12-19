@@ -50,6 +50,8 @@ func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier lin
 	mux.Handle("POST /v1/subscriptions", rt.authed(rt.limits.write, rt.createSubscription))
 	mux.Handle("GET /v1/subscriptions", rt.authed(rt.limits.read, rt.listSubscriptions))
 	mux.Handle("DELETE /v1/subscriptions/{subscription_id}", rt.authed(rt.limits.write, rt.deleteSubscription))
+	mux.Handle("GET /v1/notifications", rt.authed(rt.limits.read, rt.getNotificationSettings))
+	mux.Handle("PATCH /v1/notifications", rt.authed(rt.limits.write, rt.setNotificationSettings))
 	mux.HandleFunc("/", web.NotFound)
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

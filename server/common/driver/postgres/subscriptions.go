@@ -63,6 +63,23 @@ func (r subscriptions) Delete(ctx context.Context, organizationID, id string) er
 	return nil
 }
 
+func (r subscriptions) Settings(ctx context.Context, organizationID string) (subscription.Settings, error) {
+	var s subscription.Settings
+	if err := r.pool.QueryRow(ctx, "SELECT api.notification_retries($1)", organizationID).Scan(&s.Retries); err != nil {
+		return subscription.Settings{}, fmt.Errorf("read notification settings: %w", err)
+	}
+	return s, nil
+}
+
+func (r subscriptions) SetRetries(ctx context.Context, organizationID string, retries int) error {
+	_, err := r.pool.Exec(ctx, `INSERT INTO notification_settings (organization_id, retries) VALUES ($1, $2)
+		ON CONFLICT (organization_id) DO UPDATE SET retries = EXCLUDED.retries`, organizationID, retries)
+	if err != nil {
+		return fmt.Errorf("set notification retries: %w", err)
+	}
+	return nil
+}
+
 func (r subscriptions) Get(ctx context.Context, organizationID, id string) (subscription.Subscription, error) {
 	rows, err := r.pool.Query(ctx, "SELECT id::text, url, secret, created_at FROM subscriptions WHERE organization_id = $1 AND id = $2", organizationID, id)
 	if err != nil {
