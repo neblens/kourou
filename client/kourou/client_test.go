@@ -140,6 +140,19 @@ func TestRedirectIsNotFollowedSoTheKeyNeverLeaves(t *testing.T) {
 	}
 }
 
+func TestATagKeyGivenTwiceAtModelCreationIsRefusedBeforeSending(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("request %s %s sent, want none", r.Method, r.URL.Path)
+	}))
+	t.Cleanup(server.Close)
+
+	_, err := newTestClient(t, server.URL).CreateModel(t.Context(), "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}}, model.Tag{Key: "project", Value: "acme"}, model.Tag{Key: "project", Value: "beta"})
+
+	if want := "tag key project is given twice"; err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
 func TestTagsWithReservedCharactersReachTheAPIIntact(t *testing.T) {
 	var got []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

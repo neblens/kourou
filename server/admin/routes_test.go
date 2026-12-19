@@ -33,18 +33,18 @@ func wantListed(t *testing.T, admin testAdmin, want organization.Organization) {
 func declareUpload(t *testing.T, orgID string, size int64) {
 	t.Helper()
 	ctx := t.Context()
-	m, err := testModels.CreateModel(ctx, orgID, "detector", "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}})
+	m, err := testModels.CreateModel(ctx, orgID, "detector", "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}}, nil, model.Idempotency{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := testModels.CreateVersion(ctx, orgID, m.ID, model.Version{ID: uuid.NewV7().String(), Name: "v1"})
+	v, err := testModels.CreateVersion(ctx, orgID, m.ID, model.Version{ID: uuid.NewV7().String(), Name: "v1"}, model.Idempotency{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
 	f := model.FileRef{ModelID: m.ID, VersionID: v.ID, BuildID: b.ID}
 	u := model.Upload{Size: size, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
-	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organization.Unlimited); err != nil {
+	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organization.Unlimited, model.Idempotency{}); err != nil {
 		t.Fatal(err)
 	}
 }

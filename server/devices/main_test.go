@@ -257,16 +257,16 @@ type stored struct {
 func storedBuild(t *testing.T, org tenant, content []byte) stored {
 	t.Helper()
 	ctx, logs := context.Background(), lognoop.NewLoggerProvider()
-	m, err := model.CreateModel(ctx, testModels, org.id, uuid.NewV7().String(), []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}})
+	m, err := model.CreateModel(ctx, testModels, org.id, uuid.NewV7().String(), []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := model.CreateVersion(ctx, testModels, org.id, m.ID, "v1")
+	v, err := model.CreateVersion(ctx, testModels, org.id, m.ID, "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := model.Build{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(content), Size: sizeOf(content)}
-	started, err := model.StartBuildUpload(ctx, logs, testModels, testBucket, org.id, model.FileRef{ModelID: m.ID, VersionID: v.ID}, b, sizeOf(content), organization.Unlimited, model.DefaultUploadLifetime)
+	started, err := model.StartBuildUpload(ctx, logs, testModels, testBucket, org.id, model.FileRef{ModelID: m.ID, VersionID: v.ID}, b, sizeOf(content), organization.Unlimited, model.DefaultUploadLifetime, "")
 	if err != nil {
 		t.Fatal(err)
 	}

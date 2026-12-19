@@ -38,7 +38,7 @@ func TestUploadStartWaitsForATagBeingSetAndCountsItsLimit(t *testing.T) {
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
 	started := make(chan error, 1)
 	go func() {
-		started <- repo.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organization.Unlimited)
+		started <- repo.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organization.Unlimited, model.Idempotency{})
 	}()
 	waitUntilBlockedBy(t, db, holder)
 

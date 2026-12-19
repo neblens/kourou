@@ -284,6 +284,8 @@ func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 		{"build without quantizations", []string{"models", "create", uniqueName(), "--build", "onnxruntime:"}, "--build"},
 		{"no build", []string{"models", "create", uniqueName()}, "--build"},
 		{"tag without an equals sign", []string{"models", "list", "--tag", "env"}, "--tag"},
+		{"creation tag without an equals sign", []string{"models", "create", uniqueName(), "--build", "onnx:fp32", "--tag", "env"}, "--tag"},
+		{"creation tag key given twice", []string{"models", "create", uniqueName(), "--build", "onnx:fp32", "--tag", "env=prod", "--tag", "env=dev"}, "--tag"},
 		{"sub-second upload lifetime", []string{"builds", "upload", "m", "v", "onnxruntime", "file", "--upload-lifetime", "500ms"}, "--upload-lifetime"},
 		{"tag limit neither a size nor unlimited", []string{"tags", "set-limit", "project", "acme", "lots"}, "unlimited"},
 	}
@@ -298,6 +300,29 @@ func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 	}
 	if models, err := newSDK(t, u.url, u.key).Models(t.Context(), nil); err != nil || len(models) != 0 {
 		t.Fatalf("models = %+v (err %v), want none created", models, err)
+	}
+}
+
+func TestCLIReplaysTheThreeCreationsWithTheirIdempotencyKeyAndCreatesAModelWithItsTags(t *testing.T) {
+	u := newCLIUser(t)
+	twice := func(args ...string) (string, string) {
+		return u.succeed(t, args...).stdout, u.succeed(t, args...).stdout
+	}
+
+	firstModel, againModel := twice("--json", "models", "create", "detector", "--build", "onnx:int8", "--tag", "project=acme", "--tag", "site=lyon", "--idempotency-key", "retry-model")
+	m := stdoutAs[model.Model](t, cliOutput{stdout: firstModel})
+	firstVersion, againVersion := twice("--json", "versions", "create", m.ID, "v1", "--idempotency-key", "retry-version")
+	v := stdoutAs[model.Version](t, cliOutput{stdout: firstVersion})
+	firstBuild, againBuild := twice("--json", "builds", "upload", m.ID, v.ID, "onnxruntime", writeTemp(t, newArchive()), "--quantization", "int8", "--idempotency-key", "retry-build")
+
+	if want := map[string]string{"project": "acme", "site": "lyon"}; !reflect.DeepEqual(m.Tags, want) {
+		t.Fatalf("tags = %v, want %v", m.Tags, want)
+	}
+	if againModel != firstModel || againVersion != firstVersion || againBuild != firstBuild {
+		t.Fatalf("replays printed %q, %q, %q, want %q, %q, %q", againModel, againVersion, againBuild, firstModel, firstVersion, firstBuild)
+	}
+	if models, err := newSDK(t, u.url, u.key).Models(t.Context(), nil); err != nil || len(models) != 1 {
+		t.Fatalf("models = %+v (%v), want one", models, err)
 	}
 }
 
