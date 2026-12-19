@@ -143,7 +143,13 @@ export class Api {
 			query,
 			body,
 			signal,
-		}: { query?: URLSearchParams; body?: unknown; signal?: AbortSignal } = {},
+			idempotencyKey,
+		}: {
+			query?: URLSearchParams;
+			body?: unknown;
+			signal?: AbortSignal;
+			idempotencyKey?: string;
+		} = {},
 	): Promise<T> {
 		let path = endpoint(segments);
 		if (query?.size) path += `?${query}`;
@@ -151,6 +157,7 @@ export class Api {
 			authorization: `Bearer ${this.#key}`,
 		};
 		if (body !== undefined) headers["content-type"] = "application/json";
+		if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
 		const res = await send(this.#url + path, {
 			method,
 			headers,

@@ -1,5 +1,7 @@
 export type Options = { signal?: AbortSignal };
 
+export type CreateOptions = Options & { idempotencyKey?: string };
+
 export type DeclaredBuild = { runtime: string; quantizations: string[] };
 
 export type Model = {
@@ -47,7 +49,7 @@ export type NewBuild = {
 
 export type Link = { url: string; expires_at: string };
 
-export type StartedUpload = Link & { id: string };
+export type StartedUpload = UploadStatus & Link;
 
 export type File = {
 	body: ReadableStream<Uint8Array>;

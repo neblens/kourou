@@ -2,6 +2,7 @@ import { checkedFile, deviceURL } from "./download.ts";
 import { Api, baseURL, KourouError, send } from "./rest.ts";
 import type {
 	Build,
+	CreateOptions,
 	DeclaredBuild,
 	File,
 	Formats,
@@ -63,9 +64,17 @@ export class Client {
 	createModel(
 		name: string,
 		builds: DeclaredBuild[],
-		{ signal }: Options = {},
+		{
+			tags,
+			idempotencyKey,
+			signal,
+		}: CreateOptions & { tags?: Record<string, string> } = {},
 	): Promise<Model> {
-		return this.#api.do("POST", ["models"], { body: { name, builds }, signal });
+		return this.#api.do("POST", ["models"], {
+			body: { name, builds, tags },
+			signal,
+			idempotencyKey,
+		});
 	}
 
 	models(tag?: Tag, { signal }: Options = {}): Promise<Model[]> {
@@ -161,11 +170,12 @@ export class Client {
 	createVersion(
 		modelId: string,
 		name: string,
-		{ signal }: Options = {},
+		{ idempotencyKey, signal }: CreateOptions = {},
 	): Promise<Version> {
 		return this.#api.do("POST", ["models", modelId, "versions"], {
 			body: { name },
 			signal,
+			idempotencyKey,
 		});
 	}
 
@@ -233,7 +243,7 @@ export class Client {
 		modelId: string,
 		versionId: string,
 		b: NewBuild & { sha256: string; size: number },
-		{ signal }: Options = {},
+		{ idempotencyKey, signal }: CreateOptions = {},
 	): Promise<StartedUpload> {
 		const body = {
 			runtime: b.runtime,
@@ -247,7 +257,7 @@ export class Client {
 			started = await this.#api.do(
 				"POST",
 				versionPath(modelId, versionId, "builds"),
-				{ body, signal },
+				{ body, signal, idempotencyKey },
 			);
 		} catch (err) {
 			if (err instanceof KourouError && err.buildId)
@@ -282,13 +292,13 @@ export class Client {
 		versionId: string,
 		b: NewBuild,
 		file: Blob,
-		{ signal }: Options = {},
+		{ idempotencyKey, signal }: CreateOptions = {},
 	): Promise<Build> {
 		const started = await this.startUpload(
 			modelId,
 			versionId,
 			{ ...b, sha256: b.sha256 || (await sha256(file)), size: file.size },
-			{ signal },
+			{ idempotencyKey, signal },
 		);
 		return upload(
 			this.#upload(modelId, versionId, started.id, file),

@@ -117,6 +117,9 @@ await client.models(undefined, { signal: AbortSignal.timeout(30_000) });
 - It waits out a short `Retry-After` and retries a few times, and fails at once on one over a minute.
 - It refuses a plain `http` URL except to `localhost`, so the key never crosses a network in clear.
 - It never follows a redirect, and never sends the key on a signed link.
+- It sends the `idempotencyKey` you pass to `createModel`, `createVersion`, `startUpload` or `uploadBuild`, so repeating a creation cut short returns the object already created rather than a second one.
+- It resumes a repeated `uploadBuild` from the bytes Kourou already holds, and returns the build at once if it is already stored.
+- It sends the `tags` you pass to `createModel`, so a model is tagged from its creation.
 
 ## Methods
 
