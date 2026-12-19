@@ -1,0 +1,95 @@
+---
+title: Set the notification retries
+description: Choose how many times your organization's failed notifications are retried, from 11 to 16.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Sets how many times Kourou retries a [notification](/use/reference/api/subscriptions/events/) your subscriber fails to receive, from 11 to 16, which decides how long after the event the last retry runs.
+The change applies to the notifications created afterwards: each notification keeps the number in force when it was created, so none already queued changes.
+It affects only your organization, since no route names an organization.
+
+```http
+PATCH /v1/notifications
+```
+
+## Request
+
+| Field     | Type    | Required | Description                                          |
+| --------- | ------- | -------- | ---------------------------------------------------- |
+| `retries` | integer | yes      | The number of retries, from 11 to 16, 14 by default. |
+
+Each wait doubles from about 10.5 s after the event and never exceeds 1 day, so the number of retries sets when the last one runs:
+
+| `retries` | Last retry, after the event |
+| --------- | --------------------------- |
+| 11        | 3 h                         |
+| 12        | 6 h                         |
+| 13        | 12 h                        |
+| 14        | 24 h (default)              |
+| 15        | 2 days                      |
+| 16        | 3 days                      |
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou notifications set --retries 16
+```
+
+```txt
+RETRIES  LAST RETRY AFTER THE EVENT
+16       72h
+```
+
+Add `--json` to get `{"retries": 16}`.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+settings, err := client.SetNotificationRetries(ctx, 16)
+```
+
+</TabItem>
+<TabItem label="Node">
+
+```ts
+const settings = await client.setNotificationRetries(16);
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X PATCH "$KOUROU_URL/v1/notifications" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{"retries": 16}'
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the number now in force:
+
+```json
+{ "retries": 16 }
+```
+
+| Field     | Type    | Description                                      |
+| --------- | ------- | ------------------------------------------------ |
+| `retries` | integer | The number of retries, as set.                   |
+
+## Errors
+
+| Status | When                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------- |
+| `400`  | `retries` is missing or outside 11 to 16: `invalid retries: must be 11 to 16`. |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

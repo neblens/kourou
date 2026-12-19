@@ -11,6 +11,7 @@ const apiGroups = [
 	["Formats", "formats"],
 	["Storage", "storage"],
 	["Subscriptions", "subscriptions"],
+	["Notifications", "notifications"],
 ];
 
 // The client reference has one page per kouadm command, grouped in the order an operator reaches for them.

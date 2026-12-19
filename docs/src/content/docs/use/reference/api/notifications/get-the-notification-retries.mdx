@@ -1,0 +1,80 @@
+---
+title: Get the notification retries
+description: Read how many times your organization's failed notifications are retried.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Returns how many times Kourou retries a [notification](/use/reference/api/subscriptions/events/) your subscriber fails to receive, which is 14 until your organization [sets it](/use/reference/api/notifications/set-the-notification-retries/).
+Any service account of your organization can read it, and the answer is the organization's own, since no route names an organization.
+
+```http
+GET /v1/notifications
+```
+
+## Request
+
+No body.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou notifications show
+```
+
+```txt
+RETRIES  LAST RETRY AFTER THE EVENT
+14       24h
+```
+
+Add `--json` to get `{"retries": 14}`.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+settings, err := client.NotificationSettings(ctx)
+```
+
+</TabItem>
+<TabItem label="Node">
+
+```ts
+const settings = await client.notificationSettings();
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl "$KOUROU_URL/v1/notifications" \
+  -H "Authorization: Bearer $KOUROU_KEY"
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`200 OK` with the number of retries:
+
+```json
+{ "retries": 14 }
+```
+
+| Field     | Type    | Description                                                                                                  |
+| --------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `retries` | integer | How many times a failed notification is retried, from 11 to 16, and 14 when never set. |
+
+[Notification events](/use/reference/api/subscriptions/events/#delivery-rules) gives when each retry runs: the last is 3 h after the event with 11 retries, 6 h with 12, 12 h with 13, 24 h with 14, 2 days with 15 and 3 days with 16.
+
+## Errors
+
+This route has no error of its own.
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).
