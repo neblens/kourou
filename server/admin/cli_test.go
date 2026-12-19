@@ -21,9 +21,9 @@ import (
 )
 
 var (
-	organizationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED", "NOTIFICATION", "RETRIES"}
+	organizationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED", "NOTIFICATION", "RETRIES", "PENDING", "NOTIFICATIONS"}
 	usageHeader           = []string{"ID", "NAME", "MONTH", "DOWNLOADED", "DOWNLOAD", "LIMIT"}
-	limitsHeader          = []string{"ID", "NAME", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "RATE", "LIMITS"}
+	limitsHeader          = []string{"ID", "NAME", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "PENDING", "NOTIFICATIONS", "RATE", "LIMITS"}
 	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN", "OLD", "KEY", "UNTIL"}
 )
 
@@ -138,7 +138,7 @@ func wantRow(t *testing.T, rows [][]string, header, row []string) {
 }
 
 func orgJSON(id, name, created string, storageLimit float64) map[string]any {
-	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": nil, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0), "rate_limits": map[string]any{}, "notification_retries": float64(14)}
+	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": nil, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0), "rate_limits": map[string]any{}, "notification_retries": float64(14), "max_pending_notifications": nil}
 }
 
 func TestOperatorManagesAnOrganizationAndItsServiceAccounts(t *testing.T) {
@@ -183,12 +183,14 @@ func TestOperatorSetsTheGivenLimitsTogetherAndKeepsTheOthers(t *testing.T) {
 		flags  []string
 		limits []string
 	}{
-		{"two limits", nil, []string{"--storage", "10GB", "--download", "1GiB"}, []string{"default", "9.3", "GiB", "1", "GiB", "-"}},
-		{"three limits", nil, []string{"--file-size", "2GiB", "--storage", "10GB", "--download", "1GiB"}, []string{"2", "GiB", "9.3", "GiB", "1", "GiB", "-"}},
-		{"omitted limits kept", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--download", "2GiB"}, []string{"default", "9.3", "GiB", "2", "GiB", "-"}},
-		{"file size back to the install default", []string{"--file-size", "2GiB"}, []string{"--file-size", "default"}, []string{"default", "unlimited", "unlimited", "-"}},
-		{"storage and download lifted", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--storage", "unlimited", "--download", "unlimited"}, []string{"default", "unlimited", "unlimited", "-"}},
-		{"rate limits set and cleared in family order", []string{"--rate-chunk", "5/s", "--rate-write", "20/m"}, []string{"--rate-read", "100/m", "--rate-write", "off"}, []string{"default", "unlimited", "unlimited", "read=100/m", "chunk=5/s"}},
+		{"two limits", nil, []string{"--storage", "10GB", "--download", "1GiB"}, []string{"default", "9.3", "GiB", "1", "GiB", "default", "-"}},
+		{"three limits", nil, []string{"--file-size", "2GiB", "--storage", "10GB", "--download", "1GiB"}, []string{"2", "GiB", "9.3", "GiB", "1", "GiB", "default", "-"}},
+		{"omitted limits kept", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--download", "2GiB"}, []string{"default", "9.3", "GiB", "2", "GiB", "default", "-"}},
+		{"file size back to the install default", []string{"--file-size", "2GiB"}, []string{"--file-size", "default"}, []string{"default", "unlimited", "unlimited", "default", "-"}},
+		{"storage and download lifted", []string{"--storage", "10GB", "--download", "1GiB"}, []string{"--storage", "unlimited", "--download", "unlimited"}, []string{"default", "unlimited", "unlimited", "default", "-"}},
+		{"rate limits set and cleared in family order", []string{"--rate-chunk", "5/s", "--rate-write", "20/m"}, []string{"--rate-read", "100/m", "--rate-write", "off"}, []string{"default", "unlimited", "unlimited", "default", "read=100/m", "chunk=5/s"}},
+		{"pending notifications cap raised", nil, []string{"--pending-notifications", "500"}, []string{"default", "unlimited", "unlimited", "500", "-"}},
+		{"pending notifications cap back to the install default", []string{"--pending-notifications", "500"}, []string{"--pending-notifications", "default"}, []string{"default", "unlimited", "unlimited", "default", "-"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -216,7 +218,7 @@ func TestABadValueOnOneLimitChangesNone(t *testing.T) {
 	if out.err == nil || out.stdout != "" || !strings.Contains(out.err.Error(), "--download") {
 		t.Fatalf("output = %+v, want an error naming --download and no output", out)
 	}
-	wantEqual(t, table(op.succeed(t, "limits", "show", id).stdout), [][]string{limitsHeader, {id, name, "default", "9.3", "GiB", "unlimited", "-"}})
+	wantEqual(t, table(op.succeed(t, "limits", "show", id).stdout), [][]string{limitsHeader, {id, name, "default", "9.3", "GiB", "unlimited", "default", "-"}})
 }
 
 func TestOperatorShowsTheLimitsOfOneOrEveryOrganization(t *testing.T) {
@@ -224,7 +226,7 @@ func TestOperatorShowsTheLimitsOfOneOrEveryOrganization(t *testing.T) {
 	name := newOrgName()
 	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name)))
 	op.succeed(t, "limits", "set", id, "--storage", "10GB")
-	row := []string{id, name, "default", "9.3", "GiB", "unlimited", "-"}
+	row := []string{id, name, "default", "9.3", "GiB", "unlimited", "default", "-"}
 
 	every := table(op.succeed(t, "limits", "show").stdout)
 	asJSON := stdoutJSON[map[string]any](t, op.succeed(t, "--json", "limits", "show", id))
@@ -261,8 +263,19 @@ func TestOrganizationsTableShowsSizesInBinaryUnitsOrDefaultAndUnlimited(t *testi
 	op.succeed(t, "limits", "set", id, "--file-size", "2GiB", "--storage", "10GB")
 	limited := table(op.succeed(t, "organizations", "list").stdout)
 
-	wantRow(t, listed, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "14"})
-	wantRow(t, limited, organizationsHeader, []string{id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "unlimited", "0", "B", "14"})
+	wantRow(t, listed, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "14", "default"})
+	wantRow(t, limited, organizationsHeader, []string{id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "unlimited", "0", "B", "14", "default"})
+}
+
+func TestOrganizationsListShowsThePendingNotificationsCapAnOperatorSet(t *testing.T) {
+	op := newOperator(t)
+	name := newOrgName()
+	id, created := serverFields(t, stdoutJSON[map[string]any](t, op.succeed(t, "--json", "organizations", "create", name)))
+	op.succeed(t, "limits", "set", id, "--pending-notifications", "500")
+
+	rows := table(op.succeed(t, "organizations", "list").stdout)
+
+	wantRow(t, rows, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "14", "500"})
 }
 
 func TestOrganizationsListShowsTheNotificationRetriesAnOrganizationChose(t *testing.T) {
@@ -273,7 +286,7 @@ func TestOrganizationsListShowsTheNotificationRetriesAnOrganizationChose(t *test
 
 	rows := table(op.succeed(t, "organizations", "list").stdout)
 
-	wantRow(t, rows, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "16"})
+	wantRow(t, rows, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "16", "default"})
 }
 
 func TestKouadmListsEveryServiceAccountWhenThereAreMoreThanAPage(t *testing.T) {

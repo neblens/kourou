@@ -129,7 +129,7 @@ func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, obj
 			return nil, err
 		}
 		b := stored.Build
-		return []notified{tryNotify(ctx, tx, stored.OrganizationID, subscription.Event{
+		return []notified{r.tryNotify(ctx, tx, stored.OrganizationID, subscription.Event{
 			Type:    subscription.TypeBuildStored,
 			Model:   subscription.Named{ID: f.ModelID, Name: stored.ModelName},
 			Version: subscription.Named{ID: f.VersionID, Name: stored.VersionName},
@@ -165,7 +165,7 @@ func (r models) UploadStatus(ctx context.Context, organizationID string, f model
 func (r models) CancelUpload(ctx context.Context, f model.FileRef) error {
 	var canceled []notified
 	err := r.notifying(ctx, func(tx pgx.Tx) (_ []notified, err error) {
-		canceled, err = cancel(ctx, tx, subscription.ReasonCanceled, "UPDATE builds AS f SET canceled_at = now() WHERE f.id = $1 AND "+fileUnfinished, f.BuildID)
+		canceled, err = r.cancel(ctx, tx, subscription.ReasonCanceled, "UPDATE builds AS f SET canceled_at = now() WHERE f.id = $1 AND "+fileUnfinished, f.BuildID)
 		return canceled, err
 	})
 	if err == nil && len(canceled) == 0 {
@@ -187,7 +187,7 @@ func (r models) CancelExpired(ctx context.Context, now time.Time) error {
 	var errs []error
 	for _, organizationID := range organizations {
 		errs = append(errs, r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
-			return cancel(ctx, tx, subscription.ReasonExpired, `UPDATE builds SET canceled_at = now()
+			return r.cancel(ctx, tx, subscription.ReasonExpired, `UPDATE builds SET canceled_at = now()
 				WHERE id IN (SELECT f.id FROM builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id
 					WHERE m.organization_id = $2 AND f.upload_expires_at <= $1 AND `+fileUnfinished+` FOR UPDATE OF f SKIP LOCKED)`, now, organizationID)
 		}))
@@ -200,7 +200,7 @@ type canceledUpload struct {
 	Event          subscription.Event
 }
 
-func cancel(ctx context.Context, tx pgx.Tx, reason, update string, args ...any) ([]notified, error) {
+func (r models) cancel(ctx context.Context, tx pgx.Tx, reason, update string, args ...any) ([]notified, error) {
 	rows, err := tx.Query(ctx, `WITH c AS (`+update+` RETURNING id, version_id, runtime, quantization, sha256)
 		SELECT m.organization_id::text, m.id::text, m.name, v.id::text, v.name, c.id::text, c.runtime, c.quantization, coalesce(u.size, 0), c.sha256
 		FROM c JOIN versions v ON v.id = c.version_id JOIN models m ON m.id = v.model_id LEFT JOIN uploads u ON u.id = c.id`, args...)
@@ -233,7 +233,7 @@ func cancel(ctx context.Context, tx pgx.Tx, reason, update string, args ...any) 
 	}
 	notices := make([]notified, len(canceled))
 	for i, c := range canceled {
-		notices[i] = tryNotify(ctx, tx, c.OrganizationID, c.Event, nil)
+		notices[i] = r.tryNotify(ctx, tx, c.OrganizationID, c.Event, nil)
 	}
 	return notices, nil
 }

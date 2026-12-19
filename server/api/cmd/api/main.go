@@ -3,12 +3,14 @@ package main
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/spf13/cobra"
 
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/server/api"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
@@ -52,6 +54,14 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
+	// TODO: drop once installs set before the rename have upgraded
+	if os.Getenv("API_MAX_FILE_SIZE") != "" {
+		return fmt.Errorf("API_MAX_FILE_SIZE was renamed API_DEFAULT_MAX_FILE_SIZE: rename it in your configuration")
+	}
+	maxPendingNotifications, err := organization.ParseDefaultPendingNotifications(os.Getenv("API_DEFAULT_MAX_PENDING_NOTIFICATIONS"))
+	if err != nil {
+		return fmt.Errorf("API_DEFAULT_MAX_PENDING_NOTIFICATIONS: %w", err)
+	}
 	db, err := postgres.OpenMigrated(ctx, os.Getenv("API_DATABASE_URL"), postgres.APIRole)
 	if err != nil {
 		return err
@@ -76,7 +86,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		Addr:                ":" + cmp.Or(os.Getenv("API_PORT"), defaultPort),
 		LinkSigningKeyFile:  os.Getenv("API_LINK_SIGNING_KEY"),
 		DevicesURL:          os.Getenv("API_DEVICES_URL"),
-		MaxFileSize:         os.Getenv("API_MAX_FILE_SIZE"),
+		MaxFileSize:         os.Getenv("API_DEFAULT_MAX_FILE_SIZE"),
 		TrustedProxies:      os.Getenv("API_TRUSTED_PROXIES"),
 		UploadOrigins:       os.Getenv("API_UPLOAD_ORIGINS"),
 		WebhookAllowedCIDRs: os.Getenv("API_WEBHOOK_ALLOWED_CIDRS"),
@@ -91,7 +101,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		},
 		ServiceAccounts:       db.Authenticator(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
-		Models:                db.Models(providers.Logs),
+		Models:                db.Models(providers.Logs, maxPendingNotifications),
 		Storage:               store,
 		Jobs:                  db.Jobs(),
 		Subscriptions:         db.Subscriptions(),

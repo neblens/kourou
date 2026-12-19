@@ -134,7 +134,7 @@ Put any other [configuration variable](/operate/guides/custom-deployment/configu
 services:
   api:
     environment:
-      API_MAX_FILE_SIZE: "8589934592"
+      API_DEFAULT_MAX_FILE_SIZE: "8589934592"
 ```
 
 Keep your changes there, so the Compose file of a new release replaces the old one without losing them.

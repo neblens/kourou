@@ -152,10 +152,11 @@ func (a routes) rotateServiceAccountKey(w http.ResponseWriter, r *http.Request) 
 }
 
 type organizationPatch struct {
-	MaxFileSize   json.RawMessage   `json:"max_file_size"`
-	StorageLimit  json.RawMessage   `json:"storage_limit"`
-	DownloadLimit json.RawMessage   `json:"download_limit"`
-	RateLimits    map[string]string `json:"rate_limits"`
+	MaxFileSize             json.RawMessage   `json:"max_file_size"`
+	StorageLimit            json.RawMessage   `json:"storage_limit"`
+	DownloadLimit           json.RawMessage   `json:"download_limit"`
+	RateLimits              map[string]string `json:"rate_limits"`
+	MaxPendingNotifications json.RawMessage   `json:"max_pending_notifications"`
 }
 
 func (a routes) getOrganization(w http.ResponseWriter, r *http.Request) error {
@@ -172,10 +173,10 @@ func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error 
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	p := organization.Patch{SetsMaxFileSize: req.MaxFileSize != nil}
+	p := organization.Patch{SetsMaxFileSize: req.MaxFileSize != nil, SetsMaxPendingNotifications: req.MaxPendingNotifications != nil}
 	var err error
 	if p.SetsMaxFileSize {
-		if p.MaxFileSize, err = parseCap(req.MaxFileSize); err != nil {
+		if p.MaxFileSize, err = parseNullable("max_file_size", "a number of bytes or null", req.MaxFileSize, organization.ValidCap); err != nil {
 			return err
 		}
 	}
@@ -192,6 +193,11 @@ func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error 
 	if p.RateLimits, err = parseRateLimits(req.RateLimits); err != nil {
 		return err
 	}
+	if p.SetsMaxPendingNotifications {
+		if p.MaxPendingNotifications, err = parseNullable("max_pending_notifications", fmt.Sprintf("a whole number of at least %d", organization.MinPendingNotifications), req.MaxPendingNotifications, organization.ValidPendingNotifications); err != nil {
+			return err
+		}
+	}
 	o, err := organization.Update(r.Context(), a.Organizations, r.PathValue("org_id"), p)
 	if err != nil {
 		return err
@@ -200,18 +206,18 @@ func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
-func parseCap(patch json.RawMessage) (*int64, error) {
-	var size *int64
-	if err := json.Unmarshal(patch, &size); err != nil {
-		return nil, fmt.Errorf("%w: max_file_size must be a number of bytes or null", web.ErrInvalidRequest)
+func parseNullable[T int | int64](field, want string, patch json.RawMessage, valid func(T) error) (*T, error) {
+	var v *T
+	if err := json.Unmarshal(patch, &v); err != nil {
+		return nil, fmt.Errorf("%w: %s must be %s", web.ErrInvalidRequest, field, want)
 	}
-	if size == nil {
+	if v == nil {
 		return nil, nil
 	}
-	if err := organization.ValidCap(*size); err != nil {
-		return nil, fmt.Errorf("max_file_size: %w", err)
+	if err := valid(*v); err != nil {
+		return nil, fmt.Errorf("%s: %w", field, err)
 	}
-	return size, nil
+	return v, nil
 }
 
 func parseRateLimits(patch map[string]string) (map[string]*organization.Rate, error) {

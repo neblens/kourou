@@ -33,17 +33,17 @@ func (s session) showKey(r serviceaccount.Registered, notes ...string) error {
 }
 
 func writeOrganizations(w io.Writer, list ...organization.Organization) error {
-	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED\tNOTIFICATION RETRIES"}
+	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED\tNOTIFICATION RETRIES\tPENDING NOTIFICATIONS"}
 	for _, o := range list {
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatCap(o.MaxFileSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage), strconv.Itoa(o.NotificationRetries)}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatOrDefault(o.MaxFileSize, cmdline.FormatSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage), strconv.Itoa(o.NotificationRetries), formatOrDefault(o.MaxPendingNotifications, strconv.Itoa)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }
 
 func writeLimits(w io.Writer, list ...organization.Organization) error {
-	rows := []string{"ID\tNAME\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tRATE LIMITS"}
+	rows := []string{"ID\tNAME\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tPENDING NOTIFICATIONS\tRATE LIMITS"}
 	for _, o := range list {
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, formatCap(o.MaxFileSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), formatRates(o.RateLimits)}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, formatOrDefault(o.MaxFileSize, cmdline.FormatSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), formatOrDefault(o.MaxPendingNotifications, strconv.Itoa), formatRates(o.RateLimits)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }
@@ -61,11 +61,11 @@ func formatRates(rates map[string]organization.Rate) string {
 	return strings.Join(set, " ")
 }
 
-func formatCap(size *int64) string {
-	if size == nil {
+func formatOrDefault[T any](value *T, format func(T) string) string {
+	if value == nil {
 		return "default"
 	}
-	return cmdline.FormatSize(*size)
+	return format(*value)
 }
 
 func writeUsage(w io.Writer, list ...organization.Usage) error {

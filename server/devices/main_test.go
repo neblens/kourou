@@ -78,7 +78,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 	if err != nil {
 		return err
 	}
-	testModels = apiDB.Models(lognoop.NewLoggerProvider())
+	testModels = apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications)
 	db, err := postgres.OpenMigrated(ctx, url, postgres.DevicesRole)
 	if err != nil {
 		return err

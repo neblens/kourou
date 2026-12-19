@@ -33,8 +33,8 @@ A tier with no organization budget has only the account budgets, so an upgrade c
    - A budget you do not name stays as it is.
 
    ```txt
-   ID                                    NAME           MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  RATE LIMITS
-   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  default        unlimited      unlimited       read=100/m
+   ID                                    NAME           MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  PENDING NOTIFICATIONS  RATE LIMITS
+   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  default        unlimited      unlimited       default                read=100/m
    ```
 
    The next request follows the new budget, and a changed budget starts full, so an organization you throttle can still send one burst of its new budget.

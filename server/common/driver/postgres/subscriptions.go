@@ -53,14 +53,22 @@ func (r subscriptions) List(ctx context.Context, organizationID string) ([]subsc
 }
 
 func (r subscriptions) Delete(ctx context.Context, organizationID, id string) error {
-	deleted, err := r.pool.Exec(ctx, "DELETE FROM subscriptions WHERE organization_id = $1 AND id = $2", organizationID, id)
-	if err != nil {
-		return fmt.Errorf("delete subscription: %w", err)
-	}
-	if deleted.RowsAffected() == 0 {
-		return subscription.ErrNotFound
-	}
-	return nil
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := lockSubscriptions(ctx, tx, organizationID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM jobs WHERE organization_id = $1 AND subscription_id = $2 FOR UPDATE", organizationID, id); err != nil {
+			return fmt.Errorf("lock subscription notifications: %w", err)
+		}
+		deleted, err := tx.Exec(ctx, "DELETE FROM subscriptions WHERE organization_id = $1 AND id = $2", organizationID, id)
+		if err != nil {
+			return fmt.Errorf("delete subscription: %w", err)
+		}
+		if deleted.RowsAffected() == 0 {
+			return subscription.ErrNotFound
+		}
+		return nil
+	})
 }
 
 func (r subscriptions) Settings(ctx context.Context, organizationID string) (subscription.Settings, error) {

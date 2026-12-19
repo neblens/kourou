@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/log/noop"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organization"
 )
 
 func emptyDatabaseURL(t *testing.T) string {
@@ -159,7 +160,7 @@ func TestResetRevertsEveryKourouTableAndKeepsUnrelatedOnes(t *testing.T) {
 	if _, err := db.pool.Exec(ctx, "INSERT INTO organizations (id, name) VALUES ($1, 'acme')", uuid.NewV7().String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Models(noop.NewLoggerProvider()).CreateModel(ctx, defaultOrganization(t, db), "detector", "detector", onnxBuild, nil, model.Idempotency{}); err != nil {
+	if _, err := db.Models(noop.NewLoggerProvider(), organization.MinPendingNotifications).CreateModel(ctx, defaultOrganization(t, db), "detector", "detector", onnxBuild, nil, model.Idempotency{}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -47,8 +47,8 @@ func (db *DB) Authenticator() serviceaccount.Authenticator { return serviceAccou
 
 func (db *DB) ActiveServiceAccounts() serviceaccount.ActiveChecker { return serviceAccounts{db.pool} }
 
-func (db *DB) Models(logs log.LoggerProvider) model.Repository {
-	return models{db.pool, logs.Logger("github.com/neblens/kourou/server/common/driver/postgres")}
+func (db *DB) Models(logs log.LoggerProvider, defaultMaxPendingNotifications int) model.Repository {
+	return models{db.pool, logs.Logger("github.com/neblens/kourou/server/common/driver/postgres"), defaultMaxPendingNotifications}
 }
 
 func (db *DB) Jobs() job.Queue { return jobs{db.pool} }

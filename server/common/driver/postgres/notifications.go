@@ -20,17 +20,16 @@ import (
 	"github.com/neblens/kourou/core/telemetry"
 )
 
-const subscribersUnderCap = `SELECT coalesce(array_agg(s.id::text) FILTER (WHERE p.pending < $2), '{}'),
-		coalesce(array_agg(s.id::text) FILTER (WHERE p.pending >= $2), '{}'), api.notification_retries($1)
-	FROM subscriptions s CROSS JOIN LATERAL (
-		SELECT count(*) AS pending FROM (SELECT 1 FROM jobs j WHERE j.kind = '` + subscription.KindNotifyUpload + `' AND j.payload->>'subscription_id' = s.id::text LIMIT $2) c
-	) p
-	WHERE s.organization_id = $1`
+const subscribersUnderCap = `SELECT coalesce(array_agg(s.id::text) FILTER (WHERE s.pending < c.max_pending), '{}'),
+		coalesce(array_agg(s.id::text) FILTER (WHERE s.pending >= c.max_pending), '{}'), api.notification_retries($1), c.max_pending
+	FROM (SELECT coalesce(admin.max_pending_notifications($1), $2) AS max_pending) c LEFT JOIN subscriptions s ON s.organization_id = $1
+	GROUP BY c.max_pending`
 
 type notified struct {
-	event  subscription.Event
-	capped []string
-	err    error
+	event      subscription.Event
+	capped     []string
+	maxPending int
+	err        error
 }
 
 func (r models) notifying(ctx context.Context, change func(pgx.Tx) ([]notified, error)) error {
@@ -48,10 +47,10 @@ func (r models) notifying(ctx context.Context, change func(pgx.Tx) ([]notified, 
 	return nil
 }
 
-func tryNotify(ctx context.Context, tx pgx.Tx, organizationID string, event subscription.Event, deletedTags map[string]string) notified {
+func (r models) tryNotify(ctx context.Context, tx pgx.Tx, organizationID string, event subscription.Event, deletedTags map[string]string) notified {
 	n := notified{event: event}
 	n.err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) (err error) {
-		n.capped, err = notify(ctx, tx, organizationID, event, deletedTags)
+		n.capped, n.maxPending, err = r.notify(ctx, tx, organizationID, event, deletedTags)
 		return err
 	})
 	return n
@@ -63,37 +62,37 @@ func (n notified) report(ctx context.Context, logger log.Logger) {
 		telemetry.Error(ctx, logger, "changed without notifying its subscribers", event, subject, telemetry.ErrorAttr(n.err))
 	}
 	for _, id := range n.capped {
-		telemetry.Warn(ctx, logger, "notification skipped for a subscription at its cap of pending notifications", event, subject, attribute.String("subscription", id), attribute.Int("pending", subscription.MaxPendingNotifications))
+		telemetry.Warn(ctx, logger, "notification skipped for a subscription at its cap of pending notifications", event, subject, attribute.String("subscription", id), attribute.Int("pending", n.maxPending))
 	}
 }
 
-func notify(ctx context.Context, tx pgx.Tx, organizationID string, event subscription.Event, deletedTags map[string]string) ([]string, error) {
+func (r models) notify(ctx context.Context, tx pgx.Tx, organizationID string, event subscription.Event, deletedTags map[string]string) ([]string, int, error) {
 	if err := lockSubscriptions(ctx, tx, organizationID); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	event.ID, event.CreatedAt = uuid.NewV7().String(), time.Now().UTC()
 	var subscribers, capped []string
-	var retries int
-	if err := tx.QueryRow(ctx, subscribersUnderCap, organizationID, subscription.MaxPendingNotifications).Scan(&subscribers, &capped, &retries); err != nil {
-		return nil, fmt.Errorf("find subscribers: %w", err)
+	var retries, maxPending int
+	if err := tx.QueryRow(ctx, subscribersUnderCap, organizationID, r.defaultMaxPendingNotifications).Scan(&subscribers, &capped, &retries, &maxPending); err != nil {
+		return nil, 0, fmt.Errorf("find subscribers: %w", err)
 	}
 	if len(subscribers) == 0 {
-		return capped, nil
+		return capped, maxPending, nil
 	}
 	encoded, err := json.Marshal(event)
 	if err != nil {
-		return nil, fmt.Errorf("encode event: %w", err)
+		return nil, 0, fmt.Errorf("encode event: %w", err)
 	}
 	for _, id := range subscribers {
 		payload, err := json.Marshal(subscription.Notification{SubscriptionID: id, Event: encoded, DeletedTags: deletedTags, Retries: retries})
 		if err != nil {
-			return nil, fmt.Errorf("encode notification: %w", err)
+			return nil, 0, fmt.Errorf("encode notification: %w", err)
 		}
 		if err := enqueue(ctx, tx, job.Job{ID: uuid.NewV7().String(), OrganizationID: organizationID, Kind: subscription.KindNotifyUpload, Payload: payload}); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
-	return capped, nil
+	return capped, maxPending, nil
 }
 
 func (r subscriptions) Storage(ctx context.Context, organizationID, modelID string, deletedTags map[string]string) (subscription.Storage, error) {

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"bytes"
+	"math"
 	"net/http"
 	"reflect"
 	"slices"
@@ -216,6 +217,8 @@ func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 		return organization.Organization{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit, RateLimits: map[string]organization.Rate{}, NotificationRetries: 14}
 	}
 	unlimited := organization.Unlimited
+	uncapped := want(nil, unlimited, unlimited)
+	uncapped.MaxPendingNotifications = new(math.MaxInt64)
 	tests := []struct {
 		name  string
 		patch map[string]any
@@ -227,6 +230,8 @@ func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 		{"left out", map[string]any{}, want(&raised, 10<<30, 5<<30)},
 		{"cap reset to the install default and limits at zero", map[string]any{"max_file_size": nil, "storage_limit": 0, "download_limit": 0}, want(nil, 0, 0)},
 		{"limits reset to unlimited", map[string]any{"storage_limit": -1, "download_limit": -1}, want(nil, unlimited, unlimited)},
+		{"pending notifications cap set with no maximum", map[string]any{"max_pending_notifications": math.MaxInt64}, uncapped},
+		{"pending notifications cap reset to the install default", map[string]any{"max_pending_notifications": nil}, want(nil, unlimited, unlimited)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -317,6 +322,8 @@ func TestInvalidOrganizationPatchesAreRefused(t *testing.T) {
 		{"storage limit not a number", map[string]any{"storage_limit": "10GB"}, "invalid request: storage_limit must be a number of bytes, or -1 for unlimited"},
 		{"download limit below unlimited", map[string]any{"download_limit": -2}, "download_limit: invalid limit: must be -1 for unlimited or at least 0 bytes"},
 		{"download limit not a number", map[string]any{"download_limit": "10GB"}, "invalid request: download_limit must be a number of bytes, or -1 for unlimited"},
+		{"pending notifications cap under 100", map[string]any{"max_pending_notifications": 99}, "max_pending_notifications: invalid cap: must be at least 100 pending notifications"},
+		{"pending notifications cap not a whole number", map[string]any{"max_pending_notifications": 150.5}, "invalid request: max_pending_notifications must be a whole number of at least 100"},
 		{"unknown field", map[string]any{"x": 1}, "invalid request: expected a JSON object with only the documented fields"},
 	}
 	for _, tt := range tests {

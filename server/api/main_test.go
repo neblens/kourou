@@ -104,7 +104,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		DevicesURL:            testDevicesURL,
 		ServiceAccounts:       db.Authenticator(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
-		Models:                db.Models(lognoop.NewLoggerProvider()),
+		Models:                db.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
 		Storage:               bucket,
 		Jobs:                  db.Jobs(),
 		Subscriptions:         db.Subscriptions(),

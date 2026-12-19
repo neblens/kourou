@@ -24,6 +24,7 @@ import (
 
 	kouadm "github.com/neblens/kourou/cli/kouadm/cmd"
 	"github.com/neblens/kourou/core/domain/operator"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/api"
@@ -119,7 +120,7 @@ func setup(ctx context.Context) (func() error, error) {
 		RateLimits:            api.RateLimits{IP: "off"},
 		ServiceAccounts:       apiDB.Authenticator(),
 		ActiveServiceAccounts: apiDB.ActiveServiceAccounts(),
-		Models:                apiDB.Models(lognoop.NewLoggerProvider()),
+		Models:                apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
 		Storage:               bucket,
 		Jobs:                  apiDB.Jobs(),
 		Subscriptions:         apiDB.Subscriptions(),

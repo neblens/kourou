@@ -8,12 +8,13 @@ sidebar:
 Every organization shares the install's bucket or directory and its bandwidth, so limits keep one organization from filling the storage or using up the bandwidth of all the others.
 Each limit refuses a request before any byte moves, so a client learns at once that a file will not fit, rather than after sending gigabytes.
 
-| Limit                  | Applies to      | Starts at                                                                                  | Refused with |
-| ---------------------- | --------------- | ------------------------------------------------------------------------------------------ | ------------ |
-| Build file size cap    | Each build file | `API_MAX_FILE_SIZE`, see [configuration](/operate/guides/custom-deployment/configuration/) | `413`        |
-| Storage limit          | An organization | Unlimited                                                                                  | `413`        |
-| Monthly download limit | An organization | Unlimited                                                                                  | `429`        |
-| Tag storage limit      | A tag           | Unlimited, set by the organization's service accounts                                      | `413`        |
+| Limit                  | Applies to      | Starts at                                                                                                      | Refused with        |
+| ---------------------- | --------------- | -------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Build file size cap    | Each build file | `API_DEFAULT_MAX_FILE_SIZE`, see [configuration](/operate/guides/custom-deployment/configuration/)             | `413`               |
+| Storage limit          | An organization | Unlimited                                                                                                      | `413`               |
+| Monthly download limit | An organization | Unlimited                                                                                                      | `429`               |
+| Tag storage limit      | A tag           | Unlimited, set by the organization's service accounts                                                          | `413`               |
+| Pending notifications  | A subscription  | `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`, see [configuration](/operate/guides/custom-deployment/configuration/) | No new notification |
 
 - A limit of `-1` means unlimited, in the API and in every answer.
 - The refusal names the limit it hit.

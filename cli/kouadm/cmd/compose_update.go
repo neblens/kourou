@@ -124,7 +124,9 @@ func withVersion(env []byte, tag string) []byte {
 		if len(env) > 0 && !strings.HasSuffix(string(env), "\n") {
 			out.WriteString("\n")
 		}
-		out.WriteString(versionKey + tag + "\n")
+		out.WriteString(versionKey)
+		out.WriteString(tag)
+		out.WriteString("\n")
 	}
 	return []byte(out.String())
 }
