@@ -38,11 +38,17 @@ type MonthDownloads struct {
 	DownloadedBytes int64  `json:"downloaded_bytes"`
 }
 
+type TagLimits struct {
+	Storage  *int64 `json:"storage_limit,omitempty"`
+	Download *int64 `json:"download_limit,omitempty"`
+}
+
 type TagUsage struct {
-	Value        string           `json:"value"`
-	UsedStorage  int64            `json:"used_storage"`
-	StorageLimit int64            `json:"storage_limit"`
-	Downloads    []MonthDownloads `json:"downloads"`
+	Value         string           `json:"value"`
+	UsedStorage   int64            `json:"used_storage"`
+	StorageLimit  int64            `json:"storage_limit"`
+	DownloadLimit int64            `json:"download_limit"`
+	Downloads     []MonthDownloads `json:"downloads"`
 }
 
 type TagTotal struct {
@@ -70,6 +76,7 @@ type TagStorage struct {
 	UsedStorage      int64            `json:"used_storage"`
 	StorageLimit     int64            `json:"storage_limit"`
 	RemainingStorage int64            `json:"remaining_storage"`
+	DownloadLimit    int64            `json:"download_limit"`
 	Models           []ModelUsage     `json:"models"`
 	Downloads        []MonthDownloads `json:"downloads"`
 }
@@ -121,14 +128,29 @@ func ListModels(ctx context.Context, repo Repository, organizationID string, tag
 	return repo.ListModels(ctx, organizationID, tag, after, limit)
 }
 
-func SetTag(ctx context.Context, repo Repository, organizationID, modelID string, t Tag) error {
+func (l TagLimits) validate() error {
+	for _, limit := range []*int64{l.Storage, l.Download} {
+		if limit == nil {
+			continue
+		}
+		if err := organization.ValidLimit(*limit); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func SetTag(ctx context.Context, repo Repository, organizationID, modelID string, t Tag, limits TagLimits) error {
 	if !ValidID(modelID) {
 		return ErrNotFound
 	}
 	if err := t.validate(); err != nil {
 		return err
 	}
-	return repo.SetTag(ctx, organizationID, modelID, t, maxTags)
+	if err := limits.validate(); err != nil {
+		return err
+	}
+	return repo.SetTag(ctx, organizationID, modelID, t, limits, maxTags, maxTagLimits)
 }
 
 func RemoveTag(ctx context.Context, repo Repository, organizationID, modelID, key string) error {
@@ -159,18 +181,18 @@ func StorageByTag(ctx context.Context, repo Repository, organizationID string, t
 	if err := t.validate(); err != nil {
 		return TagStorage{}, err
 	}
-	models, limit, downloads, err := repo.TagStorage(ctx, organizationID, t, first, last)
+	s, err := repo.TagStorage(ctx, organizationID, t, first, last)
 	if err != nil {
 		return TagStorage{}, err
 	}
-	if len(models) == 0 && limit == organization.Unlimited && len(downloads) == 0 {
+	if len(s.Models) == 0 && s.StorageLimit == organization.Unlimited && s.DownloadLimit == organization.Unlimited && len(s.Downloads) == 0 {
 		return TagStorage{}, ErrNotFound
 	}
-	s := TagStorage{Key: t.Key, Value: t.Value, StorageLimit: limit, Models: models, Downloads: everyMonth(first, last, downloads)}
-	for _, m := range models {
+	s.Key, s.Value, s.Downloads = t.Key, t.Value, everyMonth(first, last, s.Downloads)
+	for _, m := range s.Models {
 		s.UsedStorage += m.UsedStorage
 	}
-	s.RemainingStorage = remaining(limit, s.UsedStorage)
+	s.RemainingStorage = remaining(s.StorageLimit, s.UsedStorage)
 	return s, nil
 }
 
@@ -187,12 +209,12 @@ func everyMonth(first, last time.Time, downloaded []MonthDownloads) []MonthDownl
 	return all
 }
 
-func SetTagLimit(ctx context.Context, repo Repository, organizationID string, t Tag, limit int64) error {
+func SetTagLimits(ctx context.Context, repo Repository, organizationID string, t Tag, limits TagLimits) error {
 	if err := t.validate(); err != nil {
 		return err
 	}
-	if err := organization.ValidLimit(limit); err != nil {
+	if err := limits.validate(); err != nil {
 		return err
 	}
-	return repo.SetTagLimit(ctx, organizationID, t, limit, maxTagLimits)
+	return repo.SetTagLimits(ctx, organizationID, t, limits, maxTagLimits)
 }

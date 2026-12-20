@@ -13,6 +13,7 @@ Each limit refuses a request before any byte moves, so you learn at once that a 
 | Storage limit          | Your organization           | Your operator                            | `413`        |
 | Tag storage limit      | The models carrying one tag | Any service account of your organization | `413`        |
 | Monthly download limit | Your organization           | Your operator                            | `429`        |
+| Tag download limit     | The models carrying one tag | Any service account of your organization | `429`        |
 
 - A limit of `-1` means unlimited, in every request and answer.
 - The refusal's sentence names the limit it hit, and for a storage limit the bytes left.
@@ -37,7 +38,7 @@ Tag storage limits split your organization's storage between projects, teams or 
 - An upload is refused when it would pass the limit of any tag its model carries, on top of your organization's limit.
 - Setting a tag on a model is never refused for its storage limit, even when that tag is over it: the next upload is.
 - A tag's limit stays set after you remove the tag from every model.
-- Your organization limits at most 1000 tags.
+- Your organization limits at most 1000 tags, a tag counting while either of its limits is set.
 
 ## Monthly downloads
 
@@ -52,8 +53,23 @@ The monthly download limit protects your install's bandwidth, so it counts bytes
 - A limit of `0` refuses every download.
 - The refusal reads `monthly download limit reached: limit of <limit> bytes, <downloaded> downloaded`, and only your operator can raise the limit.
 
+## Tag download limits
+
+A tag's monthly download limit caps the bytes downloaded from the builds of the models carrying that tag, so one project or customer cannot spend your organization's whole monthly limit.
+
+- A tag counts the bytes of every download of a model that carries it when the download starts, per UTC calendar month, and a new month starts from 0.
+- A new download of a build is refused with `429` when any tag its model carries has reached its limit, its `Retry-After` header set to the seconds until the next UTC month.
+- Your organization's monthly download limit is checked first, on top of each tag's.
+- Only a `GET` answered `200` or `206` is refused: a `HEAD`, a `GET` answered `304`, and a download already running are never refused.
+- A limit of `0` refuses every download of those models.
+- The refusal reads `monthly download limit reached for tag <key>=<value>: limit of <limit> bytes, <downloaded> downloaded`.
+- Counts are kept in memory and saved every few seconds, so across several servers a limit is slightly soft and can be passed by a few downloads started together.
+- Setting a tag on a model is never refused for its download limit, and a tag's limit stays set after you remove the tag from every model.
+- Setting both limits of a tag to `-1` frees its place among the 1000 tags your organization limits.
+- Set the limits with [set tag limits](/use/reference/api/storage/set-tag-limits/), and read each tag's limit and monthly downloads in [get a tag](/use/reference/api/storage/get-a-tag/).
+
 ## Next steps
 
-- [Track storage with tags](/use/guides/track-storage-with-tags/): tag models and cap each tag's storage.
+- [Track storage with tags](/use/guides/track-storage-with-tags/): tag models and cap each tag's storage and monthly downloads.
 - [Upload a build](/use/guides/upload-a-build/): what a refused upload looks like.
 - [API conventions](/use/reference/api-conventions/#reading-an-error): every status and what to do about it.

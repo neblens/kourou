@@ -181,15 +181,11 @@ func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error 
 			return err
 		}
 	}
-	if req.StorageLimit != nil {
-		if p.StorageLimit, err = parseLimit("storage_limit", req.StorageLimit); err != nil {
-			return err
-		}
+	if p.StorageLimit, err = web.ParseLimit("storage_limit", req.StorageLimit); err != nil {
+		return err
 	}
-	if req.DownloadLimit != nil {
-		if p.DownloadLimit, err = parseLimit("download_limit", req.DownloadLimit); err != nil {
-			return err
-		}
+	if p.DownloadLimit, err = web.ParseLimit("download_limit", req.DownloadLimit); err != nil {
+		return err
 	}
 	if p.RateLimits, err = parseRateLimits(req.RateLimits); err != nil {
 		return err
@@ -239,12 +235,4 @@ func parseRateLimits(patch map[string]string) (map[string]*organization.Rate, er
 		limits[family] = rate
 	}
 	return limits, nil
-}
-
-func parseLimit(field string, patch json.RawMessage) (*int64, error) {
-	limit, err := web.ParseLimit(field, patch)
-	if err != nil {
-		return nil, err
-	}
-	return &limit, nil
 }

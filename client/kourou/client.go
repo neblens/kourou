@@ -143,8 +143,12 @@ func (c *Client) DeleteModel(ctx context.Context, id string) error {
 	return c.api.Do(ctx, http.MethodDelete, []string{"models", id}, nil, nil, nil)
 }
 
-func (c *Client) SetTag(ctx context.Context, modelID, key, value string) error {
-	return c.api.Do(ctx, http.MethodPut, []string{"models", modelID, "tags", key}, nil, map[string]string{"value": value}, nil)
+func (c *Client) SetTag(ctx context.Context, modelID, key, value string, limits model.TagLimits) error {
+	body := struct {
+		Value string `json:"value"`
+		model.TagLimits
+	}{value, limits}
+	return c.api.Do(ctx, http.MethodPut, []string{"models", modelID, "tags", key}, nil, body, nil)
 }
 
 func (c *Client) RemoveTag(ctx context.Context, modelID, key string) error {
@@ -186,8 +190,8 @@ func (c *Client) TagStorage(ctx context.Context, tag model.Tag, from, to string)
 	return s, err
 }
 
-func (c *Client) SetTagLimit(ctx context.Context, tag model.Tag, limit int64) error {
-	return c.api.Do(ctx, http.MethodPatch, []string{"tags", tag.Key, tag.Value}, nil, map[string]int64{"storage_limit": limit}, nil)
+func (c *Client) SetTagLimits(ctx context.Context, tag model.Tag, limits model.TagLimits) error {
+	return c.api.Do(ctx, http.MethodPatch, []string{"tags", tag.Key, tag.Value}, nil, limits, nil)
 }
 
 func (c *Client) CreateVersion(ctx context.Context, modelID, name string) (model.Version, error) {

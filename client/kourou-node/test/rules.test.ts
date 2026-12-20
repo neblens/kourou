@@ -71,7 +71,8 @@ test("an ID that could reach another route is refused before any request", async
 			removeTag: () => c.removeTag("m", id),
 			keyStorage: () => c.keyStorage(id),
 			tagStorage: () => c.tagStorage({ key: "team", value: id }),
-			setTagLimit: () => c.setTagLimit({ key: id, value: "vision" }, 1),
+			setTagLimits: () =>
+				c.setTagLimits({ key: id, value: "vision" }, { storage_limit: 1 }),
 			createVersion: () => c.createVersion(id, "v1"),
 			versions: () => c.versions(id),
 			version: () => c.version("m", id),
@@ -692,13 +693,48 @@ test("tags are read and limited on the tag key and the tag routes", async (t) =>
 	const api = await serve(t, (_req, res) => json(res, 200, {}));
 	await api.client.keyStorage("team");
 	await api.client.tagStorage({ key: "team", value: "vision" });
-	await api.client.setTagLimit({ key: "team", value: "vision" }, 1000);
+	await api.client.setTagLimits(
+		{ key: "team", value: "vision" },
+		{ storage_limit: 1000 },
+	);
 	assert.deepEqual(
 		api.requests.map((r) => `${r.method} ${r.url}`),
 		[
 			"GET /v1/tags/team",
 			"GET /v1/tags/team/vision",
 			"PATCH /v1/tags/team/vision",
+		],
+	);
+});
+
+test("a tag's limits are sent only for the limits given", async (t) => {
+	const cases = [
+		{ storage_limit: 1000 },
+		{ download_limit: -1 },
+		{ storage_limit: 0, download_limit: 2000 },
+	];
+	const api = await serve(t, (_req, res) => json(res, 200, {}));
+	for (const limits of cases) {
+		await api.client.setTagLimits({ key: "team", value: "vision" }, limits);
+	}
+	assert.deepEqual(
+		api.requests.map((r) => JSON.parse(r.body)),
+		cases,
+	);
+});
+
+test("a tag is set with its limits only when given", async (t) => {
+	const api = await serve(t, (_req, res) => json(res, 200, {}));
+	await api.client.setTag("m1", "team", "vision");
+	await api.client.setTag("m1", "team", "vision", {
+		storage_limit: 1000,
+		download_limit: -1,
+	});
+	assert.deepEqual(
+		api.requests.map((r) => `${r.method} ${r.url} ${r.body}`),
+		[
+			'PUT /v1/models/m1/tags/team {"value":"vision"}',
+			'PUT /v1/models/m1/tags/team {"value":"vision","storage_limit":1000,"download_limit":-1}',
 		],
 	);
 });

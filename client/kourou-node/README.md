@@ -144,7 +144,7 @@ try {
 | Area            | Methods                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------ |
 | Models          | `createModel`, `models`, `model`, `deleteModel`, `addDeclaredBuild`, `deleteDeclaredBuild` |
-| Tags            | `setTag`, `removeTag`, `setTagLimit`                                                       |
+| Tags            | `setTag`, `removeTag`, `setTagLimits`                                                      |
 | Storage         | `storage`, `keyStorage`, `tagStorage`                                                      |
 | Versions        | `createVersion`, `versions`, `version`, `deleteVersion`                                    |
 | Builds          | `uploadBuild`, `resumeUpload`, `uploadState`, `cancelUpload`, `deleteBuild`                |

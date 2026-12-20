@@ -46,7 +46,7 @@ func newHandler(cfg Config, maxFileSize int64, signer links.Signer, verifier lin
 	mux.Handle("GET /v1/storage", rt.authed(rt.limits.read, rt.storage))
 	mux.Handle("GET /v1/tags/{key}", rt.authed(rt.limits.read, rt.keyStorage))
 	mux.Handle("GET /v1/tags/{key}/{value}", rt.authed(rt.limits.read, rt.tagStorage))
-	mux.Handle("PATCH /v1/tags/{key}/{value}", rt.authed(rt.limits.write, rt.setTagLimit))
+	mux.Handle("PATCH /v1/tags/{key}/{value}", rt.authed(rt.limits.write, rt.setTagLimits))
 	mux.Handle("POST /v1/subscriptions", rt.authed(rt.limits.write, rt.createSubscription))
 	mux.Handle("GET /v1/subscriptions", rt.authed(rt.limits.read, rt.listSubscriptions))
 	mux.Handle("DELETE /v1/subscriptions/{subscription_id}", rt.authed(rt.limits.write, rt.deleteSubscription))

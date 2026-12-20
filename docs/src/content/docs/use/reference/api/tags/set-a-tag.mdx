@@ -21,6 +21,12 @@ PUT /v1/models/<model_id>/tags/<key>
 | `model_id` | path   | yes      | The model's ID.                                                                                                                                 |
 | `key`      | path   | yes      | 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or digit, such as `project`.                                        |
 | `value`    | string | yes      | 1 to 255 characters of valid UTF-8, other than `.` or `..`, with no control character, bidi control, zero-width space or surrounding space, such as `acme`.    |
+| `storage_limit`  | integer | no | The tag's storage limit in bytes, at least `0`, or `-1` for no limit, written with the tag. |
+| `download_limit` | integer | no | The tag's monthly download limit in bytes, at least `0`, or `-1` for no limit, written with the tag. |
+
+A limit you leave out keeps the tag's current limit.
+A limit that is invalid, or that would make your organization limit more than 1,000 tags, refuses the request and leaves the tag unset.
+[Set tag limits](/use/reference/api/storage/set-tag-limits/) says what each limit refuses.
 
 ## Example
 
@@ -28,24 +34,29 @@ PUT /v1/models/<model_id>/tags/<key>
 <TabItem label="CLI">
 
 ```sh
-kourou tags set <model_id> project acme
+kourou tags set <model_id> project acme --download 100GB
 ```
 
 It prints nothing on success.
+`--storage` and `--download` are optional, each a size or `unlimited`.
 
 </TabItem>
 <TabItem label="Go">
 
 ```go
-err := client.SetTag(ctx, modelID, "project", "acme")
+err := client.SetTag(ctx, modelID, "project", "acme", model.TagLimits{Download: new(int64(100_000_000_000))})
 ```
+
+Pass `model.TagLimits{}` to set no limit.
 
 </TabItem>
 <TabItem label="Node">
 
 ```ts
-await client.setTag(modelId, "project", "acme");
+await client.setTag(modelId, "project", "acme", { download_limit: 100_000_000_000 });
 ```
+
+The options also take `storage_limit`.
 
 </TabItem>
 <TabItem label="curl">
@@ -53,7 +64,7 @@ await client.setTag(modelId, "project", "acme");
 ```sh
 curl -X PUT "$KOUROU_URL/v1/models/<model_id>/tags/project" \
   -H "Authorization: Bearer $KOUROU_KEY" \
-  -d '{"value": "acme"}'
+  -d '{"value": "acme", "download_limit": 100000000000}'
 ```
 
 </TabItem>
@@ -63,14 +74,14 @@ curl -X PUT "$KOUROU_URL/v1/models/<model_id>/tags/project" \
 
 `204 No Content`, with no body.
 
-- Setting a tag is never refused by a storage limit, even when the tag's limit is already exceeded; the next upload is.
+- Setting a tag is never refused by a storage or download limit, even when the tag's limit is already exceeded; the next upload or download is.
 - The model's tags show in [get a model](/use/reference/api/models/get-a-model/).
 
 ## Errors
 
 | Status | When                                                                                         |
 | ------ | -------------------------------------------------------------------------------------------- |
-| `400`  | The key or the value breaks a rule above, or the model already carries 20 other tag keys.    |
+| `400`  | The key or the value breaks a rule above, a limit is invalid or over the 1,000 limited tags, or the model already carries 20 other tag keys. |
 | `404`  | No model of your organization has this ID.                                                   |
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

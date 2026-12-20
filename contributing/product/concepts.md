@@ -72,7 +72,7 @@ See [signed links](https://kourou.neblens.com/operate/security/signed-links/), [
 
 ## Tags
 
-Tags group models for filtering and for reporting storage: by project, team, site or customer. Each tag can also carry its own storage limit, which lets an organization share its storage between projects without asking the operator for more organizations.
+Tags group models for filtering and for reporting storage: by project, team, site or customer. Each tag can also carry its own storage limit and monthly download limit, which lets an organization share its storage between projects without asking the operator for more organizations.
 
 See [set a tag](https://kourou.neblens.com/use/reference/api/tags/set-a-tag/) and [tag storage limits](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#tag-storage-limits).
 

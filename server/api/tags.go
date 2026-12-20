@@ -17,10 +17,21 @@ import (
 
 type tagRequest struct {
 	Value string `json:"value"`
+	tagLimitRequest
 }
 
 type tagLimitRequest struct {
-	StorageLimit json.RawMessage `json:"storage_limit"`
+	StorageLimit  json.RawMessage `json:"storage_limit"`
+	DownloadLimit json.RawMessage `json:"download_limit"`
+}
+
+func (req tagLimitRequest) limits() (model.TagLimits, error) {
+	storage, err := web.ParseLimit("storage_limit", req.StorageLimit)
+	if err != nil {
+		return model.TagLimits{}, err
+	}
+	download, err := web.ParseLimit("download_limit", req.DownloadLimit)
+	return model.TagLimits{Storage: storage, Download: download}, err
 }
 
 type tagList []model.Tag
@@ -66,7 +77,11 @@ func (m routes) setTag(w http.ResponseWriter, r *http.Request, s serviceaccount.
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	if err := model.SetTag(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), model.Tag{Key: r.PathValue("key"), Value: req.Value}); err != nil {
+	limits, err := req.limits()
+	if err != nil {
+		return err
+	}
+	if err := model.SetTag(r.Context(), m.Models, s.OrganizationID, r.PathValue("model_id"), model.Tag{Key: r.PathValue("key"), Value: req.Value}, limits); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -81,16 +96,19 @@ func (m routes) removeTag(w http.ResponseWriter, r *http.Request, s serviceaccou
 	return nil
 }
 
-func (m routes) setTagLimit(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
+func (m routes) setTagLimits(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
 	var req tagLimitRequest
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	limit, err := web.ParseLimit("storage_limit", req.StorageLimit)
+	if req.StorageLimit == nil && req.DownloadLimit == nil {
+		return fmt.Errorf("%w: set storage_limit, download_limit or both", web.ErrInvalidRequest)
+	}
+	limits, err := req.limits()
 	if err != nil {
 		return err
 	}
-	if err := model.SetTagLimit(r.Context(), m.Models, s.OrganizationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")}, limit); err != nil {
+	if err := model.SetTagLimits(r.Context(), m.Models, s.OrganizationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")}, limits); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

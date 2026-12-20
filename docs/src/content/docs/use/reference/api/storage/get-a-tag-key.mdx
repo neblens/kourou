@@ -40,9 +40,9 @@ kourou tags storage project --from 2026-01 --to 2026-02
 ```
 
 ```txt
-VALUE       USED STORAGE  LIMIT
-acme        29.7 MiB      9.3 GiB
-globex      2.9 MiB       5 GiB
+VALUE       USED STORAGE  LIMIT    DOWNLOAD LIMIT
+acme        29.7 MiB      9.3 GiB  unlimited
+globex      2.9 MiB       5 GiB    unlimited
 (untagged)  5.7 MiB
 
 VALUE   MONTH    DOWNLOADED
@@ -93,6 +93,7 @@ curl "$KOUROU_URL/v1/tags/project?from=2026-01&to=2026-03" \
       "value": "acme",
       "used_storage": 28165824,
       "storage_limit": 10000000000,
+      "download_limit": -1,
       "downloads": [
         { "month": "2026-01", "downloaded_bytes": 5242880 },
         { "month": "2026-02", "downloaded_bytes": 0 }
@@ -102,6 +103,7 @@ curl "$KOUROU_URL/v1/tags/project?from=2026-01&to=2026-03" \
       "value": "globex",
       "used_storage": 3000000,
       "storage_limit": 5368709120,
+      "download_limit": -1,
       "downloads": [
         { "month": "2026-01", "downloaded_bytes": 0 },
         { "month": "2026-02", "downloaded_bytes": 0 }
@@ -119,12 +121,13 @@ curl "$KOUROU_URL/v1/tags/project?from=2026-01&to=2026-03" \
 | `values[].value`          | string  | The tag value.                                                                       |
 | `values[].used_storage`   | integer | Bytes used by the models carrying this tag.                                          |
 | `values[].storage_limit`  | integer | The tag's storage limit in bytes, or `-1` for no limit.                              |
+| `values[].download_limit` | integer | The tag's monthly download limit in bytes, or `-1` for no limit.                     |
 | `values[].downloads`      | array   | One entry per month of the range, oldest first, zeros included.                      |
 | `values[].downloads[].month` | string | The UTC month, as `YYYY-MM`.                                                      |
 | `values[].downloads[].downloaded_bytes` | integer | Bytes downloaded from the models carrying this tag during the month.   |
 | `untagged`                | integer | Bytes used by the models that do not carry this key.                                 |
 
-A value no model carries any more, with no limit, is listed while it has downloads in the range.
+A value no model carries any more, with no limit of either kind, is listed while it has downloads in the range.
 
 ## Errors
 

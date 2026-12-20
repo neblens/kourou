@@ -59,13 +59,16 @@ func DecodeName(w http.ResponseWriter, r *http.Request) (string, error) {
 	return req.Name, ValidName(req.Name)
 }
 
-func ParseLimit(field string, raw json.RawMessage) (int64, error) {
+func ParseLimit(field string, raw json.RawMessage) (*int64, error) {
+	if raw == nil {
+		return nil, nil
+	}
 	var limit *int64
 	if err := json.Unmarshal(raw, &limit); err != nil || limit == nil {
-		return 0, fmt.Errorf("%w: %s must be a number of bytes, or -1 for unlimited", ErrInvalidRequest, field)
+		return nil, fmt.Errorf("%w: %s must be a number of bytes, or -1 for unlimited", ErrInvalidRequest, field)
 	}
 	if err := organization.ValidLimit(*limit); err != nil {
-		return 0, fmt.Errorf("%s: %w", field, err)
+		return nil, fmt.Errorf("%s: %w", field, err)
 	}
-	return *limit, nil
+	return limit, nil
 }

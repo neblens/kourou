@@ -287,7 +287,8 @@ func TestCLIRefusesMalformedInputBeforeSendingIt(t *testing.T) {
 		{"creation tag without an equals sign", []string{"models", "create", uniqueName(), "--build", "onnx:fp32", "--tag", "env"}, "--tag"},
 		{"creation tag key given twice", []string{"models", "create", uniqueName(), "--build", "onnx:fp32", "--tag", "env=prod", "--tag", "env=dev"}, "--tag"},
 		{"sub-second upload lifetime", []string{"builds", "upload", "m", "v", "onnxruntime", "file", "--upload-lifetime", "500ms"}, "--upload-lifetime"},
-		{"tag limit neither a size nor unlimited", []string{"tags", "set-limit", "project", "acme", "lots"}, "unlimited"},
+		{"tag limit neither a size nor unlimited", []string{"tags", "set-limits", "project", "acme", "--download", "lots"}, "unlimited"},
+		{"tag limits with neither flag", []string{"tags", "set-limits", "project", "acme"}, "--storage or --download"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -361,13 +362,26 @@ func TestCLIFormatsListsEachUploadRuntimeAlphabeticallyAsATableOrJSON(t *testing
 	}
 }
 
-func TestCLITagsSetLimitIsShownWithTheTagsStorage(t *testing.T) {
+func TestCLITagsSetLimitsSetsEachLimitShownWithTheTagsStorage(t *testing.T) {
 	u := newCLIUser(t)
 
-	u.succeed(t, "tags", "set-limit", "project", "acme", "100MiB")
+	u.succeed(t, "tags", "set-limits", "project", "acme", "--storage", "100MiB")
+	u.succeed(t, "tags", "set-limits", "project", "acme", "--download", "1GiB")
 	rows := tableRows(u.succeed(t, "tags", "storage", "project", "acme").stdout)
 
-	if want := [][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "100", "MiB"}, {"(remaining)", "100", "MiB"}, {}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", currentMonth(), "0", "B"}}; !reflect.DeepEqual(rows, want) {
+	if want := [][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "100", "MiB"}, {"(remaining)", "100", "MiB"}, {"(download", "limit)", "1", "GiB"}, {}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", currentMonth(), "0", "B"}}; !reflect.DeepEqual(rows, want) {
+		t.Fatalf("table = %v, want %v", rows, want)
+	}
+}
+
+func TestCLITagsSetWithADownloadLimitShowsItInTheKeysTable(t *testing.T) {
+	u := newCLIUser(t)
+	m := stdoutAs[model.Model](t, u.succeed(t, "--json", "models", "create", "detector", "--build", "onnx:int8"))
+
+	u.succeed(t, "tags", "set", m.ID, "project", "acme", "--download", "1MiB")
+	rows := tableRows(u.succeed(t, "tags", "storage", "project").stdout)
+
+	if want := [][]string{{"VALUE", "USED", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}, {"acme", "0", "B", "unlimited", "1", "MiB"}, {"(untagged)", "0", "B"}, {}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", currentMonth(), "0", "B"}}; !reflect.DeepEqual(rows, want) {
 		t.Fatalf("table = %v, want %v", rows, want)
 	}
 }
@@ -381,8 +395,8 @@ func TestCLITagsStorageShowsTheDownloadsOfEachMonthOfTheRangeAsked(t *testing.T)
 	byTag := tableRows(u.succeed(t, "tags", "storage", "project", "acme", "--from", "2026-01", "--to", "2026-02").stdout)
 
 	downloads := [][]string{{}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", "2026-01", "5", "MiB"}, {"acme", "2026-02", "0", "B"}}
-	wantKey := append([][]string{{"VALUE", "USED", "STORAGE", "LIMIT"}, {"acme", "0", "B", "unlimited"}, {"(untagged)", "0", "B"}}, downloads...)
-	wantTag := append([][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "unlimited"}, {"(remaining)", "unlimited"}}, downloads...)
+	wantKey := append([][]string{{"VALUE", "USED", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}, {"acme", "0", "B", "unlimited", "unlimited"}, {"(untagged)", "0", "B"}}, downloads...)
+	wantTag := append([][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "unlimited"}, {"(remaining)", "unlimited"}, {"(download", "limit)", "unlimited"}}, downloads...)
 	if !reflect.DeepEqual(byKey, wantKey) || !reflect.DeepEqual(byTag, wantTag) {
 		t.Fatalf("tables = %v and %v, want %v and %v", byKey, byTag, wantKey, wantTag)
 	}

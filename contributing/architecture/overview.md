@@ -72,6 +72,7 @@ The devices API serves a download link and nothing else, so the process facing t
 
 - **Streaming.** It streams the file by byte range, never holding it in memory, so a device resumes without rereading the file, and it cuts a transfer that stops moving, so a vanished device frees its storage reader.
 - **Download usage.** It counts the bytes it serves for the organization and for each tag the model carried when the download started, and flushes them to the database every few seconds and at shutdown, and it checks the monthly limit on each request, adding the bytes it has not yet flushed.
+- **Tag download limits.** At the first byte (`WriteHeader`) it reads the limits and saved usage of the organization and of the build's tags, the ones `api.download_file` returned at launch, in one round trip, adds the in-memory tally's unsaved bytes, and refuses the download when the first one at or over its limit is found.
 
 ### Admin process
 

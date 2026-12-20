@@ -12,7 +12,6 @@ import (
 	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/telemetry"
 	"github.com/neblens/kourou/server/common/links"
 	"github.com/neblens/kourou/server/common/web"
@@ -87,9 +86,7 @@ func (w *countedWriter) sendsBytes(status int) bool {
 }
 
 func (w *countedWriter) checkLimit() error {
-	now := w.tally.now()
-	unsaved := w.tally.unsaved(model.MonthlyDownload{OrganizationID: w.organizationID, Month: organization.MonthOf(now)})
-	return model.CheckDownloadLimit(w.request.Context(), w.usage, w.organizationID, now, unsaved)
+	return model.CheckDownloadLimit(w.request.Context(), w.usage, w.organizationID, w.tags, w.tally.now(), w.tally.unsaved)
 }
 
 func (w *countedWriter) Write(p []byte) (int, error) {

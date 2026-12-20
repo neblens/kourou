@@ -27,11 +27,26 @@ func (r Downloads) TaggedBuild(ctx context.Context, organizationID string, f mod
 	return one[model.TaggedBuild](rows, model.ErrNotFound)
 }
 
-func (r Downloads) DownloadUsage(ctx context.Context, organizationID string, month time.Time) (limit, downloaded int64, err error) {
-	if err := r.pool.QueryRow(ctx, "SELECT admin.download_limit($1), api.downloaded_bytes($1, $2)", organizationID, month).Scan(&limit, &downloaded); err != nil {
-		return 0, 0, fmt.Errorf("read download usage: %w", err)
+func (r Downloads) DownloadUsage(ctx context.Context, organizationID string, month time.Time, tags map[string]string) ([]model.DownloadUsage, error) {
+	query := "SELECT '', '', admin.download_limit($1), api.downloaded_bytes($1, $2)"
+	args := []any{organizationID, month}
+	if len(tags) > 0 {
+		query += " UNION ALL SELECT * FROM api.tag_download_limits($1, $2, $3::jsonb) ORDER BY 1"
+		args = append(args, tags)
 	}
-	return limit, downloaded, nil
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read download usage: %w", err)
+	}
+	usage, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.DownloadUsage, error) {
+		var u model.DownloadUsage
+		err := row.Scan(&u.Tag.Key, &u.Tag.Value, &u.Limit, &u.Downloaded)
+		return u, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read download usage: %w", err)
+	}
+	return usage, nil
 }
 
 func (r Downloads) AddDownloadedBytes(ctx context.Context, downloaded map[model.MonthlyDownload]int64) error {

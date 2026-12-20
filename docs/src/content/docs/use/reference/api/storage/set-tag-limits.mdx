@@ -1,0 +1,89 @@
+---
+title: Set tag limits
+description: Cap the storage the models carrying one tag may use and the bytes they may download each month, or lift either cap.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Caps the storage all models carrying one [tag](/use/overview/#concepts) may use together, such as 10 GB for `project=acme`, and the bytes their builds may be downloaded each UTC month, or lifts either cap with `-1`.
+
+```http
+PATCH /v1/tags/<key>/<value>
+```
+
+`<key>` and `<value>` are the tag's key and value, URL-encoded, following the rules in [get a tag](/use/reference/api/storage/get-a-tag/).
+The tag needs no model carrying it yet.
+
+## Request
+
+| Field            | Type    | Required        | Description                                                         |
+| ---------------- | ------- | --------------- | ------------------------------------------------------------------- |
+| `storage_limit`  | integer | one of the two  | The storage limit in bytes, at least `0`, or `-1` for no limit.     |
+| `download_limit` | integer | one of the two  | The monthly download limit in bytes, at least `0`, or `-1` for no limit. |
+
+Send at least one field: a field you leave out keeps its current limit.
+Tags belong to your organization: another organization may use the same key and value, and its limits never change or reveal yours.
+A tag whose two limits are both lifted no longer counts toward your organization's 1,000 limited tags.
+
+## Example
+
+<Tabs syncKey="client">
+<TabItem label="CLI">
+
+```sh
+kourou tags set-limits project acme --storage 10GB --download 100GB
+```
+
+It prints nothing on success.
+Pass at least one of `--storage` and `--download`, each a size or `unlimited`, which lifts the limit.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.SetTagLimits(ctx, model.Tag{Key: "project", Value: "acme"}, model.TagLimits{
+	Storage:  new(int64(10_000_000_000)),
+	Download: new(int64(100_000_000_000)),
+})
+```
+
+A nil field keeps its current limit.
+
+</TabItem>
+<TabItem label="Node">
+
+```ts
+await client.setTagLimits(
+  { key: "project", value: "acme" },
+  { storage_limit: 10_000_000_000, download_limit: 100_000_000_000 },
+);
+```
+
+</TabItem>
+<TabItem label="curl">
+
+```sh
+curl -X PATCH "$KOUROU_URL/v1/tags/project/acme" \
+  -H "Authorization: Bearer $KOUROU_KEY" \
+  -d '{"storage_limit": 10000000000, "download_limit": 100000000000}'
+```
+
+</TabItem>
+</Tabs>
+
+## Response
+
+`204 No Content`, with no body.
+
+- An upload that would take a tag past its storage limit is refused with `413` when it starts, before any byte is sent, see [track storage with tags](/use/guides/track-storage-with-tags/).
+- A new download of a build whose model carries a tag at its download limit is refused with `429`, see [storage and download limits](/use/concepts/storage-and-download-limits/#tag-download-limits).
+
+## Errors
+
+| Status | When                                                                                                       |
+| ------ | ---------------------------------------------------------------------------------------------------------- |
+| `400`  | The key or the value breaks a tag rule, a limit is not an integer of at least `-1`, the body sets neither limit (`set storage_limit, download_limit or both`), or the change would make your organization limit more than 1,000 tags. |
+
+Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

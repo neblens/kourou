@@ -65,6 +65,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"add a tag's downloaded bytes", "SELECT api.add_tag_downloaded_bytes(" + id + ", 'org', 'a', '2026-01-01', 1)"},
 		{"read downloaded bytes", "SELECT api.downloaded_bytes(" + id + ", '2026-01-01')"},
 		{"read the download limit", "SELECT admin.download_limit(" + id + ")"},
+		{"read the download limits of tags", "SELECT * FROM api.tag_download_limits(" + id + `, '2026-01-01', '{"org": "a"}')`},
 		{"check a service account is active", "SELECT admin.service_account_active(" + id + ")"},
 	}
 	for _, tt := range allowed {

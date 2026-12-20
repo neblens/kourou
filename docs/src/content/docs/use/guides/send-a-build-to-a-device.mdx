@@ -201,7 +201,7 @@ The devices API never reads a key, and answers `403` to a request carrying one w
 
 - `403` means the link is expired, altered, for another build, or minted by a withdrawn service account: mint a new one.
 - `416` means the `Range` asks for bytes past the end of the file: the device already holds the whole file.
-- `429` means your organization spent its monthly download limit, which only your operator can raise, or the device's IP address is over its rate limit, which a fleet behind one address reaches first: wait for the `Retry-After` seconds, and tell them apart by the body, see [download a build](/use/reference/api/builds/download-a-build/).
+- `429` means your organization spent its monthly download limit, which only your operator can raise, a tag of the model spent its own, which you can raise, or the device's IP address is over its rate limit, which a fleet behind one address reaches first: wait for the `Retry-After` seconds, and tell them apart by the body, see [download a build](/use/reference/api/builds/download-a-build/).
 
 ## Next steps
 

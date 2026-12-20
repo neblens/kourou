@@ -1,20 +1,20 @@
 ---
 title: Track storage with tags
-description: Tag models by project or customer, cap the storage a tag may use, and read how much each tag and your organization use.
+description: Tag models by project or customer, cap the storage and monthly downloads of a tag, and read how much each tag and your organization use.
 sidebar:
   order: 5
 ---
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-By the end, your models carry a tag, the tag has a storage limit, and you can read the storage each tag and your organization use.
+By the end, your models carry a tag, the tag has a storage limit and a monthly download limit, and you can read the storage each tag and your organization use.
 
 ## Before you start
 
 - A client set up with your URL and key, see [Set up a client](/use/guides/set-up-a-client/).
 - At least one model, see [Upload a build](/use/guides/upload-a-build/).
 
-A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value can carry its own storage limit.
+A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value can carry its own storage limit and monthly download limit.
 
 ## Tag and limit models
 
@@ -118,36 +118,42 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
    </TabItem>
    </Tabs>
 
-3. Set the tag's storage limit.
+3. Set the tag's limits.
 
    <Tabs syncKey="client">
    <TabItem label="CLI">
 
    ```sh
-   kourou tags set-limit project acme 10GiB
+   kourou tags set-limits project acme --storage 10GiB --download 100GiB
    ```
 
    The size is bytes or a unit such as `10GB` (10<sup>10</sup> bytes) or `10GiB` (10 × 2<sup>30</sup> bytes), and `unlimited` lifts the limit.
+   Pass at least one of `--storage` and `--download`: a limit you leave out stays as it is.
+   `kourou tags set` takes the same flags, to limit a tag as you set it.
 
    </TabItem>
    <TabItem label="Go">
 
    ```go
-   if err := client.SetTagLimit(ctx, acme, 10<<30); err != nil {
+   limits := model.TagLimits{Storage: new(int64(10 << 30)), Download: new(int64(100 << 30))}
+   if err := client.SetTagLimits(ctx, acme, limits); err != nil {
    	log.Fatal(err)
    }
    ```
 
-   The limit is in bytes, and `-1` lifts it.
+   The limits are in bytes, `-1` lifts one, and a nil field stays as it is.
 
    </TabItem>
    <TabItem label="Node">
 
    ```ts
-   await client.setTagLimit(acme, 10 * 2 ** 30);
+   await client.setTagLimits(acme, {
+     storage_limit: 10 * 2 ** 30,
+     download_limit: 100 * 2 ** 30,
+   });
    ```
 
-   The limit is in bytes, and `-1` lifts it.
+   The limits are in bytes, `-1` lifts one, and a field you leave out stays as it is.
 
    </TabItem>
    <TabItem label="curl">
@@ -155,20 +161,22 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
    ```sh
    curl -s -X PATCH "$KOUROU_URL/v1/tags/project/acme" \
      -H "Authorization: Bearer $KOUROU_KEY" -H "Content-Type: application/json" \
-     -d '{"storage_limit":10737418240}'
+     -d '{"storage_limit":10737418240,"download_limit":107374182400}'
    ```
 
-   The limit is in bytes, and `-1` lifts it.
+   The limits are in bytes, `-1` lifts one, and a field you leave out stays as it is.
    Kourou answers `204`.
 
    </TabItem>
    </Tabs>
 
-   From then on, Kourou refuses an upload to a model with that tag when its declared size would pass the limit, before any byte is sent:
+   From then on, Kourou refuses an upload to a model with that tag when its declared size would pass the storage limit, before any byte is sent:
 
    ```txt
    not enough storage: tag project=acme has a storage limit of 4000000 bytes, 1000000 left
    ```
+
+   Once the bytes downloaded from the tag's models this UTC month reach the download limit, Kourou refuses a new download of their builds with `429`, until the next month, see [storage and download limits](/use/concepts/storage-and-download-limits/#tag-download-limits).
 
 </Steps>
 
@@ -180,9 +188,9 @@ The per-tag reads also show the bytes downloaded from each tag's models month by
 
 ## Remove a tag
 
-[Remove a tag](/use/reference/api/tags/remove-a-tag/) from a model once it no longer belongs to that project or customer: the tag's storage limit stays set for the next model you tag with that value.
+[Remove a tag](/use/reference/api/tags/remove-a-tag/) from a model once it no longer belongs to that project or customer: the tag's limits stay set for the next model you tag with that value.
 
 ## Next steps
 
 - [Receive build notifications](/use/guides/receive-build-notifications/): each event carries the tags' usage.
-- [Set a tag storage limit](/use/reference/api/storage/set-a-tag-storage-limit/): the route behind `kourou tags set-limit`.
+- [Set tag limits](/use/reference/api/storage/set-tag-limits/): the route behind `kourou tags set-limits`.
