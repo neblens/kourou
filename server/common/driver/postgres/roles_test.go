@@ -82,6 +82,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"read builds", "SELECT 1 FROM api.builds"},
 		{"read download usage", "SELECT 1 FROM api.download_usage"},
 		{"read tag download usage", "SELECT 1 FROM api.tag_download_usage"},
+		{"read tag storage usage", "SELECT 1 FROM api.tag_storage_usage"},
 		{"read organizations", "SELECT 1 FROM admin.organizations"},
 		{"read service accounts", "SELECT 1 FROM admin.service_accounts"},
 		{"authenticate a key", "SELECT * FROM admin.authenticate('')"},

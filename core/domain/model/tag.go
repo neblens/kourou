@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -33,9 +34,10 @@ type Tag struct {
 	Value string
 }
 
-type MonthDownloads struct {
+type MonthUsage struct {
 	Month           string `json:"month"`
 	DownloadedBytes int64  `json:"downloaded_bytes"`
+	StoredBytes     int64  `json:"stored_bytes"`
 }
 
 type TagLimits struct {
@@ -44,11 +46,11 @@ type TagLimits struct {
 }
 
 type TagUsage struct {
-	Value         string           `json:"value"`
-	UsedStorage   int64            `json:"used_storage"`
-	StorageLimit  int64            `json:"storage_limit"`
-	DownloadLimit int64            `json:"download_limit"`
-	Downloads     []MonthDownloads `json:"downloads"`
+	Value         string       `json:"value"`
+	UsedStorage   int64        `json:"used_storage"`
+	StorageLimit  int64        `json:"storage_limit"`
+	DownloadLimit int64        `json:"download_limit"`
+	Months        []MonthUsage `json:"months"`
 }
 
 type TagTotal struct {
@@ -71,14 +73,14 @@ type ModelUsage struct {
 }
 
 type TagStorage struct {
-	Key              string           `json:"key"`
-	Value            string           `json:"value"`
-	UsedStorage      int64            `json:"used_storage"`
-	StorageLimit     int64            `json:"storage_limit"`
-	RemainingStorage int64            `json:"remaining_storage"`
-	DownloadLimit    int64            `json:"download_limit"`
-	Models           []ModelUsage     `json:"models"`
-	Downloads        []MonthDownloads `json:"downloads"`
+	Key              string       `json:"key"`
+	Value            string       `json:"value"`
+	UsedStorage      int64        `json:"used_storage"`
+	StorageLimit     int64        `json:"storage_limit"`
+	RemainingStorage int64        `json:"remaining_storage"`
+	DownloadLimit    int64        `json:"download_limit"`
+	Models           []ModelUsage `json:"models"`
+	Months           []MonthUsage `json:"months"`
 }
 
 func validKey(key string) error {
@@ -167,14 +169,7 @@ func StorageByKey(ctx context.Context, repo Repository, organizationID, key stri
 	if err := validKey(key); err != nil {
 		return KeyStorage{}, err
 	}
-	s, err := repo.KeyStorage(ctx, organizationID, key, first, last)
-	if err != nil {
-		return KeyStorage{}, err
-	}
-	for i, v := range s.Values {
-		s.Values[i].Downloads = everyMonth(first, last, v.Downloads)
-	}
-	return s, nil
+	return repo.KeyStorage(ctx, organizationID, key, first, last)
 }
 
 func StorageByTag(ctx context.Context, repo Repository, organizationID string, t Tag, first, last time.Time) (TagStorage, error) {
@@ -185,28 +180,16 @@ func StorageByTag(ctx context.Context, repo Repository, organizationID string, t
 	if err != nil {
 		return TagStorage{}, err
 	}
-	if len(s.Models) == 0 && s.StorageLimit == organization.Unlimited && s.DownloadLimit == organization.Unlimited && len(s.Downloads) == 0 {
+	used := slices.ContainsFunc(s.Months, func(m MonthUsage) bool { return m.DownloadedBytes != 0 || m.StoredBytes != 0 })
+	if len(s.Models) == 0 && s.StorageLimit == organization.Unlimited && s.DownloadLimit == organization.Unlimited && !used {
 		return TagStorage{}, ErrNotFound
 	}
-	s.Key, s.Value, s.Downloads = t.Key, t.Value, everyMonth(first, last, s.Downloads)
+	s.Key, s.Value = t.Key, t.Value
 	for _, m := range s.Models {
 		s.UsedStorage += m.UsedStorage
 	}
 	s.RemainingStorage = remaining(s.StorageLimit, s.UsedStorage)
 	return s, nil
-}
-
-func everyMonth(first, last time.Time, downloaded []MonthDownloads) []MonthDownloads {
-	bytes := make(map[string]int64, len(downloaded))
-	for _, d := range downloaded {
-		bytes[d.Month] = d.DownloadedBytes
-	}
-	var all []MonthDownloads
-	for m := first; !m.After(last); m = m.AddDate(0, 1, 0) {
-		month := m.Format(organization.MonthLayout)
-		all = append(all, MonthDownloads{Month: month, DownloadedBytes: bytes[month]})
-	}
-	return all
 }
 
 func SetTagLimits(ctx context.Context, repo Repository, organizationID string, t Tag, limits TagLimits) error {

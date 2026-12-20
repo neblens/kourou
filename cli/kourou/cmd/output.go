@@ -71,11 +71,11 @@ func writeKeyStorage(w io.Writer, s model.KeyStorage) error {
 	if err := cmdline.WriteTable(w, rows); err != nil {
 		return err
 	}
-	var downloads []string
+	var months []string
 	for _, v := range s.Values {
-		downloads = append(downloads, downloadRows(v.Value, v.Downloads)...)
+		months = append(months, monthRows(v.Value, v.Months)...)
 	}
-	return writeDownloads(w, downloads)
+	return writeMonths(w, months)
 }
 
 func writeTagStorage(w io.Writer, s model.TagStorage) error {
@@ -87,22 +87,22 @@ func writeTagStorage(w io.Writer, s model.TagStorage) error {
 	if err := cmdline.WriteTable(w, rows); err != nil {
 		return err
 	}
-	return writeDownloads(w, downloadRows(s.Value, s.Downloads))
+	return writeMonths(w, monthRows(s.Value, s.Months))
 }
 
-func downloadRows(value string, downloads []model.MonthDownloads) []string {
-	rows := make([]string, 0, len(downloads))
-	for _, d := range downloads {
-		rows = append(rows, strings.Join([]string{value, d.Month, cmdline.FormatSize(d.DownloadedBytes)}, "\t"))
+func monthRows(value string, months []model.MonthUsage) []string {
+	rows := make([]string, 0, len(months))
+	for _, m := range months {
+		rows = append(rows, strings.Join([]string{value, m.Month, cmdline.FormatSize(m.DownloadedBytes), cmdline.FormatSize(m.StoredBytes)}, "\t"))
 	}
 	return rows
 }
 
-func writeDownloads(w io.Writer, rows []string) error {
+func writeMonths(w io.Writer, rows []string) error {
 	if _, err := io.WriteString(w, "\n"); err != nil {
 		return err
 	}
-	return cmdline.WriteTable(w, append([]string{"VALUE\tMONTH\tDOWNLOADED"}, rows...))
+	return cmdline.WriteTable(w, append([]string{"VALUE\tMONTH\tDOWNLOADED\tSTORED"}, rows...))
 }
 
 func writeStorage(w io.Writer, s model.OrganizationStorage) error {

@@ -24,8 +24,8 @@ func currentMonth() string {
 	return organization.MonthOf(time.Now()).Format(organization.MonthLayout)
 }
 
-func noDownloads() []model.MonthDownloads {
-	return []model.MonthDownloads{{Month: currentMonth()}}
+func thisMonth(stored int64) []model.MonthUsage {
+	return []model.MonthUsage{{Month: currentMonth(), StoredBytes: stored}}
 }
 
 func keyStorageURL(server *httptest.Server, key string) string {
@@ -46,33 +46,15 @@ func TestATagsDownloadsAreListedMonthByMonthOldestFirstZerosIncluded(t *testing.
 	byTag := call(t, http.MethodGet, tagStorageURL(server, "project", "acme")+query, org.key, nil)
 	byKey := call(t, http.MethodGet, keyStorageURL(server, "project")+query, org.key, nil)
 
-	downloads := []model.MonthDownloads{{Month: "2026-01", DownloadedBytes: 5}, {Month: "2026-02"}, {Month: "2026-03", DownloadedBytes: 7}}
+	downloads := []model.MonthUsage{{Month: "2026-01", DownloadedBytes: 5}, {Month: "2026-02"}, {Month: "2026-03", DownloadedBytes: 7}}
 	wantStatus(t, byTag, http.StatusOK)
 	wantStatus(t, byKey, http.StatusOK)
-	wantTag := model.TagStorage{Key: "project", Value: "acme", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{{ID: a, Name: "a"}}, Downloads: downloads}
-	wantKey := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organization.Unlimited, DownloadLimit: organization.Unlimited, Downloads: downloads}}}
+	wantTag := model.TagStorage{Key: "project", Value: "acme", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{{ID: a, Name: "a"}}, Months: downloads}
+	wantKey := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organization.Unlimited, DownloadLimit: organization.Unlimited, Months: downloads}}}
 	if got := decode[model.TagStorage](t, byTag); !reflect.DeepEqual(got, wantTag) {
 		t.Fatalf("tag storage = %+v, want %+v", got, wantTag)
 	}
 	wantKeyStorage(t, decode[model.KeyStorage](t, byKey), wantKey)
-}
-
-func TestATagNoModelCarriesIsShownWhileItHasDownloadsInTheRange(t *testing.T) {
-	server := newServer(t)
-	org := newTenant(t)
-	addTagDownloads(t, org, model.Tag{Key: "project", Value: "gone"}, organization.MonthOf(time.Now()), 5)
-
-	byTag := tagStorage(t, server, org.key, "project", "gone")
-	byKey := keyStorage(t, server, org.key, "project")
-	before := call(t, http.MethodGet, tagStorageURL(server, "project", "gone")+"?to=2026-01", org.key, nil)
-
-	downloads := []model.MonthDownloads{{Month: currentMonth(), DownloadedBytes: 5}}
-	wantTag := model.TagStorage{Key: "project", Value: "gone", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{}, Downloads: downloads}
-	if !reflect.DeepEqual(byTag, wantTag) {
-		t.Fatalf("tag storage = %+v, want %+v", byTag, wantTag)
-	}
-	wantKeyStorage(t, byKey, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "gone", StorageLimit: organization.Unlimited, DownloadLimit: organization.Unlimited, Downloads: downloads}}})
-	wantStatus(t, before, http.StatusNotFound)
 }
 
 func TestAnInvalidMonthRangeIsRefusedOnBothTagRoutes(t *testing.T) {

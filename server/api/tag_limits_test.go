@@ -97,8 +97,8 @@ func TestTagStorageShowsItsLimitAndRemainingEvenBeforeAnyModelCarriesIt(t *testi
 	setTag(t, server, org.key, a, "project", "acme")
 	carried := tagStorage(t, server, org.key, "project", "acme")
 
-	wantEmpty := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{}, Downloads: noDownloads()}
-	wantCarried := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(archive), StorageLimit: 3000, RemainingStorage: 3000 - sizeOf(archive), DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(archive)}}, Downloads: noDownloads()}
+	wantEmpty := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{}, Months: thisMonth(0)}
+	wantCarried := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(archive), StorageLimit: 3000, RemainingStorage: 3000 - sizeOf(archive), DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(archive)}}, Months: thisMonth(sizeOf(archive))}
 	if !reflect.DeepEqual(empty, wantEmpty) || !reflect.DeepEqual(carried, wantCarried) {
 		t.Fatalf("tag storage = %+v then %+v, want %+v then %+v", empty, carried, wantEmpty, wantCarried)
 	}
@@ -115,9 +115,9 @@ func TestKeyStorageShowsEachValuesLimitEvenOnceNoModelCarriesIt(t *testing.T) {
 	got := keyStorage(t, server, org.key, "project")
 
 	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{
-		{Value: "acme", StorageLimit: organization.Unlimited, DownloadLimit: organization.Unlimited, Downloads: noDownloads()},
-		{Value: "capped", StorageLimit: organization.Unlimited, DownloadLimit: 500, Downloads: noDownloads()},
-		{Value: "old", StorageLimit: 0, DownloadLimit: organization.Unlimited, Downloads: noDownloads()},
+		{Value: "acme", StorageLimit: organization.Unlimited, DownloadLimit: organization.Unlimited, Months: thisMonth(0)},
+		{Value: "capped", StorageLimit: organization.Unlimited, DownloadLimit: 500, Months: thisMonth(0)},
+		{Value: "old", StorageLimit: 0, DownloadLimit: organization.Unlimited, Months: thisMonth(0)},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("key storage = %+v, want %+v", got, want)
@@ -144,7 +144,7 @@ func TestAnotherOrganizationSettingTheSameTagsLimitsLeavesThisOrganizationsUncha
 	setTagLimits(t, server, other.key, "project", "acme", map[string]int64{"storage_limit": 0, "download_limit": 0})
 
 	got := tagStorage(t, server, owner.key, "project", "acme")
-	want := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{}, Downloads: noDownloads()}
+	want := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{}, Months: thisMonth(0)}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("tag storage = %+v, want %+v", got, want)
 	}
@@ -188,8 +188,8 @@ func TestEachTagLimitIsSetAloneLeavingTheOther(t *testing.T) {
 	setTagLimits(t, server, org.key, "project", "acme", map[string]int64{"storage_limit": -1})
 	downloadOnly := tagStorage(t, server, org.key, "project", "acme")
 
-	wantBoth := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{}, Downloads: noDownloads()}
-	wantDownloadOnly := model.TagStorage{Key: "project", Value: "acme", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, DownloadLimit: 500, Models: []model.ModelUsage{}, Downloads: noDownloads()}
+	wantBoth := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{}, Months: thisMonth(0)}
+	wantDownloadOnly := model.TagStorage{Key: "project", Value: "acme", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, DownloadLimit: 500, Models: []model.ModelUsage{}, Months: thisMonth(0)}
 	if !reflect.DeepEqual(both, wantBoth) || !reflect.DeepEqual(downloadOnly, wantDownloadOnly) {
 		t.Fatalf("tag storage = %+v then %+v, want %+v then %+v", both, downloadOnly, wantBoth, wantDownloadOnly)
 	}
@@ -217,7 +217,7 @@ func TestSettingATagWithLimitsSetsThemAndSettingItWithoutKeepsThem(t *testing.T)
 	setTag(t, server, org.key, a, "project", "acme")
 	kept := tagStorage(t, server, org.key, "project", "acme")
 
-	want := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{{ID: a, Name: "a"}}, Downloads: noDownloads()}
+	want := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{{ID: a, Name: "a"}}, Months: thisMonth(0)}
 	if !reflect.DeepEqual(limited, want) || !reflect.DeepEqual(kept, want) {
 		t.Fatalf("tag storage = %+v then %+v, want %+v both times", limited, kept, want)
 	}
