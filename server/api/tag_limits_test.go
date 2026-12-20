@@ -92,8 +92,8 @@ func TestTagStorageShowsItsLimitAndRemainingEvenBeforeAnyModelCarriesIt(t *testi
 	setTag(t, server, org.key, a, "project", "acme")
 	carried := tagStorage(t, server, org.key, "project", "acme")
 
-	wantEmpty := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, Models: []model.ModelUsage{}}
-	wantCarried := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(archive), StorageLimit: 3000, RemainingStorage: 3000 - sizeOf(archive), Models: []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(archive)}}}
+	wantEmpty := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, Models: []model.ModelUsage{}, Downloads: noDownloads()}
+	wantCarried := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(archive), StorageLimit: 3000, RemainingStorage: 3000 - sizeOf(archive), Models: []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(archive)}}, Downloads: noDownloads()}
 	if !reflect.DeepEqual(empty, wantEmpty) || !reflect.DeepEqual(carried, wantCarried) {
 		t.Fatalf("tag storage = %+v then %+v, want %+v then %+v", empty, carried, wantEmpty, wantCarried)
 	}
@@ -108,7 +108,7 @@ func TestKeyStorageShowsEachValuesLimitEvenOnceNoModelCarriesIt(t *testing.T) {
 
 	got := keyStorage(t, server, org.key, "project")
 
-	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organization.Unlimited}, {Value: "old", StorageLimit: 0}}}
+	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organization.Unlimited, Downloads: noDownloads()}, {Value: "old", StorageLimit: 0, Downloads: noDownloads()}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("key storage = %+v, want %+v", got, want)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -57,37 +58,43 @@ func (r models) RemoveTag(ctx context.Context, organizationID, modelID, key stri
 	return nil
 }
 
-func (r models) KeyStorage(ctx context.Context, organizationID, key string) (model.KeyStorage, error) {
+func (r models) KeyStorage(ctx context.Context, organizationID, key string, first, last time.Time) (model.KeyStorage, error) {
 	rows, err := r.pool.Query(ctx, `WITH usage AS (SELECT t.value, sum(s.used)::bigint AS used
 			FROM (SELECT m.id, `+modelUsedStorage+` AS used FROM models m WHERE m.organization_id = $1) s
 			LEFT JOIN model_tags t ON t.model_id = s.id AND t.key = $2
 			GROUP BY t.value),
-		limits AS (SELECT value, storage_limit FROM tag_limits WHERE organization_id = $1 AND key = $2)
-		SELECT coalesce(u.value, l.value), coalesce(u.used, 0), coalesce(l.storage_limit, $3)
-		FROM usage u FULL JOIN limits l ON l.value = u.value
-		ORDER BY 1`, organizationID, key, organization.Unlimited)
+		limits AS (SELECT value, storage_limit FROM tag_limits WHERE organization_id = $1 AND key = $2),
+		downloads AS (SELECT value, jsonb_agg(jsonb_build_object('month', to_char(month, 'YYYY-MM'), 'downloaded_bytes', bytes)) AS months
+			FROM tag_download_usage WHERE organization_id = $1 AND key = $2 AND month BETWEEN $4 AND $5
+			GROUP BY value)
+		SELECT coalesce(u.value, l.value, d.value), coalesce(u.used, 0), coalesce(l.storage_limit, $3), coalesce(d.months, '[]')
+		FROM usage u FULL JOIN limits l ON l.value = u.value FULL JOIN downloads d ON d.value = coalesce(u.value, l.value)
+		ORDER BY 1`, organizationID, key, organization.Unlimited, first, last)
+	if err != nil {
+		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
+	}
+	values, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		Value       *string
+		Used, Limit int64
+		Downloads   []model.MonthDownloads
+	}])
 	if err != nil {
 		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
 	}
 	s := model.KeyStorage{Key: key, Values: []model.TagUsage{}}
-	var value *string
-	var used, limit int64
-	_, err = pgx.ForEachRow(rows, []any{&value, &used, &limit}, func() error {
-		if value == nil {
-			s.Untagged = used
+	for _, v := range values {
+		if v.Value == nil {
+			s.Untagged = v.Used
 		} else {
-			s.Values = append(s.Values, model.TagUsage{Value: *value, UsedStorage: used, StorageLimit: limit})
+			s.Values = append(s.Values, model.TagUsage{Value: *v.Value, UsedStorage: v.Used, StorageLimit: v.Limit, Downloads: v.Downloads})
 		}
-		return nil
-	})
-	if err != nil {
-		return model.KeyStorage{}, fmt.Errorf("sum storage by key: %w", err)
 	}
 	return s, nil
 }
 
-func (r models) TagStorage(ctx context.Context, organizationID string, t model.Tag) ([]model.ModelUsage, int64, error) {
+func (r models) TagStorage(ctx context.Context, organizationID string, t model.Tag, first, last time.Time) ([]model.ModelUsage, int64, []model.MonthDownloads, error) {
 	var list []model.ModelUsage
+	var downloads []model.MonthDownloads
 	limit := organization.Unlimited
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT m.id, m.name, `+modelUsedStorage+`
@@ -103,12 +110,20 @@ func (r models) TagStorage(ctx context.Context, organizationID string, t model.T
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("read tag limit: %w", err)
 		}
+		rows, err = tx.Query(ctx, `SELECT to_char(month, 'YYYY-MM'), bytes FROM tag_download_usage
+			WHERE organization_id = $1 AND key = $2 AND value = $3 AND month BETWEEN $4 AND $5`, organizationID, t.Key, t.Value, first, last)
+		if err != nil {
+			return fmt.Errorf("read tag downloads: %w", err)
+		}
+		if downloads, err = pgx.CollectRows(rows, pgx.RowToStructByPos[model.MonthDownloads]); err != nil {
+			return fmt.Errorf("read tag downloads: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
 	}
-	return list, limit, nil
+	return list, limit, downloads, nil
 }
 
 func (r models) SetTagLimit(ctx context.Context, organizationID string, t model.Tag, limit int64, maxLimits int) error {

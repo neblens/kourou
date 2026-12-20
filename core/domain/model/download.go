@@ -12,11 +12,21 @@ type Download struct {
 	Body      io.ReadSeekCloser
 	SHA256    string
 	CreatedAt time.Time
+	Tags      map[string]string
 	object    *storedObject
 }
 
 type BuildReader interface {
 	Build(ctx context.Context, organizationID string, f FileRef) (Build, error)
+}
+
+type TaggedBuild struct {
+	Build
+	Tags map[string]string
+}
+
+type TaggedBuildReader interface {
+	TaggedBuild(ctx context.Context, organizationID string, f FileRef) (TaggedBuild, error)
 }
 
 type FileReader interface {
@@ -33,16 +43,16 @@ type storedObject struct {
 	at      int64
 }
 
-func Open(ctx context.Context, repo BuildReader, storage FileReader, organizationID string, f FileRef) (Download, error) {
+func Open(ctx context.Context, repo TaggedBuildReader, storage FileReader, organizationID string, f FileRef) (Download, error) {
 	if !f.valid() {
 		return Download{}, ErrNotFound
 	}
-	b, err := repo.Build(ctx, organizationID, f)
+	b, err := repo.TaggedBuild(ctx, organizationID, f)
 	if err != nil {
 		return Download{}, err
 	}
 	object := &storedObject{ctx: ctx, storage: storage, key: f.objectKey(organizationID, b.Object), size: b.Size}
-	return Download{Body: object, SHA256: b.SHA256, CreatedAt: b.CreatedAt, object: object}, nil
+	return Download{Body: object, SHA256: b.SHA256, CreatedAt: b.CreatedAt, Tags: b.Tags, object: object}, nil
 }
 
 func CheckDownloadLink(ctx context.Context, repo Repository, organizationID string, f FileRef, lifetimeSeconds int64) error {

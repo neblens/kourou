@@ -176,6 +176,7 @@ A tag is a `key=value` pair on a model, such as `project=acme`, and a tag value 
 
 [Storage](/use/concepts/storage-and-download-limits/#storage) counts every stored build and every unfinished upload at its declared size.
 Read it [per value of a tag key](/use/reference/api/storage/get-a-tag-key/), [per model carrying one tag](/use/reference/api/storage/get-a-tag/) or [for your whole organization](/use/reference/api/storage/get-organization-storage/).
+The per-tag reads also show the bytes downloaded from each tag's models month by month, for the current month or a range of up to 12 months chosen with `--from` and `--to`, as `YYYY-MM`.
 
 ## Remove a tag
 

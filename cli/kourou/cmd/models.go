@@ -141,13 +141,13 @@ func showStorage(ctx context.Context, s session, _ []string) error {
 
 func tagStorage(ctx context.Context, s session, args []string) error {
 	if len(args) == 1 {
-		storage, err := s.client.KeyStorage(ctx, args[0])
+		storage, err := s.client.KeyStorage(ctx, args[0], s.from, s.to)
 		if err != nil {
 			return err
 		}
 		return s.show(storage, func() error { return writeKeyStorage(s.stdout, storage) })
 	}
-	storage, err := s.client.TagStorage(ctx, model.Tag{Key: args[0], Value: args[1]})
+	storage, err := s.client.TagStorage(ctx, model.Tag{Key: args[0], Value: args[1]}, s.from, s.to)
 	if err != nil {
 		return err
 	}

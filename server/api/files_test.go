@@ -78,7 +78,7 @@ func (tg target) uploadURL(id string) string {
 func storedFile(t *testing.T, org tenant, tg target, buildID string) []byte {
 	t.Helper()
 	ctx := context.Background()
-	d, err := model.Open(ctx, testConfig.Models, testConfig.Storage, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: buildID})
+	d, err := model.Open(ctx, untagged{testConfig.Models}, testConfig.Storage, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: buildID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +88,13 @@ func storedFile(t *testing.T, org tenant, tg target, buildID string) []byte {
 		t.Fatal(err)
 	}
 	return stored
+}
+
+type untagged struct{ model.BuildReader }
+
+func (u untagged) TaggedBuild(ctx context.Context, organizationID string, f model.FileRef) (model.TaggedBuild, error) {
+	b, err := u.Build(ctx, organizationID, f)
+	return model.TaggedBuild{Build: b}, err
 }
 
 type uploadStatus struct {

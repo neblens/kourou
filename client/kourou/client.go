@@ -151,10 +151,21 @@ func (c *Client) RemoveTag(ctx context.Context, modelID, key string) error {
 	return c.api.Do(ctx, http.MethodDelete, []string{"models", modelID, "tags", key}, nil, nil, nil)
 }
 
-func (c *Client) KeyStorage(ctx context.Context, key string) (model.KeyStorage, error) {
+func (c *Client) KeyStorage(ctx context.Context, key, from, to string) (model.KeyStorage, error) {
 	var s model.KeyStorage
-	err := c.api.Do(ctx, http.MethodGet, []string{"tags", key}, nil, nil, &s)
+	err := c.api.Do(ctx, http.MethodGet, []string{"tags", key}, monthRange(from, to), nil, &s)
 	return s, err
+}
+
+func monthRange(from, to string) url.Values {
+	query := url.Values{}
+	if from != "" {
+		query.Set("from", from)
+	}
+	if to != "" {
+		query.Set("to", to)
+	}
+	return query
 }
 
 func (c *Client) Formats(ctx context.Context) (model.Formats, error) {
@@ -169,9 +180,9 @@ func (c *Client) Storage(ctx context.Context) (model.OrganizationStorage, error)
 	return s, err
 }
 
-func (c *Client) TagStorage(ctx context.Context, tag model.Tag) (model.TagStorage, error) {
+func (c *Client) TagStorage(ctx context.Context, tag model.Tag, from, to string) (model.TagStorage, error) {
 	var s model.TagStorage
-	err := c.api.Do(ctx, http.MethodGet, []string{"tags", tag.Key, tag.Value}, nil, nil, &s)
+	err := c.api.Do(ctx, http.MethodGet, []string{"tags", tag.Key, tag.Value}, monthRange(from, to), nil, &s)
 	return s, err
 }
 

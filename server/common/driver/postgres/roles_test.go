@@ -29,6 +29,7 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api adds download usage", APIRole, "INSERT INTO api.download_usage VALUES (gen_random_uuid(), '2026-01-01', 1)"},
 		{"api rewrites download usage", APIRole, "UPDATE api.download_usage SET bytes = 0"},
 		{"api deletes download usage", APIRole, "DELETE FROM api.download_usage"},
+		{"api adds tag download usage", APIRole, "INSERT INTO api.tag_download_usage VALUES (gen_random_uuid(), 'org', 'a', '2026-01-01', 1)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,6 +62,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 	}{
 		{"find a downloadable file", "SELECT * FROM api.download_file(" + id + ", " + id + ", " + id + ", " + id + ")"},
 		{"add downloaded bytes", "SELECT api.add_downloaded_bytes(" + id + ", '2026-01-01', 1)"},
+		{"add a tag's downloaded bytes", "SELECT api.add_tag_downloaded_bytes(" + id + ", 'org', 'a', '2026-01-01', 1)"},
 		{"read downloaded bytes", "SELECT api.downloaded_bytes(" + id + ", '2026-01-01')"},
 		{"read the download limit", "SELECT admin.download_limit(" + id + ")"},
 		{"check a service account is active", "SELECT admin.service_account_active(" + id + ")"},
@@ -78,6 +80,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 	}{
 		{"read builds", "SELECT 1 FROM api.builds"},
 		{"read download usage", "SELECT 1 FROM api.download_usage"},
+		{"read tag download usage", "SELECT 1 FROM api.tag_download_usage"},
 		{"read organizations", "SELECT 1 FROM admin.organizations"},
 		{"read service accounts", "SELECT 1 FROM admin.service_accounts"},
 		{"authenticate a key", "SELECT * FROM admin.authenticate('')"},

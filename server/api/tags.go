@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/web"
 )
@@ -95,8 +97,17 @@ func (m routes) setTagLimit(w http.ResponseWriter, r *http.Request, s serviceacc
 	return nil
 }
 
+func monthRange(r *http.Request) (first, last time.Time, err error) {
+	query := r.URL.Query()
+	return organization.ParseMonthRange(query.Get("from"), query.Get("to"), time.Now())
+}
+
 func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	storage, err := model.StorageByKey(r.Context(), m.Models, s.OrganizationID, r.PathValue("key"))
+	first, last, err := monthRange(r)
+	if err != nil {
+		return err
+	}
+	storage, err := model.StorageByKey(r.Context(), m.Models, s.OrganizationID, r.PathValue("key"), first, last)
 	if err != nil {
 		return err
 	}
@@ -105,7 +116,11 @@ func (m routes) keyStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 }
 
 func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	storage, err := model.StorageByTag(r.Context(), m.Models, s.OrganizationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")})
+	first, last, err := monthRange(r)
+	if err != nil {
+		return err
+	}
+	storage, err := model.StorageByTag(r.Context(), m.Models, s.OrganizationID, model.Tag{Key: r.PathValue("key"), Value: r.PathValue("value")}, first, last)
 	if err != nil {
 		return err
 	}

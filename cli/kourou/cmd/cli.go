@@ -35,6 +35,7 @@ type session struct {
 	linkLifetime   time.Duration
 	retries        int
 	since          time.Time
+	from, to       string
 	client         *kourou.Client
 	stdin          io.Reader
 	stdout         io.Writer
@@ -76,6 +77,9 @@ func newRoot(s *session) *cobra.Command {
 	replay := leaf(s, "replay <subscription_id>", "Queue again to a subscription the notifications of the last 30 days, from an instant on", replayNotifications, cmdline.ExactArgs("subscription_id"))
 	replay.Flags().Func("since", "The instant to replay from, as RFC 3339 or a duration ago such as 24h", parseSince(s))
 	_ = replay.MarkFlagRequired("since")
+	storage := leaf(s, "storage <key> [<value>]", "Show the storage used and the bytes downloaded each month per value of a tag key, or per model carrying a tag", tagStorage, cobra.MatchAll(cobra.RangeArgs(1, 2), cmdline.NonEmpty("key", "value")))
+	storage.Flags().StringVar(&s.from, "from", "", "The first UTC month of downloads to show, as YYYY-MM, the --to month if unset")
+	storage.Flags().StringVar(&s.to, "to", "", "The last UTC month of downloads to show, as YYYY-MM, the current one if unset")
 
 	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.home, &s.json,
 		online(s, cmdline.Group("models", "List, create, show and delete models, and add or delete the builds one accepts",
@@ -88,11 +92,11 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "get <model_id>", "Show a model", getModel, cmdline.ExactArgs("model_id")),
 			leaf(s, "delete <model_id>", "Delete a model, its versions and their builds", deleteModel, cmdline.ExactArgs("model_id")),
 		)),
-		online(s, cmdline.Group("tags", "Tag models and show or limit the storage tags use",
+		online(s, cmdline.Group("tags", "Tag models, show the storage and monthly downloads of tags, and limit their storage",
 			leaf(s, "set <model_id> <key> <value>", "Set a tag on a model", setTag, cmdline.ExactArgs("model_id", "key", "value")),
 			leaf(s, "remove <model_id> <key>", "Remove a tag from a model", removeTag, cmdline.ExactArgs("model_id", "key")),
 			leaf(s, "set-limit <key> <value> <size|unlimited>", "Set a tag's storage limit, as bytes or a size such as 10GB, or lift it", setTagLimit, cmdline.ExactArgs("key", "value", "size|unlimited")),
-			leaf(s, "storage <key> [<value>]", "Show the storage used per value of a tag key, or per model carrying a tag", tagStorage, cobra.MatchAll(cobra.RangeArgs(1, 2), cmdline.NonEmpty("key", "value"))),
+			storage,
 		)),
 		online(s, cmdline.Group("subscriptions", "Subscribe a URL to a signed POST for every build stored or deleted, version or model deleted, and upload canceled or expired",
 			leaf(s, "create <url>", "Subscribe a URL, showing its signing secret this once", createSubscription, cmdline.ExactArgs("url")),

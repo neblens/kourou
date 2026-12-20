@@ -71,7 +71,7 @@ What it does beyond serving routes, and why:
 The devices API serves a download link and nothing else, so the process facing the most numerous and least trusted callers holds the least, see [process separation](https://kourou.neblens.com/operate/security/process-separation/). It is kept small on purpose:
 
 - **Streaming.** It streams the file by byte range, never holding it in memory, so a device resumes without rereading the file, and it cuts a transfer that stops moving, so a vanished device frees its storage reader.
-- **Download usage.** It counts the bytes it serves and flushes them to the database every few seconds and at shutdown, and it checks the monthly limit on each request, adding the bytes it has not yet flushed.
+- **Download usage.** It counts the bytes it serves for the organization and for each tag the model carried when the download started, and flushes them to the database every few seconds and at shutdown, and it checks the monthly limit on each request, adding the bytes it has not yet flushed.
 
 ### Admin process
 

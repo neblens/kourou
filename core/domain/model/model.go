@@ -72,8 +72,8 @@ type Repository interface {
 	ListModels(ctx context.Context, organizationID string, tag Tag, after string, limit int) ([]Model, error)
 	SetTag(ctx context.Context, organizationID, modelID string, t Tag, limit int) error
 	RemoveTag(ctx context.Context, organizationID, modelID, key string) error
-	KeyStorage(ctx context.Context, organizationID, key string) (KeyStorage, error)
-	TagStorage(ctx context.Context, organizationID string, t Tag) ([]ModelUsage, int64, error)
+	KeyStorage(ctx context.Context, organizationID, key string, first, last time.Time) (KeyStorage, error)
+	TagStorage(ctx context.Context, organizationID string, t Tag, first, last time.Time) ([]ModelUsage, int64, []MonthDownloads, error)
 	SetTagLimit(ctx context.Context, organizationID string, t Tag, limit int64, maxLimits int) error
 	CheckTagLimits(ctx context.Context, organizationID, modelID string, size int64) error
 	UsedStorage(ctx context.Context, organizationID string) (int64, error)

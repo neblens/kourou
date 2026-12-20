@@ -39,7 +39,7 @@ func (m routes) serveFile(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Kourou-Sha256", d.SHA256)
 	w.Header().Set("ETag", etag(d.SHA256))
-	counted := &countedWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, request: r, usage: m.Downloads, tally: m.tally, organizationID: l.OrganizationID, open: d.Open}
+	counted := &countedWriter{ResponseWriter: idleTimeoutWriter{w, http.NewResponseController(w), m.idleTimeout}, request: r, usage: m.Downloads, tally: m.tally, organizationID: l.OrganizationID, tags: d.Tags, open: d.Open}
 	out := &rangeErrorWriter{ResponseWriter: counted, request: r}
 	http.ServeContent(out, r, "", d.CreatedAt, unlessRefused{loggedBody{d.Body, r.Context(), m.logger, r.URL.Path}, counted})
 	return nil
@@ -57,6 +57,7 @@ type countedWriter struct {
 	usage          model.DownloadUsageReader
 	tally          *downloadTally
 	organizationID string
+	tags           map[string]string
 	open           func() error
 	status         int
 	refused        bool
@@ -97,7 +98,7 @@ func (w *countedWriter) Write(p []byte) (int, error) {
 	}
 	n, err := w.ResponseWriter.Write(p)
 	if w.status == http.StatusOK || w.status == http.StatusPartialContent {
-		w.tally.add(w.organizationID, n)
+		w.tally.add(w.organizationID, w.tags, n)
 	}
 	return n, err
 }

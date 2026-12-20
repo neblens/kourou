@@ -254,10 +254,10 @@ type stored struct {
 	build model.Build
 }
 
-func storedBuild(t *testing.T, org tenant, content []byte) stored {
+func storedBuild(t *testing.T, org tenant, content []byte, tags ...model.Tag) stored {
 	t.Helper()
 	ctx, logs := context.Background(), lognoop.NewLoggerProvider()
-	m, err := model.CreateModel(ctx, testModels, org.id, uuid.NewV7().String(), []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}, nil, "")
+	m, err := model.CreateModel(ctx, testModels, org.id, uuid.NewV7().String(), []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}, tags, "")
 	if err != nil {
 		t.Fatal(err)
 	}
