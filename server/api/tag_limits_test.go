@@ -18,7 +18,12 @@ func tagLimitURL(server *httptest.Server, key, value string) string {
 
 func setTagLimit(t *testing.T, server *httptest.Server, apiKey, key, value string, limit int64) {
 	t.Helper()
-	wantStatus(t, call(t, http.MethodPatch, tagLimitURL(server, key, value), apiKey, map[string]int64{"storage_limit": limit}), http.StatusNoContent)
+	setTagLimits(t, server, apiKey, key, value, map[string]int64{"storage_limit": limit})
+}
+
+func setTagLimits(t *testing.T, server *httptest.Server, apiKey, key, value string, limits map[string]int64) {
+	t.Helper()
+	wantStatus(t, call(t, http.MethodPatch, tagLimitURL(server, key, value), apiKey, limits), http.StatusNoContent)
 }
 
 func nextVersion(t *testing.T, server *httptest.Server, org tenant, tg target) target {
@@ -92,8 +97,8 @@ func TestTagStorageShowsItsLimitAndRemainingEvenBeforeAnyModelCarriesIt(t *testi
 	setTag(t, server, org.key, a, "project", "acme")
 	carried := tagStorage(t, server, org.key, "project", "acme")
 
-	wantEmpty := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, Models: []model.ModelUsage{}, Downloads: noDownloads()}
-	wantCarried := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(archive), StorageLimit: 3000, RemainingStorage: 3000 - sizeOf(archive), Models: []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(archive)}}, Downloads: noDownloads()}
+	wantEmpty := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{}, Downloads: noDownloads()}
+	wantCarried := model.TagStorage{Key: "project", Value: "acme", UsedStorage: sizeOf(archive), StorageLimit: 3000, RemainingStorage: 3000 - sizeOf(archive), DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{{ID: a, Name: "a", UsedStorage: sizeOf(archive)}}, Downloads: noDownloads()}
 	if !reflect.DeepEqual(empty, wantEmpty) || !reflect.DeepEqual(carried, wantCarried) {
 		t.Fatalf("tag storage = %+v then %+v, want %+v then %+v", empty, carried, wantEmpty, wantCarried)
 	}
@@ -105,10 +110,15 @@ func TestKeyStorageShowsEachValuesLimitEvenOnceNoModelCarriesIt(t *testing.T) {
 	a := newModel(t, server, org.key, "a")
 	setTag(t, server, org.key, a, "project", "acme")
 	setTagLimit(t, server, org.key, "project", "old", 0)
+	setTagLimits(t, server, org.key, "project", "capped", map[string]int64{"download_limit": 500})
 
 	got := keyStorage(t, server, org.key, "project")
 
-	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organization.Unlimited, Downloads: noDownloads()}, {Value: "old", StorageLimit: 0, Downloads: noDownloads()}}}
+	want := model.KeyStorage{Key: "project", Values: []model.TagUsage{
+		{Value: "acme", StorageLimit: organization.Unlimited, DownloadLimit: organization.Unlimited, Downloads: noDownloads()},
+		{Value: "capped", StorageLimit: organization.Unlimited, DownloadLimit: 500, Downloads: noDownloads()},
+		{Value: "old", StorageLimit: 0, DownloadLimit: organization.Unlimited, Downloads: noDownloads()},
+	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("key storage = %+v, want %+v", got, want)
 	}
@@ -126,6 +136,20 @@ func TestAnotherOrganizationsTagLimitNeverRefusesThisOrganizationsUpload(t *test
 	wantStatus(t, res, http.StatusCreated)
 }
 
+func TestAnotherOrganizationSettingTheSameTagsLimitsLeavesThisOrganizationsUnchanged(t *testing.T) {
+	server := newServer(t)
+	owner, other := newTenant(t), newTenant(t)
+	setTagLimits(t, server, owner.key, "project", "acme", map[string]int64{"storage_limit": 3000, "download_limit": 500})
+
+	setTagLimits(t, server, other.key, "project", "acme", map[string]int64{"storage_limit": 0, "download_limit": 0})
+
+	got := tagStorage(t, server, owner.key, "project", "acme")
+	want := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{}, Downloads: noDownloads()}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("tag storage = %+v, want %+v", got, want)
+	}
+}
+
 func TestInvalidTagLimitRequestsAreRefused(t *testing.T) {
 	server := newServer(t)
 	org := newTenant(t)
@@ -140,9 +164,10 @@ func TestInvalidTagLimitRequestsAreRefused(t *testing.T) {
 		{"invalid key", "Project", "acme", map[string]int64{"storage_limit": 1}, "invalid tag: key must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit"},
 		{"invalid value", "project", " acme", map[string]int64{"storage_limit": 1}, "invalid tag: value must be 1 to 255 characters other than '.' or '..', with no control character, bidi control, zero-width space or surrounding space"},
 		{"limit under -1", "project", "acme", map[string]int64{"storage_limit": -2}, "storage_limit: invalid limit: must be -1 for unlimited or at least 0 bytes"},
+		{"download limit under -1", "project", "acme", map[string]int64{"storage_limit": 1, "download_limit": -2}, "download_limit: invalid limit: must be -1 for unlimited or at least 0 bytes"},
 		{"limit not a number", "project", "acme", map[string]string{"storage_limit": "lots"}, shape},
 		{"null limit", "project", "acme", map[string]any{"storage_limit": nil}, shape},
-		{"missing limit", "project", "acme", map[string]any{}, shape},
+		{"neither limit", "project", "acme", map[string]any{}, "invalid request: set storage_limit, download_limit or both"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,4 +176,60 @@ func TestInvalidTagLimitRequestsAreRefused(t *testing.T) {
 			wantRefusal(t, res, http.StatusBadRequest, tt.reason)
 		})
 	}
+}
+
+func TestEachTagLimitIsSetAloneLeavingTheOther(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	setTagLimits(t, server, org.key, "project", "acme", map[string]int64{"storage_limit": 3000})
+	setTagLimits(t, server, org.key, "project", "acme", map[string]int64{"download_limit": 500})
+
+	both := tagStorage(t, server, org.key, "project", "acme")
+	setTagLimits(t, server, org.key, "project", "acme", map[string]int64{"storage_limit": -1})
+	downloadOnly := tagStorage(t, server, org.key, "project", "acme")
+
+	wantBoth := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{}, Downloads: noDownloads()}
+	wantDownloadOnly := model.TagStorage{Key: "project", Value: "acme", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, DownloadLimit: 500, Models: []model.ModelUsage{}, Downloads: noDownloads()}
+	if !reflect.DeepEqual(both, wantBoth) || !reflect.DeepEqual(downloadOnly, wantDownloadOnly) {
+		t.Fatalf("tag storage = %+v then %+v, want %+v then %+v", both, downloadOnly, wantBoth, wantDownloadOnly)
+	}
+}
+
+func TestATagWithOnlyADownloadLimitDoesNotLimitUploads(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	tg := newTarget(t, server, org)
+	setTag(t, server, org.key, tg.modelID, "project", "acme")
+	setTagLimits(t, server, org.key, "project", "acme", map[string]int64{"download_limit": 0})
+
+	res := startSized(t, tg, org.key, 2000)
+
+	wantStatus(t, res, http.StatusCreated)
+}
+
+func TestSettingATagWithLimitsSetsThemAndSettingItWithoutKeepsThem(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	a := newModel(t, server, org.key, "a")
+
+	wantStatus(t, call(t, http.MethodPut, tagURL(server, a, "project"), org.key, map[string]any{"value": "acme", "storage_limit": 3000, "download_limit": 500}), http.StatusNoContent)
+	limited := tagStorage(t, server, org.key, "project", "acme")
+	setTag(t, server, org.key, a, "project", "acme")
+	kept := tagStorage(t, server, org.key, "project", "acme")
+
+	want := model.TagStorage{Key: "project", Value: "acme", StorageLimit: 3000, RemainingStorage: 3000, DownloadLimit: 500, Models: []model.ModelUsage{{ID: a, Name: "a"}}, Downloads: noDownloads()}
+	if !reflect.DeepEqual(limited, want) || !reflect.DeepEqual(kept, want) {
+		t.Fatalf("tag storage = %+v then %+v, want %+v both times", limited, kept, want)
+	}
+}
+
+func TestATagSetWithAnInvalidLimitIsNotSet(t *testing.T) {
+	server := newServer(t)
+	org := newTenant(t)
+	a := newModel(t, server, org.key, "a")
+
+	res := call(t, http.MethodPut, tagURL(server, a, "project"), org.key, map[string]any{"value": "acme", "download_limit": -2})
+
+	wantRefusal(t, res, http.StatusBadRequest, "download_limit: invalid limit: must be -1 for unlimited or at least 0 bytes")
+	wantStatus(t, call(t, http.MethodGet, tagStorageURL(server, "project", "acme"), org.key, nil), http.StatusNotFound)
 }

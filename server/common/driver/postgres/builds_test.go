@@ -15,7 +15,7 @@ func TestUploadStartWaitsForATagBeingSetAndCountsItsLimit(t *testing.T) {
 	ctx := context.Background()
 	db, repo, orgID, modelID := modelSchema(t)
 	acme := model.Tag{Key: "project", Value: "acme"}
-	if err := repo.SetTagLimit(ctx, orgID, acme, 5, 1); err != nil {
+	if err := repo.SetTagLimits(ctx, orgID, acme, model.TagLimits{Storage: new(int64(5))}, 1); err != nil {
 		t.Fatal(err)
 	}
 	v := newVersion(t, repo, orgID, modelID)
@@ -56,16 +56,53 @@ func TestAnOrganizationLimitsAtMostItsCapOfTagsButCanStillChangeOrLiftThem(t *te
 	ctx := context.Background()
 	_, repo, orgID, _ := modelSchema(t)
 	acme, beta := model.Tag{Key: "project", Value: "acme"}, model.Tag{Key: "project", Value: "beta"}
-	if err := repo.SetTagLimit(ctx, orgID, acme, 5, 1); err != nil {
+	if err := repo.SetTagLimits(ctx, orgID, acme, model.TagLimits{Storage: new(int64(5))}, 1); err != nil {
 		t.Fatal(err)
 	}
 
-	refused := repo.SetTagLimit(ctx, orgID, beta, 5, 1)
-	changed := repo.SetTagLimit(ctx, orgID, acme, 10, 1)
-	lifted := repo.SetTagLimit(ctx, orgID, acme, organization.Unlimited, 1)
-	freed := repo.SetTagLimit(ctx, orgID, beta, 5, 1)
+	refused := repo.SetTagLimits(ctx, orgID, beta, model.TagLimits{Storage: new(int64(5))}, 1)
+	changed := repo.SetTagLimits(ctx, orgID, acme, model.TagLimits{Storage: new(int64(10))}, 1)
+	liftedAtTheCap := repo.SetTagLimits(ctx, orgID, beta, model.TagLimits{Download: new(organization.Unlimited)}, 1)
+	lifted := repo.SetTagLimits(ctx, orgID, acme, model.TagLimits{Storage: new(organization.Unlimited)}, 1)
+	freed := repo.SetTagLimits(ctx, orgID, beta, model.TagLimits{Storage: new(int64(5))}, 1)
 
-	if !errors.Is(refused, model.ErrTooManyTagLimits) || changed != nil || lifted != nil || freed != nil {
-		t.Fatalf("SetTagLimit = %v, %v, %v, %v, want %v then nil", refused, changed, lifted, freed, model.ErrTooManyTagLimits)
+	if !errors.Is(refused, model.ErrTooManyTagLimits) || errors.Join(changed, liftedAtTheCap, lifted, freed) != nil {
+		t.Fatalf("SetTagLimits = %v, %v, %v, %v, %v, want %v then nil", refused, changed, liftedAtTheCap, lifted, freed, model.ErrTooManyTagLimits)
+	}
+}
+
+func TestATagKeepsItsPlaceUnderTheCapUntilItsLastLimitIsLifted(t *testing.T) {
+	ctx := context.Background()
+	_, repo, orgID, _ := modelSchema(t)
+	acme, beta := model.Tag{Key: "project", Value: "acme"}, model.Tag{Key: "project", Value: "beta"}
+	if err := repo.SetTagLimits(ctx, orgID, acme, model.TagLimits{Storage: new(int64(5)), Download: new(int64(7))}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	storageLifted := repo.SetTagLimits(ctx, orgID, acme, model.TagLimits{Storage: new(organization.Unlimited)}, 1)
+	refused := repo.SetTagLimits(ctx, orgID, beta, model.TagLimits{Storage: new(int64(5))}, 1)
+	downloadLifted := repo.SetTagLimits(ctx, orgID, acme, model.TagLimits{Download: new(organization.Unlimited)}, 1)
+	freed := repo.SetTagLimits(ctx, orgID, beta, model.TagLimits{Storage: new(int64(5))}, 1)
+
+	if !errors.Is(refused, model.ErrTooManyTagLimits) || errors.Join(storageLifted, downloadLifted, freed) != nil {
+		t.Fatalf("SetTagLimits = %v, %v, %v, %v, want nil, %v, then nil", storageLifted, refused, downloadLifted, freed, model.ErrTooManyTagLimits)
+	}
+}
+
+func TestATagWhoseLimitIsRefusedAtTheCapIsNotSet(t *testing.T) {
+	ctx := context.Background()
+	_, repo, orgID, modelID := modelSchema(t)
+	if err := repo.SetTagLimits(ctx, orgID, model.Tag{Key: "project", Value: "acme"}, model.TagLimits{Storage: new(int64(5))}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	err := repo.SetTag(ctx, orgID, modelID, model.Tag{Key: "project", Value: "beta"}, model.TagLimits{Download: new(int64(5))}, 20, 1)
+
+	m, readErr := repo.Model(ctx, orgID, modelID)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !errors.Is(err, model.ErrTooManyTagLimits) || len(m.Tags) != 0 {
+		t.Fatalf("SetTag = %v leaving tags %v, want %v and no tag", err, m.Tags, model.ErrTooManyTagLimits)
 	}
 }

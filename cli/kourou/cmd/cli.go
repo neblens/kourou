@@ -36,6 +36,7 @@ type session struct {
 	retries        int
 	since          time.Time
 	from, to       string
+	tagLimits      model.TagLimits
 	client         *kourou.Client
 	stdin          io.Reader
 	stdout         io.Writer
@@ -80,6 +81,12 @@ func newRoot(s *session) *cobra.Command {
 	storage := leaf(s, "storage <key> [<value>]", "Show the storage used and the bytes downloaded each month per value of a tag key, or per model carrying a tag", tagStorage, cobra.MatchAll(cobra.RangeArgs(1, 2), cmdline.NonEmpty("key", "value")))
 	storage.Flags().StringVar(&s.from, "from", "", "The first UTC month of downloads to show, as YYYY-MM, the --to month if unset")
 	storage.Flags().StringVar(&s.to, "to", "", "The last UTC month of downloads to show, as YYYY-MM, the current one if unset")
+	setTag := leaf(s, "set <model_id> <key> <value> [--storage <size|unlimited>] [--download <size|unlimited>]", "Set a tag on a model, and optionally the tag's limits, as bytes or a size such as 10GB", setTag, cmdline.ExactArgs("model_id", "key", "value"))
+	setTagLimits := leaf(s, "set-limits <key> <value> [--storage <size|unlimited>] [--download <size|unlimited>]", "Set one or both of a tag's limits, as bytes or a size such as 10GB, or lift them", setTagLimits, cmdline.ExactArgs("key", "value"))
+	for _, limited := range []*cobra.Command{setTag, setTagLimits} {
+		limited.Flags().Func("storage", "The tag's storage limit, or unlimited", parseLimit(&s.tagLimits.Storage))
+		limited.Flags().Func("download", "The tag's monthly download limit, or unlimited", parseLimit(&s.tagLimits.Download))
+	}
 
 	return cmdline.Root(app, "Store models and their builds in a Kourou install through its API", profilesHelp, &s.profile, &s.home, &s.json,
 		online(s, cmdline.Group("models", "List, create, show and delete models, and add or delete the builds one accepts",
@@ -92,10 +99,10 @@ func newRoot(s *session) *cobra.Command {
 			leaf(s, "get <model_id>", "Show a model", getModel, cmdline.ExactArgs("model_id")),
 			leaf(s, "delete <model_id>", "Delete a model, its versions and their builds", deleteModel, cmdline.ExactArgs("model_id")),
 		)),
-		online(s, cmdline.Group("tags", "Tag models, show the storage and monthly downloads of tags, and limit their storage",
-			leaf(s, "set <model_id> <key> <value>", "Set a tag on a model", setTag, cmdline.ExactArgs("model_id", "key", "value")),
+		online(s, cmdline.Group("tags", "Tag models, show the storage and monthly downloads of tags, and limit their storage and monthly downloads",
+			setTag,
 			leaf(s, "remove <model_id> <key>", "Remove a tag from a model", removeTag, cmdline.ExactArgs("model_id", "key")),
-			leaf(s, "set-limit <key> <value> <size|unlimited>", "Set a tag's storage limit, as bytes or a size such as 10GB, or lift it", setTagLimit, cmdline.ExactArgs("key", "value", "size|unlimited")),
+			setTagLimits,
 			storage,
 		)),
 		online(s, cmdline.Group("subscriptions", "Subscribe a URL to a signed POST for every build stored or deleted, version or model deleted, and upload canceled or expired",

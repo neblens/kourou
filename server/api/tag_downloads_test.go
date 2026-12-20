@@ -49,8 +49,8 @@ func TestATagsDownloadsAreListedMonthByMonthOldestFirstZerosIncluded(t *testing.
 	downloads := []model.MonthDownloads{{Month: "2026-01", DownloadedBytes: 5}, {Month: "2026-02"}, {Month: "2026-03", DownloadedBytes: 7}}
 	wantStatus(t, byTag, http.StatusOK)
 	wantStatus(t, byKey, http.StatusOK)
-	wantTag := model.TagStorage{Key: "project", Value: "acme", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, Models: []model.ModelUsage{{ID: a, Name: "a"}}, Downloads: downloads}
-	wantKey := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organization.Unlimited, Downloads: downloads}}}
+	wantTag := model.TagStorage{Key: "project", Value: "acme", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{{ID: a, Name: "a"}}, Downloads: downloads}
+	wantKey := model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "acme", StorageLimit: organization.Unlimited, DownloadLimit: organization.Unlimited, Downloads: downloads}}}
 	if got := decode[model.TagStorage](t, byTag); !reflect.DeepEqual(got, wantTag) {
 		t.Fatalf("tag storage = %+v, want %+v", got, wantTag)
 	}
@@ -67,11 +67,11 @@ func TestATagNoModelCarriesIsShownWhileItHasDownloadsInTheRange(t *testing.T) {
 	before := call(t, http.MethodGet, tagStorageURL(server, "project", "gone")+"?to=2026-01", org.key, nil)
 
 	downloads := []model.MonthDownloads{{Month: currentMonth(), DownloadedBytes: 5}}
-	wantTag := model.TagStorage{Key: "project", Value: "gone", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, Models: []model.ModelUsage{}, Downloads: downloads}
+	wantTag := model.TagStorage{Key: "project", Value: "gone", StorageLimit: organization.Unlimited, RemainingStorage: organization.Unlimited, DownloadLimit: organization.Unlimited, Models: []model.ModelUsage{}, Downloads: downloads}
 	if !reflect.DeepEqual(byTag, wantTag) {
 		t.Fatalf("tag storage = %+v, want %+v", byTag, wantTag)
 	}
-	wantKeyStorage(t, byKey, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "gone", StorageLimit: organization.Unlimited, Downloads: downloads}}})
+	wantKeyStorage(t, byKey, model.KeyStorage{Key: "project", Values: []model.TagUsage{{Value: "gone", StorageLimit: organization.Unlimited, DownloadLimit: organization.Unlimited, Downloads: downloads}}})
 	wantStatus(t, before, http.StatusNotFound)
 }
 

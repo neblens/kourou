@@ -108,19 +108,29 @@ func deleteModel(ctx context.Context, s session, args []string) error {
 }
 
 func setTag(ctx context.Context, s session, args []string) error {
-	return s.client.SetTag(ctx, args[0], args[1], args[2])
+	return s.client.SetTag(ctx, args[0], args[1], args[2], s.tagLimits)
 }
 
 func removeTag(ctx context.Context, s session, args []string) error {
 	return s.client.RemoveTag(ctx, args[0], args[1])
 }
 
-func setTagLimit(ctx context.Context, s session, args []string) error {
-	limit, err := cmdline.ParseLimit(args[2])
-	if err != nil {
-		return err
+func setTagLimits(ctx context.Context, s session, args []string) error {
+	if s.tagLimits == (model.TagLimits{}) {
+		return errors.New("set at least one of --storage or --download")
 	}
-	return s.client.SetTagLimit(ctx, model.Tag{Key: args[0], Value: args[1]}, limit)
+	return s.client.SetTagLimits(ctx, model.Tag{Key: args[0], Value: args[1]}, s.tagLimits)
+}
+
+func parseLimit(limit **int64) func(string) error {
+	return func(value string) error {
+		parsed, err := cmdline.ParseLimit(value)
+		if err != nil {
+			return err
+		}
+		*limit = &parsed
+		return nil
+	}
 }
 
 func listFormats(ctx context.Context, s session, _ []string) error {

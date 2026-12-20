@@ -70,11 +70,11 @@ type Repository interface {
 	DeclaredBuilds(ctx context.Context, organizationID, modelID string) ([]DeclaredBuild, error)
 	UpdateDeclaredBuilds(ctx context.Context, organizationID, modelID string, change func([]DeclaredBuild) ([]DeclaredBuild, error)) (Model, error)
 	ListModels(ctx context.Context, organizationID string, tag Tag, after string, limit int) ([]Model, error)
-	SetTag(ctx context.Context, organizationID, modelID string, t Tag, limit int) error
+	SetTag(ctx context.Context, organizationID, modelID string, t Tag, limits TagLimits, maxTags, maxLimits int) error
 	RemoveTag(ctx context.Context, organizationID, modelID, key string) error
 	KeyStorage(ctx context.Context, organizationID, key string, first, last time.Time) (KeyStorage, error)
-	TagStorage(ctx context.Context, organizationID string, t Tag, first, last time.Time) ([]ModelUsage, int64, []MonthDownloads, error)
-	SetTagLimit(ctx context.Context, organizationID string, t Tag, limit int64, maxLimits int) error
+	TagStorage(ctx context.Context, organizationID string, t Tag, first, last time.Time) (TagStorage, error)
+	SetTagLimits(ctx context.Context, organizationID string, t Tag, limits TagLimits, maxLimits int) error
 	CheckTagLimits(ctx context.Context, organizationID, modelID string, size int64) error
 	UsedStorage(ctx context.Context, organizationID string) (int64, error)
 	ListVersions(ctx context.Context, organizationID, modelID, after string, limit int) ([]Version, error)

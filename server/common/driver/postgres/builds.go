@@ -85,7 +85,7 @@ func checkTagStorage(ctx context.Context, db interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, organizationID, modelID string, size int64, lock string) error {
 	rows, err := db.Query(ctx, `SELECT l.key, l.value, l.storage_limit FROM tag_limits l JOIN model_tags t ON t.key = l.key AND t.value = l.value
-		WHERE l.organization_id = $1 AND t.model_id = $2 ORDER BY l.key, l.value`+lock, organizationID, modelID)
+		WHERE l.organization_id = $1 AND t.model_id = $2 AND l.storage_limit <> -1 ORDER BY l.key, l.value`+lock, organizationID, modelID)
 	if err != nil {
 		return fmt.Errorf("read tag limits: %w", err)
 	}

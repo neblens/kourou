@@ -113,8 +113,12 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 	}{
 		{"model", func(ctx context.Context, bad string) error { _, err := c.Model(ctx, bad); return err }},
 		{"delete model", func(ctx context.Context, bad string) error { return c.DeleteModel(ctx, bad) }},
-		{"set tag model", func(ctx context.Context, bad string) error { return c.SetTag(ctx, bad, "team", "vision") }},
-		{"set tag key", func(ctx context.Context, bad string) error { return c.SetTag(ctx, id, bad, "vision") }},
+		{"set tag model", func(ctx context.Context, bad string) error {
+			return c.SetTag(ctx, bad, "team", "vision", model.TagLimits{})
+		}},
+		{"set tag key", func(ctx context.Context, bad string) error {
+			return c.SetTag(ctx, id, bad, "vision", model.TagLimits{})
+		}},
 		{"remove tag", func(ctx context.Context, bad string) error { return c.RemoveTag(ctx, bad, "team") }},
 		{"key storage", func(ctx context.Context, bad string) error { _, err := c.KeyStorage(ctx, bad, "", ""); return err }},
 		{"tag storage", func(ctx context.Context, bad string) error {
@@ -249,6 +253,35 @@ func TestAMonthRangeBoundIsSentOnlyWhenSet(t *testing.T) {
 	want := []string{"", "", "from=2026-01", "from=2026-01", "to=2026-03", "to=2026-03", "from=2026-01&to=2026-03", "from=2026-01&to=2026-03"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("queries = %q, want %q", got, want)
+	}
+}
+
+func TestOnlyTheTagLimitsSetAreSent(t *testing.T) {
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+string(body))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	c := newTestClient(t, server.URL)
+	tag := model.Tag{Key: "team", Value: "vision"}
+
+	errs := []error{
+		c.SetTagLimits(t.Context(), tag, model.TagLimits{Download: new(int64(500))}),
+		c.SetTagLimits(t.Context(), tag, model.TagLimits{Storage: new(int64(3000)), Download: new(int64(-1))}),
+		c.SetTag(t.Context(), id, "team", "vision", model.TagLimits{Storage: new(int64(3000))}),
+		c.SetTag(t.Context(), id, "team", "vision", model.TagLimits{}),
+	}
+
+	want := []string{
+		`PATCH {"download_limit":500}`,
+		`PATCH {"storage_limit":3000,"download_limit":-1}`,
+		`PUT {"value":"vision","storage_limit":3000}`,
+		`PUT {"value":"vision"}`,
+	}
+	if !reflect.DeepEqual(got, want) || errors.Join(errs...) != nil {
+		t.Fatalf("requests = %q (errors %v), want %q", got, errs, want)
 	}
 }
 

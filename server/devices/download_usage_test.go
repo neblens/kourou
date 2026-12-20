@@ -45,11 +45,18 @@ func downloadedBytes(t *testing.T, tally *downloadTally, orgID string, month tim
 	if err := tally.flush(ctx, testConfig.Downloads); err != nil {
 		t.Fatal(err)
 	}
-	_, n, err := testConfig.Downloads.DownloadUsage(ctx, orgID, month)
+	usage, err := testConfig.Downloads.DownloadUsage(ctx, orgID, month, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return n
+	return usage[0].Downloaded
+}
+
+func setTagDownloadLimit(t *testing.T, org tenant, tag model.Tag, limit int64) {
+	t.Helper()
+	if err := model.SetTagLimits(context.Background(), testModels, org.id, tag, model.TagLimits{Download: &limit}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func tagDownloadedBytes(t *testing.T, tally *downloadTally, orgID string, tag model.Tag) int64 {
@@ -69,9 +76,13 @@ func thisMonth() time.Time {
 	return organization.MonthOf(time.Now())
 }
 
-func wantDownloadLimitRefusal(t *testing.T, res response, limit, downloaded int64) {
+func wantDownloadLimitRefusal(t *testing.T, res response, tag model.Tag, limit, downloaded int64) {
 	t.Helper()
-	wantRefusal(t, res, http.StatusTooManyRequests, fmt.Sprintf("monthly download limit reached: limit of %d bytes, %d downloaded", limit, downloaded))
+	subject := ""
+	if tag != (model.Tag{}) {
+		subject = " for tag " + tag.Key + "=" + tag.Value
+	}
+	wantRefusal(t, res, http.StatusTooManyRequests, fmt.Sprintf("monthly download limit reached%s: limit of %d bytes, %d downloaded", subject, limit, downloaded))
 	now := time.Now()
 	want := organization.MonthOf(now).AddDate(0, 1, 0).Sub(now).Seconds()
 	if got, err := strconv.ParseFloat(res.header.Get("Retry-After"), 64); err != nil || got < want-1 || got > want+1 {
@@ -161,16 +172,19 @@ func TestADownloadCutShortAddsOnlyTheBytesWrittenBeforeTheCut(t *testing.T) {
 
 func TestARefusedRangeAHeadANotModifiedOrARefusalAddsNothing(t *testing.T) {
 	tests := []struct {
-		name          string
-		method        string
-		header        func(s stored) (string, string)
-		downloadLimit *int64
-		status        int
+		name             string
+		method           string
+		header           func(s stored) (string, string)
+		downloadLimit    *int64
+		tagDownloadLimit *int64
+		status           int
 	}{
-		{"range out of the file", http.MethodGet, func(s stored) (string, string) { return "Range", fmt.Sprintf("bytes=%d-", s.build.Size) }, nil, http.StatusRequestedRangeNotSatisfiable},
-		{"HEAD", http.MethodHead, nil, nil, http.StatusOK},
-		{"GET whose If-None-Match matches the build", http.MethodGet, func(s stored) (string, string) { return "If-None-Match", etag(s.build.SHA256) }, nil, http.StatusNotModified},
-		{"GET refused at the download limit", http.MethodGet, nil, new(int64(0)), http.StatusTooManyRequests},
+		{"range out of the file", http.MethodGet, func(s stored) (string, string) { return "Range", fmt.Sprintf("bytes=%d-", s.build.Size) }, nil, nil, http.StatusRequestedRangeNotSatisfiable},
+		{"HEAD", http.MethodHead, nil, nil, nil, http.StatusOK},
+		{"HEAD at the tag's download limit", http.MethodHead, nil, nil, new(int64(0)), http.StatusOK},
+		{"GET whose If-None-Match matches the build", http.MethodGet, func(s stored) (string, string) { return "If-None-Match", etag(s.build.SHA256) }, nil, nil, http.StatusNotModified},
+		{"GET refused at the download limit", http.MethodGet, nil, new(int64(0)), nil, http.StatusTooManyRequests},
+		{"GET refused at the tag's download limit", http.MethodGet, nil, nil, new(int64(0)), http.StatusTooManyRequests},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -183,6 +197,9 @@ func TestARefusedRangeAHeadANotModifiedOrARefusalAddsNothing(t *testing.T) {
 			}
 			if tt.downloadLimit != nil {
 				patchOrganization(t, org, organization.Patch{DownloadLimit: tt.downloadLimit})
+			}
+			if tt.tagDownloadLimit != nil {
+				setTagDownloadLimit(t, org, tag, *tt.tagDownloadLimit)
 			}
 
 			res := send(t, req)
@@ -205,19 +222,92 @@ func TestANewDownloadAtTheMonthlyLimitIsRefused(t *testing.T) {
 
 	res := get(t, link)
 
-	wantDownloadLimitRefusal(t, res, sizeOf(archive), sizeOf(archive))
+	wantDownloadLimitRefusal(t, res, model.Tag{}, sizeOf(archive), sizeOf(archive))
 }
 
-func TestBytesNotYetFlushedCountTowardTheLimit(t *testing.T) {
-	server, org := serverCounting(t, newDownloadTally(time.Now), idleTimeout), newTenant(t)
+func TestBytesNotYetFlushedCountTowardTheOrganizationsAndATagsLimit(t *testing.T) {
+	tag := model.Tag{Key: "org", Value: "a"}
+	tests := []struct {
+		name    string
+		limited model.Tag
+		limit   func(t *testing.T, org tenant, limit int64)
+	}{
+		{"organization", model.Tag{}, func(t *testing.T, org tenant, limit int64) {
+			patchOrganization(t, org, organization.Patch{DownloadLimit: &limit})
+		}},
+		{"tag", tag, func(t *testing.T, org tenant, limit int64) { setTagDownloadLimit(t, org, tag, limit) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server, org := serverCounting(t, newDownloadTally(time.Now), idleTimeout), newTenant(t)
+			archive := newArchive()
+			link := downloadLink(server, org, storedBuild(t, org, archive, tag))
+			tt.limit(t, org, sizeOf(archive))
+			wantStatus(t, get(t, link), http.StatusOK)
+
+			res := get(t, link)
+
+			wantDownloadLimitRefusal(t, res, tt.limited, sizeOf(archive), sizeOf(archive))
+		})
+	}
+}
+
+func TestANewDownloadAtATagsLimitIsRefusedNamingItWhileAnotherTagsModelDownloads(t *testing.T) {
+	server, org := newServer(t), newTenant(t)
 	archive := newArchive()
-	link := downloadLink(server, org, storedBuild(t, org, archive))
-	patchOrganization(t, org, organization.Patch{DownloadLimit: new(sizeOf(archive))})
-	wantStatus(t, get(t, link), http.StatusOK)
+	a, b := model.Tag{Key: "org", Value: "a"}, model.Tag{Key: "org", Value: "b"}
+	limited := downloadLink(server, org, storedBuild(t, org, archive, a))
+	other := downloadLink(server, org, storedBuild(t, org, archive, b))
+	setTagDownloadLimit(t, org, a, sizeOf(archive))
+	wantStatus(t, get(t, limited), http.StatusOK)
+	downloadedBytes(t, testDevices.tally, org.id, thisMonth())
+
+	refused := get(t, limited)
+	downloaded := get(t, other)
+
+	wantDownloadLimitRefusal(t, refused, a, sizeOf(archive), sizeOf(archive))
+	wantStatus(t, downloaded, http.StatusOK)
+}
+
+func TestOnlyTheTagAtItsLimitIsNamedAmongTheModelsTags(t *testing.T) {
+	server, org := newServer(t), newTenant(t)
+	project, site := model.Tag{Key: "org", Value: "a"}, model.Tag{Key: "site", Value: "lyon"}
+	link := downloadLink(server, org, storedBuild(t, org, newArchive(), project, site))
+	setTagDownloadLimit(t, org, project, 1<<30)
+	setTagDownloadLimit(t, org, site, 0)
 
 	res := get(t, link)
 
-	wantDownloadLimitRefusal(t, res, sizeOf(archive), sizeOf(archive))
+	wantDownloadLimitRefusal(t, res, site, 0, 0)
+}
+
+func TestATagsDownloadLimitRefusesNoLongerNextMonth(t *testing.T) {
+	var clock atomic.Pointer[time.Time]
+	clock.Store(new(time.Now()))
+	server, org := serverCounting(t, newDownloadTally(func() time.Time { return *clock.Load() }), idleTimeout), newTenant(t)
+	archive := newArchive()
+	tag := model.Tag{Key: "org", Value: "a"}
+	link := downloadLink(server, org, storedBuild(t, org, archive, tag))
+	setTagDownloadLimit(t, org, tag, sizeOf(archive))
+	wantStatus(t, get(t, link), http.StatusOK)
+	clock.Store(new(thisMonth().AddDate(0, 1, 0)))
+
+	res := get(t, link)
+
+	wantStatus(t, res, http.StatusOK)
+}
+
+func TestATagsDownloadLimitSetBackToUnlimitedRefusesNothing(t *testing.T) {
+	server, org := newServer(t), newTenant(t)
+	tag := model.Tag{Key: "org", Value: "a"}
+	link := downloadLink(server, org, storedBuild(t, org, newArchive(), tag))
+	setTagDownloadLimit(t, org, tag, 0)
+	wantStatus(t, get(t, link), http.StatusTooManyRequests)
+	setTagDownloadLimit(t, org, tag, organization.Unlimited)
+
+	res := get(t, link)
+
+	wantStatus(t, res, http.StatusOK)
 }
 
 func TestAtTheLimitOnlyRequestsThatWouldSendBytesAreRefused(t *testing.T) {
@@ -258,7 +348,7 @@ func TestALimitOfZeroRefusesTheFirstDownload(t *testing.T) {
 
 	res := get(t, link)
 
-	wantDownloadLimitRefusal(t, res, 0, 0)
+	wantDownloadLimitRefusal(t, res, model.Tag{}, 0, 0)
 }
 
 func TestADownloadStartedUnderTheLimitFinishesPastIt(t *testing.T) {
@@ -348,7 +438,7 @@ func TestADownloadRefusedAtTheLimitReadsNoStoredObject(t *testing.T) {
 
 	res := get(t, link)
 
-	wantDownloadLimitRefusal(t, res, 0, 0)
+	wantDownloadLimitRefusal(t, res, model.Tag{}, 0, 0)
 	if gets := storage.gets.Load(); gets != 0 {
 		t.Fatalf("storage reads = %d, want none", gets)
 	}
