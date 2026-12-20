@@ -369,7 +369,7 @@ func TestCLITagsSetLimitsSetsEachLimitShownWithTheTagsStorage(t *testing.T) {
 	u.succeed(t, "tags", "set-limits", "project", "acme", "--download", "1GiB")
 	rows := tableRows(u.succeed(t, "tags", "storage", "project", "acme").stdout)
 
-	if want := [][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "100", "MiB"}, {"(remaining)", "100", "MiB"}, {"(download", "limit)", "1", "GiB"}, {}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", currentMonth(), "0", "B"}}; !reflect.DeepEqual(rows, want) {
+	if want := [][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "100", "MiB"}, {"(remaining)", "100", "MiB"}, {"(download", "limit)", "1", "GiB"}, {}, {"VALUE", "MONTH", "DOWNLOADED", "STORED"}, {"acme", currentMonth(), "0", "B", "0", "B"}}; !reflect.DeepEqual(rows, want) {
 		t.Fatalf("table = %v, want %v", rows, want)
 	}
 }
@@ -381,7 +381,7 @@ func TestCLITagsSetWithADownloadLimitShowsItInTheKeysTable(t *testing.T) {
 	u.succeed(t, "tags", "set", m.ID, "project", "acme", "--download", "1MiB")
 	rows := tableRows(u.succeed(t, "tags", "storage", "project").stdout)
 
-	if want := [][]string{{"VALUE", "USED", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}, {"acme", "0", "B", "unlimited", "1", "MiB"}, {"(untagged)", "0", "B"}, {}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", currentMonth(), "0", "B"}}; !reflect.DeepEqual(rows, want) {
+	if want := [][]string{{"VALUE", "USED", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}, {"acme", "0", "B", "unlimited", "1", "MiB"}, {"(untagged)", "0", "B"}, {}, {"VALUE", "MONTH", "DOWNLOADED", "STORED"}, {"acme", currentMonth(), "0", "B", "0", "B"}}; !reflect.DeepEqual(rows, want) {
 		t.Fatalf("table = %v, want %v", rows, want)
 	}
 }
@@ -394,7 +394,7 @@ func TestCLITagsStorageShowsTheDownloadsOfEachMonthOfTheRangeAsked(t *testing.T)
 	byKey := tableRows(u.succeed(t, "tags", "storage", "project", "--from", "2026-01", "--to", "2026-02").stdout)
 	byTag := tableRows(u.succeed(t, "tags", "storage", "project", "acme", "--from", "2026-01", "--to", "2026-02").stdout)
 
-	downloads := [][]string{{}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", "2026-01", "5", "MiB"}, {"acme", "2026-02", "0", "B"}}
+	downloads := [][]string{{}, {"VALUE", "MONTH", "DOWNLOADED", "STORED"}, {"acme", "2026-01", "5", "MiB", "0", "B"}, {"acme", "2026-02", "0", "B", "0", "B"}}
 	wantKey := append([][]string{{"VALUE", "USED", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT"}, {"acme", "0", "B", "unlimited", "unlimited"}, {"(untagged)", "0", "B"}}, downloads...)
 	wantTag := append([][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "unlimited"}, {"(remaining)", "unlimited"}, {"(download", "limit)", "unlimited"}}, downloads...)
 	if !reflect.DeepEqual(byKey, wantKey) || !reflect.DeepEqual(byTag, wantTag) {

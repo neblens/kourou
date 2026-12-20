@@ -151,6 +151,9 @@ func (r models) DeleteBuild(ctx context.Context, organizationID string, f model.
 		if err != nil {
 			return nil, fmt.Errorf("delete build: %w", err)
 		}
+		if err := recordTagStorage(ctx, tx, organizationID, f.ModelID, nil); err != nil {
+			return nil, err
+		}
 		return []notified{r.tryNotify(ctx, tx, organizationID, e, nil)}, nil
 	})
 }

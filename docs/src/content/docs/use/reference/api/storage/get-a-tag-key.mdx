@@ -7,7 +7,7 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Reads the storage used by each value of one [tag](/use/overview/#concepts) key, such as every `project`, and by the models that do not carry that key, with the bytes each value's models were downloaded month by month.
+Reads the storage used by each value of one [tag](/use/overview/#concepts) key, such as every `project`, and by the models that do not carry that key, with the bytes each value stored and downloaded month by month.
 
 ```http
 GET /v1/tags/<key>?from=<month>&to=<month>
@@ -21,10 +21,17 @@ No body.
 
 | Query | Description                                                                                   |
 | ----- | --------------------------------------------------------------------------------------------- |
-| `to`  | The last UTC month of downloads to return, as `YYYY-MM`. Defaults to the current UTC month.   |
-| `from` | The first UTC month of downloads to return, as `YYYY-MM`. Defaults to `to`.                  |
+| `to`  | The last UTC month of storage and downloads to return, as `YYYY-MM`. Defaults to the current UTC month.   |
+| `from` | The first UTC month of storage and downloads to return, as `YYYY-MM`. Defaults to `to`.                  |
 
 The range covers at most 12 months.
+
+A month's `stored_bytes` is the tag's stored bytes after the last change in that month (UTC), so the current month shows the live value.
+A month with no change carries the latest earlier level, and a month before any record reads `0`.
+The level changes when a build is stored or deleted, a version or a model is deleted, or a tag is set, replaced or removed on a model.
+Replacing or removing a tag moves the model's bytes out of the old value from the current month on, and past months stay unchanged.
+Stored bytes count stored builds only, never uploads in progress, so they can differ from `used_storage`.
+History starts the month an install is upgraded to this version, seeded with each tag's stored bytes then, and earlier months read `0`.
 
 Each download adds its bytes to every tag its model carries when the download starts.
 A tag set or removed during a download does not change that download, and bytes already counted stay after a tag is removed.
@@ -45,11 +52,11 @@ acme        29.7 MiB      9.3 GiB  unlimited
 globex      2.9 MiB       5 GiB    unlimited
 (untagged)  5.7 MiB
 
-VALUE   MONTH    DOWNLOADED
-acme    2026-01  5 MiB
-acme    2026-02  0 B
-globex  2026-01  0 B
-globex  2026-02  0 B
+VALUE   MONTH    DOWNLOADED  STORED
+acme    2026-01  5 MiB       29.7 MiB
+acme    2026-02  0 B         29.7 MiB
+globex  2026-01  0 B         2.9 MiB
+globex  2026-02  0 B         2.9 MiB
 ```
 
 Without `--from` and `--to`, the second table shows the current month only.
@@ -94,9 +101,9 @@ curl "$KOUROU_URL/v1/tags/project?from=2026-01&to=2026-03" \
       "used_storage": 28165824,
       "storage_limit": 10000000000,
       "download_limit": -1,
-      "downloads": [
-        { "month": "2026-01", "downloaded_bytes": 5242880 },
-        { "month": "2026-02", "downloaded_bytes": 0 }
+      "months": [
+        { "month": "2026-01", "downloaded_bytes": 5242880, "stored_bytes": 28165824 },
+        { "month": "2026-02", "downloaded_bytes": 0, "stored_bytes": 28165824 }
       ]
     },
     {
@@ -104,9 +111,9 @@ curl "$KOUROU_URL/v1/tags/project?from=2026-01&to=2026-03" \
       "used_storage": 3000000,
       "storage_limit": 5368709120,
       "download_limit": -1,
-      "downloads": [
-        { "month": "2026-01", "downloaded_bytes": 0 },
-        { "month": "2026-02", "downloaded_bytes": 0 }
+      "months": [
+        { "month": "2026-01", "downloaded_bytes": 0, "stored_bytes": 3000000 },
+        { "month": "2026-02", "downloaded_bytes": 0, "stored_bytes": 3000000 }
       ]
     }
   ],
@@ -122,12 +129,13 @@ curl "$KOUROU_URL/v1/tags/project?from=2026-01&to=2026-03" \
 | `values[].used_storage`   | integer | Bytes used by the models carrying this tag.                                          |
 | `values[].storage_limit`  | integer | The tag's storage limit in bytes, or `-1` for no limit.                              |
 | `values[].download_limit` | integer | The tag's monthly download limit in bytes, or `-1` for no limit.                     |
-| `values[].downloads`      | array   | One entry per month of the range, oldest first, zeros included.                      |
-| `values[].downloads[].month` | string | The UTC month, as `YYYY-MM`.                                                      |
-| `values[].downloads[].downloaded_bytes` | integer | Bytes downloaded from the models carrying this tag during the month.   |
+| `values[].months`         | array   | One entry per month of the range, oldest first, zeros included.                      |
+| `values[].months[].month` | string  | The UTC month, as `YYYY-MM`.                                                         |
+| `values[].months[].downloaded_bytes` | integer | Bytes downloaded from the models carrying this tag during the month.      |
+| `values[].months[].stored_bytes` | integer | Bytes stored for this tag at the end of the month, or now for the current month.      |
 | `untagged`                | integer | Bytes used by the models that do not carry this key.                                 |
 
-A value no model carries any more, with no limit of either kind, is listed while it has downloads in the range.
+A value no model carries any more, with no limit of either kind, is listed while any month of the range has stored or downloaded bytes.
 
 ## Errors
 

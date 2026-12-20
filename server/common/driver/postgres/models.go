@@ -223,6 +223,9 @@ func (r models) DeleteVersion(ctx context.Context, organizationID, modelID, vers
 		if err := tx.QueryRow(ctx, "DELETE FROM versions v USING models m WHERE v.id = $1 AND m.id = v.model_id RETURNING m.name, v.name", versionID).Scan(&e.Model.Name, &e.Version.Name); err != nil {
 			return nil, fmt.Errorf("delete version: %w", err)
 		}
+		if err := recordTagStorage(ctx, tx, organizationID, modelID, nil); err != nil {
+			return nil, err
+		}
 		return []notified{r.tryNotify(ctx, tx, organizationID, e, nil)}, nil
 	})
 }
@@ -273,6 +276,9 @@ func (r models) deleteModel(ctx context.Context, tx pgx.Tx, organizationID, mode
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM models WHERE id = $1", modelID); err != nil {
 		return nil, fmt.Errorf("delete model: %w", err)
+	}
+	if err := recordTagStorage(ctx, tx, organizationID, modelID, tags); err != nil {
+		return nil, err
 	}
 	return []notified{r.tryNotify(ctx, tx, organizationID, e, tags)}, nil
 }

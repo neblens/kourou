@@ -14,7 +14,7 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
-- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, the monthly download bytes per tag, which it can only read, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and `admin.max_replay_notifications` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps.
+- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, the monthly download bytes per tag, which it can only read, the monthly stored bytes per tag, which it can read, insert and update but never delete, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and `admin.max_replay_notifications` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps.
 - `kourou_admin` reads and writes the `admin` tables (the registered operators it can only add and revoke, never delete), and may run `api.used_storage`, `api.downloaded_bytes` and `api.notification_retries` and nothing else in `api`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.add_tag_downloaded_bytes`, `api.tag_download_limits`, `api.downloaded_bytes`, `admin.service_account_active` and `admin.download_limit` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
@@ -58,6 +58,14 @@ An upload row carries `receiving_until`, the deadline of the one chunk its build
 - `kourou_api` has `SELECT, INSERT, DELETE`, the delete being the purge, see [the API process](overview.md#api).
 
 The job queue claims by `run_after, id`. A job's queue time is read from its `uuidv7` id rather than stored, and a notification's retries count from it, so a replayed notification retries from when the replay queued it, not from when the event happened.
+
+`api.tag_storage_usage` keeps, per organization, tag key, tag value and UTC month, the bytes the tag stores, read for the tag routes' `months`. Only `kourou_api` reaches it, since the devices API never changes what is stored:
+
+- The postgres driver saves it in the same transaction as every change of stored bytes: a build stored or deleted, a version or model deleted, a tag set, replaced or removed.
+- It saves the month's level for each tag of the model, plus any tag the change made it lose, counting stored builds only (the sum of `builds.size`), never an upload in progress.
+- It takes a `pg_advisory_xact_lock` keyed on the organization, after the row locks, so two concurrent changes never save a stale level.
+- A row is the level at the end of its month, so a month's stored bytes is the latest row at or before it, and 0 before any row.
+- The migration seeds the month of the upgrade with each tag's current stored bytes.
 
 A version's `protected` flag is checked under a row lock on the version, so a protection racing a deletion resolves one way: either the version is protected and the delete is refused, or it is deleted and the protection finds nothing. Deleting a version or a model locks the version `FOR UPDATE`, and deleting a build locks it `FOR SHARE`, so two build deletions still run together while the protecting `UPDATE` waits for them. A new delete path must take the same lock before it reads the flag.
 

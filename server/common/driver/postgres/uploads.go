@@ -126,6 +126,9 @@ func (r models) StoreBuild(ctx context.Context, f model.FileRef, size int64, obj
 		if stored, err = one[storedFile](rows, model.ErrAlreadyStored); err != nil {
 			return nil, err
 		}
+		if err := recordTagStorage(ctx, tx, stored.OrganizationID, f.ModelID, nil); err != nil {
+			return nil, err
+		}
 		b := stored.Build
 		return []notified{r.tryNotify(ctx, tx, stored.OrganizationID, subscription.Event{
 			Type:    subscription.TypeBuildStored,

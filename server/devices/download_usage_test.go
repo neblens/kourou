@@ -69,7 +69,7 @@ func tagDownloadedBytes(t *testing.T, tally *downloadTally, orgID string, tag mo
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.Downloads[0].DownloadedBytes
+	return s.Months[0].DownloadedBytes
 }
 
 func thisMonth() time.Time {

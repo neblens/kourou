@@ -78,9 +78,9 @@ func newRoot(s *session) *cobra.Command {
 	replay := leaf(s, "replay <subscription_id>", "Queue again to a subscription the notifications of the last 30 days, from an instant on", replayNotifications, cmdline.ExactArgs("subscription_id"))
 	replay.Flags().Func("since", "The instant to replay from, as RFC 3339 or a duration ago such as 24h", parseSince(s))
 	_ = replay.MarkFlagRequired("since")
-	storage := leaf(s, "storage <key> [<value>]", "Show the storage used and the bytes downloaded each month per value of a tag key, or per model carrying a tag", tagStorage, cobra.MatchAll(cobra.RangeArgs(1, 2), cmdline.NonEmpty("key", "value")))
-	storage.Flags().StringVar(&s.from, "from", "", "The first UTC month of downloads to show, as YYYY-MM, the --to month if unset")
-	storage.Flags().StringVar(&s.to, "to", "", "The last UTC month of downloads to show, as YYYY-MM, the current one if unset")
+	storage := leaf(s, "storage <key> [<value>]", "Show the storage used and the bytes stored and downloaded each month per value of a tag key, or per model carrying a tag", tagStorage, cobra.MatchAll(cobra.RangeArgs(1, 2), cmdline.NonEmpty("key", "value")))
+	storage.Flags().StringVar(&s.from, "from", "", "The first UTC month of storage and downloads to show, as YYYY-MM, the --to month if unset")
+	storage.Flags().StringVar(&s.to, "to", "", "The last UTC month of storage and downloads to show, as YYYY-MM, the current one if unset")
 	setTag := leaf(s, "set <model_id> <key> <value> [--storage <size|unlimited>] [--download <size|unlimited>]", "Set a tag on a model, and optionally the tag's limits, as bytes or a size such as 10GB", setTag, cmdline.ExactArgs("model_id", "key", "value"))
 	setTagLimits := leaf(s, "set-limits <key> <value> [--storage <size|unlimited>] [--download <size|unlimited>]", "Set one or both of a tag's limits, as bytes or a size such as 10GB, or lift them", setTagLimits, cmdline.ExactArgs("key", "value"))
 	for _, limited := range []*cobra.Command{setTag, setTagLimits} {
