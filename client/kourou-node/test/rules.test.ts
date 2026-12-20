@@ -703,6 +703,22 @@ test("tags are read and limited on the tag key and the tag routes", async (t) =>
 	);
 });
 
+test("a tag's month range is sent only for the months given", async (t) => {
+	const api = await serve(t, (_req, res) => json(res, 200, {}));
+	await api.client.keyStorage("team", { from: "2026-01", to: "2026-03" });
+	await api.client.tagStorage(
+		{ key: "team", value: "vision" },
+		{ to: "2026-03" },
+	);
+	assert.deepEqual(
+		api.requests.map((r) => r.url),
+		[
+			"/v1/tags/team?from=2026-01&to=2026-03",
+			"/v1/tags/team/vision?to=2026-03",
+		],
+	);
+});
+
 test("the notification retry count is read and set on the notifications route", async (t) => {
 	const api = await serve(t, (_req, res) => json(res, 200, { retries: 16 }));
 	assert.deepEqual(await api.client.notificationSettings(), { retries: 16 });

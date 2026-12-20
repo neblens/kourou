@@ -10,6 +10,7 @@ import type {
 	Link,
 	Model,
 	ModelDetail,
+	MonthRange,
 	NewBuild,
 	NotificationSettings,
 	Options,
@@ -41,6 +42,13 @@ export const defaultChunkSize = 64 * mib;
 const chunkSizes = [32 * mib, defaultChunkSize, 128 * mib, 256 * mib];
 
 const validKey = /^kou_[0-9a-f]{64}$/;
+
+function months(from?: string, to?: string): URLSearchParams {
+	const query = new URLSearchParams();
+	if (from) query.set("from", from);
+	if (to) query.set("to", to);
+	return query;
+}
 const maxTimeout = (2 ** 31 - 1) / 1000;
 
 export type Config = {
@@ -157,8 +165,14 @@ export class Client {
 		return this.#api.do("DELETE", ["models", modelId, "tags", key], { signal });
 	}
 
-	keyStorage(key: string, { signal }: Options = {}): Promise<KeyStorage> {
-		return this.#api.do("GET", ["tags", key], { signal });
+	keyStorage(
+		key: string,
+		{ from, to, signal }: MonthRange = {},
+	): Promise<KeyStorage> {
+		return this.#api.do("GET", ["tags", key], {
+			query: months(from, to),
+			signal,
+		});
 	}
 
 	formats({ signal }: Options = {}): Promise<Formats> {
@@ -169,8 +183,14 @@ export class Client {
 		return this.#api.do("GET", ["storage"], { signal });
 	}
 
-	tagStorage(tag: Tag, { signal }: Options = {}): Promise<TagStorage> {
-		return this.#api.do("GET", ["tags", tag.key, tag.value], { signal });
+	tagStorage(
+		tag: Tag,
+		{ from, to, signal }: MonthRange = {},
+	): Promise<TagStorage> {
+		return this.#api.do("GET", ["tags", tag.key, tag.value], {
+			query: months(from, to),
+			signal,
+		});
 	}
 
 	setTagLimit(
