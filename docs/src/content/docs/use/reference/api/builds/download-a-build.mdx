@@ -119,7 +119,7 @@ Last-Modified: Fri, 11 Dec 2026 10:54:17 GMT
 | `404`  | The build was deleted.                                                                                                                           | Ask for the build that replaced it.           |
 | `412`  | `If-Match` or `If-Unmodified-Since` fails against the build's `ETag` or `Last-Modified`, with no body.                                           | Download the build again without the header. |
 | `416`  | The range falls outside the file, and `Content-Range: bytes */<size>` gives its size.                                                            | Resume from a byte within the file.           |
-| `429`  | The organization's monthly download limit is spent, or the device's IP address is over its rate limit.                                           | Wait for `Retry-After` seconds.               |
+| `429`  | The organization's or a tag of the model's monthly download limit is spent, or the device's IP address is over its rate limit.                                           | Wait for `Retry-After` seconds.               |
 
 Every invalid link answers the same body, whatever is wrong with it:
 
@@ -128,4 +128,5 @@ Every invalid link answers the same body, whatever is wrong with it:
 ```
 
 The monthly limit answers `{"error": "monthly download limit reached: limit of N bytes, M downloaded"}`, with `Retry-After` set to the seconds until the next UTC month.
+A tag's monthly limit answers `{"error": "monthly download limit reached for tag <key>=<value>: limit of N bytes, M downloaded"}` the same way, for a tag the model carries when the download starts, see [storage and download limits](/use/concepts/storage-and-download-limits/#tag-download-limits).
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).

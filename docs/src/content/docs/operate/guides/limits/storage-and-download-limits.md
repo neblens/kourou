@@ -14,6 +14,7 @@ Each limit refuses a request before any byte moves, so a client learns at once t
 | Storage limit          | An organization | Unlimited                                                                                                      | `413`               |
 | Monthly download limit | An organization | Unlimited                                                                                                      | `429`               |
 | Tag storage limit      | A tag           | Unlimited, set by the organization's service accounts                                                          | `413`               |
+| Tag download limit     | A tag           | Unlimited, set by the organization's service accounts                                                          | `429`               |
 | Pending notifications  | A subscription  | `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`, see [configuration](/operate/guides/custom-deployment/configuration/) | No new notification |
 | Replay batch           | A replay        | 1,000, set per organization with `kouadm limits set --replay-notifications`                                    | Fewer queued        |
 
@@ -44,8 +45,8 @@ Tag storage limits split an organization's storage between its projects, teams o
 
 - A model's used storage counts in full toward each tag it carries.
 - An upload is refused when it would pass the limit of any tag its model carries, on top of the organization's limit.
-- Any service account of the organization can set or lift a tag's limit.
-- An organization limits at most 1000 tags.
+- Any service account of the organization can set or lift a tag's limits, storage and monthly downloads.
+- An organization limits at most 1000 tags, a tag counting while either of its limits is set.
 
 ## Monthly downloads
 
@@ -59,6 +60,7 @@ The monthly download limit protects the install's bandwidth, so it counts bytes 
 - A new download, a `Range` resume included, is refused with `429` once the month's total reaches the limit, with `Retry-After` set to the seconds until the next UTC month.
 - A download already running finishes even past the limit, so the month's total can exceed it slightly.
 - A limit of `0` refuses every download.
+- A tag's monthly download limit applies the same way to the bytes downloaded from the models carrying the tag, counted when each download starts, after the organization's limit, and its refusal names the tag: `monthly download limit reached for tag <key>=<value>: limit of <limit> bytes, <downloaded> downloaded`.
 - Totals are saved every few seconds, so the usage you read lags slightly behind, and a crash loses at most that delay's worth of bytes.
 - Several devices API replicas add to one total, and the check counts the bytes not yet saved, so only downloads started at the same instant, or on another replica within that delay, can overshoot the limit.
 - A save that fails after it may have reached the database drops its bytes and logs them as possibly lost, so a total can undercount but never counts a byte twice.

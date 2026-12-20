@@ -61,7 +61,7 @@ Every error except `401` and the devices API's `412` comes back as JSON with one
 | `413`  | The file is over the size cap, an upload would pass a storage limit, or a JSON body is over 4 KiB, or 64 KiB for [create a model](/use/reference/api/models/create-a-model/) | Send less, or ask your operator for a higher limit |
 | `416`  | A download range falls outside the file                                                                                                                                      | Request a range within the file's size             |
 | `422`  | The file's SHA-256 does not match the one you declared, or an [idempotency key](#retrying-a-creation) was already used for another request                                   | Send the file again from byte 0, or use a new key  |
-| `429`  | You hit a rate limit or your organization's monthly download limit                                                                                                           | Wait for `Retry-After` seconds                     |
+| `429`  | You hit a rate limit or a monthly download limit of your organization or of a tag                                                                                            | Wait for `Retry-After` seconds                     |
 | `500`  | Kourou failed internally, and the body gives no detail                                                                                                                       | Retry, then report it with the request ID          |
 
 - A resource of another organization looks exactly like a missing one, so a `404` never reveals what others hold.

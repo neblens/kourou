@@ -27,7 +27,7 @@ A profile is a folder holding the services API's URL and a service account key, 
 ## Sizes
 
 - A size is a number of bytes, or a number followed by `KB`, `MB`, `GB` or `TB`, in powers of 1000, or `KiB`, `MiB`, `GiB` or `TiB`, in powers of 1024.
-- `kourou tags set-limit` also takes `unlimited`, and the SDK and the API take `-1` for it.
+- `--storage` and `--download` of `kourou tags set` and `kourou tags set-limits` also take `unlimited`, and the SDKs and the API take `-1` for it.
 - Tables print sizes in powers of 1024, so `10GB` shows as `9.3 GiB`.
 - JSON and the SDKs give every size in bytes.
 - The Node SDK takes every duration in seconds, such as a download link's lifetime, and gives `retryAfter` in seconds.

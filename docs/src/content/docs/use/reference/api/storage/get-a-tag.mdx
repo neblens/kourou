@@ -47,6 +47,7 @@ ID                                    NAME             USED STORAGE
 (total)                                                29.7 MiB
 (limit)                                                9.3 GiB
 (remaining)                                            9.3 GiB
+(download limit)                                       unlimited
 
 VALUE  MONTH    DOWNLOADED
 acme   2026-01  5 MiB
@@ -96,6 +97,7 @@ curl "$KOUROU_URL/v1/tags/project/acme?from=2026-01&to=2026-03" \
   "used_storage": 28165824,
   "storage_limit": 10000000000,
   "remaining_storage": 9971834176,
+  "download_limit": -1,
   "models": [
     { "id": "01a264b4-d9c2-7915-a14d-a916e11471d5", "name": "Defect detector", "used_storage": 28165824 }
   ],
@@ -113,6 +115,7 @@ curl "$KOUROU_URL/v1/tags/project/acme?from=2026-01&to=2026-03" \
 | `used_storage`          | integer | Bytes used by every model carrying the tag.                         |
 | `storage_limit`         | integer | The tag's storage limit in bytes, or `-1` for no limit.             |
 | `remaining_storage`     | integer | Bytes left before the limit, never below `0`, or `-1` for no limit. |
+| `download_limit`        | integer | The tag's monthly download limit in bytes, or `-1` for no limit.    |
 | `models`                | array   | Each model carrying the tag.                                        |
 | `models[].id`           | string  | The model's ID.                                                     |
 | `models[].name`         | string  | The model's name.                                                   |
@@ -126,7 +129,7 @@ curl "$KOUROU_URL/v1/tags/project/acme?from=2026-01&to=2026-03" \
 | Status | When                                                         |
 | ------ | ------------------------------------------------------------ |
 | `400`  | The key or the value breaks a tag rule, or a month is not `YYYY-MM`, `from` is later than `to`, or the range spans more than 12 months, and the body names which. |
-| `404`  | No model carries the tag, the tag has no limit and it has no downloads in the range. |
+| `404`  | No model carries the tag, the tag has no limit of either kind and it has no downloads in the range. |
 
 A range error reads `invalid month: must be YYYY-MM, from no later than to, spanning at most 12 months`.
 
