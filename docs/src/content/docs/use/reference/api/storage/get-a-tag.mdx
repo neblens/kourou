@@ -7,10 +7,10 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Reads the storage used by one [tag](/use/overview/#concepts), such as `project=acme`, against its limit, model by model.
+Reads the storage used by one [tag](/use/overview/#concepts), such as `project=acme`, against its limit, model by model, with the bytes its models were downloaded month by month.
 
 ```http
-GET /v1/tags/<key>/<value>
+GET /v1/tags/<key>/<value>?from=<month>&to=<month>
 ```
 
 `<key>` is the tag key, 1 to 63 characters of `a-z`, `0-9`, `.`, `_` or `-`, starting with a letter or a digit.
@@ -20,13 +20,24 @@ GET /v1/tags/<key>/<value>
 
 No body.
 
+| Query  | Description                                                                                 |
+| ------ | ------------------------------------------------------------------------------------------- |
+| `to`   | The last UTC month of downloads to return, as `YYYY-MM`. Defaults to the current UTC month. |
+| `from` | The first UTC month of downloads to return, as `YYYY-MM`. Defaults to `to`.                 |
+
+The range covers at most 12 months.
+
+Each download adds its bytes to every tag its model carries when the download starts.
+A tag set or removed during a download does not change that download, and bytes already counted stay after a tag is removed.
+Counts are saved every few seconds, like your organization's monthly downloads.
+
 ## Example
 
 <Tabs syncKey="client">
 <TabItem label="CLI">
 
 ```sh
-kourou tags storage project acme
+kourou tags storage project acme --from 2026-01 --to 2026-02
 ```
 
 ```txt
@@ -36,27 +47,38 @@ ID                                    NAME             USED STORAGE
 (total)                                                29.7 MiB
 (limit)                                                9.3 GiB
 (remaining)                                            9.3 GiB
+
+VALUE  MONTH    DOWNLOADED
+acme   2026-01  5 MiB
+acme   2026-02  0 B
 ```
+
+Without `--from` and `--to`, the second table shows the current month only.
 
 </TabItem>
 <TabItem label="Go">
 
 ```go
-s, err := client.TagStorage(ctx, model.Tag{Key: "project", Value: "acme"})
+s, err := client.TagStorage(ctx, model.Tag{Key: "project", Value: "acme"}, "2026-01", "2026-03")
 ```
+
+Pass an empty string for a bound to use its default.
 
 </TabItem>
 <TabItem label="Node">
 
 ```ts
-const s = await client.tagStorage({ key: "project", value: "acme" });
+const s = await client.tagStorage(
+  { key: "project", value: "acme" },
+  { from: "2026-01", to: "2026-03" },
+);
 ```
 
 </TabItem>
 <TabItem label="curl">
 
 ```sh
-curl "$KOUROU_URL/v1/tags/project/acme" \
+curl "$KOUROU_URL/v1/tags/project/acme?from=2026-01&to=2026-03" \
   -H "Authorization: Bearer $KOUROU_KEY"
 ```
 
@@ -76,6 +98,10 @@ curl "$KOUROU_URL/v1/tags/project/acme" \
   "remaining_storage": 9971834176,
   "models": [
     { "id": "01a264b4-d9c2-7915-a14d-a916e11471d5", "name": "Defect detector", "used_storage": 28165824 }
+  ],
+  "downloads": [
+    { "month": "2026-01", "downloaded_bytes": 5242880 },
+    { "month": "2026-02", "downloaded_bytes": 0 }
   ]
 }
 ```
@@ -91,12 +117,17 @@ curl "$KOUROU_URL/v1/tags/project/acme" \
 | `models[].id`           | string  | The model's ID.                                                     |
 | `models[].name`         | string  | The model's name.                                                   |
 | `models[].used_storage` | integer | Bytes used by the model's builds.                                   |
+| `downloads`             | array   | One entry per month of the range, oldest first, zeros included.     |
+| `downloads[].month`     | string  | The UTC month, as `YYYY-MM`.                                        |
+| `downloads[].downloaded_bytes` | integer | Bytes downloaded from the models carrying the tag during the month. |
 
 ## Errors
 
 | Status | When                                                         |
 | ------ | ------------------------------------------------------------ |
-| `400`  | The key or the value breaks a tag rule, and the body names which. |
-| `404`  | No model carries the tag and the tag has no limit.           |
+| `400`  | The key or the value breaks a tag rule, or a month is not `YYYY-MM`, `from` is later than `to`, or the range spans more than 12 months, and the body names which. |
+| `404`  | No model carries the tag, the tag has no limit and it has no downloads in the range. |
+
+A range error reads `invalid month: must be YYYY-MM, from no later than to, spanning at most 12 months`.
 
 Every other status follows the [API conventions](/use/reference/api-conventions/#reading-an-error).
