@@ -96,7 +96,7 @@ func TestOnlyTheFileRouteAndTheHealthCheckAnswer(t *testing.T) {
 	wantStatus(t, get(t, server.URL+"/healthz"), http.StatusNoContent)
 }
 
-func TestACutDownloadResumesWithARangeOnTheSameLink(t *testing.T) {
+func TestACutDownloadResumesOnTheSameLinkAnnouncingTheWholeFilesChecksum(t *testing.T) {
 	server, org := newServer(t), newTenant(t)
 	archive := bigArchive(t, mib)
 	link := downloadLink(server, org, storedBuild(t, org, archive))
@@ -117,9 +117,10 @@ func TestACutDownloadResumesWithARangeOnTheSameLink(t *testing.T) {
 	rest := send(t, req)
 
 	wantStatus(t, rest, http.StatusPartialContent)
-	wantRange := fmt.Sprintf("bytes %d-%d/%d", half, len(archive)-1, len(archive))
-	if got := rest.header.Get("Content-Range"); got != wantRange || !bytes.Equal(append(first, rest.body...), archive) {
-		t.Fatalf("resumed %d bytes with Content-Range %q, want the last %d with %q completing the build", len(rest.body), got, len(archive)-half, wantRange)
+	got := []string{rest.header.Get("Content-Range"), rest.header.Get("Kourou-Sha256"), rest.header.Get("Etag")}
+	want := []string{fmt.Sprintf("bytes %d-%d/%d", half, len(archive)-1, len(archive)), checksum(archive), `"` + checksum(archive) + `"`}
+	if !reflect.DeepEqual(got, want) || !bytes.Equal(append(first, rest.body...), archive) {
+		t.Fatalf("resumed %d bytes with Content-Range, Kourou-Sha256 and ETag %q, want the last %d with %q completing the build", len(rest.body), got, len(archive)-half, want)
 	}
 }
 
