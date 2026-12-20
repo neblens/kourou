@@ -15,7 +15,7 @@ export type Model = {
 
 export type Tag = { key: string; value: string };
 
-export type ModelTagStorage = Omit<TagUsage, "downloads"> & { key: string };
+export type ModelTagStorage = Omit<TagUsage, "months"> & { key: string };
 
 export type ModelDetail = Model & { tag_storage: ModelTagStorage[] };
 
@@ -73,14 +73,18 @@ export type OrganizationStorage = {
 
 export type MonthRange = Options & { from?: string; to?: string };
 
-export type MonthDownloads = { month: string; downloaded_bytes: number };
+export type MonthUsage = {
+	month: string;
+	downloaded_bytes: number;
+	stored_bytes: number;
+};
 
 export type TagUsage = {
 	value: string;
 	used_storage: number;
 	storage_limit: number;
 	download_limit: number;
-	downloads: MonthDownloads[];
+	months: MonthUsage[];
 };
 
 export type TagLimits = { storage_limit?: number; download_limit?: number };
@@ -97,7 +101,7 @@ export type TagStorage = {
 	download_limit: number;
 	remaining_storage: number;
 	models: ModelUsage[];
-	downloads: MonthDownloads[];
+	months: MonthUsage[];
 };
 
 export type Subscription = {
