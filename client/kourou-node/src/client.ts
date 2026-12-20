@@ -19,6 +19,7 @@ import type {
 	StartedUpload,
 	Subscription,
 	Tag,
+	TagLimits,
 	TagStorage,
 	UploadStatus,
 	Version,
@@ -149,10 +150,10 @@ export class Client {
 		modelId: string,
 		key: string,
 		value: string,
-		{ signal }: Options = {},
+		{ storage_limit, download_limit, signal }: Options & TagLimits = {},
 	): Promise<void> {
 		return this.#api.do("PUT", ["models", modelId, "tags", key], {
-			body: { value },
+			body: { value, storage_limit, download_limit },
 			signal,
 		});
 	}
@@ -193,13 +194,13 @@ export class Client {
 		});
 	}
 
-	setTagLimit(
+	setTagLimits(
 		tag: Tag,
-		limit: number,
+		limits: TagLimits,
 		{ signal }: Options = {},
 	): Promise<void> {
 		return this.#api.do("PATCH", ["tags", tag.key, tag.value], {
-			body: { storage_limit: limit },
+			body: limits,
 			signal,
 		});
 	}

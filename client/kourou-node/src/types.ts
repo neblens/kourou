@@ -79,8 +79,11 @@ export type TagUsage = {
 	value: string;
 	used_storage: number;
 	storage_limit: number;
+	download_limit: number;
 	downloads: MonthDownloads[];
 };
+
+export type TagLimits = { storage_limit?: number; download_limit?: number };
 
 export type KeyStorage = { key: string; values: TagUsage[]; untagged: number };
 
@@ -91,6 +94,7 @@ export type TagStorage = {
 	value: string;
 	used_storage: number;
 	storage_limit: number;
+	download_limit: number;
 	remaining_storage: number;
 	models: ModelUsage[];
 	downloads: MonthDownloads[];
