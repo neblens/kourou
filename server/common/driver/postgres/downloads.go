@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -18,12 +19,12 @@ type Downloads struct {
 
 func (db *DB) Downloads() Downloads { return Downloads{db.pool} }
 
-func (r Downloads) Build(ctx context.Context, organizationID string, f model.FileRef) (model.Build, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id, runtime, quantization, size, sha256, created_at, coalesce(object, '') FROM api.download_file($1, $2, $3, $4)", organizationID, f.ModelID, f.VersionID, f.BuildID)
+func (r Downloads) TaggedBuild(ctx context.Context, organizationID string, f model.FileRef) (model.TaggedBuild, error) {
+	rows, err := r.pool.Query(ctx, "SELECT id, runtime, quantization, size, sha256, created_at, coalesce(object, ''), tags FROM api.download_file($1, $2, $3, $4)", organizationID, f.ModelID, f.VersionID, f.BuildID)
 	if err != nil {
-		return model.Build{}, fmt.Errorf("find build: %w", err)
+		return model.TaggedBuild{}, fmt.Errorf("find build: %w", err)
 	}
-	return one[model.Build](rows, model.ErrNotFound)
+	return one[model.TaggedBuild](rows, model.ErrNotFound)
 }
 
 func (r Downloads) DownloadUsage(ctx context.Context, organizationID string, month time.Time) (limit, downloaded int64, err error) {
@@ -34,15 +35,24 @@ func (r Downloads) DownloadUsage(ctx context.Context, organizationID string, mon
 }
 
 func (r Downloads) AddDownloadedBytes(ctx context.Context, downloaded map[model.MonthlyDownload]int64) error {
-	var organizations []string
+	var organizations, keys, values []string
 	var months []time.Time
 	var bytes []int64
 	for d, n := range downloaded {
 		organizations = append(organizations, d.OrganizationID)
+		keys = append(keys, d.Key)
+		values = append(values, d.Value)
 		months = append(months, d.Month)
 		bytes = append(bytes, n)
 	}
-	_, err := r.pool.Exec(ctx, "SELECT api.add_downloaded_bytes(o, m, b) FROM unnest($1::uuid[], $2::date[], $3::bigint[]) AS t(o, m, b)", organizations, months, bytes)
+	const rows = " FROM unnest($1::uuid[], $2::text[], $3::text[], $4::date[], $5::bigint[]) AS t(o, k, v, m, b) WHERE k "
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT api.add_downloaded_bytes(o, m, b)"+rows+"= ''", organizations, keys, values, months, bytes); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "SELECT api.add_tag_downloaded_bytes(o, k, v, m, b)"+rows+"<> ''", organizations, keys, values, months, bytes)
+		return err
+	})
 	if err == nil {
 		return nil
 	}

@@ -367,8 +367,24 @@ func TestCLITagsSetLimitIsShownWithTheTagsStorage(t *testing.T) {
 	u.succeed(t, "tags", "set-limit", "project", "acme", "100MiB")
 	rows := tableRows(u.succeed(t, "tags", "storage", "project", "acme").stdout)
 
-	if want := [][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "100", "MiB"}, {"(remaining)", "100", "MiB"}}; !reflect.DeepEqual(rows, want) {
+	if want := [][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "100", "MiB"}, {"(remaining)", "100", "MiB"}, {}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", currentMonth(), "0", "B"}}; !reflect.DeepEqual(rows, want) {
 		t.Fatalf("table = %v, want %v", rows, want)
+	}
+}
+
+func TestCLITagsStorageShowsTheDownloadsOfEachMonthOfTheRangeAsked(t *testing.T) {
+	org := newTenant(t)
+	u := newCLIUserOf(t, org)
+	addTagDownloads(t, org, model.Tag{Key: "project", Value: "acme"}, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC), 5<<20)
+
+	byKey := tableRows(u.succeed(t, "tags", "storage", "project", "--from", "2026-01", "--to", "2026-02").stdout)
+	byTag := tableRows(u.succeed(t, "tags", "storage", "project", "acme", "--from", "2026-01", "--to", "2026-02").stdout)
+
+	downloads := [][]string{{}, {"VALUE", "MONTH", "DOWNLOADED"}, {"acme", "2026-01", "5", "MiB"}, {"acme", "2026-02", "0", "B"}}
+	wantKey := append([][]string{{"VALUE", "USED", "STORAGE", "LIMIT"}, {"acme", "0", "B", "unlimited"}, {"(untagged)", "0", "B"}}, downloads...)
+	wantTag := append([][]string{{"ID", "NAME", "USED", "STORAGE"}, {"(total)", "0", "B"}, {"(limit)", "unlimited"}, {"(remaining)", "unlimited"}}, downloads...)
+	if !reflect.DeepEqual(byKey, wantKey) || !reflect.DeepEqual(byTag, wantTag) {
+		t.Fatalf("tables = %v and %v, want %v and %v", byKey, byTag, wantKey, wantTag)
 	}
 }
 

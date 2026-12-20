@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/neblens/kourou/core/domain/organization"
@@ -32,10 +33,16 @@ type Tag struct {
 	Value string
 }
 
+type MonthDownloads struct {
+	Month           string `json:"month"`
+	DownloadedBytes int64  `json:"downloaded_bytes"`
+}
+
 type TagUsage struct {
-	Value        string `json:"value"`
-	UsedStorage  int64  `json:"used_storage"`
-	StorageLimit int64  `json:"storage_limit"`
+	Value        string           `json:"value"`
+	UsedStorage  int64            `json:"used_storage"`
+	StorageLimit int64            `json:"storage_limit"`
+	Downloads    []MonthDownloads `json:"downloads"`
 }
 
 type TagTotal struct {
@@ -58,12 +65,13 @@ type ModelUsage struct {
 }
 
 type TagStorage struct {
-	Key              string       `json:"key"`
-	Value            string       `json:"value"`
-	UsedStorage      int64        `json:"used_storage"`
-	StorageLimit     int64        `json:"storage_limit"`
-	RemainingStorage int64        `json:"remaining_storage"`
-	Models           []ModelUsage `json:"models"`
+	Key              string           `json:"key"`
+	Value            string           `json:"value"`
+	UsedStorage      int64            `json:"used_storage"`
+	StorageLimit     int64            `json:"storage_limit"`
+	RemainingStorage int64            `json:"remaining_storage"`
+	Models           []ModelUsage     `json:"models"`
+	Downloads        []MonthDownloads `json:"downloads"`
 }
 
 func validKey(key string) error {
@@ -133,30 +141,50 @@ func RemoveTag(ctx context.Context, repo Repository, organizationID, modelID, ke
 	return repo.RemoveTag(ctx, organizationID, modelID, key)
 }
 
-func StorageByKey(ctx context.Context, repo Repository, organizationID, key string) (KeyStorage, error) {
+func StorageByKey(ctx context.Context, repo Repository, organizationID, key string, first, last time.Time) (KeyStorage, error) {
 	if err := validKey(key); err != nil {
 		return KeyStorage{}, err
 	}
-	return repo.KeyStorage(ctx, organizationID, key)
+	s, err := repo.KeyStorage(ctx, organizationID, key, first, last)
+	if err != nil {
+		return KeyStorage{}, err
+	}
+	for i, v := range s.Values {
+		s.Values[i].Downloads = everyMonth(first, last, v.Downloads)
+	}
+	return s, nil
 }
 
-func StorageByTag(ctx context.Context, repo Repository, organizationID string, t Tag) (TagStorage, error) {
+func StorageByTag(ctx context.Context, repo Repository, organizationID string, t Tag, first, last time.Time) (TagStorage, error) {
 	if err := t.validate(); err != nil {
 		return TagStorage{}, err
 	}
-	models, limit, err := repo.TagStorage(ctx, organizationID, t)
+	models, limit, downloads, err := repo.TagStorage(ctx, organizationID, t, first, last)
 	if err != nil {
 		return TagStorage{}, err
 	}
-	if len(models) == 0 && limit == organization.Unlimited {
+	if len(models) == 0 && limit == organization.Unlimited && len(downloads) == 0 {
 		return TagStorage{}, ErrNotFound
 	}
-	s := TagStorage{Key: t.Key, Value: t.Value, StorageLimit: limit, Models: models}
+	s := TagStorage{Key: t.Key, Value: t.Value, StorageLimit: limit, Models: models, Downloads: everyMonth(first, last, downloads)}
 	for _, m := range models {
 		s.UsedStorage += m.UsedStorage
 	}
 	s.RemainingStorage = remaining(limit, s.UsedStorage)
 	return s, nil
+}
+
+func everyMonth(first, last time.Time, downloaded []MonthDownloads) []MonthDownloads {
+	bytes := make(map[string]int64, len(downloaded))
+	for _, d := range downloaded {
+		bytes[d.Month] = d.DownloadedBytes
+	}
+	var all []MonthDownloads
+	for m := first; !m.After(last); m = m.AddDate(0, 1, 0) {
+		month := m.Format(organization.MonthLayout)
+		all = append(all, MonthDownloads{Month: month, DownloadedBytes: bytes[month]})
+	}
+	return all
 }
 
 func SetTagLimit(ctx context.Context, repo Repository, organizationID string, t Tag, limit int64) error {

@@ -10,6 +10,7 @@ import (
 
 type MonthlyDownload struct {
 	OrganizationID string
+	Key, Value     string
 	Month          time.Time
 }
 

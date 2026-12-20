@@ -116,9 +116,9 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 		{"set tag model", func(ctx context.Context, bad string) error { return c.SetTag(ctx, bad, "team", "vision") }},
 		{"set tag key", func(ctx context.Context, bad string) error { return c.SetTag(ctx, id, bad, "vision") }},
 		{"remove tag", func(ctx context.Context, bad string) error { return c.RemoveTag(ctx, bad, "team") }},
-		{"key storage", func(ctx context.Context, bad string) error { _, err := c.KeyStorage(ctx, bad); return err }},
+		{"key storage", func(ctx context.Context, bad string) error { _, err := c.KeyStorage(ctx, bad, "", ""); return err }},
 		{"tag storage", func(ctx context.Context, bad string) error {
-			_, err := c.TagStorage(ctx, model.Tag{Key: "team", Value: bad})
+			_, err := c.TagStorage(ctx, model.Tag{Key: "team", Value: bad}, "", "")
 			return err
 		}},
 		{"create version", func(ctx context.Context, bad string) error { _, err := c.CreateVersion(ctx, bad, "v1"); return err }},
@@ -228,6 +228,30 @@ func TestATagKeyGivenTwiceAtModelCreationIsRefusedBeforeSending(t *testing.T) {
 	}
 }
 
+func TestAMonthRangeBoundIsSentOnlyWhenSet(t *testing.T) {
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.URL.RawQuery)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(server.Close)
+	c := newTestClient(t, server.URL)
+
+	for _, bounds := range [][2]string{{"", ""}, {"2026-01", ""}, {"", "2026-03"}, {"2026-01", "2026-03"}} {
+		if _, err := c.KeyStorage(t.Context(), "team", bounds[0], bounds[1]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.TagStorage(t.Context(), model.Tag{Key: "team", Value: "vision"}, bounds[0], bounds[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want := []string{"", "", "from=2026-01", "from=2026-01", "to=2026-03", "to=2026-03", "from=2026-01&to=2026-03", "from=2026-01&to=2026-03"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("queries = %q, want %q", got, want)
+	}
+}
+
 func TestTagsWithReservedCharactersReachTheAPIIntact(t *testing.T) {
 	var got []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +266,7 @@ func TestTagsWithReservedCharactersReachTheAPIIntact(t *testing.T) {
 	c := newTestClient(t, server.URL)
 	tag := model.Tag{Key: "team", Value: "vision/edge=1&x"}
 
-	if _, err := c.TagStorage(t.Context(), tag); err != nil {
+	if _, err := c.TagStorage(t.Context(), tag, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Models(t.Context(), &tag); err != nil {

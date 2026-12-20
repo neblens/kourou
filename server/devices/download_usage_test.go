@@ -52,6 +52,19 @@ func downloadedBytes(t *testing.T, tally *downloadTally, orgID string, month tim
 	return n
 }
 
+func tagDownloadedBytes(t *testing.T, tally *downloadTally, orgID string, tag model.Tag) int64 {
+	t.Helper()
+	ctx := context.Background()
+	if err := tally.flush(ctx, testConfig.Downloads); err != nil {
+		t.Fatal(err)
+	}
+	s, err := model.StorageByTag(ctx, testModels, orgID, tag, thisMonth(), thisMonth())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Downloads[0].DownloadedBytes
+}
+
 func thisMonth() time.Time {
 	return organization.MonthOf(time.Now())
 }
@@ -75,6 +88,39 @@ func TestAFullDownloadAddsTheBuildSizeToTheCurrentMonth(t *testing.T) {
 	wantStatus(t, res, http.StatusOK)
 	if got := downloadedBytes(t, testDevices.tally, org.id, thisMonth()); got != sizeOf(archive) {
 		t.Fatalf("downloaded bytes = %d, want %d", got, sizeOf(archive))
+	}
+}
+
+func TestADownloadAddsItsBytesToEachTagOfTheModelAndToTheOrganization(t *testing.T) {
+	server, org := newServer(t), newTenant(t)
+	archive := newArchive()
+	project, site := model.Tag{Key: "org", Value: "a"}, model.Tag{Key: "site", Value: "lyon"}
+
+	res := get(t, downloadLink(server, org, storedBuild(t, org, archive, project, site)))
+
+	wantStatus(t, res, http.StatusOK)
+	got := []int64{downloadedBytes(t, testDevices.tally, org.id, thisMonth()), tagDownloadedBytes(t, testDevices.tally, org.id, project), tagDownloadedBytes(t, testDevices.tally, org.id, site)}
+	if want := []int64{sizeOf(archive), sizeOf(archive), sizeOf(archive)}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("organization, org=a, site=lyon = %v, want %v", got, want)
+	}
+}
+
+func TestADownloadAfterATagIsRemovedIsNotCountedForItAndItsEarlierBytesStay(t *testing.T) {
+	server, org := newServer(t), newTenant(t)
+	archive := newArchive()
+	tag := model.Tag{Key: "org", Value: "a"}
+	s := storedBuild(t, org, archive, tag)
+	link := downloadLink(server, org, s)
+	wantStatus(t, get(t, link), http.StatusOK)
+	if err := model.RemoveTag(context.Background(), testModels, org.id, s.file.ModelID, tag.Key); err != nil {
+		t.Fatal(err)
+	}
+
+	wantStatus(t, get(t, link), http.StatusOK)
+
+	got := []int64{downloadedBytes(t, testDevices.tally, org.id, thisMonth()), tagDownloadedBytes(t, testDevices.tally, org.id, tag)}
+	if want := []int64{2 * sizeOf(archive), sizeOf(archive)}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("organization, org=a = %v, want %v", got, want)
 	}
 }
 
@@ -113,30 +159,37 @@ func TestADownloadCutShortAddsOnlyTheBytesWrittenBeforeTheCut(t *testing.T) {
 	}
 }
 
-func TestARefusedRangeOrAHeadAddsNothing(t *testing.T) {
+func TestARefusedRangeAHeadANotModifiedOrARefusalAddsNothing(t *testing.T) {
 	tests := []struct {
-		name    string
-		method  string
-		rangeOf func(archive []byte) string
-		status  int
+		name          string
+		method        string
+		header        func(s stored) (string, string)
+		downloadLimit *int64
+		status        int
 	}{
-		{"range out of the file", http.MethodGet, func(a []byte) string { return fmt.Sprintf("bytes=%d-", len(a)) }, http.StatusRequestedRangeNotSatisfiable},
-		{"HEAD", http.MethodHead, func([]byte) string { return "" }, http.StatusOK},
+		{"range out of the file", http.MethodGet, func(s stored) (string, string) { return "Range", fmt.Sprintf("bytes=%d-", s.build.Size) }, nil, http.StatusRequestedRangeNotSatisfiable},
+		{"HEAD", http.MethodHead, nil, nil, http.StatusOK},
+		{"GET whose If-None-Match matches the build", http.MethodGet, func(s stored) (string, string) { return "If-None-Match", etag(s.build.SHA256) }, nil, http.StatusNotModified},
+		{"GET refused at the download limit", http.MethodGet, nil, new(int64(0)), http.StatusTooManyRequests},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			server, org := newServer(t), newTenant(t)
-			archive := newArchive()
-			req := request(t, tt.method, downloadLink(server, org, storedBuild(t, org, archive)))
-			if r := tt.rangeOf(archive); r != "" {
-				req.Header.Set("Range", r)
+			tag := model.Tag{Key: "org", Value: "a"}
+			s := storedBuild(t, org, newArchive(), tag)
+			req := request(t, tt.method, downloadLink(server, org, s))
+			if tt.header != nil {
+				req.Header.Set(tt.header(s))
+			}
+			if tt.downloadLimit != nil {
+				patchOrganization(t, org, organization.Patch{DownloadLimit: tt.downloadLimit})
 			}
 
 			res := send(t, req)
 
 			wantStatus(t, res, tt.status)
-			if got := downloadedBytes(t, testDevices.tally, org.id, thisMonth()); got != 0 {
-				t.Fatalf("downloaded bytes = %d, want 0", got)
+			if got := []int64{downloadedBytes(t, testDevices.tally, org.id, thisMonth()), tagDownloadedBytes(t, testDevices.tally, org.id, tag)}; !reflect.DeepEqual(got, []int64{0, 0}) {
+				t.Fatalf("organization, org=a = %v, want none", got)
 			}
 		})
 	}
@@ -259,16 +312,17 @@ func TestAFailedFlushKeepsOnlyTheBytesSurelyNotWrittenForTheNextFlush(t *testing
 			tally := newDownloadTally(time.Now)
 			server, org := serverCounting(t, tally, idleTimeout), newTenant(t)
 			archive := newArchive()
-			wantStatus(t, get(t, downloadLink(server, org, storedBuild(t, org, archive))), http.StatusOK)
-			want := int64(0)
+			tag := model.Tag{Key: "org", Value: "a"}
+			wantStatus(t, get(t, downloadLink(server, org, storedBuild(t, org, archive, tag))), http.StatusOK)
+			want := []int64{0, 0}
 			if tt.kept {
-				want = sizeOf(archive)
+				want = []int64{sizeOf(archive), sizeOf(archive)}
 			}
 
 			failed := tally.flush(context.Background(), unflushableDownloads{testConfig.Downloads, tt.err})
 
-			if got := downloadedBytes(t, tally, org.id, thisMonth()); failed == nil || got != want {
-				t.Fatalf("failed flush error = %v, then downloaded bytes = %d, want an error then %d", failed, got, want)
+			if got := []int64{downloadedBytes(t, tally, org.id, thisMonth()), tagDownloadedBytes(t, tally, org.id, tag)}; failed == nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("failed flush error = %v, then organization, org=a = %v, want an error then %v", failed, got, want)
 			}
 		})
 	}

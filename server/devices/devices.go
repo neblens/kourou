@@ -27,7 +27,7 @@ const (
 )
 
 type downloads interface {
-	model.BuildReader
+	model.TaggedBuildReader
 	model.DownloadUsageReader
 	AddDownloadedBytes(ctx context.Context, downloaded map[model.MonthlyDownload]int64) error
 }

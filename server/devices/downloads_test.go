@@ -146,7 +146,7 @@ func TestTwoHundredDevicesDownloadingThroughOneLinkAllReceiveTheBuildWhole(t *te
 	const devices = 200
 	server, org := newServer(t), newTenant(t)
 	archive := bigArchive(t, 128<<10)
-	link := downloadLink(server, org, storedBuild(t, org, archive))
+	link := downloadLink(server, org, storedBuild(t, org, archive, model.Tag{Key: "org", Value: "a"}, model.Tag{Key: "site", Value: "lyon"}))
 	failures := make([]error, devices)
 
 	var wg sync.WaitGroup

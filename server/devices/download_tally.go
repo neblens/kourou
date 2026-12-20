@@ -22,14 +22,17 @@ func newDownloadTally(now func() time.Time) *downloadTally {
 	return &downloadTally{now: now, bytes: map[model.MonthlyDownload]int64{}}
 }
 
-func (t *downloadTally) add(organizationID string, n int) {
+func (t *downloadTally) add(organizationID string, tags map[string]string, n int) {
 	if n == 0 {
 		return
 	}
-	d := model.MonthlyDownload{OrganizationID: organizationID, Month: organization.MonthOf(t.now())}
+	month := organization.MonthOf(t.now())
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.bytes[d] += int64(n)
+	t.bytes[model.MonthlyDownload{OrganizationID: organizationID, Month: month}] += int64(n)
+	for key, value := range tags {
+		t.bytes[model.MonthlyDownload{OrganizationID: organizationID, Key: key, Value: value, Month: month}] += int64(n)
+	}
 }
 
 func (t *downloadTally) unsaved(d model.MonthlyDownload) int64 {
@@ -53,8 +56,10 @@ func (t *downloadTally) flush(ctx context.Context, repo downloads) error {
 	// A write that may have committed is dropped, since an undercount beats billing bytes twice.
 	if !errors.Is(err, model.ErrNotWritten) {
 		var lost int64
-		for _, n := range pending {
-			lost += n
+		for d, n := range pending {
+			if d.Key == "" {
+				lost += n
+			}
 		}
 		return fmt.Errorf("%d downloaded bytes possibly lost: %w", lost, err)
 	}
