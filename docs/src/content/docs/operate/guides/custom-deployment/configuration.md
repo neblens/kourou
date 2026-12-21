@@ -81,16 +81,25 @@ You can set a different file size cap per organization, see [Set an organization
 
 ## Admin process
 
-| Variable                 | Secret | Meaning                                                            | Default  |
-| ------------------------ | ------ | ------------------------------------------------------------------ | -------- |
-| `ADMIN_DATABASE_URL`     | yes    | Postgres URL of the `kourou_admin_login` user                      | required |
-| `ADMIN_PORT`             |        | Port it listens on                                                 | `3102`   |
-| `ADMIN_TLS_CERT`         |        | Path to the admin server certificate                               | required |
-| `ADMIN_TLS_KEY`          | yes    | Path to the admin server's private key                             | required |
-| `ADMIN_CLIENT_CA`        |        | Path to the bundle of CAs whose operator certificates are accepted | required |
-| `ADMIN_RATE_LIMIT_READ`  |        | Budget per operator certificate for reads                          | `300/m`  |
-| `ADMIN_RATE_LIMIT_WRITE` |        | Budget per operator certificate for writes                         | `60/m`   |
-| `ADMIN_LOG_LEVEL`        |        | `debug`, `info`, `warn` or `error`                                 | `info`   |
+| Variable                     | Secret | Meaning                                                                             | Default                 |
+| ---------------------------- | ------ | ----------------------------------------------------------------------------------- | ----------------------- |
+| `ADMIN_DATABASE_URL`         | yes    | Postgres URL of the `kourou_admin_login` user                                       | required                |
+| `ADMIN_PORT`                 |        | Port it listens on                                                                  | `3102`                  |
+| `ADMIN_TLS_CERT`             |        | Path to the admin server certificate                                                | required                |
+| `ADMIN_TLS_KEY`              | yes    | Path to the admin server's private key                                              | required                |
+| `ADMIN_CLIENT_CA`            |        | Path to the bundle of CAs whose operator certificates are accepted                  | required                |
+| `ADMIN_RATE_LIMIT_READ`      |        | Budget per operator certificate for reads                                           | `300/m`                 |
+| `ADMIN_RATE_LIMIT_WRITE`     |        | Budget per operator certificate for writes                                          | `60/m`                  |
+| `ADMIN_LOG_LEVEL`            |        | `debug`, `info`, `warn` or `error`                                                  | `info`                  |
+| `ADMIN_STORAGE_DRIVER`       |        | `s3` or `fs`, the same as the API's, to check the storage in the install diagnostic | unset: no storage check |
+| `ADMIN_S3_ENDPOINT`          |        | S3-compatible endpoint                                                              |                         |
+| `ADMIN_S3_REGION`            |        | Bucket region                                                                       |                         |
+| `ADMIN_S3_BUCKET`            |        | Bucket name, the same as the API's                                                  |                         |
+| `ADMIN_S3_ACCESS_KEY_ID`     | yes    | Storage credentials with `s3:ListBucket` on the bucket only                         |                         |
+| `ADMIN_S3_SECRET_ACCESS_KEY` | yes    | Storage credentials with `s3:ListBucket` on the bucket only                         |                         |
+| `ADMIN_STORAGE_DIR`          |        | Same directory as `API_STORAGE_DIR`, mounted read-only                              |                         |
+
+The `ADMIN_STORAGE_*` and `ADMIN_S3_*` variables are optional: the admin process reads them only when the install diagnostic runs, never at startup, and with `ADMIN_STORAGE_DRIVER` unset the diagnostic reports the storage as failing with `set ADMIN_STORAGE_DRIVER to check the storage`.
 
 A certificate signed by one of these CAs is necessary, not sufficient: its operator must also be registered and not revoked.
 
@@ -125,35 +134,38 @@ Every process reads the standard OpenTelemetry variables, unprefixed and shared.
 The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) reads these variables from the `.env` file next to it, and sets the others for its own Postgres and storage folder.
 `kouadm compose init` writes the required ones, with a random 64-character hex password each.
 
-| Variable                            | Secret | Meaning                                                                                                       | Default         |
-| ----------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------- | --------------- |
-| `KOUROU_VERSION`                    |        | Release tag of every Kourou image, such as `v1.2.0`                                                           | required        |
-| `POSTGRES_PASSWORD`                 | yes    | Password of the database owner                                                                                | required        |
-| `API_DB_PASSWORD`                   | yes    | Password of `kourou_api_login`                                                                                | required        |
-| `DEVICES_DB_PASSWORD`               | yes    | Password of `kourou_devices_login`                                                                            | required        |
-| `ADMIN_DB_PASSWORD`                 | yes    | Password of `kourou_admin_login`                                                                              | required        |
-| `DEVICES_URL`                       |        | Becomes `API_DEVICES_URL`, the public devices root that minted links point at                                 | required        |
-| `API_ADDRESS`                       |        | Host address the services API's port 3100 is published on                                                     | `127.0.0.1`     |
-| `ADMIN_ADDRESS`                     |        | Host address the admin process's port 3102 is published on                                                    | `127.0.0.1`     |
-| `TRUSTED_PROXIES`                   |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                                                   | none            |
-| `DEVICES_ADDRESS`                   |        | Host address the devices API's port 3101 is published on                                                      | every address   |
-| `KOUROU_SUBNET`                     |        | Subnet of the Docker network `kourou`                                                                         | `10.213.0.0/24` |
-| `API_UPLOAD_ORIGINS`                |        | Passed to the services API, see above                                                                         | none            |
-| `API_WEBHOOK_ALLOWED_CIDRS`         |        | Passed to the services API, see above                                                                         | none            |
-| `API_WEBHOOK_HTTP_CIDRS`            |        | Passed to the services API, see above                                                                         | none            |
-| `DEFAULT_MAX_PENDING_NOTIFICATIONS` |        | Becomes `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`                                                               | `100`           |
-| `API_RATE_LIMIT_IP`                 |        | Passed to the services API, see above                                                                         | `1200/m`        |
-| `API_RATE_LIMIT_CHUNK`              |        | Passed to the services API, see above                                                                         | `240/m`         |
-| `STORAGE_DRIVER`                    |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER` and `DEVICES_STORAGE_DRIVER` | `fs`            |
-| `S3_ENDPOINT`                       |        | Becomes `API_S3_ENDPOINT` and `DEVICES_S3_ENDPOINT`                                                           | none            |
-| `S3_REGION`                         |        | Becomes `API_S3_REGION` and `DEVICES_S3_REGION`                                                               | `us-east-1`     |
-| `S3_BUCKET`                         |        | Becomes `API_S3_BUCKET` and `DEVICES_S3_BUCKET`                                                               | none            |
-| `API_S3_ACCESS_KEY_ID`              | yes    | Write-access storage credentials, passed to the services API only                                             | none            |
-| `API_S3_SECRET_ACCESS_KEY`          | yes    | Write-access storage credentials, passed to the services API only                                             | none            |
-| `DEVICES_S3_ACCESS_KEY_ID`          | yes    | Read-only storage credentials, passed to the devices API only                                                 | none            |
-| `DEVICES_S3_SECRET_ACCESS_KEY`      | yes    | Read-only storage credentials, passed to the devices API only                                                 | none            |
+| Variable                            | Secret | Meaning                                                                                                                               | Default         |
+| ----------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `KOUROU_VERSION`                    |        | Release tag of every Kourou image, such as `v1.2.0`                                                                                   | required        |
+| `POSTGRES_PASSWORD`                 | yes    | Password of the database owner                                                                                                        | required        |
+| `API_DB_PASSWORD`                   | yes    | Password of `kourou_api_login`                                                                                                        | required        |
+| `DEVICES_DB_PASSWORD`               | yes    | Password of `kourou_devices_login`                                                                                                    | required        |
+| `ADMIN_DB_PASSWORD`                 | yes    | Password of `kourou_admin_login`                                                                                                      | required        |
+| `DEVICES_URL`                       |        | Becomes `API_DEVICES_URL`, the public devices root that minted links point at                                                         | required        |
+| `API_ADDRESS`                       |        | Host address the services API's port 3100 is published on                                                                             | `127.0.0.1`     |
+| `ADMIN_ADDRESS`                     |        | Host address the admin process's port 3102 is published on                                                                            | `127.0.0.1`     |
+| `TRUSTED_PROXIES`                   |        | Becomes `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`                                                                           | none            |
+| `DEVICES_ADDRESS`                   |        | Host address the devices API's port 3101 is published on                                                                              | every address   |
+| `KOUROU_SUBNET`                     |        | Subnet of the Docker network `kourou`                                                                                                 | `10.213.0.0/24` |
+| `API_UPLOAD_ORIGINS`                |        | Passed to the services API, see above                                                                                                 | none            |
+| `API_WEBHOOK_ALLOWED_CIDRS`         |        | Passed to the services API, see above                                                                                                 | none            |
+| `API_WEBHOOK_HTTP_CIDRS`            |        | Passed to the services API, see above                                                                                                 | none            |
+| `DEFAULT_MAX_PENDING_NOTIFICATIONS` |        | Becomes `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`                                                                                       | `100`           |
+| `API_RATE_LIMIT_IP`                 |        | Passed to the services API, see above                                                                                                 | `1200/m`        |
+| `API_RATE_LIMIT_CHUNK`              |        | Passed to the services API, see above                                                                                                 | `240/m`         |
+| `STORAGE_DRIVER`                    |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER`, `DEVICES_STORAGE_DRIVER` and `ADMIN_STORAGE_DRIVER` | `fs`            |
+| `S3_ENDPOINT`                       |        | Becomes `API_S3_ENDPOINT`, `DEVICES_S3_ENDPOINT` and `ADMIN_S3_ENDPOINT`                                                              | none            |
+| `S3_REGION`                         |        | Becomes `API_S3_REGION`, `DEVICES_S3_REGION` and `ADMIN_S3_REGION`                                                                    | `us-east-1`     |
+| `S3_BUCKET`                         |        | Becomes `API_S3_BUCKET`, `DEVICES_S3_BUCKET` and `ADMIN_S3_BUCKET`                                                                    | none            |
+| `API_S3_ACCESS_KEY_ID`              | yes    | Write-access storage credentials, passed to the services API only                                                                     | none            |
+| `API_S3_SECRET_ACCESS_KEY`          | yes    | Write-access storage credentials, passed to the services API only                                                                     | none            |
+| `DEVICES_S3_ACCESS_KEY_ID`          | yes    | Read-only storage credentials, passed to the devices API only                                                                         | none            |
+| `DEVICES_S3_SECRET_ACCESS_KEY`      | yes    | Read-only storage credentials, passed to the devices API only                                                                         | none            |
+| `ADMIN_S3_ACCESS_KEY_ID`            | yes    | List-only (`s3:ListBucket`) storage credentials, passed to the admin process only                                                     | none            |
+| `ADMIN_S3_SECRET_ACCESS_KEY`        | yes    | List-only (`s3:ListBucket`) storage credentials, passed to the admin process only                                                     | none            |
 
 - The `S3_*` and key variables apply only when `STORAGE_DRIVER` is `s3`, which `kouadm compose init --storage s3` writes with the others empty, to fill before `docker compose up`.
+- The admin process mounts the `storage` folder read-only, and checks it or the bucket only when the install diagnostic runs.
 - Switching an existing install to `s3` means adding these lines to `.env`, and `kouadm` does not move the build files already in `storage` into the bucket.
 - The devices API's port 3101 is published on every host address, IPv4 and IPv6, unless you set `DEVICES_ADDRESS`, such as `127.0.0.1` when a proxy on the host is the only entry point.
 - The services API resolves `host.docker.internal` to the Docker host's gateway address, such as `172.17.0.1` on Linux, so a webhook reaches a server on the host once you list that address alone, as `172.17.0.1/32`, in `API_WEBHOOK_HTTP_CIDRS`.

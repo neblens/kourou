@@ -83,7 +83,7 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
    <Tabs syncKey="storage">
      <TabItem label="S3 bucket">
 
-     Create the bucket, and two sets of credentials for it: write access for the services API and read-only access for the devices API, as in [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
+     Create the bucket, and three sets of credentials for it: write access for the services API, read-only access for the devices API and list-only access (`s3:ListBucket`) for the admin process, as in [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
      Then, on the Docker host, fill the empty lines in `.env`:
 
      ```sh
@@ -94,14 +94,16 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
      API_S3_SECRET_ACCESS_KEY=<api_secret_access_key>
      DEVICES_S3_ACCESS_KEY_ID=<devices_access_key_id>
      DEVICES_S3_SECRET_ACCESS_KEY=<devices_secret_access_key>
+     ADMIN_S3_ACCESS_KEY_ID=<admin_access_key_id>
+     ADMIN_S3_SECRET_ACCESS_KEY=<admin_secret_access_key>
      ```
 
-     `<endpoint>` is left empty for AWS, and the other values are the bucket and the two sets of credentials, see [Configuration](/operate/guides/custom-deployment/configuration/#docker-compose).
+     `<endpoint>` is left empty for AWS, and the other values are the bucket and the three sets of credentials, see [Configuration](/operate/guides/custom-deployment/configuration/#docker-compose).
 
      </TabItem>
      <TabItem label="Local folder">
 
-     Nothing to set: the `storage` folder is already in the install's folder.
+     Nothing to set: the `storage` folder is already in the install's folder, and the admin process mounts it read-only.
 
      </TabItem>
    </Tabs>

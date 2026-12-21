@@ -75,11 +75,18 @@ Kourou exports OTLP over HTTP only: a process given `grpc` as its protocol stops
 
 ## Write a diagnostic for support
 
-Run `kouadm diagnose` to write the install's releases, database health and counts, never customer data, to a JSON file to attach to a support request:
+Run `kouadm diagnose` to write the install's releases, database and storage health, the state of the background jobs and counts, never customer data, to a JSON file to attach to a support request:
 
 ```sh
 kouadm diagnose diagnostic.json
 ```
+
+- `storage` is healthy when the admin process reaches the bucket or the directory, and reads `set ADMIN_STORAGE_DRIVER to check the storage` until you set the [admin process's storage variables](/operate/guides/custom-deployment/configuration/#admin-process).
+- `background.jobs` fails when a job has been due for over 30 minutes while no job of its organization and kind is running, since no services API is running jobs, or when file purges keep failing, since the storage the services API uses is unreachable.
+- `background.upload_sweep` fails when unfinished uploads expired over 30 minutes ago and are not canceled.
+- `background.notification_purge` fails when kept notifications are older than 30 days.
+- `background` is absent when the database fails.
+- A failure reason can name your database host, bucket, storage endpoint URL or storage directory path, so read the file before you share it.
 
 ## Next steps
 
