@@ -12,7 +12,8 @@ if [ -n "$unstaged" ]; then
 	exit 1
 fi
 
-gofiles=$(printf '%s\n' "$files" | grep '\.go$' || true)
+# The CodeQL query fixtures are their own module, outside go.work, so golangci-lint cannot load them.
+gofiles=$(printf '%s\n' "$files" | grep '\.go$' | grep -v '^\.github/codeql/go-tests/' || true)
 if [ -n "$gofiles" ]; then
 	index=$(mktemp -d)
 	patch=$(mktemp)

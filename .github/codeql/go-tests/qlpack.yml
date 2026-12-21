@@ -1,0 +1,4 @@
+name: neblens/kourou-go-tests
+extractor: go
+dependencies:
+  neblens/kourou-go: ${workspace}

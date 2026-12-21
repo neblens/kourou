@@ -1,0 +1,14 @@
+name: kourou
+
+# The Go leg adds ./.github/codeql/go, whose kourou/go/path-injection is this stock query
+# run with Kourou's storage sinks and ID checks.
+query-filters:
+  - exclude:
+      id: go/path-injection
+
+paths-ignore:
+  - .github/codeql/go-tests
+  - docs
+  - "**/dist"
+  - client/*/test
+  - server/e2e

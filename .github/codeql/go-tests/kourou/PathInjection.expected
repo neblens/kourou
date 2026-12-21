@@ -1,0 +1,10 @@
+edges
+| storage.go:10:8:10:30 | call to PathValue | storage.go:11:25:11:36 | ...+... | provenance | Src:MaD:2399 Sink:MaD:2405 |
+nodes
+| storage.go:10:8:10:30 | call to PathValue | semmle.label | call to PathValue |
+| storage.go:11:25:11:36 | ...+... | semmle.label | ...+... |
+| storage.go:18:28:18:45 | call to PathValue | semmle.label | call to PathValue |
+subpaths
+#select
+| storage.go:11:25:11:36 | ...+... | storage.go:10:8:10:30 | call to PathValue | storage.go:11:25:11:36 | ...+... | This path or storage key depends on a $@. | storage.go:10:8:10:30 | call to PathValue | user-provided value |
+| storage.go:18:28:18:45 | call to PathValue | storage.go:18:28:18:45 | call to PathValue | storage.go:18:28:18:45 | call to PathValue | This path or storage key depends on a $@. | storage.go:18:28:18:45 | call to PathValue | user-provided value |
