@@ -1,0 +1,94 @@
+package postgres
+
+import (
+	"context"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/neblens/kourou/core/domain/install"
+)
+
+func record(t *testing.T, db *DB, process, instance string) {
+	t.Helper()
+	me := install.Instance{Process: process, Instance: instance, Version: "1.4.0", Config: map[string]string{"API_PORT": "3100"}}
+	if err := db.Recorder().Record(context.Background(), me); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func lastSeen(t *testing.T, owner *DB, instance, ago string) {
+	t.Helper()
+	if _, err := owner.pool.Exec(context.Background(), "UPDATE admin.install_instances SET seen_at = now() - $2::interval WHERE instance = $1", instance, ago); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func instanceNames(instances []install.Instance) []string {
+	var names []string
+	for _, i := range instances {
+		names = append(names, i.Process+"/"+i.Instance)
+	}
+	return names
+}
+
+func TestAnInstanceRecordingAgainKeepsOneRowItsStartKeptAndItsLastSeenMoved(t *testing.T) {
+	owner, url := migratedDatabase(t)
+	api, admin := open(t, url, APIRole), open(t, url, AdminRole).Install()
+	record(t, api, "api", "api-1")
+	lastSeen(t, owner, "api-1", "5 minutes")
+	before, err := admin.Instances(context.Background(), time.Now().Add(-install.LateAfter))
+	if err != nil || len(before) != 1 {
+		t.Fatalf("instances = %+v (%v), want one", before, err)
+	}
+
+	record(t, api, "api", "api-1")
+
+	after, err := admin.Instances(context.Background(), time.Now().Add(-install.LateAfter))
+	if err != nil || len(after) != 1 {
+		t.Fatalf("instances = %+v (%v), want one", after, err)
+	}
+	want := install.Instance{Process: "api", Instance: "api-1", Version: "1.4.0", StartedAt: before[0].StartedAt, SeenAt: after[0].SeenAt, Config: map[string]string{"API_PORT": "3100"}}
+	if !reflect.DeepEqual(after[0], want) || !after[0].SeenAt.After(before[0].SeenAt) {
+		t.Fatalf("instance = %+v, want %+v seen after %v", after[0], want, before[0].SeenAt)
+	}
+}
+
+func TestOnlyInstancesSeenWithinHalfAnHourAreListed(t *testing.T) {
+	owner, url := migratedDatabase(t)
+	api := open(t, url, APIRole)
+	record(t, api, "api", "fresh")
+	record(t, api, "api", "stale")
+	lastSeen(t, owner, "fresh", "29 minutes")
+	lastSeen(t, owner, "stale", "31 minutes")
+
+	instances, err := open(t, url, AdminRole).Install().Instances(context.Background(), time.Now().Add(-install.LateAfter))
+
+	if want := []string{"api/fresh"}; err != nil || !slices.Equal(instanceNames(instances), want) {
+		t.Fatalf("instances = %q (%v), want %q", instanceNames(instances), err, want)
+	}
+}
+
+func TestAForgottenInstanceIsGoneAndTheAdminRecordPurgesEveryProcessUnseenForADay(t *testing.T) {
+	owner, url := migratedDatabase(t)
+	api, devices, admin := open(t, url, APIRole), open(t, url, DevicesRole), open(t, url, AdminRole)
+	record(t, api, "api", "forgotten")
+	if err := api.Recorder().Forget(context.Background(), install.Instance{Process: "api", Instance: "forgotten"}); err != nil {
+		t.Fatal(err)
+	}
+	record(t, api, "api", "old-api")
+	record(t, devices, "devices", "old-devices")
+	record(t, admin, "admin", "old-admin")
+	record(t, api, "api", "recent")
+	for instance, ago := range map[string]string{"old-api": "25 hours", "old-devices": "25 hours", "old-admin": "25 hours", "recent": "23 hours"} {
+		lastSeen(t, owner, instance, ago)
+	}
+
+	record(t, admin, "admin", "admin-1")
+
+	instances, err := admin.Install().Instances(context.Background(), time.Time{})
+	if want := []string{"admin/admin-1", "api/recent"}; err != nil || !slices.Equal(instanceNames(instances), want) {
+		t.Fatalf("instances = %q (%v), want %q", instanceNames(instances), err, want)
+	}
+}

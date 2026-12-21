@@ -56,7 +56,22 @@ Wrote diagnostic.json
       "jobs": { "healthy": true },
       "upload_sweep": { "healthy": true },
       "notification_purge": { "healthy": true }
-    }
+    },
+    "instances": [
+      {
+        "process": "api",
+        "instance": "097d7b6f61e9",
+        "version": "dev",
+        "started_at": "2026-12-21T09:57:42.861196Z",
+        "seen_at": "2026-12-21T09:57:42.861196Z",
+        "config": {
+          "API_DATABASE_URL": "masked",
+          "API_DEVICES_URL": "http://localhost:3101",
+          "API_S3_BUCKET": "kourou",
+          "API_S3_SECRET_ACCESS_KEY": "masked"
+        }
+      }
+    ]
   }
 }
 ```
@@ -96,11 +111,34 @@ The command prints `Wrote <file>`, and the file is a JSON object:
 | `install.counts.models`                | The number of models.                                                                                          |
 | `install.counts.uploads`               | The number of uploads in progress.                                                                             |
 | `install.counts.pending_notifications` | The number of upload notifications not yet sent.                                                               |
+| `install.instances`                    | One entry per running instance of the services API, the devices API and the admin process, absent when the database check fails. |
+| `install.instances[].process`          | `api`, `devices` or `admin`.                                                                                   |
+| `install.instances[].instance`         | The hostname of the instance.                                                                                  |
+| `install.instances[].version`          | The release the instance runs, or `dev` for a build from source.                                               |
+| `install.instances[].started_at`       | When the instance first recorded itself.                                                                       |
+| `install.instances[].seen_at`          | When the instance last recorded itself.                                                                        |
+| `install.instances[].config`           | The variables the instance has set, by name, with their value or `masked`.                                     |
 | `error`                                | The error when the admin API could not be reached or refused the call, in which case `install` is absent.      |
 
 The admin API gives the database about 5 seconds: a database that does not answer in time is reported as not healthy, without `install.counts` and `install.background`, or, when it stalls while checking your certificate, the call fails and `error` records it.
 
 The storage check runs in parallel with the database's and gets the same time. It needs the `ADMIN_STORAGE_*` and `ADMIN_S3_*` settings of the [admin process](/operate/guides/custom-deployment/configuration/#admin-process): on S3 it checks that the bucket exists with a key allowed `s3:ListBucket` on it, and on `fs` that the directory opens. The devices API's key, which can only get objects, fails the check.
+
+### Instances
+
+Each instance records itself when it starts and again on a regular schedule, and forgets itself when it stops cleanly. After an upgrade, apply the migrations, and each instance appears once restarted.
+
+- Only instances seen within the last 30 minutes are listed, so a stopped or crashed instance drops out of the list after 30 minutes, and the install deletes the record of one unseen for 24 hours.
+- Two instances sharing a hostname share one entry, so give each its own hostname.
+- `config` lists the variables set in the instance's environment that start with its own prefix (`API_`, `DEVICES_` or `ADMIN_`) or with `OTEL_`, and never lists a default a process falls back to.
+- A value is shown only for the variables below, and every other variable, including one added by a later release, reads `masked`.
+
+| Process      | Variables shown with their value                                                                                                                                                                                                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Services API | `API_PORT`, `API_LOG_LEVEL`, `API_DEVICES_URL`, `API_DEFAULT_MAX_FILE_SIZE`, `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`, `API_RATE_LIMIT_IP`, `API_RATE_LIMIT_READ`, `API_RATE_LIMIT_WRITE`, `API_RATE_LIMIT_TRANSFER`, `API_RATE_LIMIT_LINK`, `API_RATE_LIMIT_CHUNK`, `API_STORAGE_DRIVER`, `API_STORAGE_DIR`, `API_S3_ENDPOINT`, `API_S3_REGION`, `API_S3_BUCKET`, `API_TRUSTED_PROXIES`, `API_UPLOAD_ORIGINS`, `API_WEBHOOK_ALLOWED_CIDRS`, `API_WEBHOOK_HTTP_CIDRS` |
+| Devices API  | `DEVICES_PORT`, `DEVICES_LOG_LEVEL`, `DEVICES_RATE_LIMIT_IP`, `DEVICES_STORAGE_DRIVER`, `DEVICES_STORAGE_DIR`, `DEVICES_S3_ENDPOINT`, `DEVICES_S3_REGION`, `DEVICES_S3_BUCKET`, `DEVICES_TRUSTED_PROXIES`                                                                                                                         |
+| Admin process | `ADMIN_PORT`, `ADMIN_LOG_LEVEL`, `ADMIN_RATE_LIMIT_READ`, `ADMIN_RATE_LIMIT_WRITE`, `ADMIN_STORAGE_DRIVER`, `ADMIN_STORAGE_DIR`, `ADMIN_S3_ENDPOINT`, `ADMIN_S3_REGION`, `ADMIN_S3_BUCKET`, `ADMIN_CLIENT_CA`, `ADMIN_TLS_CERT`                                                                                                |
+| All          | `OTEL_LOGS_EXPORTER`, `OTEL_TRACES_EXPORTER`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL`, `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`                                                                                                                                                                              |
 
 ## Errors
 

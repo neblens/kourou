@@ -3,12 +3,14 @@ package main
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/spf13/cobra"
 
+	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -17,6 +19,8 @@ import (
 )
 
 const defaultPort = "3101"
+
+var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -56,6 +60,12 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		return err
 	}
 	defer db.Close()
+	host, err := os.Hostname()
+	if err != nil {
+		return fmt.Errorf("name the instance: %w", err)
+	}
+	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "devices", Instance: host, Version: version, Config: install.Config("DEVICES_", os.Environ())})
+	defer stopHeartbeat()
 	store, err := storage.OpenReader(storage.Config{
 		Driver: os.Getenv("DEVICES_STORAGE_DRIVER"),
 		S3: s3.Config{

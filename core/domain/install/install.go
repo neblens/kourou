@@ -21,6 +21,7 @@ type Diagnostic struct {
 	Storage    Check       `json:"storage"`
 	Counts     *Counts     `json:"counts,omitempty"`
 	Background *Background `json:"background,omitempty"`
+	Instances  []Instance  `json:"instances,omitzero"`
 }
 
 type Check struct {
@@ -73,4 +74,5 @@ type Repository interface {
 	SchemaVersion(ctx context.Context) (string, error)
 	Counts(ctx context.Context) (Counts, error)
 	Lateness(ctx context.Context, before time.Time) (Lateness, error)
+	Instances(ctx context.Context, seenAfter time.Time) ([]Instance, error)
 }

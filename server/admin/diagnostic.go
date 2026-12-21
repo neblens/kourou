@@ -44,12 +44,16 @@ func (a routes) diagnoseDatabase(ctx context.Context) install.Diagnostic {
 	if err == nil {
 		lateness, err = a.Install.Lateness(ctx, time.Now().Add(-install.LateAfter))
 	}
+	var instances []install.Instance
+	if err == nil {
+		instances, err = a.Install.Instances(ctx, time.Now().Add(-install.LateAfter))
+	}
 	if err != nil {
 		d.Database.Reason = err.Error()
 		return d
 	}
 	background := lateness.Background()
-	d.Database.Healthy, d.Counts, d.Background = true, &counts, &background
+	d.Database.Healthy, d.Counts, d.Background, d.Instances = true, &counts, &background, instances
 	return d
 }
 

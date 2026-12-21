@@ -46,6 +46,8 @@ func (db *DB) Operators() operator.Repository { return operators{db.pool} }
 
 func (db *DB) Install() install.Repository { return installs{db.pool} }
 
+func (db *DB) Recorder() install.Recorder { return installs{db.pool} }
+
 func (db *DB) Authenticator() serviceaccount.Authenticator { return serviceAccounts{db.pool} }
 
 func (db *DB) ActiveServiceAccounts() serviceaccount.ActiveChecker { return serviceAccounts{db.pool} }

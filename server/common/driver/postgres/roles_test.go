@@ -32,6 +32,9 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api adds tag download usage", APIRole, "INSERT INTO api.tag_download_usage VALUES (gen_random_uuid(), 'org', 'a', '2026-01-01', 1)"},
 		{"api counts the install", APIRole, "SELECT * FROM api.install_counts()"},
 		{"api counts what is late in the install", APIRole, "SELECT * FROM api.install_lateness(now(), now())"},
+		{"api reads the install instances", APIRole, "SELECT 1 FROM admin.install_instances"},
+		{"api records a devices instance", APIRole, "SELECT admin.record_devices_instance('x', 'dev', '{}')"},
+		{"api forgets a devices instance", APIRole, "SELECT admin.forget_devices_instance('x')"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -69,6 +72,8 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"read the download limit", "SELECT admin.download_limit(" + id + ")"},
 		{"read the download limits of tags", "SELECT * FROM api.tag_download_limits(" + id + `, '2026-01-01', '{"org": "a"}')`},
 		{"check a service account is active", "SELECT admin.service_account_active(" + id + ")"},
+		{"record its instance", "SELECT admin.record_devices_instance('x', 'dev', '{}')"},
+		{"forget its instance", "SELECT admin.forget_devices_instance('x')"},
 	}
 	for _, tt := range allowed {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,6 +96,9 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"read used storage", "SELECT api.used_storage(" + id + ")"},
 		{"count the install", "SELECT * FROM api.install_counts()"},
 		{"count what is late in the install", "SELECT * FROM api.install_lateness(now(), now())"},
+		{"read the install instances", "SELECT 1 FROM admin.install_instances"},
+		{"record an api instance", "SELECT admin.record_api_instance('x', 'dev', '{}')"},
+		{"forget an api instance", "SELECT admin.forget_api_instance('x')"},
 	}
 	for _, tt := range denied {
 		t.Run(tt.name, func(t *testing.T) {

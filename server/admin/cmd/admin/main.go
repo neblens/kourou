@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -10,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/otel/log"
 
+	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
@@ -61,6 +63,12 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		return err
 	}
 	defer db.Close()
+	host, err := os.Hostname()
+	if err != nil {
+		return fmt.Errorf("name the instance: %w", err)
+	}
+	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "admin", Instance: host, Version: version, Config: install.Config("ADMIN_", os.Environ())})
+	defer stopHeartbeat()
 	server, err := admin.New(admin.Config{
 		Addr:            ":" + cmp.Or(os.Getenv("ADMIN_PORT"), defaultPort),
 		CertFile:        os.Getenv("ADMIN_TLS_CERT"),

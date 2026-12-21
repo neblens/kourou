@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	adminclient "github.com/neblens/kourou/client/admin"
 	"github.com/neblens/kourou/core/domain/install"
@@ -64,12 +66,41 @@ func TestTheStorageIsReportedOnItsOwnBesideTheDatabaseCountsAndBackground(t *tes
 			got := decode[install.Diagnostic](t, res)
 			want := install.Diagnostic{
 				Version: testConfig.Version, Schema: got.Schema, Database: healthy, Storage: c.want, Counts: got.Counts,
-				Background: &install.Background{Jobs: healthy, UploadSweep: healthy, NotificationPurge: healthy},
+				Background: &install.Background{Jobs: healthy, UploadSweep: healthy, NotificationPurge: healthy}, Instances: got.Instances,
 			}
 			if got.Counts == nil || !reflect.DeepEqual(got, want) {
 				t.Fatalf("diagnostic = %+v, want %+v with counts", got, want)
 			}
 		})
+	}
+}
+
+func TestEveryInstanceOfAProcessIsReportedWithItsOwnVersionAndConfiguration(t *testing.T) {
+	ctx := context.Background()
+	recorded := []install.Instance{
+		{Process: "api", Instance: uuid.NewV7().String(), Version: "1.4.0", Config: map[string]string{"API_PORT": "3100"}},
+		{Process: "api", Instance: uuid.NewV7().String(), Version: "1.5.0", Config: map[string]string{"API_PORT": "3200", "API_DATABASE_URL": "masked"}},
+	}
+	for _, me := range recorded {
+		if err := testRecorder.Record(ctx, me); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = testRecorder.Forget(context.Background(), me) })
+	}
+	p := newPKI(t)
+
+	res := p.adminAs(t, startServer(t, p.cfg).URL, p.client).call(t, http.MethodGet, diagnosticPath, nil)
+
+	wantStatus(t, res, http.StatusOK)
+	var reported []install.Instance
+	for _, i := range decode[install.Diagnostic](t, res).Instances {
+		if slices.ContainsFunc(recorded, func(r install.Instance) bool { return r.Instance == i.Instance }) {
+			i.StartedAt, i.SeenAt = time.Time{}, time.Time{}
+			reported = append(reported, i)
+		}
+	}
+	if !reflect.DeepEqual(reported, recorded) {
+		t.Fatalf("instances = %+v, want %+v", reported, recorded)
 	}
 }
 

@@ -30,6 +30,7 @@ import (
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
@@ -43,6 +44,7 @@ const mib = 1 << 20
 var (
 	testConfig      Config
 	testModels      model.Repository
+	testRecorder    install.Recorder
 	testDownloads   postgres.Downloads
 	testDatabaseURL string
 )
@@ -85,6 +87,7 @@ func setup(ctx context.Context, url string) error {
 		return err
 	}
 	testModels = api.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications)
+	testRecorder = api.Recorder()
 	devices, err := postgres.Open(ctx, url, postgres.DevicesRole)
 	if err != nil {
 		return err

@@ -8,6 +8,7 @@ sidebar:
 Each process reads its settings from environment variables at startup, and refuses to start on an invalid value.
 
 Each variable is prefixed with its process (`API_`, `DEVICES_`, `ADMIN_`, or `MIGRATE_` for the admin image's `migrate` command), so all processes can share one environment.
+The [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#instances) lists each instance's set variables and shows the value of only the options it declares as non-secret, so a variable not marked secret here can still read `masked` there.
 A variable marked secret belongs in your secret store, never in a file checked into a repository.
 
 ## Services API
