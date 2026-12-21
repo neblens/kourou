@@ -96,6 +96,7 @@ func newRoot(s *session) *cobra.Command {
 		),
 		operatorsCommand(s),
 		composeCommand(s),
+		online(s, leaf(s, "diagnose <file>", "Write the install's diagnostic, with no name and no customer data, to a new <file> to attach to a support request", diagnose, cmdline.ExactArgs("file"))),
 	)
 }
 

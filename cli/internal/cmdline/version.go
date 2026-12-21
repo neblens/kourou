@@ -1,6 +1,7 @@
 package cmdline
 
 import (
+	"cmp"
 	"regexp"
 	"runtime/debug"
 )
@@ -20,4 +21,8 @@ func Release() string {
 		return ""
 	}
 	return release
+}
+
+func Version() string {
+	return cmp.Or(Release(), "dev")
 }

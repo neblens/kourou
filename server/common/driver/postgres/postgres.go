@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/log"
 
+	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/operator"
@@ -42,6 +43,8 @@ func (db *DB) Organizations() organization.Repository { return organizations{db.
 func (db *DB) ServiceAccounts() serviceaccount.Repository { return serviceAccounts{db.pool} }
 
 func (db *DB) Operators() operator.Repository { return operators{db.pool} }
+
+func (db *DB) Install() install.Repository { return installs{db.pool} }
 
 func (db *DB) Authenticator() serviceaccount.Authenticator { return serviceAccounts{db.pool} }
 

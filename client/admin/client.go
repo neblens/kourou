@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
+	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -160,6 +161,12 @@ func (c *Client) RenewOperator(ctx context.Context, name string, certificatePEM 
 
 func (c *Client) RevokeOperator(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, []string{"admin", "operators", name}, nil, nil)
+}
+
+func (c *Client) Diagnostic(ctx context.Context) (install.Diagnostic, error) {
+	var d install.Diagnostic
+	err := c.do(ctx, http.MethodGet, []string{"admin", "install", "diagnostic"}, nil, &d)
+	return d, err
 }
 
 func serviceAccounts(orgID string) []string {

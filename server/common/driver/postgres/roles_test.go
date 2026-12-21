@@ -30,6 +30,7 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api rewrites download usage", APIRole, "UPDATE api.download_usage SET bytes = 0"},
 		{"api deletes download usage", APIRole, "DELETE FROM api.download_usage"},
 		{"api adds tag download usage", APIRole, "INSERT INTO api.tag_download_usage VALUES (gen_random_uuid(), 'org', 'a', '2026-01-01', 1)"},
+		{"api counts the install", APIRole, "SELECT * FROM api.install_counts()"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,6 +88,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"read service accounts", "SELECT 1 FROM admin.service_accounts"},
 		{"authenticate a key", "SELECT * FROM admin.authenticate('')"},
 		{"read used storage", "SELECT api.used_storage(" + id + ")"},
+		{"count the install", "SELECT * FROM api.install_counts()"},
 	}
 	for _, tt := range denied {
 		t.Run(tt.name, func(t *testing.T) {

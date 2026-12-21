@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -28,6 +29,8 @@ type Config struct {
 	Organizations   organization.Repository
 	ServiceAccounts serviceaccount.Repository
 	Operators       operator.Repository
+	Install         install.Repository
+	Version         string
 	RateLimits      RateLimits
 	Logs            log.LoggerProvider
 	Traces          trace.TracerProvider
