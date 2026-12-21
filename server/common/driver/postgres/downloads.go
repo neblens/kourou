@@ -20,7 +20,7 @@ type Downloads struct {
 func (db *DB) Downloads() Downloads { return Downloads{db.pool} }
 
 func (r Downloads) TaggedBuild(ctx context.Context, organizationID string, f model.FileRef) (model.TaggedBuild, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id, runtime, quantization, size, sha256, created_at, coalesce(object, ''), tags FROM api.download_file($1, $2, $3, $4)", organizationID, f.ModelID, f.VersionID, f.BuildID)
+	rows, err := r.pool.Query(ctx, "SELECT id, runtime, quantization, size, sha256, created_at, coalesce(object, ''), coalesce(data_key, ''), tags FROM api.download_file($1, $2, $3, $4)", organizationID, f.ModelID, f.VersionID, f.BuildID)
 	if err != nil {
 		return model.TaggedBuild{}, fmt.Errorf("find build: %w", err)
 	}

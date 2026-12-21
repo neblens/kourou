@@ -26,7 +26,7 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_S3_ACCESS_KEY_ID`                  | yes    | Storage credentials with write access                                                                                                    |                           |
 | `API_S3_SECRET_ACCESS_KEY`              | yes    | Storage credentials with write access                                                                                                    |                           |
 | `API_STORAGE_DIR`                       |        | Directory for the `fs` driver, owned by the API's user                                                                                   |                           |
-| `API_DEFAULT_MAX_FILE_SIZE`             |        | Install-wide build file size cap in bytes, from 1048576 (1 MiB) to 9999 × 5 GiB                                                          | 2147483648 (2 GiB)        |
+| `API_DEFAULT_MAX_FILE_SIZE`             |        | Install-wide build file size cap in bytes, from 1048576 (1 MiB) to 9999 × 4 GiB                                                          | 2147483648 (2 GiB)        |
 | `API_DEFAULT_MAX_PENDING_NOTIFICATIONS` |        | Install-wide cap of pending notifications per subscription, a whole number of at least 100, for each organization with no cap of its own | `100` when unset or empty |
 | `API_TRUSTED_PROXIES`                   |        | Comma-separated IP addresses or CIDRs of your proxies, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/)             | none                      |
 | `API_UPLOAD_ORIGINS`                    |        | Comma-separated origins of the web pages allowed to send upload chunks from a browser, see below                                         | none                      |
@@ -38,9 +38,17 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_RATE_LIMIT_TRANSFER`               |        | Budget per service account for starting uploads                                                                                          | `60/m`                    |
 | `API_RATE_LIMIT_LINK`                   |        | Budget per service account for minting download links                                                                                    | `300/m`                   |
 | `API_RATE_LIMIT_CHUNK`                  |        | Budget per service account for sending chunks, counted once the upload link verifies                                                     | `240/m`                   |
+| `API_MASTER_KEY_DRIVER`                 |        | `transit` for an OpenBao or Vault Transit engine, which turns on build encryption, see below                                             | unset: no encryption      |
+| `API_MASTER_KEY_URL`                    |        | Transit mount of your key service, such as `http://openbao:8200/v1/<namespace>/transit`, required with `API_MASTER_KEY_DRIVER`           |                           |
+| `API_MASTER_KEY_NAME`                   |        | Name of the Transit key, required with `API_MASTER_KEY_DRIVER`                                                                           |                           |
+| `API_MASTER_KEY_TOKEN`                  | yes    | Token of the services API on the key service, required with `API_MASTER_KEY_DRIVER`                                                      |                           |
 | `API_LOG_LEVEL`                         |        | `debug`, `info`, `warn` or `error`                                                                                                       | `info`                    |
 
+`API_MASTER_KEY_DRIVER` and `DEVICES_MASTER_KEY_DRIVER` turn on [build encryption](/operate/guides/custom-deployment/encrypt-builds-at-rest/), and each process refuses to start, with an error starting `master key:`, when the driver is unknown, or its key service does not answer or does not hold the key.
+
 `API_DEFAULT_MAX_PENDING_NOTIFICATIONS` below 100 or not a whole number stops the API at startup with an error naming the variable.
+
+A value of `API_DEFAULT_MAX_FILE_SIZE` above 9999 × 4 GiB stops the API at startup.
 
 `API_MAX_FILE_SIZE`, the name `API_DEFAULT_MAX_FILE_SIZE` had before, stops the API at startup with an error asking you to rename it.
 
@@ -61,21 +69,25 @@ You can set a different file size cap per organization, see [Set an organization
 
 ## Devices API
 
-| Variable                       | Secret | Meaning                                                         | Default     |
-| ------------------------------ | ------ | --------------------------------------------------------------- | ----------- |
-| `DEVICES_DATABASE_URL`         | yes    | Postgres URL of the `kourou_devices_login` user                 | required    |
-| `DEVICES_PORT`                 |        | Port it listens on                                              | `3101`      |
-| `DEVICES_LINK_PUBLIC_KEY`      |        | Path to the public key that checks links, which cannot mint one | required    |
-| `DEVICES_STORAGE_DRIVER`       |        | `s3` or `fs`, the same as the API's                             | `s3`        |
-| `DEVICES_S3_ENDPOINT`          |        | S3-compatible endpoint                                          |             |
-| `DEVICES_S3_REGION`            |        | Bucket region                                                   | `us-east-1` |
-| `DEVICES_S3_BUCKET`            |        | Bucket name, the same as the API's                              |             |
-| `DEVICES_S3_ACCESS_KEY_ID`     | yes    | Read-only storage credentials                                   |             |
-| `DEVICES_S3_SECRET_ACCESS_KEY` | yes    | Read-only storage credentials                                   |             |
-| `DEVICES_STORAGE_DIR`          |        | Same directory as `API_STORAGE_DIR`, run as the API's user      |             |
-| `DEVICES_TRUSTED_PROXIES`      |        | Comma-separated IP addresses or CIDRs of your proxies           | none        |
-| `DEVICES_RATE_LIMIT_IP`        |        | Budget per client IP address                                    | `1200/m`    |
-| `DEVICES_LOG_LEVEL`            |        | `debug`, `info`, `warn` or `error`                              | `info`      |
+| Variable                       | Secret | Meaning                                                         | Default              |
+| ------------------------------ | ------ | --------------------------------------------------------------- | -------------------- |
+| `DEVICES_DATABASE_URL`         | yes    | Postgres URL of the `kourou_devices_login` user                 | required             |
+| `DEVICES_PORT`                 |        | Port it listens on                                              | `3101`               |
+| `DEVICES_LINK_PUBLIC_KEY`      |        | Path to the public key that checks links, which cannot mint one | required             |
+| `DEVICES_STORAGE_DRIVER`       |        | `s3` or `fs`, the same as the API's                             | `s3`                 |
+| `DEVICES_S3_ENDPOINT`          |        | S3-compatible endpoint                                          |                      |
+| `DEVICES_S3_REGION`            |        | Bucket region                                                   | `us-east-1`          |
+| `DEVICES_S3_BUCKET`            |        | Bucket name, the same as the API's                              |                      |
+| `DEVICES_S3_ACCESS_KEY_ID`     | yes    | Read-only storage credentials                                   |                      |
+| `DEVICES_S3_SECRET_ACCESS_KEY` | yes    | Read-only storage credentials                                   |                      |
+| `DEVICES_STORAGE_DIR`          |        | Same directory as `API_STORAGE_DIR`, run as the API's user      |                      |
+| `DEVICES_TRUSTED_PROXIES`      |        | Comma-separated IP addresses or CIDRs of your proxies           | none                 |
+| `DEVICES_RATE_LIMIT_IP`        |        | Budget per client IP address                                    | `1200/m`             |
+| `DEVICES_MASTER_KEY_DRIVER`    |        | `transit`, the same as the API's                                | unset: no encryption |
+| `DEVICES_MASTER_KEY_URL`       |        | Transit mount of your key service, the same as the API's        |                      |
+| `DEVICES_MASTER_KEY_NAME`      |        | Name of the Transit key, the same as the API's                  |                      |
+| `DEVICES_MASTER_KEY_TOKEN`     | yes    | Token of the devices API on the key service                     |                      |
+| `DEVICES_LOG_LEVEL`            |        | `debug`, `info`, `warn` or `error`                              | `info`               |
 
 - Create the bucket or the directory yourself, since neither process creates it: the API checks it at startup, so start the API first.
 - Give it read-only credentials, such as S3 `GetObject` only, since it never writes a file.
@@ -154,6 +166,14 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `DEFAULT_MAX_PENDING_NOTIFICATIONS` |        | Becomes `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`                                                                                       | `100`           |
 | `API_RATE_LIMIT_IP`                 |        | Passed to the services API, see above                                                                                                 | `1200/m`        |
 | `API_RATE_LIMIT_CHUNK`              |        | Passed to the services API, see above                                                                                                 | `240/m`         |
+| `API_MASTER_KEY_DRIVER`             |        | Passed to the services API, see above                                                                                                 | none            |
+| `API_MASTER_KEY_URL`                |        | Passed to the services API, see above                                                                                                 | none            |
+| `API_MASTER_KEY_NAME`               |        | Passed to the services API, see above                                                                                                 | none            |
+| `API_MASTER_KEY_TOKEN`              | yes    | Passed to the services API, see above                                                                                                 | none            |
+| `DEVICES_MASTER_KEY_DRIVER`         |        | Passed to the devices API, see above                                                                                                  | none            |
+| `DEVICES_MASTER_KEY_URL`            |        | Passed to the devices API, see above                                                                                                  | none            |
+| `DEVICES_MASTER_KEY_NAME`           |        | Passed to the devices API, see above                                                                                                  | none            |
+| `DEVICES_MASTER_KEY_TOKEN`          | yes    | Passed to the devices API, see above                                                                                                  | none            |
 | `STORAGE_DRIVER`                    |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER`, `DEVICES_STORAGE_DRIVER` and `ADMIN_STORAGE_DRIVER` | `fs`            |
 | `S3_ENDPOINT`                       |        | Becomes `API_S3_ENDPOINT`, `DEVICES_S3_ENDPOINT` and `ADMIN_S3_ENDPOINT`                                                              | none            |
 | `S3_REGION`                         |        | Becomes `API_S3_REGION`, `DEVICES_S3_REGION` and `ADMIN_S3_REGION`                                                                    | `us-east-1`     |

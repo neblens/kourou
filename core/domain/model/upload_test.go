@@ -9,14 +9,14 @@ import (
 )
 
 func TestNonFinalChunkFloorKeepsAHundredGiBFileUnderTenThousandParts(t *testing.T) {
-	const size, floor = 100 << 30, 10_738_493
+	const size, floor = 100 << 30, 164 * chunkUnit
 	u := Upload{Size: size}
 
-	under := checkChunk(u, Range{Start: 0, End: floor - 2, Total: size})
+	under := checkChunk(u, Range{Start: 0, End: floor - chunkUnit - 1, Total: size})
 	at := checkChunk(u, Range{Start: 0, End: floor - 1, Total: size})
 
 	if !errors.Is(under, ErrInvalidUpload) || at != nil {
-		t.Fatalf("chunk under ceil(size / 9999) = %v, at it = %v, want invalid upload and nil", under, at)
+		t.Fatalf("chunk under ceil(size / 9999) rounded up to 64 KiB = %v, at it = %v, want invalid upload and nil", under, at)
 	}
 }
 
@@ -38,7 +38,7 @@ func TestAChunkMayTakeAMinuteMoreThanItsLengthAt64KiBPerSecond(t *testing.T) {
 		want   time.Time
 	}{
 		{"a minute plus its length at 64 KiB/s", 5 << 20, time.Date(2026, 12, 12, 10, 2, 20, 123_456_789, time.UTC)},
-		{"over the 5 GiB chunk cap, held to the cap's", 1 << 40, time.Date(2026, 12, 13, 8, 46, 20, 123_456_789, time.UTC)},
+		{"over the 4 GiB chunk cap, held to the cap's", 1 << 40, time.Date(2026, 12, 13, 4, 13, 16, 123_456_789, time.UTC)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

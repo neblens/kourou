@@ -11,6 +11,7 @@ const linkMargin = 5 * 60_000;
 const maxStalls = 3;
 const minChunkSize = 5 << 20;
 const maxNonFinalChunks = 9_999;
+const chunkUnit = 64 << 10;
 
 const mib = 1 << 20;
 const defaultChunkSize = 64 * mib;
@@ -174,7 +175,8 @@ function checkLink(raw: string): void {
 }
 
 function chunkFloor(size: number): number {
-	return Math.max(minChunkSize, Math.ceil(size / maxNonFinalChunks));
+	const floor = Math.max(minChunkSize, Math.ceil(size / maxNonFinalChunks));
+	return Math.ceil(floor / chunkUnit) * chunkUnit;
 }
 
 function receivedRange(res: Response, from: number, to: number): number {

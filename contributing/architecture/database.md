@@ -38,7 +38,7 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 - **`api.notification_retries`**: the API and the admin process read an organization's notification retry count, 14 when its `api.notification_settings` row does not exist.
 - **`api.install_counts`**: the admin process counts the models, uploads and pending `notify-upload` jobs of the whole install for its diagnostic, which reports only counts and never a name.
 - **`api.install_lateness`**: the admin process counts, for its diagnostic, the jobs due before `late_before` whose organization runs no job of their kind, so a busy organization's backlog never reads as stopped runners, the failing `purge-files` jobs, the unfinished uploads expired before `late_before` and the notifications older than `purge_before`, which is `late_before` minus the 30 days they are kept. It returns counts only, never a job's error text, which can hold a webhook URL or a storage key.
-- **`api.download_file`**: the devices API finds a build's file from its organization, model, version and build, without reading any table, and gets the model's tags as one JSON object, so it learns them in the read it already makes when a download starts.
+- **`api.download_file`**: the devices API finds a build's file from its organization, model, version and build, without reading any table, and gets the model's tags as one JSON object, so it learns them in the read it already makes when a download starts. It also returns the build's wrapped `data_key`, NULL for a build stored in plaintext.
 - **`api.add_downloaded_bytes`**: the devices API records the bytes it served for an organization and month.
 - **`api.add_tag_downloaded_bytes`**: the devices API records the bytes it served for an organization, tag key, tag value and month, into `api.tag_download_usage`, which the API reads for the tag routes. The devices API saves it in the same transaction as the organization's bytes, so a refused save writes neither.
 - **`api.tag_download_limits`**: the devices API reads, for an organization, a month and the tags it names, the download limit and the month's saved bytes of those that carry a limit, only `kourou_devices` may run it. A tag's limits live in `api.tag_limits`, where `-1` means unlimited for `storage_limit` and `download_limit`, a row exists only while one of the two is limited and is deleted when both are lifted, and the storage check ignores `-1`. The postgres driver sets a tag and its limits in one transaction, so a refused limit leaves the tag unset.
@@ -79,6 +79,10 @@ An idempotency key, the header a client sends to retry a creation safely (see [c
 - Foreign keys to the model, version and build cascade on delete, so a key is forgotten with its object or a parent, and nothing sweeps keys.
 - `kourou_api` has `SELECT, INSERT` and no `DELETE`: a cascade runs with the table owner's rights, so the role needs none, and the API can never drop a key on its own.
 - Two simultaneous creations with one key need no lock of their own: the loser fails on a unique index, the name's, the build's or the key's, or on a storage limit the winner just filled, rolls back, then finds the winner's key and answers it.
+
+## Builds and their data keys
+
+`api.builds.data_key` holds the build's data key wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). It is NULL for a build stored in plaintext, which is every build stored before encryption was turned on. The devices role receives it only through `api.download_file`, which the migration recreated to return it.
 
 When you write a migration:
 

@@ -18,6 +18,8 @@ flowchart LR
   api --> s3[(Storage)]
   devices -- read only --> s3
   api -- signed webhooks --> client
+  api -. wrap and unwrap data keys .-> kms[Key service, optional]
+  devices -. unwrap data keys .-> kms
 ```
 
 What each process serves and holds is in the [operator overview](https://kourou.neblens.com/operate/overview/#what-you-deploy), and Postgres also holds the [job queue](#job-queue).

@@ -10,11 +10,13 @@ import (
 )
 
 func TestADeclaredOptionShowsItsValueAndAnyOtherReadsMasked(t *testing.T) {
-	environ := []string{"API_PORT=3100", "API_DATABASE_URL=postgres://kourou:secret@db/kourou", "API_FUTURE_X=new", "OTEL_LOGS_EXPORTER=otlp", "OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer token"}
+	environ := []string{"API_PORT=3100", "API_DATABASE_URL=postgres://kourou:secret@db/kourou", "API_FUTURE_X=new", "OTEL_LOGS_EXPORTER=otlp", "OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer token",
+		"API_MASTER_KEY_URL=http://openbao:8200/v1/kourou/transit", "API_MASTER_KEY_NAME=kourou", "API_MASTER_KEY_TOKEN=s.token"}
 
 	got := Config("API_", environ)
 
-	want := map[string]string{"API_PORT": "3100", "API_DATABASE_URL": masked, "API_FUTURE_X": masked, "OTEL_LOGS_EXPORTER": "otlp", "OTEL_EXPORTER_OTLP_HEADERS": masked}
+	want := map[string]string{"API_PORT": "3100", "API_DATABASE_URL": masked, "API_FUTURE_X": masked, "OTEL_LOGS_EXPORTER": "otlp", "OTEL_EXPORTER_OTLP_HEADERS": masked,
+		"API_MASTER_KEY_URL": "http://openbao:8200/v1/kourou/transit", "API_MASTER_KEY_NAME": "kourou", "API_MASTER_KEY_TOKEN": masked}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("config = %v, want %v", got, want)
 	}
@@ -33,7 +35,7 @@ func TestVariablesOutsideTheProcessPrefixAndOtelAreLeftOut(t *testing.T) {
 func TestNoShownOptionLooksLikeASecret(t *testing.T) {
 	for _, name := range shown {
 		for _, secret := range []string{"KEY", "SECRET", "PASSWORD", "TOKEN", "DATABASE_URL", "HEADERS"} {
-			if strings.Contains(name, secret) {
+			if strings.HasSuffix(name, "_"+secret) {
 				t.Errorf("%s is shown, want it masked as it looks like a secret", name)
 			}
 		}

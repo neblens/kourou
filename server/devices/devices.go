@@ -40,6 +40,7 @@ type Config struct {
 	Downloads             downloads
 	ActiveServiceAccounts serviceaccount.ActiveChecker
 	Storage               model.FileReader
+	Keys                  model.Keys
 	Logs                  log.LoggerProvider
 	Traces                trace.TracerProvider
 }

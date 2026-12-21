@@ -37,13 +37,14 @@ type storedObject struct {
 	ctx     context.Context
 	storage FileReader
 	key     string
+	dataKey []byte
 	size    int64
 	offset  int64
 	body    io.ReadCloser
 	at      int64
 }
 
-func Open(ctx context.Context, repo TaggedBuildReader, storage FileReader, organizationID string, f FileRef) (Download, error) {
+func Open(ctx context.Context, repo TaggedBuildReader, storage FileReader, keys Keys, organizationID string, f FileRef) (Download, error) {
 	if !f.valid() {
 		return Download{}, ErrNotFound
 	}
@@ -51,7 +52,11 @@ func Open(ctx context.Context, repo TaggedBuildReader, storage FileReader, organ
 	if err != nil {
 		return Download{}, err
 	}
-	object := &storedObject{ctx: ctx, storage: storage, key: f.objectKey(organizationID, b.Object), size: b.Size}
+	dataKey, err := unwrap(ctx, keys, b.DataKey)
+	if err != nil {
+		return Download{}, err
+	}
+	object := &storedObject{ctx: ctx, storage: storage, key: f.objectKey(organizationID, b.Object), dataKey: dataKey, size: b.Size}
 	return Download{Body: object, SHA256: b.SHA256, CreatedAt: b.CreatedAt, Tags: b.Tags, object: object}, nil
 }
 
@@ -77,7 +82,7 @@ func (o *storedObject) open() error {
 	if err := o.Close(); err != nil {
 		return err
 	}
-	body, err := o.storage.Get(o.ctx, o.key, o.offset)
+	body, err := opened(o.ctx, o.storage, o.key, o.dataKey, o.offset, o.size)
 	if err != nil {
 		return err
 	}

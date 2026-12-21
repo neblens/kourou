@@ -46,6 +46,7 @@ Without `--yes`, each command refuses with `<down|reset> drops tables of Kourou'
 ## What it destroys
 
 - `migrate down` drops the tables the reverted migration created, with their data.
+- `migrate down` of the build encryption migration refuses while any build is encrypted, since dropping its data key would leave the file unreadable for good: delete those builds first.
 - `migrate reset` drops every table, so the organizations, service accounts, operators, models, versions, builds, uploads, subscriptions and usage are gone, then recreates them empty.
 - The roles and schemas stay.
 - The stored files stay in the bucket or directory, with nothing pointing to them.

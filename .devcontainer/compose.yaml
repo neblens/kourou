@@ -24,6 +24,7 @@ services:
       API_WEBHOOK_ALLOWED_CIDRS: ""
       API_WEBHOOK_HTTP_CIDRS: 127.0.0.0/8
       API_DEFAULT_MAX_PENDING_NOTIFICATIONS: ""
+      API_MASTER_KEY_DRIVER: transit
       API_MASTER_KEY_URL: http://openbao:8200/v1/kourou/transit
       API_MASTER_KEY_NAME: kourou
       API_MASTER_KEY_TOKEN: kourou-api
@@ -35,6 +36,7 @@ services:
       DEVICES_S3_SECRET_ACCESS_KEY: kourou
       DEVICES_LINK_PUBLIC_KEY: /workspaces/kourou/.certs/link-signing.pub
       DEVICES_TRUSTED_PROXIES: ""
+      DEVICES_MASTER_KEY_DRIVER: transit
       DEVICES_MASTER_KEY_URL: http://openbao:8200/v1/kourou/transit
       DEVICES_MASTER_KEY_NAME: kourou
       DEVICES_MASTER_KEY_TOKEN: kourou-devices

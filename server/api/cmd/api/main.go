@@ -13,6 +13,8 @@ import (
 	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/server/api"
+	"github.com/neblens/kourou/server/common/driver/keys"
+	"github.com/neblens/kourou/server/common/driver/keys/transit"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -91,6 +93,13 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	if err != nil {
 		return err
 	}
+	masterKey, err := keys.Open(ctx, keys.Config{
+		Driver:  os.Getenv("API_MASTER_KEY_DRIVER"),
+		Transit: transit.Config{URL: os.Getenv("API_MASTER_KEY_URL"), Name: os.Getenv("API_MASTER_KEY_NAME"), Token: os.Getenv("API_MASTER_KEY_TOKEN")},
+	})
+	if err != nil {
+		return err
+	}
 	server, err := api.New(api.Config{
 		Addr:                ":" + cmp.Or(os.Getenv("API_PORT"), defaultPort),
 		LinkSigningKeyFile:  os.Getenv("API_LINK_SIGNING_KEY"),
@@ -112,6 +121,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Models:                db.Models(providers.Logs, maxPendingNotifications),
 		Storage:               store,
+		Keys:                  masterKey,
 		Jobs:                  db.Jobs(),
 		Subscriptions:         db.Subscriptions(maxPendingNotifications),
 		Logs:                  providers.Logs,

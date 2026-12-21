@@ -24,7 +24,7 @@ func (m routes) startBuildUpload(w http.ResponseWriter, r *http.Request, s servi
 		return err
 	}
 	b := model.Build{Runtime: req.Runtime, Quantization: req.Quantization, SHA256: req.SHA256, Size: req.Size}
-	started, err := model.StartBuildUpload(r.Context(), m.Logs, m.Models, m.Storage, s.OrganizationID, fileRef(r), b, m.fileCap(s), s.StorageLimit, req.UploadLifetime, r.Header.Get(idempotencyKey))
+	started, err := model.StartBuildUpload(r.Context(), m.Logs, m.Models, m.Storage, m.Keys, s.OrganizationID, fileRef(r), b, m.fileCap(s), s.StorageLimit, req.UploadLifetime, r.Header.Get(idempotencyKey))
 	if err != nil {
 		return err
 	}

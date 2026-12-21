@@ -71,12 +71,14 @@ func TestMalformedChunksAreRefusedAndChangeNothing(t *testing.T) {
 	trailing.Header.Set("Content-Range", trailing.Header.Get("Content-Range")+", extra")
 	signed := chunkRequest(t, server, links.URL, 0, len(archive), head)
 	signed.Header.Set("Content-Range", fmt.Sprintf("bytes +0-%d/%d", len(head)-1, len(archive)))
+	const chunkSizeRefusal = "invalid upload: a chunk must be at most 4294967296 bytes, and at least 5242880 and a multiple of 65536 unless it ends the file"
 	tests := []struct {
 		name   string
 		req    *http.Request
 		reason string
 	}{
-		{"non-final chunk under 5 MiB", chunkRequest(t, server, links.URL, 0, len(archive), archive[:5*mib-1]), "invalid upload: a chunk must be at most 5368709120 bytes, and at least 5242880 unless it ends the file"},
+		{"non-final chunk under 5 MiB", chunkRequest(t, server, links.URL, 0, len(archive), archive[:5*mib-1]), chunkSizeRefusal},
+		{"non-final chunk not a multiple of 64 KiB", chunkRequest(t, server, links.URL, 0, len(archive), archive[:5*mib+1]), chunkSizeRefusal},
 		{"total other than the declared size", chunkRequest(t, server, links.URL, 0, len(archive)+1, archive[:5*mib]), fmt.Sprintf("invalid upload: total must be the declared size %d", len(archive))},
 		{"Content-Length other than the range length", lengthMismatch, "invalid request: Content-Length must equal the range length"},
 		{"no Content-Range", noRange, "invalid request: Content-Range must be bytes start-end/total"},

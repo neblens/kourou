@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/neblens/kourou/core/domain/install"
+	"github.com/neblens/kourou/server/common/driver/keys"
+	"github.com/neblens/kourou/server/common/driver/keys/transit"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -81,6 +83,13 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	if err != nil {
 		return err
 	}
+	masterKey, err := keys.Open(ctx, keys.Config{
+		Driver:  os.Getenv("DEVICES_MASTER_KEY_DRIVER"),
+		Transit: transit.Config{URL: os.Getenv("DEVICES_MASTER_KEY_URL"), Name: os.Getenv("DEVICES_MASTER_KEY_NAME"), Token: os.Getenv("DEVICES_MASTER_KEY_TOKEN")},
+	})
+	if err != nil {
+		return err
+	}
 	server, err := devices.New(devices.Config{
 		Addr:                  ":" + cmp.Or(os.Getenv("DEVICES_PORT"), defaultPort),
 		LinkPublicKeyFile:     os.Getenv("DEVICES_LINK_PUBLIC_KEY"),
@@ -89,6 +98,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		Downloads:             db.Downloads(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Storage:               store,
+		Keys:                  masterKey,
 		Logs:                  providers.Logs,
 		Traces:                providers.Traces,
 	})

@@ -26,8 +26,8 @@ Send no `Authorization` header: the link carries its own signature.
 The body is the chunk's raw bytes.
 
 - Send the chunks in order, one at a time.
-- Every chunk but the last is at least 5 MiB, or `ceil(total / 9999)` bytes if that is larger.
-- No chunk exceeds 5 GiB.
+- Every chunk but the last is a multiple of 64 KiB (65,536 bytes), and at least 5 MiB, or `ceil(total / 9999)` bytes if that is larger, rounded up to the next multiple of 64 KiB.
+- No chunk exceeds 4 GiB.
 - A file under the chunk size goes in one chunk: the CLI and the SDKs send 64 MiB chunks by default, so a file under 64 MiB is one chunk.
 - A build receives one chunk at a time: a second chunk while one is in flight answers `409`.
 - The link is checked when the `PUT` starts, so a long chunk finishes even after the link expires.

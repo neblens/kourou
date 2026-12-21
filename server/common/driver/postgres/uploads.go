@@ -17,7 +17,7 @@ import (
 const fileOwner = "builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id AND m.id = $1 AND v.id = $2 AND f.id = $3"
 
 func (r models) PendingFile(ctx context.Context, f model.FileRef) (model.PendingFile, error) {
-	rows, err := r.pool.Query(ctx, "SELECT m.organization_id, f.sha256, coalesce(f.object::text, ''), "+fileCanceled+" FROM "+fileOwner, f.ModelID, f.VersionID, f.BuildID)
+	rows, err := r.pool.Query(ctx, "SELECT m.organization_id, f.sha256, coalesce(f.object::text, ''), coalesce(f.data_key, ''), "+fileCanceled+" FROM "+fileOwner, f.ModelID, f.VersionID, f.BuildID)
 	if err != nil {
 		return model.PendingFile{}, fmt.Errorf("find pending file: %w", err)
 	}

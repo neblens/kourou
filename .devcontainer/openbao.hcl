@@ -44,7 +44,8 @@ initialize "policies" {
     path      = "sys/policies/acl/kourou-api"
     data = {
       policy = <<-EOT
-        path "kourou/transit/datakey/plaintext/kourou" { capabilities = ["update"] }
+        path "kourou/transit/keys/kourou" { capabilities = ["read"] }
+        path "kourou/transit/datakey/wrapped/kourou" { capabilities = ["update"] }
         path "kourou/transit/decrypt/kourou" { capabilities = ["update"] }
       EOT
     }
@@ -54,6 +55,7 @@ initialize "policies" {
     path      = "sys/policies/acl/kourou-devices"
     data = {
       policy = <<-EOT
+        path "kourou/transit/keys/kourou" { capabilities = ["read"] }
         path "kourou/transit/decrypt/kourou" { capabilities = ["update"] }
       EOT
     }
@@ -64,7 +66,7 @@ initialize "policies" {
     data = {
       policy = <<-EOT
         path "kourou/transit/keys/test-*" { capabilities = ["create", "read", "update", "delete"] }
-        path "kourou/transit/datakey/plaintext/test-*" { capabilities = ["update"] }
+        path "kourou/transit/datakey/wrapped/test-*" { capabilities = ["update"] }
         path "kourou/transit/decrypt/test-*" { capabilities = ["update"] }
       EOT
     }

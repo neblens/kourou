@@ -1,0 +1,73 @@
+package transit_test
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/neblens/kourou/server/common/driver/keys/transit"
+	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
+)
+
+func TestAWrappedDataKeyUnwrapsToTheSame256BitKeyEveryTime(t *testing.T) {
+	ctx := context.Background()
+	keys, _ := transittest.NewKeys(t)
+	wrapped, err := keys.NewDataKey(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, firstErr := keys.Unwrap(ctx, wrapped)
+	second, secondErr := keys.Unwrap(ctx, wrapped)
+
+	if firstErr != nil || secondErr != nil || len(first) != 32 || !bytes.Equal(first, second) {
+		t.Fatalf("unwrapped %d then %d bytes, %v, %v, want the same 32 bytes twice", len(first), len(second), firstErr, secondErr)
+	}
+}
+
+func TestTheMasterKeyTokenNeverFollowsARedirect(t *testing.T) {
+	var leaked atomic.Bool
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		leaked.Store(r.Header.Get("X-Vault-Token") != "")
+	}))
+	t.Cleanup(elsewhere.Close)
+	redirect := httptest.NewServer(http.RedirectHandler(elsewhere.URL, http.StatusTemporaryRedirect))
+	t.Cleanup(redirect.Close)
+
+	_, err := transit.Open(context.Background(), transit.Config{URL: redirect.URL, Name: "kourou", Token: "token"})
+
+	if err == nil || leaked.Load() {
+		t.Fatalf("Open = %v with the token leaked = %v, want an error and no leak", err, leaked.Load())
+	}
+}
+
+func TestAMasterKeyThatFailsTheCheckRefusesToOpenWithItsReason(t *testing.T) {
+	ctx := context.Background()
+	_, cfg := transittest.NewKeys(t)
+	wrongToken, missingKey, unreachable := cfg, cfg, cfg
+	wrongToken.Token = "wrong"
+	missingKey.Name = cfg.Name + "-missing"
+	unreachable.URL = "http://127.0.0.1:1/v1/kourou/transit"
+	tests := []struct {
+		name string
+		cfg  transit.Config
+		want string
+	}{
+		{"a wrong token", wrongToken, "permission denied"},
+		{"a missing key", missingKey, "404 Not Found"},
+		{"an unreachable URL", unreachable, "connection refused"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := transit.Open(ctx, tt.cfg)
+
+			if err == nil || !strings.HasPrefix(err.Error(), "master key: ") || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Open = %v, want master key: ... %s", err, tt.want)
+			}
+		})
+	}
+}

@@ -1,0 +1,119 @@
+---
+title: Encrypt builds at rest
+description: Encrypt every new build file in your bucket or storage folder with a master key you hold in your own key service.
+sidebar:
+  order: 10
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, every build uploaded to your install is stored encrypted, and only a process that your key service lets use the master key can read it back.
+
+Encryption is optional and off until you set the variables below.
+It protects the build files in your bucket or storage folder against someone who reads that storage without your key service, such as a copied bucket or a stolen disk.
+It does not protect against a process of your install that holds a valid token, nor against someone who can reach your key service with one.
+
+Kourou ships no key service: you run your own, such as OpenBao or HashiCorp Vault, and Kourou calls its Transit engine.
+
+## Before you start
+
+- A key service with a Transit engine that the services API and the devices API reach over the network.
+- A Transit key in that engine, such as `kourou`.
+- A running install, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or [Get the images](/operate/guides/custom-deployment/get-the-images/).
+
+## How it works
+
+- The services API asks your key service for a new data key for each build, wrapped by the master key, and unwraps it to encrypt each chunk before it reaches the storage.
+- Only the wrapped data key is stored, next to the build in the database, so the master key never leaves your key service.
+- The devices API asks the key service to unwrap the data key on every download, then decrypts the file as it sends it.
+- A build's SHA-256, its size, your storage limits and the download tallies stay those of the original file.
+- The stored object is slightly larger than the file: 28 bytes more for every 64 KiB.
+- A `Range` request and a resumed download work as before.
+- Decrypting costs CPU on the devices API: on one host with the storage beside it, a 3 GiB build downloaded in 2.6 s encrypted against 2.0 s in plaintext, about 1.2 GB/s against 1.6 GB/s, and resuming it from the middle took 1.2 s either way.
+
+## Grant two token policies
+
+Each process needs its own token, so a compromised devices API cannot encrypt anything new.
+
+<Steps>
+
+1. Create a policy for the services API, with `<mount>` the Transit mount and `<key>` the key's name:
+
+   ```hcl
+   path "<mount>/keys/<key>" { capabilities = ["read"] }
+   path "<mount>/datakey/wrapped/<key>" { capabilities = ["update"] }
+   path "<mount>/decrypt/<key>" { capabilities = ["update"] }
+   ```
+
+2. Create a policy for the devices API:
+
+   ```hcl
+   path "<mount>/keys/<key>" { capabilities = ["read"] }
+   path "<mount>/decrypt/<key>" { capabilities = ["update"] }
+   ```
+
+3. Issue one token for each policy, as a periodic token or one with no expiry, and keep both in your secret store.
+
+   Kourou never renews a token, so an expired one stops every encrypted upload and download until you set a new one and restart.
+
+</Steps>
+
+## Set the variables
+
+Set these eight variables, see [Configuration](/operate/guides/custom-deployment/configuration/) for each.
+
+| Process      | Variables                                                                     |
+| ------------ | ----------------------------------------------------------------------------- |
+| Services API | `API_MASTER_KEY_DRIVER`, `API_MASTER_KEY_URL`, `API_MASTER_KEY_NAME`, `API_MASTER_KEY_TOKEN` |
+| Devices API  | `DEVICES_MASTER_KEY_DRIVER`, `DEVICES_MASTER_KEY_URL`, `DEVICES_MASTER_KEY_NAME`, `DEVICES_MASTER_KEY_TOKEN` |
+
+- The driver is `transit`, for an OpenBao or Vault Transit engine, and a process with a URL, a name or a token but no driver refuses to start, so encryption never stays off by mistake.
+- The URL is the Transit mount, such as `https://openbao:8200/v1/<namespace>/transit`.
+- Use `https://` on any network you do not fully control: each unwrap answer carries a build's data key, and each request carries the token.
+- The name is the Transit key, the same for both processes.
+- On a Compose install, add them to `.env`, where `kouadm compose init` writes none of them.
+- Set the services API's four and the devices API's four on every instance of each process.
+
+Restart both processes.
+
+Each process checks the key at startup and refuses to start, with an error beginning `master key:`, when the driver is unknown, the URL, the name or the token is wrong, or the token cannot read the key.
+A devices API whose token is wrong logs:
+
+```text
+master key: transit keys/kourou: 403 Forbidden permission denied
+```
+
+The [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#instances) shows each driver, URL and name, and masks the token.
+
+## Check a build
+
+Have a team calling Kourou upload a build, download it from a device, and compare its SHA-256 with the one the upload answered: they match.
+
+## Builds stored before
+
+- A build stored before you turned encryption on stays in plaintext, and Kourou keeps serving it as it is.
+- Turning encryption on never re-encrypts it.
+- A process with no master key set that finds an encrypted build answers `500` and logs the cause, and never serves the encrypted bytes.
+
+## Chunk sizes
+
+Every upload follows the same chunk rule, with encryption on or off: every chunk but the last is a multiple of 64 KiB, and a chunk is at most 4 GiB.
+The largest file you can allow is therefore 9,999 × 4 GiB, see [Configuration](/operate/guides/custom-deployment/configuration/).
+`kourou` and the SDKs already send chunks of 32, 64, 128 or 256 MiB.
+
+## Revoke access
+
+Kourou keeps no copy of the master key and caches no data key, so the key service stays in control.
+
+- Disable or delete the master key, or revoke the devices API's token, and every download of an encrypted build answers `500` with a generic body at once, and the cause is logged.
+
+## Back up the master key
+
+Losing the master key makes every encrypted build unreadable, with no way to recover it.
+Back up your key service with the rest of the install, see [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/) and [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/), and keep that backup apart from the install's archive.
+
+## Next steps
+
+- [Keys and secrets](/operate/security/keys-and-secrets/): what Kourou stores and what it protects.
+- [Configuration](/operate/guides/custom-deployment/configuration/): every variable, with its default.
+- [Storage and download limits](/operate/guides/limits/storage-and-download-limits/): how limits count the original size.
