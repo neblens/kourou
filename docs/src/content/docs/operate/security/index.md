@@ -29,7 +29,7 @@ Its design assumes that:
 
 ## Reporting a vulnerability
 
-Report a vulnerability privately, through [GitHub private vulnerability reporting](https://github.com/neblens/kourou/security/advisories/new), never in a public issue.
+Report a vulnerability privately, as [vulnerability reports and advisories](/operate/security/vulnerability-reports/) describes, never in a public issue.
 
 ## Next steps
 
