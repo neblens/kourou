@@ -13,7 +13,7 @@ Accepted.
 ## Decision
 
 - The admin API runs as its own binary, `server/admin/cmd/admin`, on `ADMIN_PORT`, and the API answers `404` on `/admin/`.
-- The admin process reads only the database settings and its TLS files, with no storage credentials and no link key.
+- The admin process reads the database settings and its TLS files, with no link key, and storage settings only to check the storage for the install diagnostic: a list-only S3 key, or a read-only mount of the storage directory.
 - The API reads `LINK_KEY` instead of `ADMIN_KEY`, only to sign upload links.
 - The admin process terminates TLS itself: TLS 1.3 only, with key exchange limited to X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024.
 - It requires a client certificate verified against `ADMIN_CLIENT_CA`, and every certificate of the chain, like the server's, carries an ML-DSA key.
@@ -23,7 +23,7 @@ Accepted.
 
 ## Consequences
 
-- A compromised admin process reaches only Postgres, and the admin port stays on a private network.
+- A compromised admin process reaches Postgres, lists the S3 bucket or reads the storage directory on the filesystem driver, and never writes a file, and the admin port stays on a private network.
 - Clients must be Go 1.27 or later for now: Go 1.27 servers leave ML-DSA out of `signature_algorithms_cert` (go.dev/issue/82536), so curl and other OpenSSL clients never present an ML-DSA certificate.
 - Revisit when Go advertises ML-DSA again.
 - A hosted offering and the `kouadm` CLI need an ML-DSA client certificate.

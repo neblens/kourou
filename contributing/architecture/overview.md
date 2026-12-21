@@ -10,6 +10,7 @@ Kourou is three Go processes in front of one Postgres database and one storage b
 flowchart LR
   operator[Operator, kouadm] -- mutual TLS, ML-DSA certificate --> admin[Admin process]
   admin --> pg
+  admin -- check only --> s3
   client[Clients] -- HTTPS, service account key --> api[API]
   device[Devices, site relays] -- HTTPS, signed link --> devices[Devices API]
   api --> pg[(Postgres)]
@@ -76,7 +77,7 @@ The devices API serves a download link and nothing else, so the process facing t
 
 ### Admin process
 
-The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). What it holds is in [process separation](https://kourou.neblens.com/operate/security/process-separation/): in the database it reaches only the `admin` schema, plus each organization's used storage and downloaded bytes and the install's counts, through functions, see [database.md](database.md). Its binary also carries `admin migrate`, which applies every migration of both schemas as the database owner, never as the admin process's own login.
+The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). What it holds is in [process separation](https://kourou.neblens.com/operate/security/process-separation/): in the database it reaches only the `admin` schema, plus each organization's used storage and downloaded bytes and the install's counts and lateness, through functions, see [database.md](database.md). It also reaches the storage, read-only and only to check it for the install diagnostic, through a list-only S3 key, which reads no file, or a read-only mount of the filesystem directory, which can read files, and it never writes one. Its binary also carries `admin migrate`, which applies every migration of both schemas as the database owner, never as the admin process's own login.
 
 ### Clients
 
