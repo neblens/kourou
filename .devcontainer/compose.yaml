@@ -10,6 +10,8 @@ services:
       DEVICES_DATABASE_URL: postgres://kourou_devices_login:kourou@postgres:5432/kourou
       TEST_DATABASE_URL: postgres://kourou:kourou@postgres-test:5432/kourou_test
       TEST_S3_BUCKET: kourou-test
+      TEST_MASTER_KEY_URL: http://openbao:8200/v1/kourou/transit
+      TEST_MASTER_KEY_TOKEN: kourou-test
       E2E_DATABASE_URL: postgres://kourou:kourou@postgres-test:5432/kourou_e2e
       API_S3_ENDPOINT: http://seaweedfs:3900
       API_S3_BUCKET: kourou
@@ -22,6 +24,9 @@ services:
       API_WEBHOOK_ALLOWED_CIDRS: ""
       API_WEBHOOK_HTTP_CIDRS: 127.0.0.0/8
       API_DEFAULT_MAX_PENDING_NOTIFICATIONS: ""
+      API_MASTER_KEY_URL: http://openbao:8200/v1/kourou/transit
+      API_MASTER_KEY_NAME: kourou
+      API_MASTER_KEY_TOKEN: kourou-api
       API_RATE_LIMIT_IP: ""
       API_RATE_LIMIT_CHUNK: ""
       DEVICES_S3_ENDPOINT: http://seaweedfs:3900
@@ -30,6 +35,9 @@ services:
       DEVICES_S3_SECRET_ACCESS_KEY: kourou
       DEVICES_LINK_PUBLIC_KEY: /workspaces/kourou/.certs/link-signing.pub
       DEVICES_TRUSTED_PROXIES: ""
+      DEVICES_MASTER_KEY_URL: http://openbao:8200/v1/kourou/transit
+      DEVICES_MASTER_KEY_NAME: kourou
+      DEVICES_MASTER_KEY_TOKEN: kourou-devices
       ADMIN_TLS_CERT: /workspaces/kourou/.certs/admin-server.pem
       ADMIN_TLS_KEY: /workspaces/kourou/.certs/admin-server.key
       ADMIN_CLIENT_CA: /workspaces/kourou/.certs/ca.pem
@@ -46,6 +54,8 @@ services:
       postgres-test:
         condition: service_healthy
       seaweedfs:
+        condition: service_healthy
+      openbao:
         condition: service_healthy
 
   postgres:
@@ -91,8 +101,24 @@ services:
       timeout: 5s
       retries: 15
 
+  openbao:
+    image: openbao/openbao:2.7.4
+    command: server
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+      BAO_SEAL_KEY: kourou-development-only-seal-key
+    volumes:
+      - openbao:/openbao/file
+      - ./openbao.hcl:/openbao/config/openbao.hcl:ro
+    healthcheck:
+      test: ["CMD-SHELL", "BAO_TOKEN=kourou-test bao token lookup > /dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
 volumes:
   postgres:
   seaweedfs:
+  openbao:
   devcontainers-shared-claude:
     name: devcontainers-shared-claude

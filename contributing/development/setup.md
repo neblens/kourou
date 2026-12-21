@@ -4,7 +4,7 @@ This page gets a working Kourou running on your machine and explains how the dev
 
 ## Start the dev container
 
-The dev container is Kourou's development environment: it brings the toolchain, Postgres and S3 storage, so your machine needs only Docker and VS Code. Its definition in [.devcontainer/](../../.devcontainer/) is the reference for what it contains.
+The dev container is Kourou's development environment: it brings the toolchain, Postgres, S3 storage and an OpenBao key service, so your machine needs only Docker and VS Code. Its definition in [.devcontainer/](../../.devcontainer/) is the reference for what it contains.
 
 1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
 2. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
@@ -57,9 +57,11 @@ The [developer docs](https://kourou.neblens.com/use/overview/) take it from ther
 
 ## How the dev container is laid out
 
-Only the services, devices and docs site ports are forwarded to your host. The admin port, both Postgres servers and SeaweedFS stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set as environment variables in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
+Only the services, devices and docs site ports are forwarded to your host. The admin port, both Postgres servers, SeaweedFS and OpenBao stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set as environment variables in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
 
 The dev database mirrors the four database users recommended for a real install, see [database.md](../architecture/database.md#roles): `make migrate-*` connects as the owner, while `make dev` connects with each process's own login, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
+
+OpenBao holds the development master key the same way: the key lives in a `kourou` namespace, as it would beside other tenants in an operator's OpenBao, and the API, the devices API and the tests each get their own token, allowed only what that caller needs. [openbao.hcl](../../.devcontainer/openbao.hcl) creates them on the first start and unseals OpenBao on every start, so the key survives a rebuild. To start over with a fresh key, remove the `openbao` volume.
 
 Run `make` to list every command, and `go test ./<package>/...` to test one package.
 
