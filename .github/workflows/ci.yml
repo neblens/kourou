@@ -46,6 +46,33 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter docs... --prod
       - run: pnpm --filter docs build
 
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.work
+          cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.58.0
+      - id: grype
+        uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          grype-version: v0.124.0
+      - env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: dirname "$GRYPE" >>"$GITHUB_PATH"
+      - name: Write the inventories a release of this code would ship
+        run: .github/scripts/write-pr-sboms.sh
+      - name: Fail on a critical vulnerability in any inventory
+        run: .github/scripts/scan-sboms.sh
+
   api-test:
     runs-on: ubuntu-latest
     services:

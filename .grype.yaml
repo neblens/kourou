@@ -1,0 +1,2 @@
+# Each ignored vulnerability needs a reason and a review-by date (YYYY-MM-DD), see contributing/architecture/security.md.
+ignore: []

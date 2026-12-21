@@ -10,7 +10,7 @@ for bin in kourou kouadm; do
 			name="${bin}_${tag}_${os}_${arch}"
 			mkdir -p "$build/$name"
 			CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w -X github.com/neblens/kourou/cli/internal/cmdline.version=$tag" -o "$build/$name/$bin" "./cli/$bin"
-			"$(dirname "$0")/write-sbom.sh" "$name" "$tag" "$build/$name/$bin" >"dist/$name.spdx.json"
+			"$(dirname "$0")/write-sbom.sh" "$name" "$tag" "file:$build/$name/$bin" >"dist/$name.spdx.json"
 			tar -czf "dist/$name.tar.gz" -C "$build/$name" "$bin" -C "$PWD" LICENSE.md
 		done
 	done
