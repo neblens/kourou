@@ -65,6 +65,8 @@ func OpenReadOnly(logs log.LoggerProvider, dir string) (*Dir, error) {
 	return &Dir{root: root, logger: logs.Logger("github.com/neblens/kourou/server/common/driver/storage/fs")}, nil
 }
 
+func (d *Dir) Close() error { return d.root.Close() }
+
 func (d *Dir) CreateUpload(_ context.Context, _ string) (string, error) {
 	id := uuid.NewV7().String()
 	if err := d.root.MkdirAll(filepath.Join(uploadsDir, id), dirPerm); err != nil {

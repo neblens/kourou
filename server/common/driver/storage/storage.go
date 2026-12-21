@@ -37,6 +37,34 @@ func Open(ctx context.Context, cfg Config) (model.Storage, error) {
 	}
 }
 
+func NewCheck(cfg Config) func(context.Context) error {
+	switch cfg.Driver {
+	case "", "s3":
+		return s3.New(cfg.S3).CheckBucket
+	case "fs":
+		return func(ctx context.Context) error {
+			opened := make(chan error, 1)
+			// shortcut: on a hung mount the goroutine outlives the deadline until the open returns, accepted for a rare operator call
+			go func() {
+				dir, err := fs.OpenReadOnly(cfg.Logs, cfg.Dir)
+				if err == nil {
+					err = dir.Close()
+				}
+				opened <- err
+			}()
+			select {
+			case err := <-opened:
+				return err
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	default:
+		err := fmt.Errorf("storage driver %q is unknown: use s3 or fs", cfg.Driver)
+		return func(context.Context) error { return err }
+	}
+}
+
 func OpenReader(cfg Config) (model.FileReader, error) {
 	switch cfg.Driver {
 	case "", "s3":

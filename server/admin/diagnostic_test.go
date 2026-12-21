@@ -35,9 +35,41 @@ func TestADatabaseThatHangsIsReportedFailingWithinTheTimeout(t *testing.T) {
 	res := p.adminAs(t, startServer(t, p.cfg).URL, p.client).call(t, http.MethodGet, diagnosticPath, nil)
 
 	wantStatus(t, res, http.StatusOK)
-	want := install.Diagnostic{Version: testConfig.Version, Database: install.Check{Reason: context.DeadlineExceeded.Error()}}
+	want := install.Diagnostic{Version: testConfig.Version, Database: install.Check{Reason: context.DeadlineExceeded.Error()}, Storage: install.Check{Healthy: true}}
 	if got := decode[install.Diagnostic](t, res); !reflect.DeepEqual(got, want) {
 		t.Fatalf("diagnostic = %+v, want %+v", got, want)
+	}
+}
+
+func TestTheStorageIsReportedOnItsOwnBesideTheDatabaseCountsAndBackground(t *testing.T) {
+	healthy := install.Check{Healthy: true}
+	cases := []struct {
+		name    string
+		storage func(context.Context) error
+		want    install.Check
+	}{
+		{"healthy", testConfig.Storage, healthy},
+		{"cut", func(context.Context) error { return errors.New("bucket unreachable") }, install.Check{Reason: "bucket unreachable"}},
+		{"hanging", func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }, install.Check{Reason: context.DeadlineExceeded.Error()}},
+		{"not configured", nil, install.Check{Reason: "set ADMIN_STORAGE_DRIVER to check the storage"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPKI(t)
+			p.cfg.Storage = c.storage
+
+			res := p.adminAs(t, startServer(t, p.cfg).URL, p.client).call(t, http.MethodGet, diagnosticPath, nil)
+
+			wantStatus(t, res, http.StatusOK)
+			got := decode[install.Diagnostic](t, res)
+			want := install.Diagnostic{
+				Version: testConfig.Version, Schema: got.Schema, Database: healthy, Storage: c.want, Counts: got.Counts,
+				Background: &install.Background{Jobs: healthy, UploadSweep: healthy, NotificationPurge: healthy},
+			}
+			if got.Counts == nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("diagnostic = %+v, want %+v with counts", got, want)
+			}
+		})
 	}
 }
 

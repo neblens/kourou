@@ -59,6 +59,9 @@ The three processes upgrade together, never one at a time, since each refuses to
 
 </Steps>
 
+An install on S3 keeps working without more settings, and gets a storage check in its diagnostic once you add `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY` to `.env`, a key allowed `s3:ListBucket` on the bucket only, see [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
+An install on the `storage` folder needs nothing: the admin process mounts it read-only.
+
 ## Go back to the previous release
 
 [Restore the backup](/operate/guides/install/back-up-and-restore-a-compose-install/#make-room-on-the-same-host) taken before the upgrade: its Compose file and `.env` bring back the previous release, and everything done since is lost.

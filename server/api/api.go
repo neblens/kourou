@@ -20,11 +20,10 @@ import (
 )
 
 const (
-	scope         = "github.com/neblens/kourou/server/api"
-	sweepInterval = 10 * time.Minute
-	jobInterval   = 5 * time.Second
-	jobLease      = time.Minute
-	notifyLoops   = 8
+	scope       = "github.com/neblens/kourou/server/api"
+	jobInterval = 5 * time.Second
+	jobLease    = time.Minute
+	notifyLoops = 8
 )
 
 type Config struct {
@@ -104,12 +103,12 @@ func (s *Server) Run(ctx context.Context) error {
 	var sweeper sync.WaitGroup
 	defer stopSweep()
 	sweeper.Go(func() {
-		job.Every(sweepCtx, s.cfg.Logs, sweepInterval, "sweep unfinished uploads", func(ctx context.Context) error {
+		job.Every(sweepCtx, s.cfg.Logs, job.SweepInterval, "sweep unfinished uploads", func(ctx context.Context) error {
 			return s.cfg.Models.CancelExpired(ctx, time.Now())
 		})
 	})
 	sweeper.Go(func() {
-		job.Every(sweepCtx, s.cfg.Logs, sweepInterval, "purge notifications kept over 30 days", func(ctx context.Context) error {
+		job.Every(sweepCtx, s.cfg.Logs, job.SweepInterval, "purge notifications kept over 30 days", func(ctx context.Context) error {
 			return s.cfg.Subscriptions.Purge(ctx, time.Now().Add(-subscription.KeptFor))
 		})
 	})

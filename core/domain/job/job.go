@@ -22,6 +22,7 @@ const (
 	maxRetryDelay   = 24 * time.Hour
 
 	MaxRunningPerOrganization = 2
+	SweepInterval             = 10 * time.Minute
 )
 
 type Job struct {

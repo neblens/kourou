@@ -28,7 +28,8 @@ The `s3` driver suits any install, and the `fs` driver a small install on one ho
 1. Create the bucket, then two sets of credentials for it:
 
    - one for the services API, with `s3:ListBucket` on the bucket, which its startup check needs (without it AWS answers 403 and the API does not start), and `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on its objects;
-   - one for the devices API, with `s3:GetObject` only.
+   - one for the devices API, with `s3:GetObject` only;
+   - one for the admin process, with `s3:ListBucket` on the bucket only, which the install diagnostic uses to check the bucket and which cannot read a file. The devices API's key cannot pass that check.
 
 2. Configure the services API:
 
@@ -56,6 +57,17 @@ The `s3` driver suits any install, and the `fs` driver a small install on one ho
    DEVICES_S3_SECRET_ACCESS_KEY=<devices_secret_access_key>
    ```
 
+4. Optionally, configure the admin process with the same bucket and the list-only credentials, to check the storage in the [install diagnostic](/operate/reference/client/install/write-a-diagnostic/):
+
+   ```sh
+   ADMIN_STORAGE_DRIVER=s3
+   ADMIN_S3_ENDPOINT=<endpoint>
+   ADMIN_S3_REGION=<region>
+   ADMIN_S3_BUCKET=<bucket>
+   ADMIN_S3_ACCESS_KEY_ID=<admin_access_key_id>
+   ADMIN_S3_SECRET_ACCESS_KEY=<admin_secret_access_key>
+   ```
+
 </Steps>
 
 </TabItem>
@@ -78,6 +90,15 @@ The `s3` driver suits any install, and the `fs` driver a small install on one ho
    DEVICES_STORAGE_DRIVER=fs
    DEVICES_STORAGE_DIR=/srv/kourou/storage
    ```
+
+3. Optionally, to check the storage in the [install diagnostic](/operate/reference/client/install/write-a-diagnostic/), mount the directory read-only into the admin process too, and point it at it:
+
+   ```sh
+   ADMIN_STORAGE_DRIVER=fs
+   ADMIN_STORAGE_DIR=/srv/kourou/storage
+   ```
+
+   A read-only mount can read the files, so mount it only into the admin process you run.
 
 </Steps>
 
@@ -104,6 +125,7 @@ ID                                    NAME     CREATED               MAX FILE SI
 ```
 
 The devices API never creates or checks the bucket or directory, so wrong devices credentials show only on the first download, as a logged server error.
+The admin process never touches the storage at startup, so wrong admin settings show only in the install diagnostic.
 
 :::caution
 Keep the bucket or directory unreachable from outside: every byte must pass through the two APIs, which check the key or the link first.

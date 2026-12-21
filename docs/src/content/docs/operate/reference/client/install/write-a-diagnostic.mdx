@@ -7,7 +7,8 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Writes the install's diagnostic to a new file, with only counts and no name, key or customer data, to attach to a support request.
+Writes the install's diagnostic to a new file, with only counts, health checks and no key or customer data, to attach to a support request.
+A failure reason can name your database host, user and database, your bucket, storage endpoint URL or storage directory path, never a password or key, so read the file before you share it.
 
 ```sh
 kouadm diagnose <file>
@@ -41,11 +42,20 @@ Wrote diagnostic.json
     "database": {
       "healthy": true
     },
+    "storage": {
+      "healthy": false,
+      "reason": "set ADMIN_STORAGE_DRIVER to check the storage"
+    },
     "counts": {
       "organizations": 12,
       "models": 165,
       "uploads": 1,
       "pending_notifications": 0
+    },
+    "background": {
+      "jobs": { "healthy": true },
+      "upload_sweep": { "healthy": true },
+      "notification_purge": { "healthy": true }
     }
   }
 }
@@ -74,13 +84,23 @@ The command prints `Wrote <file>`, and the file is a JSON object:
 | `install.schema`                       | The version of the database schema.                                                                            |
 | `install.database.healthy`             | Whether the database answered.                                                                                 |
 | `install.database.reason`              | The technical error when it did not. It can name the database host, port, user and database, never a password. |
+| `install.storage.healthy`              | Whether the admin process reached the bucket or the storage directory.                                         |
+| `install.storage.reason`               | Why it did not. It can name the bucket, the storage endpoint URL or the directory path, never a key. Unconfigured, it reads `set ADMIN_STORAGE_DRIVER to check the storage`. |
+| `install.background.jobs.healthy`      | Whether no job has been due for over 30 minutes with none of its organization and kind running, and no file purge is failing and retrying.                     |
+| `install.background.jobs.reason`       | How many jobs are late, which means no services API is running jobs, or how many file purges fail, which means the storage the services API uses needs checking. |
+| `install.background.upload_sweep.healthy` | Whether no unfinished upload expired over 30 minutes ago without being canceled.                            |
+| `install.background.upload_sweep.reason`  | How many such uploads there are, which means the upload sweep of the services API is not running.           |
+| `install.background.notification_purge.healthy` | Whether no kept notification is older than 30 days.                                                   |
+| `install.background.notification_purge.reason`  | How many such notifications there are, which means the notification purge of the services API is not running. |
 | `install.counts.organizations`         | The number of organizations.                                                                                   |
 | `install.counts.models`                | The number of models.                                                                                          |
 | `install.counts.uploads`               | The number of uploads in progress.                                                                             |
 | `install.counts.pending_notifications` | The number of upload notifications not yet sent.                                                               |
 | `error`                                | The error when the admin API could not be reached or refused the call, in which case `install` is absent.      |
 
-The admin API gives the database about 5 seconds: a database that does not answer in time is reported as not healthy, without `install.counts`, or, when it stalls while checking your certificate, the call fails and `error` records it.
+The admin API gives the database about 5 seconds: a database that does not answer in time is reported as not healthy, without `install.counts` and `install.background`, or, when it stalls while checking your certificate, the call fails and `error` records it.
+
+The storage check runs in parallel with the database's and gets the same time. It needs the `ADMIN_STORAGE_*` and `ADMIN_S3_*` settings of the [admin process](/operate/guides/custom-deployment/configuration/#admin-process): on S3 it checks that the bucket exists with a key allowed `s3:ListBucket` on it, and on `fs` that the directory opens. The devices API's key, which can only get objects, fails the check.
 
 ## Errors
 
