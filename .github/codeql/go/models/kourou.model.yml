@@ -1,0 +1,131 @@
+extensions:
+  # A route's path value is the client's.
+  - addsTo:
+      pack: codeql/go-all
+      extensible: sourceModel
+    data:
+      - [
+          "net/http",
+          "Request",
+          true,
+          "PathValue",
+          "",
+          "",
+          "ReturnValue",
+          "remote",
+          "manual",
+        ]
+
+  # A storage key is a path in the fs driver and an object key in S3.
+  - addsTo:
+      pack: codeql/go-all
+      extensible: sinkModel
+    data:
+      - [
+          "github.com/neblens/kourou/core/domain/model",
+          "Storage",
+          true,
+          "CreateUpload",
+          "",
+          "",
+          "Argument[1]",
+          "path-injection",
+          "manual",
+        ]
+      - [
+          "github.com/neblens/kourou/core/domain/model",
+          "Storage",
+          true,
+          "PutPart",
+          "",
+          "",
+          "Argument[1]",
+          "path-injection",
+          "manual",
+        ]
+      - [
+          "github.com/neblens/kourou/core/domain/model",
+          "Storage",
+          true,
+          "CompleteUpload",
+          "",
+          "",
+          "Argument[1]",
+          "path-injection",
+          "manual",
+        ]
+      - [
+          "github.com/neblens/kourou/core/domain/model",
+          "Storage",
+          true,
+          "AbortUpload",
+          "",
+          "",
+          "Argument[1]",
+          "path-injection",
+          "manual",
+        ]
+      - [
+          "github.com/neblens/kourou/core/domain/model",
+          "Storage",
+          true,
+          "Delete",
+          "",
+          "",
+          "Argument[1]",
+          "path-injection",
+          "manual",
+        ]
+      - [
+          "github.com/neblens/kourou/core/domain/model",
+          "FileReader",
+          true,
+          "Get",
+          "",
+          "",
+          "Argument[1]",
+          "path-injection",
+          "manual",
+        ]
+
+  # A canonical UUID holds no path separator.
+  - addsTo:
+      pack: codeql/go-all
+      extensible: barrierGuardModel
+    data:
+      - [
+          "github.com/neblens/kourou/core/domain/model",
+          "",
+          false,
+          "ValidID",
+          "",
+          "",
+          "Argument[0]",
+          "true",
+          "path-injection",
+          "manual",
+        ]
+      - [
+          "github.com/neblens/kourou/core/domain/organization",
+          "",
+          false,
+          "ValidID",
+          "",
+          "",
+          "Argument[0]",
+          "true",
+          "path-injection",
+          "manual",
+        ]
+      - [
+          "github.com/neblens/kourou/core/domain/serviceaccount",
+          "",
+          false,
+          "ValidID",
+          "",
+          "",
+          "Argument[0]",
+          "true",
+          "path-injection",
+          "manual",
+        ]

@@ -1,0 +1,6 @@
+name: neblens/kourou-go
+version: 0.0.0
+dependencies:
+  codeql/go-all: "*"
+dataExtensions:
+  - models/*.yml
