@@ -34,6 +34,8 @@ import (
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/server/common/driver/postgres"
+	"github.com/neblens/kourou/server/common/driver/storage"
+	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 )
 
 const mib = 1 << 20
@@ -88,7 +90,12 @@ func setup(ctx context.Context, url string) error {
 		return err
 	}
 	testDownloads = devices.Downloads()
+	bucket, err := s3test.Config()
+	if err != nil {
+		return err
+	}
 	testConfig = Config{
+		Storage:         storage.NewCheck(storage.Config{Driver: "s3", S3: bucket}),
 		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		Operators:       db.Operators(),

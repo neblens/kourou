@@ -8,9 +8,12 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
+	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/common/driver/postgres"
+	"github.com/neblens/kourou/server/common/driver/storage"
+	"github.com/neblens/kourou/server/common/driver/storage/s3"
 	otelsetup "github.com/neblens/kourou/server/common/telemetry"
 )
 
@@ -67,6 +70,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		ServiceAccounts: db.ServiceAccounts(),
 		Operators:       db.Operators(),
 		Install:         db.Install(),
+		Storage:         storageCheck(providers.Logs),
 		Version:         version,
 		RateLimits: admin.RateLimits{
 			Read:  os.Getenv("ADMIN_RATE_LIMIT_READ"),
@@ -79,4 +83,24 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		return err
 	}
 	return server.Run(ctx)
+}
+
+func storageCheck(logs log.LoggerProvider) func(context.Context) error {
+	driver := os.Getenv("ADMIN_STORAGE_DRIVER")
+	if driver == "" {
+		return nil
+	}
+	cfg := storage.Config{
+		Driver: driver,
+		S3: s3.Config{
+			Endpoint:        os.Getenv("ADMIN_S3_ENDPOINT"),
+			Region:          os.Getenv("ADMIN_S3_REGION"),
+			Bucket:          os.Getenv("ADMIN_S3_BUCKET"),
+			AccessKeyID:     os.Getenv("ADMIN_S3_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("ADMIN_S3_SECRET_ACCESS_KEY"),
+		},
+		Dir:  os.Getenv("ADMIN_STORAGE_DIR"),
+		Logs: logs,
+	}
+	return storage.NewCheck(cfg)
 }

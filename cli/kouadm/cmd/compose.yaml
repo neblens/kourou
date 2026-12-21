@@ -103,6 +103,15 @@ services:
       ADMIN_TLS_CERT: /run/secrets/admin-server.pem
       ADMIN_TLS_KEY: /run/secrets/admin-server.key
       ADMIN_CLIENT_CA: /run/secrets/ca.pem
+      ADMIN_STORAGE_DRIVER: ${STORAGE_DRIVER:-fs}
+      ADMIN_STORAGE_DIR: /storage
+      ADMIN_S3_ENDPOINT: ${S3_ENDPOINT:-}
+      ADMIN_S3_REGION: ${S3_REGION:-}
+      ADMIN_S3_BUCKET: ${S3_BUCKET:-}
+      ADMIN_S3_ACCESS_KEY_ID: ${ADMIN_S3_ACCESS_KEY_ID:-}
+      ADMIN_S3_SECRET_ACCESS_KEY: ${ADMIN_S3_SECRET_ACCESS_KEY:-}
+    volumes:
+      - ./storage:/storage:ro
     secrets:
       - admin-server.pem
       - admin-server.key

@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/neblens/kourou/core/domain/install"
@@ -21,19 +22,43 @@ func withDeadline(timeout time.Duration, next http.Handler) http.Handler {
 
 func (a routes) diagnose(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
+	var storage install.Check
+	var wg sync.WaitGroup
+	wg.Go(func() { storage = checkStorage(ctx, a.Storage) })
+	d := a.diagnoseDatabase(ctx)
+	wg.Wait()
+	d.Storage = storage
+	web.WriteJSON(w, r, http.StatusOK, d)
+	return nil
+}
+
+func (a routes) diagnoseDatabase(ctx context.Context) install.Diagnostic {
 	d := install.Diagnostic{Version: a.Version}
 	schema, err := a.Install.SchemaVersion(ctx)
 	d.Schema = schema
+	var counts install.Counts
 	if err == nil {
-		var counts install.Counts
-		if counts, err = a.Install.Counts(ctx); err == nil {
-			d.Counts = &counts
-		}
+		counts, err = a.Install.Counts(ctx)
 	}
-	d.Database.Healthy = err == nil
+	var lateness install.Lateness
+	if err == nil {
+		lateness, err = a.Install.Lateness(ctx, time.Now().Add(-install.LateAfter))
+	}
 	if err != nil {
 		d.Database.Reason = err.Error()
+		return d
 	}
-	web.WriteJSON(w, r, http.StatusOK, d)
-	return nil
+	background := lateness.Background()
+	d.Database.Healthy, d.Counts, d.Background = true, &counts, &background
+	return d
+}
+
+func checkStorage(ctx context.Context, check func(context.Context) error) install.Check {
+	if check == nil {
+		return install.Check{Reason: "set ADMIN_STORAGE_DRIVER to check the storage"}
+	}
+	if err := check(ctx); err != nil {
+		return install.Check{Reason: err.Error()}
+	}
+	return install.Check{Healthy: true}
 }

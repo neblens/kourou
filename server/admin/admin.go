@@ -30,6 +30,7 @@ type Config struct {
 	ServiceAccounts serviceaccount.Repository
 	Operators       operator.Repository
 	Install         install.Repository
+	Storage         func(context.Context) error
 	Version         string
 	RateLimits      RateLimits
 	Logs            log.LoggerProvider

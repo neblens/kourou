@@ -210,7 +210,7 @@ func TestComposeInitOnS3LeavesTheBucketSettingsForTheOperatorToFill(t *testing.T
 	dir, out := in.project(t, "--with-ca", "--storage", "s3")
 
 	env := readEnv(t, filepath.Join(dir, ".env"))
-	want := map[string]string{"STORAGE_DRIVER": "s3", "S3_ENDPOINT": "", "S3_REGION": "", "S3_BUCKET": "", "API_S3_ACCESS_KEY_ID": "", "API_S3_SECRET_ACCESS_KEY": "", "DEVICES_S3_ACCESS_KEY_ID": "", "DEVICES_S3_SECRET_ACCESS_KEY": ""}
+	want := map[string]string{"STORAGE_DRIVER": "s3", "S3_ENDPOINT": "", "S3_REGION": "", "S3_BUCKET": "", "API_S3_ACCESS_KEY_ID": "", "API_S3_SECRET_ACCESS_KEY": "", "DEVICES_S3_ACCESS_KEY_ID": "", "DEVICES_S3_SECRET_ACCESS_KEY": "", "ADMIN_S3_ACCESS_KEY_ID": "", "ADMIN_S3_SECRET_ACCESS_KEY": ""}
 	for key, value := range want {
 		if got, ok := env[key]; !ok || got != value {
 			t.Fatalf(".env %s = %q (set %v), want %q", key, got, ok, value)

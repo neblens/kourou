@@ -48,6 +48,27 @@ func TestAMissingBucketIsRefused(t *testing.T) {
 	}
 }
 
+func TestCheckPassesOnAnExistingBucketOrDirectory(t *testing.T) {
+	bucket, err := s3test.Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		cfg  Config
+	}{
+		{"bucket", Config{Driver: "s3", S3: bucket}},
+		{"directory", Config{Driver: "fs", Dir: t.TempDir(), Logs: noop.NewLoggerProvider()}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := NewCheck(c.cfg)(t.Context()); err != nil {
+				t.Fatalf("check = %v, want none", err)
+			}
+		})
+	}
+}
+
 func TestAReadOnlyOpenNeverCreatesTheStorageDirectory(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 
