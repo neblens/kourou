@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/server/api"
 	"github.com/neblens/kourou/server/common/driver/postgres"
@@ -19,6 +20,8 @@ import (
 )
 
 const defaultPort = "3100"
+
+var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -67,6 +70,12 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		return err
 	}
 	defer db.Close()
+	host, err := os.Hostname()
+	if err != nil {
+		return fmt.Errorf("name the instance: %w", err)
+	}
+	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "api", Instance: host, Version: version, Config: install.Config("API_", os.Environ())})
+	defer stopHeartbeat()
 	store, err := storage.Open(ctx, storage.Config{
 		Driver: os.Getenv("API_STORAGE_DRIVER"),
 		S3: s3.Config{
