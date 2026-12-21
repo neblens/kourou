@@ -11,9 +11,9 @@ The three processes run separately, each with its own database user, so compromi
 | ------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Services API  | Your software, with a key      | Write access to the storage, the link private key                                                                 | Organizations, limits or service accounts                               |
 | Devices API   | Devices, on the public network | Read-only storage access, the link public key                                                                     | Any table but the migration history, the link private key, write access |
-| Admin process | Operators, with a certificate  | Organizations, limits and service accounts, a list-only storage key or a read-only mount of the storage directory | Write access to the storage, link keys, models                          |
+| Admin process | Operators, with a certificate  | Organizations, limits and service accounts, a list-only storage key or a read-only mount of the storage directory | Write access to the storage, link keys, the model tables                |
 
-The admin process uses its storage access only for the install diagnostic, and never touches the storage at startup.
+The admin process uses its storage access only for the install diagnostic, and never touches the storage at startup. On S3 its list-only key reads no file, but on the folder driver its read-only mount can read every build file, so an attacker inside the admin process can read your clients' models.
 A list-only S3 key (`s3:ListBucket`) cannot read a file, but a read-only mount of an `fs` storage directory can, so mount it only into the admin process you run.
 
 ## Next steps

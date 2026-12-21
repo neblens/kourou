@@ -81,7 +81,7 @@ Run `kouadm diagnose` to write the install's releases, database and storage heal
 kouadm diagnose diagnostic.json
 ```
 
-- `storage` is healthy when the admin process reaches the bucket or the directory, and reads `set ADMIN_STORAGE_DRIVER to check the storage` until you set the [admin process's storage variables](/operate/guides/custom-deployment/configuration/#admin-process).
+- `storage` is healthy when the admin process reaches the bucket or the directory, and reads `set ADMIN_STORAGE_DRIVER to check the storage` until you set the [admin process's storage variables](/operate/guides/custom-deployment/configuration/#admin-process). A Compose install on S3 sets the driver for you, so its storage fails with a credentials error until you set `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY`.
 - `background.jobs` fails when a job has been due for over 30 minutes while no job of its organization and kind is running, since no services API is running jobs, or when file purges keep failing, since the storage the services API uses is unreachable.
 - `background.upload_sweep` fails when unfinished uploads expired over 30 minutes ago and are not canceled.
 - `background.notification_purge` fails when kept notifications are older than 30 days.

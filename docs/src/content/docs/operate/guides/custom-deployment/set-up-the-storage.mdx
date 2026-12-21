@@ -128,7 +128,7 @@ The devices API never creates or checks the bucket or directory, so wrong device
 The admin process never touches the storage at startup, so wrong admin settings show only in the install diagnostic.
 
 :::caution
-Keep the bucket or directory unreachable from outside: every byte must pass through the two APIs, which check the key or the link first.
+Keep the bucket or directory unreachable from outside: every byte must pass through the two APIs, which check the key or the link first, the admin process reaching it only for the install diagnostic.
 :::
 
 ## Next steps
