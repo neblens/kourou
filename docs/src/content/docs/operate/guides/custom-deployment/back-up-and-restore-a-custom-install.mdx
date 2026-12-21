@@ -18,7 +18,7 @@ A Compose install from `kouadm compose init` backs up as in [Back up and restore
 - Postgres client tools of the server's version, for `pg_dump` and `pg_restore`.
 - A tool that copies your bucket or storage directory, keeping a directory's file owner.
 - The link key pair, the admin certificates and the process settings, saved from your secret store with the rest of the backup.
-- With build encryption on, a backup of your key service and its master key, kept apart from the archive: without the key, every encrypted build stays unreadable, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key).
+- With encryption on, a backup of your key service and its master key, kept apart from the archive: without the key, every encrypted build stays unreadable and every encrypted subscription secret unusable, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key).
 - A short window while the services API is stopped: clients get no answer from it, and devices keep downloading only with links already issued.
 
 ## Back up
