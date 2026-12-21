@@ -215,7 +215,7 @@ func (m routes) receiveChunk(w http.ResponseWriter, r *http.Request) error {
 	start := time.Now()
 	until := m.chunkDeadline(start, chunk.Len())
 	body := http.MaxBytesReader(w, &chunkBody{ReadCloser: r.Body, conn: http.NewResponseController(w), idle: m.idleTimeout, start: start, deadline: m.chunkDeadline}, chunk.Len())
-	receipt, err := model.ReceiveRange(r.Context(), m.Logs, m.Models, m.Storage, fileRef(r), chunk, until, body)
+	receipt, err := model.ReceiveRange(r.Context(), m.Logs, m.Models, m.Storage, m.Keys, fileRef(r), chunk, until, body)
 	if err != nil {
 		return err
 	}

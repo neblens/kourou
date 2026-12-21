@@ -11,7 +11,7 @@ import (
 
 const (
 	MinFileCap = 1 << 20
-	MaxFileCap = 9_999 * (5 << 30)
+	MaxFileCap = 9_999 * (4 << 30)
 	defaultCap = 2 << 30
 
 	MinPendingNotifications    = 100

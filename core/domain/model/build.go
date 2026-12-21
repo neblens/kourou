@@ -37,6 +37,7 @@ type Build struct {
 	SHA256       string    `json:"sha256"`
 	CreatedAt    time.Time `json:"created_at"`
 	Object       string    `json:"-"`
+	DataKey      string    `json:"-"`
 }
 
 type UnfinishedBuildError struct {
@@ -56,7 +57,7 @@ func (b Build) parse() (Build, error) {
 	return b, oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
 }
 
-func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, organizationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64, idempotencyKey string) (UploadStatus, error) {
+func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, keys Keys, organizationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64, idempotencyKey string) (UploadStatus, error) {
 	if !f.validVersion() {
 		return UploadStatus{}, ErrNotFound
 	}
@@ -81,6 +82,11 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 	existing := func(f FileRef) (UploadStatus, error) { return UploadState(ctx, repo, organizationID, f) }
 	if err := checkRoom(ctx, repo, organizationID, f, b, maxSize, storageLimit); err != nil {
 		return replay(ctx, repo, organizationID, id, UploadStatus{}, err, existing)
+	}
+	if keys != nil {
+		if b.DataKey, err = keys.NewDataKey(ctx); err != nil {
+			return UploadStatus{}, err
+		}
 	}
 	b.ID = uuid.NewV7().String()
 	f.BuildID = b.ID

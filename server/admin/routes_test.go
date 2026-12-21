@@ -320,8 +320,8 @@ func TestInvalidOrganizationPatchesAreRefused(t *testing.T) {
 		patch  map[string]any
 		reason string
 	}{
-		{"cap under 1 MiB", map[string]any{"max_file_size": mib - 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
-		{"cap over 9,999 × 5 GiB", map[string]any{"max_file_size": 9_999*(5<<30) + 1}, "max_file_size: invalid cap: must be 1048576 to 53681722490880 bytes"},
+		{"cap under 1 MiB", map[string]any{"max_file_size": mib - 1}, "max_file_size: invalid cap: must be 1048576 to 42945377992704 bytes"},
+		{"cap over 9,999 × 4 GiB", map[string]any{"max_file_size": 9_999*(4<<30) + 1}, "max_file_size: invalid cap: must be 1048576 to 42945377992704 bytes"},
 		{"storage limit below unlimited", map[string]any{"storage_limit": -2}, "storage_limit: invalid limit: must be -1 for unlimited or at least 0 bytes"},
 		{"storage limit not a number", map[string]any{"storage_limit": "10GB"}, "invalid request: storage_limit must be a number of bytes, or -1 for unlimited"},
 		{"download limit below unlimited", map[string]any{"download_limit": -2}, "download_limit: invalid limit: must be -1 for unlimited or at least 0 bytes"},

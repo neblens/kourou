@@ -69,7 +69,7 @@ func TestInvalidDefaultCapsAreRefused(t *testing.T) {
 	}{
 		{"not a number", "1MiB"},
 		{"under 1 MiB", "1048575"},
-		{"over 9,999 × 5 GiB", strconv.Itoa(MaxFileCap + 1)},
+		{"over 9,999 × 4 GiB", strconv.Itoa(9_999*(4<<30) + 1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

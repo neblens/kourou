@@ -76,7 +76,7 @@ func createVersionAs(modelID, name, key string) creation {
 
 func startBuildAs(versionID string, b Build, lifetime int64) creation {
 	return func(repo Repository) error {
-		_, err := StartBuildUpload(context.Background(), noop.NewLoggerProvider(), repo, openStorage{}, testOrganization, FileRef{ModelID: testModel, VersionID: versionID}, b, 1<<30, organization.Unlimited, lifetime, testKey)
+		_, err := StartBuildUpload(context.Background(), noop.NewLoggerProvider(), repo, openStorage{}, nil, testOrganization, FileRef{ModelID: testModel, VersionID: versionID}, b, 1<<30, organization.Unlimited, lifetime, testKey)
 		return err
 	}
 }
@@ -225,7 +225,7 @@ func (r *committedMeanwhile) UploadStatus(_ context.Context, _ string, f FileRef
 func TestARetryFindingTheStorageTakenByItsFirstAttemptReturnsThatAttemptsBuild(t *testing.T) {
 	repo := &committedMeanwhile{}
 	start := func() (UploadStatus, error) {
-		return StartBuildUpload(context.Background(), noop.NewLoggerProvider(), repo, openStorage{}, testOrganization, FileRef{ModelID: testModel, VersionID: testVersion}, build("onnxruntime", "fp32", testSHA256, 10), 1<<30, organization.Unlimited, DefaultUploadLifetime, testKey)
+		return StartBuildUpload(context.Background(), noop.NewLoggerProvider(), repo, openStorage{}, nil, testOrganization, FileRef{ModelID: testModel, VersionID: testVersion}, build("onnxruntime", "fp32", testSHA256, 10), 1<<30, organization.Unlimited, DefaultUploadLifetime, testKey)
 	}
 	first, err := start()
 	if err != nil {

@@ -22,7 +22,7 @@ func (m routes) serveFile(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	d, err := model.Open(r.Context(), m.Downloads, m.Storage, l.OrganizationID, l.File)
+	d, err := model.Open(r.Context(), m.Downloads, m.Storage, m.Keys, l.OrganizationID, l.File)
 	if err != nil {
 		return err
 	}

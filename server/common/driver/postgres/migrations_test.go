@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -136,6 +137,52 @@ func TestDownRevertsMigrationsUntilNoTableIsLeft(t *testing.T) {
 	}
 	if len(tables) != 0 {
 		t.Fatalf("tables left after Down = %v, want none", tables)
+	}
+}
+
+func TestRollingBackBuildDataKeysIsRefusedWhileABuildIsEncrypted(t *testing.T) {
+	ctx := context.Background()
+	db, repo, orgID, modelID := modelSchema(t)
+	f, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+	if _, err := db.pool.Exec(ctx, "UPDATE api.builds SET data_key = 'wrapped' WHERE id = $1", f.BuildID); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := db.Down(ctx)
+
+	var kept bool
+	if err := db.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'api' AND table_name = 'builds' AND column_name = 'data_key')").Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if err == nil || !kept {
+		t.Fatalf("Down = %v with the data key column kept = %v, want an error and the column kept", err, kept)
+	}
+}
+
+func TestBuildDataKeysLowersAFileSizeCapAboveTheNewMaximumAndKeepsTheInstallDefault(t *testing.T) {
+	ctx := context.Background()
+	db, _ := migratedDatabase(t)
+	if _, err := db.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.pool.Exec(ctx, "UPDATE organizations SET max_file_size = $1 WHERE name = 'default'", int64(organization.MaxFileCap+1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.pool.Exec(ctx, "INSERT INTO organizations (id, name) VALUES ($1, 'acme')", uuid.NewV7().String()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	var lowered int64
+	var installDefault bool
+	if err := db.pool.QueryRow(ctx, "SELECT (SELECT max_file_size FROM organizations WHERE name = 'default'), (SELECT max_file_size IS NULL FROM organizations WHERE name = 'acme')").Scan(&lowered, &installDefault); err != nil {
+		t.Fatal(err)
+	}
+	if lowered != organization.MaxFileCap || !installDefault {
+		t.Fatalf("caps = %d and install default kept = %v, want %d and true", lowered, installDefault, int64(organization.MaxFileCap))
 	}
 }
 

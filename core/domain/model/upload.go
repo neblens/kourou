@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/log"
+
+	"github.com/neblens/kourou/core/encryption"
 )
 
 const (
@@ -20,7 +22,8 @@ const (
 	StateCanceled  = "canceled"
 
 	minChunkSize      = 5 << 20
-	maxChunkSize      = 5 << 30
+	maxChunkSize      = 4 << 30
+	chunkUnit         = encryption.SegmentSize
 	maxNonFinalChunks = 9_999
 
 	chunkGrace         = time.Minute
@@ -48,6 +51,10 @@ type Range struct {
 
 func (r Range) Len() int64 {
 	return r.End - r.Start + 1
+}
+
+func (r Range) final() bool {
+	return r.End+1 == r.Total
 }
 
 type UploadStatus struct {
@@ -89,7 +96,7 @@ func ChunkDeadline(now time.Time, length int64) time.Time {
 	return now.Add(chunkGrace + time.Duration(min(length, maxChunkSize))*time.Second/minChunkRate)
 }
 
-func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, f FileRef, chunk Range, until time.Time, body io.Reader) (Receipt, error) {
+func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, keys Keys, f FileRef, chunk Range, until time.Time, body io.Reader) (Receipt, error) {
 	if !f.valid() {
 		return Receipt{}, ErrNotFound
 	}
@@ -114,8 +121,12 @@ func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository,
 	if err := checkChunk(before, chunk); err != nil {
 		return Receipt{}, err
 	}
+	dataKey, err := unwrap(ctx, keys, pending.DataKey)
+	if err != nil {
+		return Receipt{}, err
+	}
 	key := f.objectKey(pending.OrganizationID, before.Object)
-	after, sum, err := putChunk(ctx, storage, key, before, chunk.Len(), body)
+	after, sum, err := putChunk(ctx, storage, key, before, chunk, dataKey, body)
 	if errors.Is(err, ErrUploadGone) {
 		return Receipt{}, restart(ctx, logs, repo, storage, f, key, before, errRestarted)
 	}
@@ -149,7 +160,8 @@ func holdForAssembly(ctx context.Context, repo Repository, f FileRef, until time
 }
 
 func ChunkFloor(total int64) int64 {
-	return max(minChunkSize, (total+maxNonFinalChunks-1)/maxNonFinalChunks)
+	floor := max(minChunkSize, (total+maxNonFinalChunks-1)/maxNonFinalChunks)
+	return (floor + chunkUnit - 1) / chunkUnit * chunkUnit
 }
 
 func checkChunk(u Upload, chunk Range) error {
@@ -160,21 +172,26 @@ func checkChunk(u Upload, chunk Range) error {
 		return fmt.Errorf("%w: next expected byte is %d", ErrWrongOffset, u.Received)
 	}
 	floor := ChunkFloor(u.Size)
-	if chunk.Len() > maxChunkSize || (chunk.End+1 < chunk.Total && chunk.Len() < floor) {
-		return fmt.Errorf("%w: a chunk must be at most %d bytes, and at least %d unless it ends the file", ErrInvalidUpload, maxChunkSize, floor)
+	if chunk.Len() > maxChunkSize || (!chunk.final() && (chunk.Len() < floor || chunk.Len()%chunkUnit != 0)) {
+		return fmt.Errorf("%w: a chunk must be at most %d bytes, and at least %d and a multiple of %d unless it ends the file", ErrInvalidUpload, maxChunkSize, floor, chunkUnit)
 	}
 	return nil
 }
 
-func putChunk(ctx context.Context, storage Storage, key string, before Upload, size int64, body io.Reader) (Upload, string, error) {
+func putChunk(ctx context.Context, storage Storage, key string, before Upload, chunk Range, dataKey []byte, body io.Reader) (Upload, string, error) {
 	hash := sha256.New()
 	if len(before.HashState) > 0 {
 		if err := hash.(encoding.BinaryUnmarshaler).UnmarshalBinary(before.HashState); err != nil {
 			return Upload{}, "", fmt.Errorf("restore hash: %w", err)
 		}
 	}
+	size := chunk.Len()
 	capped := &cappedReader{r: io.TeeReader(body, hash), limit: size, remaining: size}
-	etag, err := storage.PutPart(ctx, key, before.StorageUploadID, len(before.ETags)+1, capped, size)
+	part, partSize, err := sealed(capped, size, dataKey, before.Received/chunkUnit, chunk.final())
+	if err != nil {
+		return Upload{}, "", err
+	}
+	etag, err := storage.PutPart(ctx, key, before.StorageUploadID, len(before.ETags)+1, part, partSize)
 	if capped.err != nil {
 		return Upload{}, "", capped.err
 	}

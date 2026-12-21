@@ -10,6 +10,7 @@ type PendingFile struct {
 	OrganizationID string
 	SHA256         string
 	Object         string
+	DataKey        string
 	Canceled       bool
 }
 

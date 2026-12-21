@@ -38,6 +38,7 @@ type Config struct {
 	ActiveServiceAccounts serviceaccount.ActiveChecker
 	Models                model.Repository
 	Storage               model.Storage
+	Keys                  model.Keys
 	Jobs                  job.Queue
 	Subscriptions         subscription.Repository
 	WebhookAllowedCIDRs   string

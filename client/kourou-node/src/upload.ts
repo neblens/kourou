@@ -7,6 +7,7 @@ const maxStalls = 3;
 
 const minChunkSize = 5 << 20;
 const maxNonFinalChunks = 9_999;
+const chunkUnit = 64 << 10;
 
 export class UploadError extends Error {
 	readonly buildId: string;
@@ -152,7 +153,8 @@ async function put(
 }
 
 function chunkFloor(size: number): number {
-	return Math.max(minChunkSize, Math.ceil(size / maxNonFinalChunks));
+	const floor = Math.max(minChunkSize, Math.ceil(size / maxNonFinalChunks));
+	return Math.ceil(floor / chunkUnit) * chunkUnit;
 }
 
 async function storedBuild(u: Upload, signal?: AbortSignal): Promise<Build> {
