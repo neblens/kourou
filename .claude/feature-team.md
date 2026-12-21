@@ -16,9 +16,9 @@
 - TDD: failing test first.
 - Package boundaries per `go.md`.
 - No new dependency without the user's go-ahead.
-- One commit per changeset and never a squash: the developers commit their tasks and fix rounds, you commit the docs.
+- One commit per changeset: the developers commit their tasks and fix rounds, you commit the docs, and step 9 folds each fix into the changeset it fixes.
 - Conventional Commit messages (`<type>: <summary>`, `type` = `$TYPE`, `docs` for docs), respecting `attribution` in `.claude/settings.json`.
-- Never rewrite history, never push, never commit to `main`, collapsing the branch being the human's call.
+- Never commit to `main`, and rewrite history or push only at step 9.
 - Never switch, create, or merge a branch beyond step 1, the human owning the branch you were handed.
 
 ### Unexpected complication
@@ -104,11 +104,22 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 - A failing gate goes back to its developer, whose fix is another commit, since you never commit red.
 - Sandbox caveat: report a flaky test suite and let the user decide, rather than blocking forever.
 
-### 8. Summary
+### 8. Polish
+
+- Run the `polish-branch` skill on the branch once the gate is green.
+- Its fixes are commits of their own, and the gate runs again on top of them.
+
+### 9. Rewrite history and open the PR
+
+- Fold the branch into one commit per changeset (the feature, each docs changeset), in a detached worktree under the scratchpad, so a running `make dev` sees no churn.
+- Check the rewritten tree hash matches the branch's, then move the branch with `git reset --soft` onto it.
+- Push the branch and open the PR with `gh pr create`, its title and description per `common-pull-requests.md`.
+
+### 10. Summary
 
 - The size and chain you ran.
 - What shipped: tests added, ADRs, docs.
 - The commits added (`git log --oneline $BASE..`), on the branch you were handed.
-- Follow-ups, pushing and squashing being theirs.
+- The PR link and its follow-ups.
 - The card's progress and status, which the user records by hand.
 - The `tasks/` dir vanishes at session end, while the commits persist.
