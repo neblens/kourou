@@ -31,7 +31,7 @@ func failingDelivery(t *testing.T, now time.Time) func(eventAt, queuedAt time.Ti
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	t.Cleanup(receiver.Close)
-	deliver := Deliver(oneSubscription{subscription: Subscription{ID: "subscription-1", URL: receiver.URL + "/hook?token=secret", Secret: "shh"}}, receiver.Client(), func() time.Time { return now })
+	deliver := Deliver(oneSubscription{subscription: Subscription{ID: "subscription-1", URL: receiver.URL + "/hook?token=secret", Secret: "shh"}}, nil, receiver.Client(), func() time.Time { return now })
 	return func(eventAt, queuedAt time.Time, retries, attempts int) error {
 		event, err := json.Marshal(map[string]any{"id": "event-1", "created_at": eventAt})
 		if err != nil {

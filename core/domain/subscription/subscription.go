@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"time"
 	"uuid"
+
+	"github.com/neblens/kourou/core/domain/model"
 )
 
 const (
@@ -31,10 +33,11 @@ var (
 )
 
 type Subscription struct {
-	ID        string    `json:"id"`
-	URL       string    `json:"url"`
-	Secret    string    `json:"secret,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	ID            string    `json:"id"`
+	URL           string    `json:"url"`
+	Secret        string    `json:"secret,omitempty"`
+	WrappedSecret string    `json:"-"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type Settings struct {
@@ -42,7 +45,9 @@ type Settings struct {
 }
 
 type Repository interface {
-	Create(ctx context.Context, organizationID, url, secret string, max int) (Subscription, error)
+	Create(ctx context.Context, organizationID, url, secret, wrappedSecret string, max int) (Subscription, error)
+	PlaintextSecrets(ctx context.Context) ([]Subscription, error)
+	SetWrappedSecret(ctx context.Context, id, secret, wrappedSecret string) error
 	List(ctx context.Context, organizationID string) ([]Subscription, error)
 	Delete(ctx context.Context, organizationID, id string) error
 	Get(ctx context.Context, organizationID, id string) (Subscription, error)
@@ -67,13 +72,27 @@ func SetRetries(ctx context.Context, repo Repository, organizationID string, ret
 	return Settings{Retries: retries}, nil
 }
 
-func Create(ctx context.Context, repo Repository, organizationID, rawURL string, plainHTTP bool) (Subscription, error) {
+func Create(ctx context.Context, repo Repository, keys model.Keys, organizationID, rawURL string, plainHTTP bool) (Subscription, error) {
 	if err := validURL(rawURL, plainHTTP); err != nil {
 		return Subscription{}, err
 	}
-	secret := make([]byte, secretBytes)
-	_, _ = rand.Read(secret)
-	return repo.Create(ctx, organizationID, rawURL, hex.EncodeToString(secret), maxSubscriptions)
+	random := make([]byte, secretBytes)
+	_, _ = rand.Read(random)
+	secret := hex.EncodeToString(random)
+	stored, wrapped := secret, ""
+	if keys != nil {
+		var err error
+		if wrapped, err = keys.Wrap(ctx, []byte(secret)); err != nil {
+			return Subscription{}, fmt.Errorf("wrap subscription secret: %w", err)
+		}
+		stored = ""
+	}
+	created, err := repo.Create(ctx, organizationID, rawURL, stored, wrapped, maxSubscriptions)
+	if err != nil {
+		return Subscription{}, err
+	}
+	created.Secret, created.WrappedSecret = secret, ""
+	return created, nil
 }
 
 func List(ctx context.Context, repo Repository, organizationID string) ([]Subscription, error) {

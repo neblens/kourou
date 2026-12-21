@@ -100,6 +100,9 @@ func preflight(cfg Config) (int64, error) {
 }
 
 func (s *Server) Run(ctx context.Context) error {
+	if err := subscription.EncryptSecrets(ctx, s.cfg.Subscriptions, s.cfg.Keys); err != nil {
+		return fmt.Errorf("master key: encrypt subscription secrets: %w", err)
+	}
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	var sweeper sync.WaitGroup
 	defer stopSweep()
@@ -139,6 +142,6 @@ func runJobs(ctx context.Context, logs log.LoggerProvider, queue job.Queue, inte
 func jobHandlers(cfg Config, webhooks *http.Client, now func() time.Time) map[string]job.Handler {
 	return map[string]job.Handler{
 		model.KindPurgeFiles:          model.PurgeFiles(cfg.Storage),
-		subscription.KindNotifyUpload: subscription.Deliver(cfg.Subscriptions, webhooks, now),
+		subscription.KindNotifyUpload: subscription.Deliver(cfg.Subscriptions, cfg.Keys, webhooks, now),
 	}
 }

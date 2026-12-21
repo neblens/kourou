@@ -20,15 +20,15 @@ type subscriptions struct {
 	defaultMaxPendingNotifications int
 }
 
-func (r subscriptions) Create(ctx context.Context, organizationID, url, secret string, max int) (subscription.Subscription, error) {
+func (r subscriptions) Create(ctx context.Context, organizationID, url, secret, wrappedSecret string, max int) (subscription.Subscription, error) {
 	var created subscription.Subscription
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if err := lockSubscriptions(ctx, tx, organizationID); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `INSERT INTO subscriptions (id, organization_id, url, secret) SELECT $1, $2::uuid, $3, $4
-			WHERE (SELECT count(*) FROM subscriptions WHERE organization_id = $2::uuid) < $5
-			RETURNING id::text, url, secret, created_at`, uuid.NewV7().String(), organizationID, url, secret, max)
+		rows, err := tx.Query(ctx, `INSERT INTO subscriptions (id, organization_id, url, secret, wrapped_secret) SELECT $1, $2::uuid, $3, nullif($4, ''), nullif($5, '')
+			WHERE (SELECT count(*) FROM subscriptions WHERE organization_id = $2::uuid) < $6
+			RETURNING id::text, url, coalesce(secret, ''), coalesce(wrapped_secret, ''), created_at`, uuid.NewV7().String(), organizationID, url, secret, wrappedSecret, max)
 		if err != nil {
 			return fmt.Errorf("create subscription: %w", err)
 		}
@@ -46,7 +46,7 @@ func lockSubscriptions(ctx context.Context, tx pgx.Tx, organizationID string) er
 }
 
 func (r subscriptions) List(ctx context.Context, organizationID string) ([]subscription.Subscription, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id::text, url, '', created_at FROM subscriptions WHERE organization_id = $1 ORDER BY created_at, id", organizationID)
+	rows, err := r.pool.Query(ctx, "SELECT id::text, url, '', '', created_at FROM subscriptions WHERE organization_id = $1 ORDER BY created_at, id", organizationID)
 	if err != nil {
 		return nil, fmt.Errorf("list subscriptions: %w", err)
 	}
@@ -158,9 +158,28 @@ func (r subscriptions) Purge(ctx context.Context, before time.Time) error {
 }
 
 func (r subscriptions) Get(ctx context.Context, organizationID, id string) (subscription.Subscription, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id::text, url, secret, created_at FROM subscriptions WHERE organization_id = $1 AND id = $2", organizationID, id)
+	rows, err := r.pool.Query(ctx, "SELECT id::text, url, coalesce(secret, ''), coalesce(wrapped_secret, ''), created_at FROM subscriptions WHERE organization_id = $1 AND id = $2", organizationID, id)
 	if err != nil {
 		return subscription.Subscription{}, fmt.Errorf("find subscription: %w", err)
 	}
 	return one[subscription.Subscription](rows, subscription.ErrNotFound)
+}
+
+func (r subscriptions) PlaintextSecrets(ctx context.Context) ([]subscription.Subscription, error) {
+	rows, err := r.pool.Query(ctx, "SELECT id::text, url, secret, '', created_at FROM subscriptions WHERE secret IS NOT NULL")
+	if err != nil {
+		return nil, fmt.Errorf("list plaintext subscription secrets: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[subscription.Subscription])
+	if err != nil {
+		return nil, fmt.Errorf("list plaintext subscription secrets: %w", err)
+	}
+	return list, nil
+}
+
+func (r subscriptions) SetWrappedSecret(ctx context.Context, id, secret, wrappedSecret string) error {
+	if _, err := r.pool.Exec(ctx, "UPDATE subscriptions SET wrapped_secret = $3, secret = NULL WHERE id = $1 AND secret = $2", id, secret, wrappedSecret); err != nil {
+		return fmt.Errorf("wrap subscription secret: %w", err)
+	}
+	return nil
 }

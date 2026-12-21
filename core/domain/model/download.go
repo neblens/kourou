@@ -52,7 +52,7 @@ func Open(ctx context.Context, repo TaggedBuildReader, storage FileReader, keys 
 	if err != nil {
 		return Download{}, err
 	}
-	dataKey, err := unwrap(ctx, keys, b.DataKey)
+	dataKey, err := Unwrap(ctx, keys, b.DataKey)
 	if err != nil {
 		return Download{}, err
 	}

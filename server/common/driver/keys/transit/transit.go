@@ -55,10 +55,24 @@ func (k *Keys) NewDataKey(ctx context.Context) (string, error) {
 	return out.Ciphertext, nil
 }
 
+func (k *Keys) Wrap(ctx context.Context, plain []byte) (string, error) {
+	var out struct{ Ciphertext string }
+	if err := k.call(ctx, http.MethodPost, "encrypt", map[string]string{"plaintext": base64.StdEncoding.EncodeToString(plain)}, &out); err != nil {
+		return "", err
+	}
+	if out.Ciphertext == "" {
+		return "", errors.New("wrap secret: no ciphertext in the reply")
+	}
+	return out.Ciphertext, nil
+}
+
 func (k *Keys) Unwrap(ctx context.Context, wrapped string) ([]byte, error) {
 	var out struct{ Plaintext string }
 	if err := k.call(ctx, http.MethodPost, "decrypt", map[string]string{"ciphertext": wrapped}, &out); err != nil {
 		return nil, err
+	}
+	if out.Plaintext == "" {
+		return nil, errors.New("unwrap: no plaintext in the reply")
 	}
 	plain, err := base64.StdEncoding.DecodeString(out.Plaintext)
 	if err != nil {

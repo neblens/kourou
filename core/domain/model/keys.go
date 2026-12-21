@@ -8,14 +8,15 @@ import (
 	"github.com/neblens/kourou/core/encryption"
 )
 
-var errNoMasterKey = errors.New("the build is encrypted but no master key is configured")
+var errNoMasterKey = errors.New("encrypted with the master key but no master key is configured")
 
 type Keys interface {
 	NewDataKey(ctx context.Context) (string, error)
+	Wrap(ctx context.Context, plain []byte) (string, error)
 	Unwrap(ctx context.Context, wrapped string) ([]byte, error)
 }
 
-func unwrap(ctx context.Context, keys Keys, wrapped string) ([]byte, error) {
+func Unwrap(ctx context.Context, keys Keys, wrapped string) ([]byte, error) {
 	if wrapped == "" {
 		return nil, nil
 	}

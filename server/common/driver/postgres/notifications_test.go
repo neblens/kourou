@@ -28,7 +28,7 @@ func pendingNotifications(t *testing.T, db *DB, subscriptionID string) int {
 
 func newSubscription(t *testing.T, db *DB, orgID string) subscription.Subscription {
 	t.Helper()
-	s, err := subscriptionsOf(db).Create(context.Background(), orgID, "https://"+uuid.NewV7().String()+".example", "secret", 10)
+	s, err := subscriptionsOf(db).Create(context.Background(), orgID, "https://"+uuid.NewV7().String()+".example", "secret", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
