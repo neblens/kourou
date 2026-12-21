@@ -20,6 +20,8 @@ jobs:
           cache-dependency-path: |
             **/go.sum
             go.work.sum
+      - name: Fail on a Go module version younger than 3 days
+        run: .github/scripts/go-min-age.sh
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           version: v2.15.0

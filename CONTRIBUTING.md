@@ -33,6 +33,8 @@ The template asks for the changes in business terms, the API and CLI changes (ma
 
 Ask before adding a dependency. The standard library or an existing dependency usually covers the need in a few lines; when a library is warranted, compare it with the no-library option in the pull request.
 
+A new dependency version must be at least a few days old, so a compromised release is likely caught and pulled before it reaches the project: pnpm refuses npm packages younger than 7 days, and CI fails on a Go module version younger than 3 days.
+
 ### Architecture decisions
 
 A choice that shapes the whole system and is costly to reverse gets a decision record in [contributing/adr](contributing/adr/), named `XXXX-kebab-title.md` with the next number. A feature that follows the existing architecture needs none.
