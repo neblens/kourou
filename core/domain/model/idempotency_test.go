@@ -191,3 +191,50 @@ func TestTwoRequestsAreTheSameWhenTheirValidatedValuesMatch(t *testing.T) {
 		})
 	}
 }
+
+type committedMeanwhile struct {
+	recordedCreations
+	started FileRef
+	full    bool
+}
+
+func (r *committedMeanwhile) CreateBuild(ctx context.Context, organizationID string, f FileRef, b Build, expiresAt time.Time, u Upload, limit int64, key Idempotency) error {
+	r.started = f
+	return r.recordedCreations.CreateBuild(ctx, organizationID, f, b, expiresAt, u, limit, key)
+}
+
+func (r *committedMeanwhile) IdempotentCreation(context.Context, string, string) (string, FileRef, error) {
+	if !r.full {
+		return "", FileRef{}, ErrNotFound
+	}
+	return r.requests[0], r.started, nil
+}
+
+func (r *committedMeanwhile) CheckTagLimits(context.Context, string, string, int64) error {
+	if r.started.BuildID == "" {
+		return nil
+	}
+	r.full = true
+	return ErrStorageLimit
+}
+
+func (r *committedMeanwhile) UploadStatus(_ context.Context, _ string, f FileRef) (UploadStatus, error) {
+	return UploadStatus{ID: f.BuildID, State: StateUploading, Size: 10}, nil
+}
+
+func TestARetryFindingTheStorageTakenByItsFirstAttemptReturnsThatAttemptsBuild(t *testing.T) {
+	repo := &committedMeanwhile{}
+	start := func() (UploadStatus, error) {
+		return StartBuildUpload(context.Background(), noop.NewLoggerProvider(), repo, openStorage{}, testOrganization, FileRef{ModelID: testModel, VersionID: testVersion}, build("onnxruntime", "fp32", testSHA256, 10), 1<<30, organization.Unlimited, DefaultUploadLifetime, testKey)
+	}
+	first, err := start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	retried, err := start()
+
+	if err != nil || retried.ID != first.ID {
+		t.Fatalf("retry = %q, %v, want build %q", retried.ID, err, first.ID)
+	}
+}

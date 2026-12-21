@@ -78,8 +78,9 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 	if found {
 		return UploadState(ctx, repo, organizationID, started)
 	}
+	existing := func(f FileRef) (UploadStatus, error) { return UploadState(ctx, repo, organizationID, f) }
 	if err := checkRoom(ctx, repo, organizationID, f, b, maxSize, storageLimit); err != nil {
-		return UploadStatus{}, err
+		return replay(ctx, repo, organizationID, id, UploadStatus{}, err, existing)
 	}
 	b.ID = uuid.NewV7().String()
 	f.BuildID = b.ID
@@ -92,9 +93,7 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 	expiresAt := time.Now().Add(time.Duration(lifetimeSeconds) * time.Second).Truncate(time.Second).UTC()
 	if err := repo.CreateBuild(ctx, organizationID, f, b, expiresAt, Upload{Size: b.Size, Object: object, StorageUploadID: uploadID}, storageLimit, id); err != nil {
 		abort(ctx, logs, storage, key, uploadID)
-		return replay(ctx, repo, organizationID, id, UploadStatus{}, err, func(f FileRef) (UploadStatus, error) {
-			return UploadState(ctx, repo, organizationID, f)
-		})
+		return replay(ctx, repo, organizationID, id, UploadStatus{}, err, existing)
 	}
 	return UploadStatus{ID: f.BuildID, State: StateUploading, UploadExpiresAt: expiresAt, Size: b.Size, File: f}, nil
 }
