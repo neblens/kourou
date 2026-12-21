@@ -7,9 +7,11 @@ sidebar:
 
 - Each entry of the [Kourou releases](https://github.com/neblens/kourou/releases) holds an inventory of components, also called a software bill of materials (SBOM), for each artifact of the release.
 - An inventory is a JSON file in the SPDX 2.3 format, which vulnerability scanners that read SPDX accept.
-- An image or archive inventory lists the Go standard library version, every Go module with its version, and, for an image, the Debian packages of its distroless base.
-- A Go module inventory lists the modules its `go.mod` requires, at the minimum versions your build may raise.
-- A Node SDK inventory lists the npm packages it depends on.
+- Syft writes each inventory, except a Node SDK's.
+- An image or archive inventory lists the Go standard library, every Go module with its version, and, for an image, the Debian packages of its distroless base.
+- Kourou's own modules in an image or archive inventory carry the release tag as their version.
+- A Go module inventory lists the modules its `go.mod` requires, without the Kourou modules it takes from the same release.
+- A Node SDK inventory comes from `pnpm sbom` and lists the npm packages it depends on.
 - Each package carries a purl (package URL), so a scanner can match it against its advisories.
 
 ## Find the inventory of your release
@@ -48,6 +50,22 @@ jq -r '.packages[] | "\(.name) \(.versionInfo)"' <file>
 ```
 
 `<file>` is the path of the inventory you downloaded.
+
+## Vulnerability scanning
+
+- Grype scans every inventory of a release for known vulnerabilities before the release is drafted.
+- A critical vulnerability stops the release: it gets no entry on the releases page, and its Go modules and npm packages are not published.
+- Its images are built before the scan, so they stay in the registry under the tag: run only a tag that has a published release.
+- Every pull request runs the same scan.
+- A vulnerability with no known severity does not block.
+- A vulnerability judged not to affect Kourou can be excepted only in [`.grype.yaml`](https://github.com/neblens/kourou/blob/main/.grype.yaml), a public file listing each exception with its reason and a review date.
+- Past its review date, an exception stops counting and the release is blocked again until the exception is reviewed.
+
+Rescan an inventory you downloaded with Grype:
+
+```sh
+grype sbom:<file>
+```
 
 ## Next steps
 

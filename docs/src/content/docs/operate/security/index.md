@@ -34,5 +34,5 @@ Report a vulnerability privately, through [GitHub private vulnerability reportin
 ## Next steps
 
 - [Process separation](/operate/security/process-separation/): what each process holds.
-- [Component inventory](/operate/security/component-inventory/): the components of the release you run.
+- [Component inventory](/operate/security/component-inventory/): the components of the release you run, and the scan that blocks a release with a critical vulnerability.
 - [Requirements](/operate/guides/custom-deployment/requirements/#network): which process faces which network.
