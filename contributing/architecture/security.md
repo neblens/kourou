@@ -74,7 +74,13 @@ CodeQL runs on every pull request with Kourou's own Go queries in [.github/codeq
 
 [scan-sboms.sh](../../.github/scripts/scan-sboms.sh) fails on a critical vulnerability in any component inventory, in the `vulnerabilities` CI job and before a release is drafted. A vulnerability of unknown severity does not block.
 
-To except one, add it to the `ignore` list of [.grype.yaml](../../.grype.yaml) with a `reason` and a `review-by: YYYY-MM-DD` date. Past that date the scan fails again, so re-check the exception and move the date, or drop it.
+To except one, add it to the `ignore` list of [.grype.yaml](../../.grype.yaml) with a `reason` and a `review-by: YYYY-MM-DD` date. Past that date the scan fails again and the daily rescan ignores the exception, so re-check it and move the date, or drop it. [stale-exceptions.sh](../../.github/scripts/stale-exceptions.sh) holds that rule for both.
+
+A published release is rescanned daily by the `vulnerabilities` workflow, since an advisory published after a release reaches it only that way. [report-vulnerabilities.sh](../../.github/scripts/report-vulnerabilities.sh) scans the inventories attached to the latest stable release with the same `.grype.yaml`, counting every severity, unknown included. It opens one public issue labeled `vulnerability` per new vulnerability ID, assigned to the `ASSIGNEE` set in the workflow. A release with no inventory is skipped with a warning. Run the workflow by hand with a `tag` to rescan another release.
+
+- The title starts with the ID: an open issue covers its ID in every release, and a closed one only in its own release, so a regression in a later release is reported again.
+- Triage by fixing it in the next release, or by closing the issue and adding a `.grype.yaml` exception with its reason.
+- If Kourou itself turns out exploitable, open a private advisory as [SECURITY.md](../../SECURITY.md) says.
 
 ## Related
 
