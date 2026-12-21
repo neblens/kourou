@@ -60,6 +60,10 @@ jq -r '.packages[] | "\(.name) \(.versionInfo)"' <file>
 - A vulnerability with no known severity does not block.
 - A vulnerability judged not to affect Kourou can be excepted only in [`.grype.yaml`](https://github.com/neblens/kourou/blob/main/.grype.yaml), a public file listing each exception with its reason and a review date.
 - Past its review date, an exception stops counting and the release is blocked again until the exception is reviewed.
+- Every day, Grype rescans the inventories of the latest stable release against newly published vulnerabilities.
+- Each new vulnerability opens a public issue labeled [`vulnerability`](https://github.com/neblens/kourou/issues?q=label%3Avulnerability), which maintainers triage.
+- A triaged issue is either fixed in a later release, or closed with an exception and its reason in `.grype.yaml`.
+- A release without inventories, such as v0.1.1 and earlier, is not rescanned.
 
 Rescan an inventory you downloaded with Grype:
 
