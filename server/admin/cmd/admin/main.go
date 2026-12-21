@@ -16,6 +16,8 @@ import (
 
 const defaultPort = "3102"
 
+var version = "dev"
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := otelsetup.Run(ctx, otelsetup.Config{
@@ -64,6 +66,8 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		Operators:       db.Operators(),
+		Install:         db.Install(),
+		Version:         version,
 		RateLimits: admin.RateLimits{
 			Read:  os.Getenv("ADMIN_RATE_LIMIT_READ"),
 			Write: os.Getenv("ADMIN_RATE_LIMIT_WRITE"),

@@ -92,6 +92,8 @@ func setup(ctx context.Context, url string) error {
 		Organizations:   db.Organizations(),
 		ServiceAccounts: db.ServiceAccounts(),
 		Operators:       db.Operators(),
+		Install:         db.Install(),
+		Version:         "v1.2.3",
 		Logs:            lognoop.NewLoggerProvider(),
 		Traces:          tracenoop.NewTracerProvider(),
 	}

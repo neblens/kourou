@@ -39,7 +39,9 @@ jobs:
           context: .
           file: server/Dockerfile
           target: ${{ matrix.service }}
-          build-args: SERVICE=${{ matrix.service }}
+          build-args: |
+            SERVICE=${{ matrix.service }}
+            VERSION=${{ github.ref_name }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
