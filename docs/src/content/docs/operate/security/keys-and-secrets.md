@@ -8,6 +8,8 @@ sidebar:
 - A service account key is shown once, and Kourou stores only its hash, so reading the database yields no usable key.
 - A service account's key rotates in place: the old key works for a grace of 0 to 7 days, 1 hour by default, then is refused, and at most two keys work at once.
 - A subscription's secret is stored as is, since signing needs it, so protect database access and [backups](/operate/guides/install/back-up-and-restore-a-compose-install/) like the link key.
+- With a master key set, each new build file is encrypted before it reaches the storage, and only the key wrapped by your key service is stored, so a copied bucket yields no readable build, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/).
+- Builds stored before you set a master key stay in plaintext, and losing the master key makes every encrypted build unreadable.
 - The kourou CLI and the Go SDK refuse a plain `http` URL except to a loopback address, and never follow a redirect, so a key never leaves for another host.
 
 ## Next steps
