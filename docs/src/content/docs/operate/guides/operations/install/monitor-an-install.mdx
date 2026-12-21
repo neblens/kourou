@@ -73,7 +73,16 @@ Kourou exports OTLP over HTTP only: a process given `grpc` as its protocol stops
 - One error record per request that failed on the server side, with its cause, while the client gets a generic answer.
 - Set `API_LOG_LEVEL`, `DEVICES_LOG_LEVEL` or `ADMIN_LOG_LEVEL` to `warn` to drop the per-request records and keep the failures.
 
+## Write a diagnostic for support
+
+Run `kouadm diagnose` to write the install's releases, database health and counts, never customer data, to a JSON file to attach to a support request:
+
+```sh
+kouadm diagnose diagnostic.json
+```
+
 ## Next steps
 
+- [Write a diagnostic](/operate/reference/client/install/write-a-diagnostic/) lists every field of the diagnostic file.
 - [Configuration](/operate/guides/custom-deployment/configuration/#telemetry) lists every telemetry variable Kourou reads.
 - [Track usage](/operate/guides/limits/track-usage/) to see what each organization stores and downloads.

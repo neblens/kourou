@@ -23,6 +23,7 @@ const clientGroups = [
 	["Operators", "operators"],
 	["Certificates", "certs"],
 	["Compose", "compose"],
+	["Install", "install"],
 ];
 
 // The operator guides follow a Compose install, then a custom one, then the organizations it serves, then its day-to-day running.

@@ -1,0 +1,91 @@
+---
+title: Write a diagnostic
+description: Write a JSON file with the install's releases, database health and counts, to attach to a support request.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Writes the install's diagnostic to a new file, with only counts and no name, key or customer data, to attach to a support request.
+
+```sh
+kouadm diagnose <file>
+```
+
+## Arguments
+
+| Argument | Required | Description                                                                             |
+| -------- | -------- | --------------------------------------------------------------------------------------- |
+| `<file>` | yes      | The path of the file to write, which must not exist, or the command fails and keeps it. |
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm diagnose diagnostic.json
+```
+
+```txt
+Wrote diagnostic.json
+```
+
+```json title="diagnostic.json"
+{
+  "kouadm": "v1.4.0",
+  "install": {
+    "version": "v1.4.0",
+    "schema": "20261228120000",
+    "database": {
+      "healthy": true
+    },
+    "counts": {
+      "organizations": 12,
+      "models": 165,
+      "uploads": 1,
+      "pending_notifications": 0
+    }
+  }
+}
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+diagnostic, err := client.Diagnostic(ctx)
+```
+
+`client.Diagnostic` returns the install's diagnostic and writes no file. The route behind it is `GET /admin/install/diagnostic`, which needs a registered operator certificate.
+
+</TabItem>
+</Tabs>
+
+## Output
+
+The command prints `Wrote <file>`, and the file is a JSON object:
+
+| JSON field                             | Description                                                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `kouadm`                               | The release of `kouadm`, or `dev` for a build from source.                                                     |
+| `install.version`                      | The release of the admin process, or `dev` for a build from source.                                            |
+| `install.schema`                       | The version of the database schema.                                                                            |
+| `install.database.healthy`             | Whether the database answered.                                                                                 |
+| `install.database.reason`              | The technical error when it did not. It can name the database host, port, user and database, never a password. |
+| `install.counts.organizations`         | The number of organizations.                                                                                   |
+| `install.counts.models`                | The number of models.                                                                                          |
+| `install.counts.uploads`               | The number of uploads in progress.                                                                             |
+| `install.counts.pending_notifications` | The number of upload notifications not yet sent.                                                               |
+| `error`                                | The error when the admin API could not be reached or refused the call, in which case `install` is absent.      |
+
+The admin API gives the database about 5 seconds: a database that does not answer in time is reported as not healthy, without `install.counts`, or, when it stalls while checking your certificate, the call fails and `error` records it.
+
+## Errors
+
+| Message                        | When                                                                                                                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<error> (recorded in <file>)` | The admin API could not be reached or refused the call, including when the database is down. The file is still written, with `kouadm` and `error`, and the command exits with an error. |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).
