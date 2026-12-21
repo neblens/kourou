@@ -74,6 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: read
     env:
       TAG: ${{ github.ref_name }}
     steps:
@@ -84,12 +85,24 @@ jobs:
           cache-dependency-path: |
             **/go.sum
             go.work.sum
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Write the images', Go modules' and Node SDKs' component inventories
+        run: .github/scripts/write-release-sboms.sh "$TAG"
       - name: Build the CLI archives
         run: .github/scripts/build-cli-archives.sh "$TAG"
-      - name: Draft the release with the archives
+      - name: Draft the release with its assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          (cd dist && sha256sum -- * >SHA256SUMS)
           prerelease=$([[ $TAG == *-* ]] && echo true || echo false)
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "" --prerelease="$prerelease"
           gh release upload "$TAG" dist/* --clobber

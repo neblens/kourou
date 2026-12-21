@@ -1,0 +1,55 @@
+---
+title: Component inventory
+description: Where to find the list of components in each Kourou release, how to check it and how to read it.
+sidebar:
+  order: 11
+---
+
+- Each entry of the [Kourou releases](https://github.com/neblens/kourou/releases) holds an inventory of components, also called a software bill of materials (SBOM), for each artifact of the release.
+- An inventory is a JSON file in the SPDX 2.3 format, which vulnerability scanners that read SPDX accept.
+- An image or archive inventory lists the Go standard library version, every Go module with its version, and, for an image, the Debian packages of its distroless base.
+- A Go module inventory lists the modules its `go.mod` requires, at the minimum versions your build may raise.
+- A Node SDK inventory lists the npm packages it depends on.
+- Each package carries a purl (package URL), so a scanner can match it against its advisories.
+
+## Find the inventory of your release
+
+Download the file named like what you run from the entry of your release, with the `.spdx.json` extension:
+
+| What you run      | Inventory                                       |
+| ----------------- | ----------------------------------------------- |
+| An image platform | `kourou-<service>_<tag>_linux_<arch>.spdx.json` |
+| A CLI archive     | `<bin>_<tag>_<os>_<arch>.spdx.json`             |
+| A Go module       | `go-<module>_<tag>.spdx.json`                   |
+| A Node SDK        | `npm-kourou-<sdk>_<tag>.spdx.json`              |
+
+- `<service>` is `api`, `devices` or `admin`, and `<arch>` is `amd64` or `arm64`.
+- `<bin>` is `kourou` or `kouadm`, and `<os>` is `linux` or `darwin`.
+- `<module>` is `core`, `client` or `cli`, and `<sdk>` is `client` for `@kourou/client` or `browser` for `@kourou/browser`.
+- `<tag>` is the release tag, such as `v1.2.0`.
+
+## Check the inventory
+
+Download `SHA256SUMS` from the same entry, then run this in the folder holding both files:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+On macOS, run `shasum -a 256 -c --ignore-missing SHA256SUMS` instead.
+The command prints `OK` after the name of each file it finds.
+
+## List the components
+
+Print each package's name and version with `jq`:
+
+```sh
+jq -r '.packages[] | "\(.name) \(.versionInfo)"' <file>
+```
+
+`<file>` is the path of the inventory you downloaded.
+
+## Next steps
+
+- [Process separation](/operate/security/process-separation/): what each process holds.
+- [Install kouadm](/operate/install-kouadm/): download and check a `kouadm` archive.
