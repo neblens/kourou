@@ -70,6 +70,12 @@ CodeQL runs on every pull request with Kourou's own Go queries in [.github/codeq
 - A client value reaches a file path or a storage key only after a canonical ID check, since the models treat a storage key as a path in both drivers.
 - A new credential check or storage method is added to the queries or the models in the same change, or the rule stops covering it.
 
+## Vulnerability scanning
+
+[scan-sboms.sh](../../.github/scripts/scan-sboms.sh) fails on a critical vulnerability in any component inventory, in the `vulnerabilities` CI job and before a release is drafted. A vulnerability of unknown severity does not block.
+
+To except one, add it to the `ignore` list of [.grype.yaml](../../.grype.yaml) with a `reason` and a `review-by: YYYY-MM-DD` date. Past that date the scan fails again, so re-check the exception and move the date, or drop it.
+
 ## Related
 
 - Only collaborators can open a pull request, since a change from an unknown author is a supply-chain risk, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
