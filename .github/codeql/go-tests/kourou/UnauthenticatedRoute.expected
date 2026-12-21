@@ -1,0 +1,2 @@
+| routes.go:32:2:32:41 | call to HandleFunc | Route GET /v1/formats serves without checking a credential. |
+| routes.go:33:2:33:84 | call to Handle | Route DELETE /admin/operators/{name} serves without checking a credential. |
