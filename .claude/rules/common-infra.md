@@ -12,3 +12,8 @@
 
 - Expose only the devices API to the public network: the services API may stay on a private network or behind an address allow-list.
 - Keep Postgres and the S3 storage on a private network and never publish their ports.
+
+## CI
+
+- Run every backing service a CI job needs (Postgres, S3 storage, OpenBao) as an entry under the job's `services`, never as a `docker run` step.
+- When a service needs a file from the repository, bind-mount its folder from `${{ github.workspace }}` and restart the service with `docker restart ${{ job.services.<name>.id }}` right after checkout.
