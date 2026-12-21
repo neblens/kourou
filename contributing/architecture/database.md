@@ -80,13 +80,19 @@ An idempotency key, the header a client sends to retry a creation safely (see [c
 - `kourou_api` has `SELECT, INSERT` and no `DELETE`: a cascade runs with the table owner's rights, so the role needs none, and the API can never drop a key on its own.
 - Two simultaneous creations with one key need no lock of their own: the loser fails on a unique index, the name's, the build's or the key's, or on a storage limit the winner just filled, rolls back, then finds the winner's key and answers it.
 
-## Builds and their data keys
-
-`api.builds.data_key` holds the build's data key wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). It is NULL for a build stored in plaintext, which is every build stored before encryption was turned on. The devices role receives it only through `api.download_file`, which the migration recreated to return it.
-
 When you write a migration:
 
 - Name the schema of every table and function you create, and grant it to the role that uses it, since new functions grant `PUBLIC` nothing.
 - Never edit a migration your change did not create: add a new one, so every install upgrades in place.
 
 In development, the `make migrate-*` targets run `admin migrate`, see [setup.md](../development/setup.md).
+
+## Builds and their data keys
+
+`api.builds.data_key` holds the build's data key wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). It is NULL for a build stored in plaintext, which is every build stored before encryption was turned on. The devices role receives it only through `api.download_file`, which the migration recreated to return it.
+
+## Subscriptions and their wrapped secrets
+
+`api.subscriptions.wrapped_secret` holds the subscription's signing secret wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). `secret` is NULL then, and a check constraint keeps exactly one of the two set. A subscription created without a master key keeps its plaintext `secret` until the services API next starts with one, which wraps it.
+
+Rolling back the migration is refused while any secret is wrapped, as for encrypted builds, since the plaintext cannot be restored without the key service.

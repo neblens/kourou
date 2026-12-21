@@ -140,6 +140,32 @@ func TestDownRevertsMigrationsUntilNoTableIsLeft(t *testing.T) {
 	}
 }
 
+func revertAfter(t *testing.T, db *DB, version string) {
+	t.Helper()
+	ctx := context.Background()
+	for {
+		latest, err := db.Install().SchemaVersion(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if latest <= version {
+			return
+		}
+		if _, err := db.Down(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func columnExists(t *testing.T, db *DB, table, column string) bool {
+	t.Helper()
+	var exists bool
+	if err := db.pool.QueryRow(context.Background(), "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'api' AND table_name = $1 AND column_name = $2)", table, column).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	return exists
+}
+
 func TestRollingBackBuildDataKeysIsRefusedWhileABuildIsEncrypted(t *testing.T) {
 	ctx := context.Background()
 	db, repo, orgID, modelID := modelSchema(t)
@@ -147,21 +173,34 @@ func TestRollingBackBuildDataKeysIsRefusedWhileABuildIsEncrypted(t *testing.T) {
 	if _, err := db.pool.Exec(ctx, "UPDATE api.builds SET data_key = 'wrapped' WHERE id = $1", f.BuildID); err != nil {
 		t.Fatal(err)
 	}
+	revertAfter(t, db, "20261231120000")
 
 	_, err := db.Down(ctx)
 
-	var kept bool
-	if err := db.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'api' AND table_name = 'builds' AND column_name = 'data_key')").Scan(&kept); err != nil {
+	if kept := columnExists(t, db, "builds", "data_key"); err == nil || !kept {
+		t.Fatalf("Down = %v with the data key column kept = %v, want an error and the column kept", err, kept)
+	}
+}
+
+func TestRollingBackSubscriptionSecretsIsRefusedWhileASecretIsWrapped(t *testing.T) {
+	ctx := context.Background()
+	db, _ := migratedDatabase(t)
+	if _, err := subscriptionsOf(db).Create(ctx, defaultOrganization(t, db), "https://receiver.example", "", "wrapped", 1); err != nil {
 		t.Fatal(err)
 	}
-	if err == nil || !kept {
-		t.Fatalf("Down = %v with the data key column kept = %v, want an error and the column kept", err, kept)
+	revertAfter(t, db, "20270101120000")
+
+	_, err := db.Down(ctx)
+
+	if kept := columnExists(t, db, "subscriptions", "wrapped_secret"); err == nil || !kept {
+		t.Fatalf("Down = %v with the wrapped secret column kept = %v, want an error and the column kept", err, kept)
 	}
 }
 
 func TestBuildDataKeysLowersAFileSizeCapAboveTheNewMaximumAndKeepsTheInstallDefault(t *testing.T) {
 	ctx := context.Background()
 	db, _ := migratedDatabase(t)
+	revertAfter(t, db, "20261231120000")
 	if _, err := db.Down(ctx); err != nil {
 		t.Fatal(err)
 	}

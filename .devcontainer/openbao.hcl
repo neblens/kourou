@@ -46,6 +46,7 @@ initialize "policies" {
       policy = <<-EOT
         path "kourou/transit/keys/kourou" { capabilities = ["read"] }
         path "kourou/transit/datakey/wrapped/kourou" { capabilities = ["update"] }
+        path "kourou/transit/encrypt/kourou" { capabilities = ["update"] }
         path "kourou/transit/decrypt/kourou" { capabilities = ["update"] }
       EOT
     }
@@ -67,6 +68,7 @@ initialize "policies" {
       policy = <<-EOT
         path "kourou/transit/keys/test-*" { capabilities = ["create", "read", "update", "delete"] }
         path "kourou/transit/datakey/wrapped/test-*" { capabilities = ["update"] }
+        path "kourou/transit/encrypt/test-*" { capabilities = ["update"] }
         path "kourou/transit/decrypt/test-*" { capabilities = ["update"] }
       EOT
     }

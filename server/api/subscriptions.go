@@ -18,7 +18,7 @@ func (m routes) createSubscription(w http.ResponseWriter, r *http.Request, s ser
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	created, err := subscription.Create(r.Context(), m.Subscriptions, s.OrganizationID, req.URL, m.plainHTTP)
+	created, err := subscription.Create(r.Context(), m.Subscriptions, m.Keys, s.OrganizationID, req.URL, m.plainHTTP)
 	if err != nil {
 		return err
 	}

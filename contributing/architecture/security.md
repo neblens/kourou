@@ -27,7 +27,7 @@ Whoever reaches the admin API controls every client credential, so it runs in it
 
 ## Webhooks
 
-A webhook URL is chosen by a client, so it could point at an internal service or a cloud metadata endpoint (server-side request forgery), see [webhooks](https://kourou.neblens.com/operate/security/webhooks/). A subscription's secret is stored as is, since signing needs it. The webhook client dials `https` and plain `http` through separate dialers, and the plain one connects only to a range in `API_WEBHOOK_HTTP_CIDRS`, which startup keeps inside private and loopback blocks, so a change to it must keep that split.
+A webhook URL is chosen by a client, so it could point at an internal service or a cloud metadata endpoint (server-side request forgery), see [webhooks](https://kourou.neblens.com/operate/security/webhooks/). A subscription's secret is stored wrapped by the master key when one is set, see [encryption at rest](#encryption-at-rest), and as is otherwise, since signing needs it. The webhook client dials `https` and plain `http` through separate dialers, and the plain one connects only to a range in `API_WEBHOOK_HTTP_CIDRS`, which startup keeps inside private and loopback blocks, so a change to it must keep that split.
 
 ## Rate limits
 
@@ -67,8 +67,17 @@ A build is encrypted before it reaches the bucket when the operator configures a
 - A failed unwrap answers 500 with a generic body and logs the reason, so a client never learns about the key service.
 - An encrypted build on a process with no master key answers 500 and is logged: ciphertext is never served.
 - A build stored before encryption was turned on is served as it is, since its `data_key` is NULL.
-- Each token holds only what its process needs: the services API creates and unwraps data keys, the devices API only unwraps them.
+- Each token holds only what its process needs: the services API creates and unwraps data keys and wraps and unwraps subscription secrets, the devices API only unwraps data keys.
 - The SHA-256 of a build stays the plaintext file's, so a client verifies the same hash whether the build is encrypted or not.
+
+A subscription's signing secret follows the same key, wrapped by Transit `encrypt` instead of a data key:
+
+- With a master key set, a new subscription's secret is stored only wrapped, in `api.subscriptions.wrapped_secret`, and the client still receives the plaintext once, in the create response.
+- A notification unwraps the secret on every delivery and signs as before, so subscribers change nothing.
+- A wrapped secret on a services API with no master key fails the delivery, which is retried and logged, and nothing is sent.
+- Every services API start with a master key wraps the plaintext secrets left from before, before it serves, and stops with `master key: encrypt subscription secrets: <reason>` on a failure. A SQL migration cannot reach the key service, so startup does it, and concurrent replicas are harmless.
+- The services API policy needs the Transit `encrypt` grant on the master key. Without it, creating a subscription answers 500 and the API refuses to start while plaintext secrets exist.
+- Losing the master key also makes wrapped secrets unusable, so notifications stop being sent.
 
 ## Telemetry
 

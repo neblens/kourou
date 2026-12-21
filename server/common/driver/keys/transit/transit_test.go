@@ -29,6 +29,19 @@ func TestAWrappedDataKeyUnwrapsToTheSame256BitKeyEveryTime(t *testing.T) {
 	}
 }
 
+func TestAWrappedSecretUnwrapsToTheSameBytes(t *testing.T) {
+	ctx := context.Background()
+	keys, _ := transittest.NewKeys(t)
+	secret := []byte("0123456789abcdef")
+
+	wrapped, wrapErr := keys.Wrap(ctx, secret)
+	plain, unwrapErr := keys.Unwrap(ctx, wrapped)
+
+	if wrapErr != nil || unwrapErr != nil || bytes.Contains([]byte(wrapped), secret) || !bytes.Equal(plain, secret) {
+		t.Fatalf("wrapped %q, unwrapped %q, %v, %v, want a ciphertext unwrapping to %q", wrapped, plain, wrapErr, unwrapErr, secret)
+	}
+}
+
 func TestTheMasterKeyTokenNeverFollowsARedirect(t *testing.T) {
 	var leaked atomic.Bool
 	elsewhere := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -69,5 +82,23 @@ func TestAMasterKeyThatFailsTheCheckRefusesToOpenWithItsReason(t *testing.T) {
 				t.Fatalf("Open = %v, want master key: ... %s", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestAnUnwrapReplyWithNoPlaintextIsAnError(t *testing.T) {
+	ctx := context.Background()
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"plaintext":""}}`))
+	}))
+	t.Cleanup(service.Close)
+	keys, err := transit.Open(ctx, transit.Config{URL: service.URL, Name: "kourou", Token: "token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plain, err := keys.Unwrap(ctx, "vault:v1:wrapped")
+
+	if err == nil {
+		t.Fatalf("Unwrap = %q, nil, want an error", plain)
 	}
 }

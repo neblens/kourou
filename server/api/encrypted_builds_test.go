@@ -6,15 +6,11 @@ import (
 	"io"
 	"net/http"
 	"testing"
-
-	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 )
 
 func TestAStoredBuildsObjectInTheBucketDoesNotContainThePlaintext(t *testing.T) {
 	ctx := context.Background()
-	cfg := testConfig
-	cfg.Keys, _ = transittest.NewKeys(t)
-	server, org := newServerWith(t, cfg), newTenant(t)
+	server, org := newServerWith(t, withMasterKey(t)), newTenant(t)
 	tg := newTarget(t, server, org)
 	archive := bigArchive(t, 6*mib)
 	links := tg.start(t, org.key, archive)

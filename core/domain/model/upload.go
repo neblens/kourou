@@ -121,7 +121,7 @@ func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository,
 	if err := checkChunk(before, chunk); err != nil {
 		return Receipt{}, err
 	}
-	dataKey, err := unwrap(ctx, keys, pending.DataKey)
+	dataKey, err := Unwrap(ctx, keys, pending.DataKey)
 	if err != nil {
 		return Receipt{}, err
 	}

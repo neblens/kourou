@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/core/domain/job"
+	"github.com/neblens/kourou/core/domain/model"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 	maxResponseBytes = 4 << 10
 )
 
-func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Handler {
+func Deliver(repo Repository, keys model.Keys, client *http.Client, now func() time.Time) job.Handler {
 	return func(ctx context.Context, j job.Job) error {
 		var n Notification
 		if err := json.Unmarshal(j.Payload, &n); err != nil {
@@ -35,7 +36,7 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 		if err := json.Unmarshal(n.Event, &event); err != nil {
 			return fmt.Errorf("decode event: %w", err)
 		}
-		err := notify(ctx, repo, client, j.OrganizationID, n, event, now())
+		err := notify(ctx, repo, keys, client, j.OrganizationID, n, event, now())
 		if err == nil {
 			return nil
 		}
@@ -43,12 +44,15 @@ func Deliver(repo Repository, client *http.Client, now func() time.Time) job.Han
 	}
 }
 
-func notify(ctx context.Context, repo Repository, client *http.Client, organizationID string, n Notification, event Event, at time.Time) error {
+func notify(ctx context.Context, repo Repository, keys model.Keys, client *http.Client, organizationID string, n Notification, event Event, at time.Time) error {
 	s, err := repo.Get(ctx, organizationID, n.SubscriptionID)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	if s, err = unwrapSecret(ctx, keys, s); err != nil {
 		return err
 	}
 	if event.Storage, err = repo.Storage(ctx, organizationID, event.Model.ID, n.DeletedTags); err != nil {
