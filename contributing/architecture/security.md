@@ -57,6 +57,19 @@ A browser page can send chunks only when the operator opts in with `API_UPLOAD_O
 - A 429 from the per-IP limit carries no CORS headers, so a browser sees a network error and the SDK retries it.
 - Listing an origin means visitors' browsers reach the services API, so its chunk route is on the public network, while the rest of the services API may stay private.
 
+## Encryption at rest
+
+A build is encrypted before it reaches the bucket when the operator configures a master key, see [ADR 0007](../adr/0007-build-encryption-at-rest.md) for the format and why. The operator steps are on the docs site.
+
+- A build's data key is wrapped by the master key, and only the wrapped key is stored, so the database and the bucket together never open a build.
+- The services API and the devices API check the master key at startup and refuse to start with `master key: <reason>`, so a wrong URL, name or token never surfaces on the first download.
+- A download unwraps the data key every time and caches nothing, so revoking or disabling the master key stops downloads at once.
+- A failed unwrap answers 500 with a generic body and logs the reason, so a client never learns about the key service.
+- An encrypted build on a process with no master key answers 500 and is logged: ciphertext is never served.
+- A build stored before encryption was turned on is served as it is, since its `data_key` is NULL.
+- Each token holds only what its process needs: the services API creates and unwraps data keys, the devices API only unwraps them.
+- The SHA-256 of a build stays the plaintext file's, so a client verifies the same hash whether the build is encrypted or not.
+
 ## Telemetry
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).
