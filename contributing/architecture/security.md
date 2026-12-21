@@ -61,6 +61,15 @@ A browser page can send chunks only when the operator opts in with `API_UPLOAD_O
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).
 
+## Code scanning
+
+CodeQL runs on every pull request with Kourou's own Go queries in [.github/codeql/go](../../.github/codeql/go/), each rated high so an alert blocks the merge:
+
+- Every `/v1` and `/admin` route checks a service account key, an operator certificate or a signed link before it serves.
+- Telemetry never records a query string, an `Authorization` header or a signed link.
+- A client value reaches a file path or a storage key only after a canonical ID check, since the models treat a storage key as a path in both drivers.
+- A new credential check or storage method is added to the queries or the models in the same change, or the rule stops covering it.
+
 ## Related
 
 - Only collaborators can open a pull request, since a change from an unknown author is a supply-chain risk, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
