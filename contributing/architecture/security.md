@@ -80,7 +80,7 @@ A published release is rescanned daily by the `vulnerabilities` workflow, since 
 
 - The title starts with the ID: an open issue covers its ID in every release, and a closed one only in its own release, so a regression in a later release is reported again.
 - Triage by fixing it in the next release, or by closing the issue and adding a `.grype.yaml` exception with its reason.
-- If Kourou itself turns out exploitable, open a private advisory as [SECURITY.md](../../SECURITY.md) says.
+- If Kourou itself turns out exploitable, open a private advisory and fix it as [security fixes](../development/codebase.md#security-fixes) says.
 
 ## Related
 

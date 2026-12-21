@@ -94,6 +94,15 @@ Once, after the first release, set each of the three GHCR packages to Public in 
 
 Once, on npmjs.com, add the trusted publisher to `@kourou/client` and `@kourou/browser` with the workflow `release.yml`, allowing npm stage publish and npm dist-tag but not direct publish, so a run can stage a version but only a maintainer's 2FA approves it.
 
+### Security fixes
+
+A private vulnerability report opens a draft advisory, and the fix is written in the advisory's temporary private fork. The fix becomes public once merged into `main`, so the release must follow the merge at once. The docs site's [vulnerability reports and advisories](https://kourou.neblens.com/operate/security/vulnerability-reports/) page sets the deadlines.
+
+1. When you accept the report, set the affected versions in the draft advisory and request a CVE ID, since assigning one can take days.
+2. Run `make lint-check test` on the fix, since CI, its vulnerability scan included, does not run in a private fork, then merge it into `main` from the advisory with the admin bypass of the required checks. A fix that changes a dependency also runs `.github/scripts/write-pr-sboms.sh` then `.github/scripts/scan-sboms.sh` locally, with the Syft and Grype versions `ci.yml` pins.
+3. Cut a patch release of the latest stable line [as above](#releasing), and set its tag as the advisory's patched version. When `main` already holds the next line, such as its candidates, push a `release/vX.Y` branch from the latest stable tag, cherry-pick the fix onto it and tag the patch there instead, since a tag on `main` would ship the unreleased changes.
+4. Link the advisory in the release notes, then publish the release and the advisory together.
+
 ### Docs site
 
 The public `docs/` site is a Cloudflare Worker named `kourou` serving static assets at kourou.neblens.com, configured in [docs/wrangler.jsonc](../../docs/wrangler.jsonc) and deployed by the [site workflow](../../.github/workflows/site.yml).
