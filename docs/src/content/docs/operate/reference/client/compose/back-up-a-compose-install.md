@@ -52,7 +52,7 @@ A tar archive, uncompressed, holding:
 | `kourou.dump`         | The database, in the `pg_dump` custom format, always last, so a truncated archive lacks it. |
 
 A file written to `<archive>` gets mode `0600`.
-The archive itself is left out when written inside the folder.
+The archive itself is left out when written inside the folder, and so is the `kourou-openbao.snap` that [`kouadm compose bao rotate`](/operate/reference/client/compose/rotate-the-master-key/) leaves there.
 
 ## Errors
 

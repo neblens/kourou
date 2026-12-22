@@ -289,7 +289,9 @@ The largest file you can allow is therefore 9,999 × 4 GiB, see [Configuration](
 ## Rotate the master key
 
 Rotate the key in your key service, then rewrap what Kourou stores, and no build file is read or rewritten: existing builds download identical.
-Kourou does not rotate the key itself.
+
+On a Compose install with OpenBao in the project, [`kouadm compose bao rotate`](/operate/guides/install/encrypt-a-compose-install-with-openbao/#rotate-the-master-key) does both, and you only need the advice on [old versions](#retire-old-versions) below.
+With any other key service, Kourou does not rotate the key: follow these steps.
 
 <Steps>
 
@@ -332,6 +334,8 @@ Kourou does not rotate the key itself.
 - A value your key service cannot read, such as one under a retired version, is skipped: the command rewraps the rest, then exits with an error naming each skipped build or subscription id, which you delete since nothing can read it.
 - Any other failure, such as a refused token or an unreachable key service, stops the command at once with the id and the key service's reason, the values already rewrapped stay valid, and running it again resumes.
 - An unset `MIGRATE_MASTER_KEY_DRIVER` stops it with an error naming the variable.
+
+### Retire old versions
 
 To retire the old versions, raise the key's `min_decryption_version` once the rewrap has succeeded, and take these points into account first:
 
