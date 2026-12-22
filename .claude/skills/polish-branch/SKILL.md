@@ -10,7 +10,7 @@ Leave the branch simpler, its tests and comments trimmed, and its code-review fi
 ## Scope
 
 - The branch's diff from `origin/main` plus uncommitted changes: `git fetch origin main`, then `git diff origin/main...HEAD` and `git diff HEAD`.
-- Never commit, amend or push: the user decides when the branch is done.
+- Never commit, amend or push from this skill: step 9 of `.claude/feature-team.md` does it after a feature, and the user decides otherwise.
 
 ## Workflow
 

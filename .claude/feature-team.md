@@ -19,6 +19,7 @@
 - One commit per changeset: the developers commit their tasks and fix rounds, you commit the docs, and step 9 folds each fix into the changeset it fixes.
 - Conventional Commit messages (`<type>: <summary>`, `type` = `$TYPE`, `docs` for docs), respecting `attribution` in `.claude/settings.json`.
 - Never commit to `main`, and rewrite history or push only at step 9.
+- Steps 7 to 10 always run once the ticket is implemented, at every size, `S` included, without asking the user first.
 - Never switch, create, or merge a branch beyond step 1, the human owning the branch you were handed.
 
 ### Unexpected complication
@@ -49,6 +50,7 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 | `L`  | new entity, endpoint, migration, auth/authz, or changed contract between components | full chain                                      |
 
 - At `S`, you take every step a `developer` would, under `developer.md`'s rules: implement, commit, the fix round and a failing gate.
+- The size only picks the agents, never skipping the gate, the polish, the PR or the pitch update.
 - Add `security-reviewer` at any size when the diff touches an endpoint, auth, secrets, or runner isolation.
 - Add `contributor-docs` only when the ticket changes something a page in `contributing/README.md` owns.
 - Add `site-docs` only when the ticket changes something a user, operator or evaluator sees, or a fact a page in `docs/` states.
@@ -106,20 +108,28 @@ Take the size from the approved plan (the BA's, or yours when it was skipped), b
 
 ### 8. Polish
 
-- Run the `polish-branch` skill on the branch once the gate is green.
-- Its fixes are commits of their own, and the gate runs again on top of them.
+- Always run the `polish-branch` skill on the branch once the gate is green, before any push.
+- Commit its fixes as commits of their own, and run the gate again on top of them.
 
 ### 9. Rewrite history and open the PR
 
 - Fold the branch into one commit per changeset (the feature, each docs changeset), in a detached worktree under the scratchpad, so a running `make dev` sees no churn.
 - Check the rewritten tree hash matches the branch's, then move the branch with `git reset --soft` onto it.
-- Push the branch and open the PR with `gh pr create`, its title and description per `common-pull-requests.md`.
+- Always push the branch and open the PR with `gh pr create`, its title and description per `common-pull-requests.md`.
 
-### 10. Summary
+### 10. Update the pitch
+
+- When the ticket comes from a Notion pitch, always update its page once the PR is open, through the Notion connector, in the page's language and format.
+- On the PR's entry, add its link and state, the decisions taken, what stays known, and the acceptance cases covered, saying which ran for real and which only in tests.
+- Tick an entry only once its PR is merged, and tick any earlier one merged since.
+- Correct every sentence of the pitch the work made wrong, and leave the rest as it is.
+- Set `Statut` to `In Progress` while a PR of the pitch remains, then once the last one is merged to `Done`, or to `To Test` while an acceptance case still needs a hand check.
+
+### 11. Summary
 
 - The size and chain you ran.
 - What shipped: tests added, ADRs, docs.
 - The commits added (`git log --oneline $BASE..`), on the branch you were handed.
 - The PR link and its follow-ups.
-- The card's progress and status, which the user records by hand.
+- What changed on the pitch, or that the ticket has none.
 - The `tasks/` dir vanishes at session end, while the commits persist.
