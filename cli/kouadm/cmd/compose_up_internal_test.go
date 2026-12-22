@@ -14,7 +14,7 @@ import (
 
 const (
 	plainProject     = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"","API_MASTER_KEY_URL":""}},"devices":{},"migrate":{},"postgres":{}}}`
-	encryptedProject = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"transit","API_MASTER_KEY_URL":"http://openbao:8200/v1/transit","API_MASTER_KEY_NAME":"kourou"}},"devices":{},"migrate":{},"openbao":{"environment":null},"postgres":{}}}`
+	encryptedProject = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"transit","API_MASTER_KEY_URL":"http://openbao:8200/v1/transit","API_MASTER_KEY_NAME":"kourou","API_MASTER_KEY_TOKEN":"s.api"}},"devices":{"environment":{"DEVICES_MASTER_KEY_TOKEN":"s.devices"}},"migrate":{},"openbao":{"environment":null},"postgres":{}}}`
 	externalProject  = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"transit","API_MASTER_KEY_URL":"https://bao.example.com/v1/transit","API_MASTER_KEY_NAME":"kourou"}},"devices":{},"migrate":{},"postgres":{}}}`
 	pendingGrants    = "kourou-admin stopped: key service grants are pending: rerun with MIGRATE_MASTER_KEY_TOKEN set to an admin token\n"
 )
