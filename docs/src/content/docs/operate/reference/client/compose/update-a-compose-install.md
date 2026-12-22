@@ -45,17 +45,16 @@ The next steps on standard output, and two files rewritten in `<dir>`:
 `compose.override.yaml`, `secrets` and `storage` stay as they are.
 
 - The OpenBao of the Compose file, the service `bao`, follows the release: when its version changes, the next [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) restarts it locked and asks for the unseal key.
-- An OpenBao in `compose.override.yaml` keeps its version.
 
 ## Errors
 
 | Message                                                                | When                                                                                                     |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `<dir> is not a Compose install from kouadm compose init`              | `<dir>` lacks `compose.yaml` or `.env`, or one is not a regular file.                                    |
 | `kouadm is not a release build, so pass --version ...`                 | This `kouadm` carries no release tag and `--version` is absent.                                          |
 | `--version "<tag>" is not an image tag`                                | `--version` is not a valid image tag.                                                                    |
 | `<dir>/.env lacks <names>, which this release's Compose file requires` | `.env` has no line setting a variable the new release requires, so add it and rerun. Nothing is changed. |
 | `<path> is owned by <uid>:<gid>, which this user cannot keep, ...`     | The files belong to another user: run the command as that user or with `sudo`. Nothing is changed.       |
 | `<dir>/.env not replaced, <dir>/compose.yaml restored: ...`            | `.env` could not be replaced, so `compose.yaml` was put back.                                            |
 
+A `<dir>` that is not a Compose install fails as for [start a Compose install](/operate/reference/client/compose/start-a-compose-install/#errors).
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

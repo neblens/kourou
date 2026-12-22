@@ -35,7 +35,7 @@ If your key service has several namespaces, read [Use a namespace](#use-a-namesp
 ## Name the master key
 
 Set these six variables, on every instance of each process.
-On a Compose install, add them to `.env`, where `kouadm compose init` writes none of them unless you pass `--with-openbao`, which is for the OpenBao of its own Compose file:
+On a Compose install, add them to `.env`:
 
 ```sh
 API_MASTER_KEY_DRIVER=transit
@@ -159,7 +159,6 @@ This table sums up every token of an install:
 | --- | --- | --- | --- |
 | `API_MASTER_KEY_TOKEN` | `<key>-api` | `.env`, or the services API's environment | 32 days, [renewed every week](#renew-the-tokens) |
 | `DEVICES_MASTER_KEY_TOKEN` | `<key>-devices` | `.env`, or the devices API's environment | 32 days, [renewed every week](#renew-the-tokens) |
-| `BACKUP_MASTER_KEY_TOKEN`, only with OpenBao in the Compose project | `<key>-backup` | `.env`, read by `kouadm` alone | 32 days, [renewed every week](#renew-the-tokens) |
 | `MIGRATE_MASTER_KEY_TOKEN` for `migrate up` | `<key>-migrate` | The command line, for one run | 15 minutes |
 | `MIGRATE_MASTER_KEY_TOKEN` for `master-key rewrap` | `<key>-rewrap` | The command line, only [after a rotation](#rotate-the-master-key) | 1 hour |
 
@@ -169,8 +168,7 @@ Never give Kourou your own administrator token.
 
 Kourou never renews a token, and a periodic token expires when nothing renews it within its period, 768 hours here.
 An expired token stops encrypted uploads, downloads and notifications until you set a new one and restart.
-When OpenBao runs in the Compose project, schedule [`kouadm compose bao renew`](/operate/reference/client/compose/renew-the-openbao-tokens/), which renews them, the backup token included.
-With any other key service, schedule both renewals with your own tools, such as a weekly cron job:
+Schedule both renewals with your own tools, such as a weekly cron job:
 
 ```sh
 BAO_TOKEN=<api_token> bao token renew
@@ -214,7 +212,8 @@ To turn encryption off, delete every encrypted build and subscription first, and
 - A canceled upload loses its key at once.
 - An expired upload loses it within 10 minutes, while the services API still runs with its master key.
 
-On a Compose install with OpenBao in the project, [`kouadm compose bao disable`](/operate/guides/install/encrypt-a-compose-install-with-openbao/#turn-encryption-off) then turns encryption off.
+Then remove the `MASTER_KEY` variables of both processes and restart them.
+For the OpenBao that `kouadm` set up, follow [Turn encryption off](/operate/guides/install/turn-encryption-off/) instead.
 
 ## Use a namespace
 
@@ -292,8 +291,7 @@ The largest file you can allow is therefore 9,999 × 4 GiB, see [Configuration](
 
 Rotate the key in your key service, then rewrap what Kourou stores, and no build file is read or rewritten: existing builds download identical.
 
-On a Compose install with OpenBao in the project, [`kouadm compose bao rotate`](/operate/guides/install/encrypt-a-compose-install-with-openbao/#rotate-the-master-key) does both, and you only need the advice on [old versions](#retire-old-versions) below.
-With any other key service, Kourou does not rotate the key: follow these steps.
+For the OpenBao that `kouadm` set up, [`kouadm compose bao rotate`](/operate/reference/client/compose/rotate-the-master-key/) does both, and you only need the advice on [old versions](#retire-old-versions) below.
 
 <Steps>
 
@@ -356,8 +354,8 @@ Kourou keeps no copy of the master key and caches no data key, so the key servic
 
 Losing the master key makes every encrypted build unreadable and every encrypted subscription secret unusable, so notifications stop being sent, with no way to recover either.
 After a rotation, keep the old key versions for as long as you may restore a backup taken before the rewrap, see [Rotate the master key](#rotate-the-master-key).
-For OpenBao in a Compose project, [`kouadm compose backup`](/operate/guides/install/back-up-and-restore-a-compose-install/) copies it into the archive: back up again after a rotation to capture the new key version, and keep the unseal key apart from the archive.
-Back up any other key service with the rest of the install, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/), and keep that backup apart from the install's archive.
+`kouadm compose backup` never copies the key service of this guide, only the OpenBao that `kouadm` set up.
+Back up your key service with the rest of the install, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/), and keep that backup apart from the install's archive.
 
 ## Next steps
 

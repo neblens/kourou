@@ -181,7 +181,7 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `DEVICES_MASTER_KEY_URL`            |        | Passed to the devices API, see above                                                                                                         | none            |
 | `DEVICES_MASTER_KEY_NAME`           |        | Passed to the devices API, see above                                                                                                         | none            |
 | `DEVICES_MASTER_KEY_TOKEN`          | yes    | Passed to the devices API, see [get the tokens](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens)                    | none            |
-| `BACKUP_MASTER_KEY_TOKEN`           | yes    | Read by `kouadm` alone, to [copy OpenBao](/operate/reference/client/compose/back-up-a-compose-install/) in the Compose project               | none            |
+| `BACKUP_MASTER_KEY_TOKEN`           | yes    | Read by `kouadm` alone, to [copy the OpenBao](/operate/reference/client/compose/back-up-a-compose-install/) of the `bao` service             | none            |
 | `MIGRATE_MASTER_KEY_TOKEN`          | yes    | [Token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens) for one run of the `migrate` service, never kept in `.env` | none            |
 | `MIGRATE_MASTER_KEY_NAMESPACE`      |        | Passed to the admin image, see above                                                                                                         | none            |
 | `MIGRATE_MASTER_KEY_GRANTS_APPLIED` |        | Passed to the admin image, see above                                                                                                         | none            |
@@ -197,7 +197,7 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `ADMIN_S3_SECRET_ACCESS_KEY`        | yes    | List-only (`s3:ListBucket`) storage credentials, passed to the admin process only                                                            | none            |
 
 - The `S3_*` and key variables apply only when `STORAGE_DRIVER` is `s3`, which `kouadm compose init --storage s3` writes with the others empty, to fill before `docker compose up`.
-- `kouadm compose init --with-openbao` writes `COMPOSE_PROFILES=openbao` and the driver, URL and name of the master key for both APIs, and [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) then sets up OpenBao and adds their tokens.
+- [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) adds `openbao` to `COMPOSE_PROFILES`, writes the driver, URL and name of the master key for both APIs, their tokens and `BACKUP_MASTER_KEY_TOKEN`.
 - The admin process mounts the `storage` folder read-only, and checks it or the bucket only when the install diagnostic runs.
 - Switching an existing install to `s3` means adding these lines to `.env`, and `kouadm` does not move the build files already in `storage` into the bucket.
 - The devices API's port 3101 is published on every host address, IPv4 and IPv6, unless you set `DEVICES_ADDRESS`, such as `127.0.0.1` when a proxy on the host is the only entry point.
