@@ -98,7 +98,7 @@ In development, the `make migrate-*` targets run `admin migrate`, see [setup.md]
 
 ## Builds and their data keys
 
-`api.builds.data_key` holds the build's data key wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). It is NULL for a build stored in plaintext, which is every build stored before encryption was turned on. The devices role receives it only through `api.download_file`, which the migration recreated to return it.
+`api.builds.data_key` holds the build's data key wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). It is NULL for a build stored in plaintext, which is every build stored before encryption was turned on. Canceling an upload clears it, since the row stays and its key would otherwise prevent the operator from turning encryption off. The devices role receives it only through `api.download_file`, which the migration recreated to return it.
 
 ## Subscriptions and their wrapped secrets
 
@@ -108,4 +108,4 @@ Rolling back the migration is refused while any secret is wrapped, as for encryp
 
 ## Rewrapping after a master key rotation
 
-`admin master-key rewrap` rewrites `api.builds.data_key` and `api.subscriptions.wrapped_secret` after the operator rotates the master key, see [encryption at rest](security.md#encryption-at-rest). It connects as the database owner, like `admin migrate`, so no process role gains an `UPDATE` on those columns. It updates a value only if it still equals the one it read, so a concurrent change wins and the run is safe while the services run.
+`admin master-key rewrap` rewrites `api.builds.data_key` and `api.subscriptions.wrapped_secret` after the operator rotates the master key, see [encryption at rest](security.md#encryption-at-rest). It connects as the database owner, like `admin migrate`, so no process role gains an `UPDATE` on `wrapped_secret`. It updates a value only if it still equals the one it read, so a concurrent change wins and the run is safe while the services run.
