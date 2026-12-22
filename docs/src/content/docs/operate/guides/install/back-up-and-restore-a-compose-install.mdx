@@ -28,7 +28,7 @@ An install deployed without `kouadm compose init` backs up as in [Back up and re
 | Link key pair | `secrets/link-signing.key` and `secrets/link-signing.pub` | every link already issued, see [the link key pair](/operate/security/signed-links/#the-link-key-pair) |
 | Admin server certificate | `secrets/admin-server.pem`, `secrets/admin-server.key` and `secrets/ca.pem` | nothing you cannot [reissue from the CA](/operate/guides/operations/install/reissue-the-admin-server-certificate/) |
 | Settings | `.env` and `compose.override.yaml` | the database passwords, the release tag and your settings |
-| Master key | your key service, when `.env` sets `API_MASTER_KEY_DRIVER` | every encrypted build, whose file stays in the storage and can never be read, and every encrypted subscription secret, so its notifications stop being sent, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key) |
+| Master key | your key service, when `.env` sets `API_MASTER_KEY_DRIVER`, such as [OpenBao beside the install](/operate/guides/install/encrypt-a-compose-install-with-openbao/#back-up-openbao) | every encrypted build, whose file stays in the storage and can never be read, and every encrypted subscription secret, so its notifications stop being sent, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key) |
 
 The admin CA key never sits in the install's folder: back up the CA folder on the machine that keeps it, and store that copy apart from the install's archive, since whoever holds the CA key can issue an operator certificate.
 

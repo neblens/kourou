@@ -1,0 +1,430 @@
+---
+title: Encrypt a Compose install with OpenBao
+description: Run OpenBao beside a Compose install and encrypt every new build, with commands to paste in order.
+sidebar:
+  order: 5
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, every new build and subscription secret of your install is stored encrypted, with a master key that only your own OpenBao holds.
+
+[OpenBao](https://openbao.org) is a free server that keeps encryption keys.
+You run it next to Kourou, it creates the master key, and Kourou asks it to encrypt and decrypt.
+Encryption is optional: to leave it off, skip this guide and set nothing.
+
+If you already run OpenBao or HashiCorp Vault, follow [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/) instead.
+
+## What you handle, and what you do not
+
+- **You save two values**, which OpenBao prints once: an unseal key, which unlocks OpenBao after each restart, and a root token, which is your administrator password for it.
+- **You never see the master key.** OpenBao creates it and keeps it, and Kourou only knows its name, `kourou`.
+- **Kourou gets two tokens**, passwords that let it use the key. The commands below create them and write them to `.env` for you.
+- **The migration needs a third token**, `MIGRATE_MASTER_KEY_TOKEN`, the first time and after some upgrades. You pass it on the command line and never write it to `.env`.
+
+## Before you start
+
+- A Compose install on v0.2.0-rc.3 or later, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/).
+- [A backup](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up) taken just before.
+- A password manager, or another safe place that is not the Docker host.
+- A window of downtime: Kourou is stopped from the start of this guide to its end.
+
+:::caution
+You cannot simply switch encryption off later: every encrypted build and subscription must be deleted first.
+If you lose the master key, every encrypted build is lost for good, so do not skip [the backup of OpenBao](#back-up-openbao).
+:::
+
+## Start OpenBao
+
+Run every command of this guide in the install's folder, the one that holds `compose.yaml` and `.env`.
+
+<Steps>
+
+1. Create OpenBao's configuration file:
+
+   ```sh
+   cat > openbao.hcl <<'EOF'
+   api_addr     = "http://openbao:8200"
+   cluster_addr = "http://openbao:8201"
+
+   storage "raft" {
+     path    = "/openbao/file"
+     node_id = "openbao"
+   }
+
+   listener "tcp" {
+     address     = "0.0.0.0:8200"
+     tls_disable = true
+   }
+   EOF
+   ```
+
+2. Add OpenBao to the install.
+   If you already have a `compose.override.yaml`, add these lines to it by hand instead, since this command replaces the file:
+
+   ```sh
+   cat > compose.override.yaml <<'EOF'
+   services:
+     openbao:
+       image: openbao/openbao:2.7.4
+       command: server
+       restart: unless-stopped
+       environment:
+         BAO_ADDR: http://127.0.0.1:8200
+       volumes:
+         - openbao:/openbao/file
+         - ./openbao.hcl:/openbao/config/openbao.hcl:ro
+
+   volumes:
+     openbao:
+   EOF
+   ```
+
+3. Stop Kourou, and start OpenBao alone:
+
+   ```sh
+   docker compose down
+   docker compose up -d openbao
+   ```
+
+4. Initialize OpenBao, once:
+
+   ```sh
+   docker compose exec openbao bao operator init -key-shares=1 -key-threshold=1
+   ```
+
+   ```txt
+   Unseal Key 1: <unseal_key>
+
+   Initial Root Token: <root_token>
+   ```
+
+   Save both values in your password manager now: OpenBao never shows them again.
+   Do not keep them on this host, since the unseal key opens the master key.
+
+5. Unlock OpenBao, and paste the unseal key when it asks:
+
+   ```sh
+   docker compose exec openbao bao operator unseal
+   ```
+
+   The answer holds a line `Sealed  false`: OpenBao is ready.
+
+</Steps>
+
+## Create the master key
+
+Stay in the same terminal until the end of the guide, since the shortcut of step 1 exists only there.
+
+<Steps>
+
+1. Define `bao`, a shortcut that runs OpenBao's command in its container, so you have nothing to install:
+
+   ```sh
+   bao() { docker compose exec -T -e BAO_TOKEN="$BAO_TOKEN" openbao bao "$@"; }
+   ```
+
+2. Give your terminal the root token.
+   Run this line alone, paste the token, and press Enter; nothing shows as you paste:
+
+   ```sh
+   read -rs BAO_TOKEN
+   ```
+
+3. Check that OpenBao accepts it:
+
+   ```sh
+   bao token lookup -field=policies
+   ```
+
+   ```txt
+   [root]
+   ```
+
+   With any other answer, repeat step 2: the root token starts with `s.`, and is not the unseal key.
+
+4. Create the master key:
+
+   ```sh
+   bao secrets enable transit && bao write -f transit/keys/kourou
+   ```
+
+   There is nothing to copy from the output: the key stays in OpenBao, under the name `kourou`.
+
+5. Allow Kourou's migration, which runs in the next section, to set up Kourou's rights on the key:
+
+   ```sh
+   bao policy write kourou-migrate - <<'EOF'
+   path "sys/policies/acl/kourou-api" { capabilities = ["create", "read", "update"] }
+   path "sys/policies/acl/kourou-devices" { capabilities = ["create", "read", "update"] }
+   path "sys/policies/acl/kourou-rewrap" { capabilities = ["create", "read", "update"] }
+   path "transit/keys/kourou" { capabilities = ["read"] }
+   path "transit/encrypt/kourou" { capabilities = ["update"] }
+   EOF
+   ```
+
+   ```txt
+   Success! Uploaded policy: kourou-migrate
+   ```
+
+</Steps>
+
+## Connect Kourou to OpenBao
+
+<Steps>
+
+1. Tell Kourou where OpenBao is and what the key is called.
+   Paste this as it is, there is nothing to replace:
+
+   ```sh
+   cat >> .env <<'EOF'
+   API_MASTER_KEY_DRIVER=transit
+   API_MASTER_KEY_URL=http://openbao:8200/v1/transit
+   API_MASTER_KEY_NAME=kourou
+   DEVICES_MASTER_KEY_DRIVER=transit
+   DEVICES_MASTER_KEY_URL=http://openbao:8200/v1/transit
+   DEVICES_MASTER_KEY_NAME=kourou
+   EOF
+   ```
+
+2. Run the migration, which gives Kourou its rights on the key.
+   It needs `MIGRATE_MASTER_KEY_TOKEN`, which this command creates and passes to it:
+
+   ```sh
+   TOKEN=$(bao token create -policy=kourou-migrate -ttl=15m -field=token) &&
+     MIGRATE_MASTER_KEY_TOKEN=$TOKEN docker compose run --rm migrate
+   ```
+
+   The output includes this line:
+
+   ```txt
+   migration applied: 20270102120000_key_service_grants
+   ```
+
+   Without that token, `docker compose up` stops with `service "migrate" didn't complete successfully: exit 1`.
+   Once this step has succeeded, `docker compose up` works without it, until [an upgrade](#upgrade-kourou-with-encryption-on) asks for it again.
+   Do not keep it in `.env`: it expires after 15 minutes, and it can change Kourou's rights on the key.
+
+3. Create Kourou's two tokens and write them to `.env`:
+
+   ```sh
+   cat >> .env <<EOF
+   API_MASTER_KEY_TOKEN=$(bao token create -orphan -policy=kourou-api -period=768h -field=token)
+   DEVICES_MASTER_KEY_TOKEN=$(bao token create -orphan -policy=kourou-devices -period=768h -field=token)
+   EOF
+   ```
+
+4. Check that `.env` holds both:
+
+   ```sh
+   grep -c '_MASTER_KEY_TOKEN=s\.' .env
+   ```
+
+   ```txt
+   2
+   ```
+
+   With any other number, delete the `_MASTER_KEY_TOKEN` lines from `.env`, fix the error that step 3 printed, and run step 3 again.
+
+5. Start Kourou:
+
+   ```sh
+   docker compose up -d
+   ```
+
+6. Check that the services API and the devices API answer:
+
+   ```sh
+   curl -i http://localhost:3100/healthz
+   curl -i http://localhost:3101/healthz
+   ```
+
+   ```txt
+   HTTP/1.1 204 No Content
+   ```
+
+   If you set `API_ADDRESS` or `DEVICES_ADDRESS` in `.env`, use that address instead of `localhost`.
+
+7. Make your terminal forget the root token:
+
+   ```sh
+   unset BAO_TOKEN
+   ```
+
+</Steps>
+
+Encryption is on: every new build is encrypted, and so is every subscription secret, old and new.
+Builds stored before stay unencrypted and keep downloading.
+
+Two things are left to do now, or encryption stops working later: [renew the tokens](#renew-the-tokens-every-week) and [back up OpenBao](#back-up-openbao).
+
+## Renew the tokens every week
+
+Kourou's two tokens expire 32 days after their last renewal, and uploads, downloads and notifications then fail.
+Kourou does not renew them, so schedule it.
+
+<Steps>
+
+1. Create a script that renews both tokens from `.env`:
+
+   ```sh
+   cat > renew-tokens.sh <<'EOF'
+   #!/bin/sh
+   set -e
+   cd "$(dirname "$0")"
+   for name in API DEVICES; do
+     token=$(sed -n "s/^${name}_MASTER_KEY_TOKEN=//p" .env)
+     docker compose exec -T -e BAO_TOKEN="$token" openbao bao token renew > /dev/null
+     echo "$name token renewed"
+   done
+   EOF
+   chmod +x renew-tokens.sh
+   ```
+
+2. Run it once:
+
+   ```sh
+   ./renew-tokens.sh
+   ```
+
+   ```txt
+   API token renewed
+   DEVICES token renewed
+   ```
+
+3. Open your scheduled tasks with `crontab -e`, and add this line to run it every Monday at 4:00:
+
+   ```txt
+   0 4 * * 1 <install_folder>/renew-tokens.sh
+   ```
+
+   `<install_folder>` is the full path that `pwd` prints in the install's folder.
+
+</Steps>
+
+## Unlock OpenBao after a restart
+
+OpenBao locks itself whenever it stops: when the host reboots, after `docker compose down`, and during an upgrade.
+Kourou cannot start until you start OpenBao and unlock it with the unseal key:
+
+```sh
+docker compose up -d openbao
+docker compose exec openbao bao operator unseal
+docker compose up -d
+```
+
+To keep OpenBao unlocked, avoid `docker compose down` in daily use:
+
+- After a change in `.env`, run `docker compose up -d`, which recreates only the containers that changed.
+- To restart Kourou, run `docker compose restart api devices admin`.
+- To stop Kourou, run `docker compose stop api devices admin`.
+
+## Upgrade Kourou with encryption on
+
+A new release can need new rights on the key, and its migration then needs `MIGRATE_MASTER_KEY_TOKEN` again.
+Pass it at every upgrade: it does no harm when nothing needs it.
+
+<Steps>
+
+1. Follow [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) up to its `docker compose down`, then start OpenBao alone and unlock it:
+
+   ```sh
+   docker compose up -d openbao
+   docker compose exec openbao bao operator unseal
+   ```
+
+2. Define the `bao` shortcut and give it the root token, as in steps 1 and 2 of [Create the master key](#create-the-master-key).
+
+3. Run the migration with a new token, then start Kourou:
+
+   ```sh
+   TOKEN=$(bao token create -policy=kourou-migrate -ttl=15m -field=token) &&
+     MIGRATE_MASTER_KEY_TOKEN=$TOKEN docker compose run --rm migrate &&
+     docker compose up -d
+   ```
+
+</Steps>
+
+## Back up OpenBao
+
+The master key is not in the archive of `kouadm compose backup`, so save it separately, once now and once after each [rotation](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).
+
+:::danger
+Never run `docker compose down -v` on this install: it deletes the master key and the database.
+:::
+
+<Steps>
+
+1. In a new terminal, define the `bao` shortcut and give it the root token again, as in steps 1 and 2 of [Create the master key](#create-the-master-key).
+
+2. Save a snapshot of OpenBao next to the install's folder:
+
+   ```sh
+   bao operator raft snapshot save /tmp/openbao.snap
+   docker compose cp openbao:/tmp/openbao.snap ../openbao.snap
+   ```
+
+3. Move `openbao.snap` off the host, and keep it apart from the install's archive.
+
+   It opens only with the unseal key you saved, so keep that key as long as the snapshot.
+
+</Steps>
+
+### Restore the snapshot
+
+<Steps>
+
+1. Start a new OpenBao and unlock it, with steps 3 to 5 of [Start OpenBao](#start-openbao).
+   The unseal key and root token it prints are temporary.
+
+2. Define the `bao` shortcut, give it the temporary root token, and load the snapshot:
+
+   ```sh
+   docker compose cp ../openbao.snap openbao:/tmp/openbao.snap
+   bao operator raft snapshot restore -force /tmp/openbao.snap
+   ```
+
+3. Unlock OpenBao with your original unseal key, then start Kourou:
+
+   ```sh
+   docker compose exec openbao bao operator unseal
+   docker compose up -d
+   ```
+
+   Your original root token works again, and the temporary values no longer do.
+   If the snapshot is more than 32 days old, its tokens have expired: [create new ones](#if-something-goes-wrong).
+
+</Steps>
+
+## If something goes wrong
+
+When `docker compose up` answers `service "migrate" didn't complete successfully: exit 1`, the migration stopped, and nothing starts until it succeeds.
+The reason is in the log, on the line that begins with `kourou-admin stopped`:
+
+```sh
+docker compose logs migrate | grep stopped
+```
+
+When the services API or the devices API stops instead, read `docker compose logs api devices`.
+Then find the message here:
+
+| Message | Cause | What to do |
+| --- | --- | --- |
+| `bao: command not found` | The shortcut exists only in the terminal where you defined it. | Repeat steps 1 and 2 of [Create the master key](#create-the-master-key). |
+| `permission denied`, from `bao` | Your terminal does not hold the root token. | Repeat steps 2 and 3 of [Create the master key](#create-the-master-key), then the command that failed. |
+| `connection refused`, from `bao` | OpenBao is still starting, or stopped. | Wait a few seconds and retry, then read `docker compose logs openbao`. |
+| `no such host` | The two `_MASTER_KEY_URL` lines of `.env` do not name OpenBao's service. | Set both to `http://openbao:8200/v1/transit`, then repeat the command that failed. |
+| `Vault is sealed` | OpenBao restarted. | [Unlock it](#unlock-openbao-after-a-restart). |
+| `Policy "kourou-api" does not exist` | The migration has not run, or ran before `.env` named the key. | Repeat [Connect Kourou to OpenBao](#connect-kourou-to-openbao) from step 2, after deleting the `_MASTER_KEY_TOKEN` lines from `.env`. |
+| `key service grants are pending` | `docker compose up` ran the migration without its token. | Repeat steps 1 and 2 of [Create the master key](#create-the-master-key), then step 2 of [Connect Kourou to OpenBao](#connect-kourou-to-openbao), and the steps after it if you have not done them. |
+| `403 Forbidden permission denied`, from `kourou-admin` | The migration's token expired, or lacks the `kourou-migrate` policy. | Repeat step 5 of [Create the master key](#create-the-master-key), then step 2 of [Connect Kourou to OpenBao](#connect-kourou-to-openbao). |
+| `403 Forbidden permission denied`, from `kourou-api` or `kourou-devices` | A token expired, or is not the one OpenBao printed. | Delete the `_MASTER_KEY_TOKEN` lines from `.env`, then repeat steps 3 to 5 of [Connect Kourou to OpenBao](#connect-kourou-to-openbao). |
+
+OpenBao has no published port, so its unencrypted traffic never leaves the install's Docker network.
+To run it on another machine, give it a certificate and use an `https://` address in `.env`.
+
+## Next steps
+
+- [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/) explains what encryption protects, and how to rotate the master key or cut off access.
+- [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/) saves the rest of the install.
+- [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) covers the rest of an upgrade.
