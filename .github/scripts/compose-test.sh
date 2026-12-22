@@ -87,7 +87,6 @@ rotate() {
 	: >"$work/rotate.log"
 	once_asked rotate "Paste the OpenBao root token" "$root_token" | script -qefc "kouadm compose bao rotate '$dir'" "$work/rotate.log"
 }
-disable() { env -i HOME="$HOME" PATH=/usr/bin:/bin "$work/bin/kouadm" compose bao disable "$dir" </dev/null >"$work/disable.log" 2>&1; }
 stored_files() { sudo find "$dir/storage" -type f -exec sha256sum {} + | sort; }
 running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q api devices); }
 build_link() { kourou --json builds link "$model" "$version" "$1" | jq -r .url; }
@@ -239,26 +238,21 @@ answers
 master_key_at 2
 downloads "$new" "$work/new.onnx"
 
-echo "== With encrypted data stored, turning encryption off is refused, counts it and changes nothing"
-cp "$dir/.env" "$work/env"
-files=$(stored_files) since=$(running_since)
-! disable || fail "disable went on with encrypted data stored"
-grep -q "default ($org): builds: 1, uploads in progress: 0, subscriptions: 1" "$work/disable.log" || fail "disable did not count what is encrypted: $(cat "$work/disable.log")"
-! DEVICES_MASTER_KEY_NAME=kourou kouadm compose bao disable "$dir" 2>"$work/disable.log" || fail "disable went on with a master key setting outside .env"
-grep -q "gets DEVICES_MASTER_KEY_NAME from outside .env" "$work/disable.log" || fail "disable did not name the setting outside .env: $(cat "$work/disable.log")"
-cmp "$work/env" "$dir/.env" || fail "a refused disable changed .env"
-[[ $(stored_files) == "$files" && $(running_since) == "$since" ]] || fail "a refused disable changed the storage or restarted Kourou"
-
-echo "== Once it is deleted, Kourou runs without OpenBao, even a locked one, and stores new builds in plaintext"
+echo "== Once what is encrypted is deleted, turning encryption off by hand as the guide says leaves Kourou storing new builds in plaintext"
 kourou builds delete "$model" "$version" "$new"
 kourou subscriptions delete "$(kourou --json subscriptions list | jq -r '.[0].id')"
+echo "VAULTWARDEN_MASTER_KEY_SECRET=mine" >>"$dir/.env"
+project stop api
+still_encrypted=$(project exec -T postgres psql -U kourou -d kourou -Atc "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL), (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL)")
+[[ $still_encrypted == "0|0" ]] || fail "encrypted builds|subscriptions left: $still_encrypted"
 bao operator seal
-disable || fail "disable failed: $(cat "$work/disable.log")"
-grep -q "its volume is kept" "$work/disable.log" || fail "disable did not say the volume is kept"
-! grep -q "_MASTER_KEY_" "$dir/.env" || fail "disable left a master key setting in .env"
+sed -E -i -e '/^[[:space:]]*(export[[:space:]]+)?(API|DEVICES|MIGRATE|BACKUP)_MASTER_KEY_/d' -e '/^COMPOSE_PROFILES=openbao$/d' "$dir/.env"
+grep -q "^VAULTWARDEN_MASTER_KEY_SECRET=" "$dir/.env" || fail "a setting that is not Kourou's was removed"
+up_without_terminal
+project --profile openbao rm -sf bao
 answers
-[[ -z $(docker ps -aq --filter label=com.docker.compose.project=kourou --filter label=com.docker.compose.service=bao) ]] || fail "disable left the OpenBao container"
-docker volume inspect kourou_bao >/dev/null || fail "disable deleted the volume of OpenBao"
+[[ -z $(docker ps -aq --filter label=com.docker.compose.project=kourou --filter label=com.docker.compose.service=bao) ]] || fail "the OpenBao container is still there"
+docker volume inspect kourou_bao >/dev/null || fail "the volume of OpenBao is gone"
 downloads "$old" "$work/old.onnx"
 new=$(upload "$work/new.onnx" int8)
 downloads "$new" "$work/new.onnx"
