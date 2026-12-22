@@ -49,10 +49,10 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 
 Both schemas share one migration history, kept in `admin.schema_migrations` and applied only by `admin migrate up|down|reset`: the API and the devices process have no `migrate` command. Each process checks at startup that the history is complete and not newer than its binary, and otherwise refuses to start and tells the operator to run `admin migrate up`. Down migrations keep the roles and the schemas.
 
-A migration is either a `<version>_<name>.up.sql` and `.down.sql` pair or a grant step, the three files `<version>_<name>.api.hcl`, `.devices.hcl` and `.rewrap.hcl`, which hold the key service policies the processes need, see [encryption at rest](security.md#encryption-at-rest). Both share one history and one version order, and any other file name in the folder is an error:
+A migration is either a pair of SQL files or a grant step, three `.hcl` files holding the key service policies the processes need, see [encryption at rest](security.md#encryption-at-rest). Both run in one version order:
 
-- A grant step runs no SQL: it writes its policies to the key service, and its history row is recorded in the same transaction only if that succeeds.
-- It is skipped when `admin migrate up` has no master key driver, so it stays pending, and a process with a master key then refuses to start. A process without one starts regardless.
+- A grant step is recorded only once the key service accepted its policies.
+- Without a master key it stays pending, which stops only a process that has one from starting.
 - Reverting one deletes only its history row, since the rights stay in the key service.
 
 `admin migrate` sends each login password as a SCRAM-SHA-256 verifier computed in the process, so no clear password reaches a statement log, and it refuses a password that is not printable ASCII.
@@ -105,4 +105,4 @@ Rolling back the migration is refused while any secret is wrapped, as for encryp
 
 ## Rewrapping after a master key rotation
 
-`admin master-key rewrap` rewrites `api.builds.data_key` and `api.subscriptions.wrapped_secret` after the operator rotates the master key, see [encryption at rest](security.md#encryption-at-rest). It connects as the database owner, through `MIGRATE_DATABASE_URL`, like `admin migrate`, so no process role gains an `UPDATE` on those columns. It updates a value only if it still equals the one it read, so a concurrent change wins and the run is safe while the services run.
+`admin master-key rewrap` rewrites `api.builds.data_key` and `api.subscriptions.wrapped_secret` after the operator rotates the master key, see [encryption at rest](security.md#encryption-at-rest). It connects as the database owner, like `admin migrate`, so no process role gains an `UPDATE` on those columns. It updates a value only if it still equals the one it read, so a concurrent change wins and the run is safe while the services run.
