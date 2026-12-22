@@ -85,7 +85,8 @@ func wantDownloadLimitRefusal(t *testing.T, res response, tag model.Tag, limit, 
 	wantRefusal(t, res, http.StatusTooManyRequests, fmt.Sprintf("monthly download limit reached%s: limit of %d bytes, %d downloaded", subject, limit, downloaded))
 	now := time.Now()
 	want := organization.MonthOf(now).AddDate(0, 1, 0).Sub(now).Seconds()
-	if got, err := strconv.ParseFloat(res.header.Get("Retry-After"), 64); err != nil || got < want-1 || got > want+1 {
+	// The header is rounded up to a whole second, before the time this check takes to run.
+	if got, err := strconv.ParseFloat(res.header.Get("Retry-After"), 64); err != nil || got < want-1 || got > want+2 {
 		t.Fatalf("Retry-After = %q, want the %.0f seconds until next UTC month", res.header.Get("Retry-After"), want)
 	}
 }
