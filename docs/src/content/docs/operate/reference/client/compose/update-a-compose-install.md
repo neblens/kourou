@@ -42,7 +42,10 @@ The next steps on standard output, and two files rewritten in `<dir>`:
 | `compose.yaml` | Replaced by the Compose file of the release, as [print the Compose file](/operate/reference/client/compose/print-the-compose-file/) prints it. |
 | `.env`         | `KOUROU_VERSION` set to the tag, every other line, the file's mode and its owner kept.                                                         |
 
-`compose.override.yaml`, `openbao.hcl`, `secrets` and `storage` stay as they are, so an OpenBao beside the install keeps its version.
+`compose.override.yaml`, `secrets` and `storage` stay as they are.
+
+- The OpenBao of the Compose file, the service `bao`, follows the release: when its version changes, the next [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) restarts it locked and asks for the unseal key.
+- An OpenBao in `compose.override.yaml` keeps its version.
 
 ## Errors
 

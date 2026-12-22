@@ -54,7 +54,7 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
    - `--devices-url` is the public devices root that download links point at.
    - `--admin-host` is the name or address on the admin server certificate, repeated for each one operators use.
    - `<name>` names your operator profile, which reaches the admin process at `https://kourou-admin.example.com:3102`.
-   - `--with-openbao`, if you add it, prepares the install to store builds encrypted: before you start it, [set up OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/) on the Docker host.
+   - `--with-openbao`, if you add it, prepares the install to store builds encrypted: you then [start it by setting up OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/).
 
    The folder holds no CA key, so it can leave this machine.
 
@@ -152,6 +152,8 @@ kouadm compose up .
 ```
 
 It applies the migrations, starts the install and checks that the services API and the devices API answer.
+
+With `--with-openbao`, run [`kouadm compose bao configure .`](/operate/guides/install/encrypt-a-compose-install-with-openbao/#set-up-openbao) instead of `kouadm compose up .`: it sets up OpenBao, then starts the install.
 
 ## Register the first operator
 

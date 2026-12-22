@@ -46,7 +46,7 @@ The three processes upgrade together, never one at a time, since each refuses to
    kouadm compose up .
    ```
 
-   If OpenBao runs beside the install, have its root token at hand, see [Upgrade Kourou with encryption on](/operate/guides/install/encrypt-a-compose-install-with-openbao/#upgrade-kourou-with-encryption-on).
+   If OpenBao runs beside the install, have its unseal key and root token at hand, see [Upgrade Kourou with encryption on](/operate/guides/install/encrypt-a-compose-install-with-openbao/#upgrade-kourou-with-encryption-on).
 
    With a key service outside the install's Compose project and a pending key service grant step, `up` stops at the migrations, so run them first with a short-lived token of your key service, then start:
 
