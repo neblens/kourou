@@ -1,11 +1,11 @@
 ---
 title: Renew the OpenBao tokens
-description: Renew the two tokens Kourou uses the master key with, on a Compose install that runs its own OpenBao.
+description: Renew the tokens that use the master key and copy OpenBao, on a Compose install that runs its own OpenBao.
 sidebar:
   order: 9
 ---
 
-Renews `API_MASTER_KEY_TOKEN`, then `DEVICES_MASTER_KEY_TOKEN`, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#with-openbao-in-the-project), whether it was set up with [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) or [by hand](/operate/guides/install/encrypt-a-compose-install-with-openbao/#if-you-set-openbao-up-by-hand).
+Renews `API_MASTER_KEY_TOKEN`, then `DEVICES_MASTER_KEY_TOKEN`, then `BACKUP_MASTER_KEY_TOKEN`, which it skips without a message when it is not set, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#with-openbao-in-the-project), whether it was set up with [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) or [by hand](/operate/guides/install/encrypt-a-compose-install-with-openbao/#if-you-set-openbao-up-by-hand).
 It runs on the Docker host, through `docker compose`, asks nothing and needs no terminal, so a [weekly scheduled task](/operate/guides/install/encrypt-a-compose-install-with-openbao/#renew-the-tokens-every-week) can run it.
 
 ```sh
@@ -31,6 +31,7 @@ kouadm compose bao renew kourou
 ```txt
 API_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
 DEVICES_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
+BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
 ```
 
 ## Output
@@ -39,7 +40,7 @@ One line per renewed token on standard output, with the validity OpenBao returne
 
 ## Errors
 
-A token that cannot be renewed never keeps the other one from being renewed.
+A token that cannot be renewed never keeps the others from being renewed.
 Every error exits with status 1, and when OpenBao refuses a renewal, its own error is printed above the message on standard error.
 
 | Message                                                                                                                                                                         | When                                                                          |
@@ -52,7 +53,7 @@ Every error exits with status 1, and when OpenBao refuses a renewal, its own err
 | `<variable> expired or was revoked: to replace it, <next>`                                                                                                                      | OpenBao refused this token.                                                   |
 | `renew <variable>: ...: if OpenBao is locked or stopped, run kouadm compose up <dir> from a terminal`                                                                           | The renewal failed for another reason, such as a locked or stopped OpenBao.   |
 
-`<variable>` is `API_MASTER_KEY_TOKEN` or `DEVICES_MASTER_KEY_TOKEN`.
+`<variable>` is `API_MASTER_KEY_TOKEN`, `DEVICES_MASTER_KEY_TOKEN` or `BACKUP_MASTER_KEY_TOKEN`.
 `<next>` is `run kouadm compose bao configure <dir>` when OpenBao runs in the `bao` service, and `follow the guide Encrypt a Compose install with OpenBao` when it was [set up by hand](/operate/guides/install/encrypt-a-compose-install-with-openbao/#if-you-set-openbao-up-by-hand).
 More causes are in [If something goes wrong](/operate/guides/install/encrypt-a-compose-install-with-openbao/#if-something-goes-wrong).
 
