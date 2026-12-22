@@ -35,7 +35,7 @@ If your key service has several namespaces, read [Use a namespace](#use-a-namesp
 ## Name the master key
 
 Set these six variables, on every instance of each process.
-On a Compose install, add them to `.env`, where `kouadm compose init` writes none of them:
+On a Compose install, add them to `.env`, where `kouadm compose init` writes none of them unless you pass `--with-openbao`, which is for an OpenBao run beside the install:
 
 ```sh
 API_MASTER_KEY_DRIVER=transit

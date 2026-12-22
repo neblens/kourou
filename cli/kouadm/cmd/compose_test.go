@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/neblens/kourou/cli/kouadm/cmd"
@@ -221,6 +222,36 @@ func TestComposeInitOnS3LeavesTheBucketSettingsForTheOperatorToFill(t *testing.T
 	}
 }
 
+func TestComposeInitWithOpenBaoAddsItsServiceAndLeavesTheTokensToTheOperator(t *testing.T) {
+	in := newInstall(t)
+	defer syscall.Umask(syscall.Umask(0o077))
+
+	dir, out := in.project(t, "--with-ca", "--storage", "s3", "--with-openbao")
+
+	for written, embedded := range map[string]string{"compose.yaml": "compose.yaml", "compose.override.yaml": "compose.openbao.yaml", "openbao.hcl": "openbao.hcl"} {
+		want, _ := os.ReadFile(embedded)
+		if got, err := os.ReadFile(filepath.Join(dir, written)); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("%s = %v, want the embedded %s", written, err, embedded)
+		}
+	}
+	if info, err := os.Stat(filepath.Join(dir, "openbao.hcl")); err != nil || info.Mode().Perm() != 0o644 {
+		t.Fatalf("openbao.hcl = %v, %v, want it readable by OpenBao's user under any umask", info, err)
+	}
+	keys := map[string]string{}
+	for key, value := range readEnv(t, filepath.Join(dir, ".env")) {
+		if strings.Contains(key, "MASTER_KEY") {
+			keys[key] = value
+		}
+	}
+	want := map[string]string{"API_MASTER_KEY_DRIVER": "transit", "API_MASTER_KEY_URL": "http://openbao:8200/v1/transit", "API_MASTER_KEY_NAME": "kourou", "DEVICES_MASTER_KEY_DRIVER": "transit", "DEVICES_MASTER_KEY_URL": "http://openbao:8200/v1/transit", "DEVICES_MASTER_KEY_NAME": "kourou"}
+	if !reflect.DeepEqual(keys, want) {
+		t.Fatalf(".env master key settings = %v, want %v", keys, want)
+	}
+	if steps := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  set up OpenBao with the guide Encrypt a Compose install with OpenBao\n  kouadm compose up .\n"; !strings.Contains(out, steps) {
+		t.Fatalf("output = %q, want the steps %q", out, steps)
+	}
+}
+
 func TestRejectedComposeInitNamesTheProblemAndWritesNothing(t *testing.T) {
 	root := t.TempDir()
 	in := install{caDir: filepath.Join(root, "ca"), home: filepath.Join(root, "kouadm")}
@@ -296,6 +327,23 @@ func TestComposeInitFailingAfterWritingRemovesTheProjectAndKeepsTheNewCA(t *test
 	}
 	if err := in.certs(t, "server", in.caDir, "localhost"); err != nil {
 		t.Fatalf("certs server from the kept CA: %v", err)
+	}
+}
+
+func TestComposeInitFailingAfterWritingEmptiesAFolderThatAlreadyExisted(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only profiles home")
+	}
+	in, dir := newInstall(t), t.TempDir()
+	if err := os.Mkdir(in.home, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := in.compose(t, dir, "--ca", in.caDir, "--with-ca", "--version", release, "--with-openbao")
+
+	left, readErr := os.ReadDir(dir)
+	if err == nil || readErr != nil || len(left) > 0 {
+		t.Fatalf("error = %v, folder = %v, %v, want the failure and an empty folder", err, left, readErr)
 	}
 }
 

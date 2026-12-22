@@ -23,8 +23,16 @@ import (
 //go:embed compose.yaml
 var composeFile []byte
 
+//go:embed compose.openbao.yaml
+var openBaoOverride []byte
+
+//go:embed openbao.hcl
+var openBaoConfig []byte
+
 const (
 	composeName   = "compose.yaml"
+	overrideName  = "compose.override.yaml"
+	openBaoName   = "openbao.hcl"
 	envName       = ".env"
 	secretsDir    = "secrets"
 	storageDir    = "storage"
@@ -37,6 +45,15 @@ Next:
 %[5]s  kouadm compose up .
   kouadm %[4]soperators link %[3]s
   kouadm %[4]s--profile %[3]s organizations list
+`
+	fillBucket      = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
+	setUpOpenBao    = "  set up OpenBao with the guide Encrypt a Compose install with OpenBao\n"
+	openBaoSettings = `API_MASTER_KEY_DRIVER=transit
+API_MASTER_KEY_URL=http://openbao:8200/v1/transit
+API_MASTER_KEY_NAME=kourou
+DEVICES_MASTER_KEY_DRIVER=transit
+DEVICES_MASTER_KEY_URL=http://openbao:8200/v1/transit
+DEVICES_MASTER_KEY_NAME=kourou
 `
 )
 
@@ -53,11 +70,12 @@ type composeFlags struct {
 	operator   string
 	version    string
 	storage    string
+	openBao    bool
 	yes        bool
 }
 
 func composeCommand(s *session) *cobra.Command {
-	command := leaf(s, "init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>] [--storage fs|s3]", "Write a Docker Compose project for one host into <dir>, with its passwords, link keys and admin server certificate, and add the operator profile", initCompose, cmdline.ExactArgs("dir"))
+	command := leaf(s, "init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>] [--storage fs|s3] [--with-openbao]", "Write a Docker Compose project for one host into <dir>, with its passwords, link keys and admin server certificate, and add the operator profile", initCompose, cmdline.ExactArgs("dir"))
 	flags := command.Flags()
 	flags.StringVar(&s.compose.caDir, "ca", "", "The directory holding ca.pem and ca.key, from certs ca")
 	flags.BoolVar(&s.compose.withCA, "with-ca", false, "Issue a new CA into the --ca directory first, as certs ca does")
@@ -66,6 +84,7 @@ func composeCommand(s *session) *cobra.Command {
 	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to the home, registered later by operators link")
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	flags.StringVar(&s.compose.storage, "storage", "fs", "Where builds are stored: fs for the project's storage folder, s3 for a bucket set in .env")
+	flags.BoolVar(&s.compose.openBao, "with-openbao", false, "Add an OpenBao service that holds the master key encrypting builds, to initialize before the first start, for Kourou v0.2.0-rc.3 or later")
 	_ = command.MarkFlagRequired("ca")
 	return cmdline.Group("compose", "Write, start, stop, update, back up or restore a Docker Compose project for one host", command,
 		upCommand(s),
@@ -114,11 +133,14 @@ func initCompose(_ context.Context, s session, args []string) error {
 		}
 		return err
 	}
-	fillBucket := ""
+	beforeUp := ""
 	if f.storage == "s3" {
-		fillBucket = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
+		beforeUp = fillBucket
 	}
-	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home), fillBucket)
+	if f.openBao {
+		beforeUp += setUpOpenBao
+	}
+	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home), beforeUp)
 	return err
 }
 
@@ -215,6 +237,10 @@ func writeProject(home, dir string, absent bool, ca issuer, tag string, f compos
 	if err == nil {
 		err = cmdline.WriteAllNew(files...)
 	}
+	if err == nil && f.openBao {
+		// OpenBao runs as another user than the operator, whose umask can keep the file private.
+		err = os.Chmod(filepath.Join(dir, openBaoName), 0o644)
+	}
 	if err == nil {
 		err = addProfile(home, &ca, f.operator, profileURL(f.adminHosts))
 	}
@@ -234,30 +260,39 @@ func projectFiles(dir string, ca issuer, tag string, f composeFlags) ([]cmdline.
 		return nil, err
 	}
 	secrets := filepath.Join(dir, secretsDir)
-	return []cmdline.NewFile{
+	files := []cmdline.NewFile{
 		{Path: filepath.Join(dir, composeName), Data: composeFile},
-		{Path: filepath.Join(dir, envName), Data: envFile(tag, f.devicesURL, f.storage), Private: true},
+		{Path: filepath.Join(dir, envName), Data: envFile(tag, f), Private: true},
 		{Path: filepath.Join(secrets, linkSigningKey), Data: linkKey, Private: true},
 		{Path: filepath.Join(secrets, linkPublicKey), Data: linkPub},
 		{Path: filepath.Join(secrets, serverKey), Data: key, Private: true},
 		{Path: filepath.Join(secrets, serverCert), Data: server},
 		{Path: filepath.Join(secrets, caCert), Data: ca.pem},
-	}, nil
+	}
+	if f.openBao {
+		files = append(files,
+			cmdline.NewFile{Path: filepath.Join(dir, overrideName), Data: openBaoOverride},
+			cmdline.NewFile{Path: filepath.Join(dir, openBaoName), Data: openBaoConfig})
+	}
+	return files, nil
 }
 
-func envFile(tag, devicesURL, storage string) []byte {
+func envFile(tag string, f composeFlags) []byte {
 	var env strings.Builder
-	fmt.Fprintf(&env, "KOUROU_VERSION=%s\nDEVICES_URL=%s\n", tag, devicesURL)
+	fmt.Fprintf(&env, "KOUROU_VERSION=%s\nDEVICES_URL=%s\n", tag, f.devicesURL)
 	for _, name := range databasePasswords {
 		password := make([]byte, passwordBytes)
 		_, _ = rand.Read(password)
 		fmt.Fprintf(&env, "%s=%x\n", name, password)
 	}
-	if storage == "s3" {
+	if f.storage == "s3" {
 		env.WriteString("STORAGE_DRIVER=s3\n")
 		for _, name := range bucketSettings {
 			fmt.Fprintf(&env, "%s=\n", name)
 		}
+	}
+	if f.openBao {
+		env.WriteString(openBaoSettings)
 	}
 	return []byte(env.String())
 }
@@ -267,7 +302,7 @@ func removeProject(dir string, absent bool) error {
 		return os.RemoveAll(dir)
 	}
 	var err error
-	for _, name := range []string{composeName, envName, secretsDir, storageDir} {
+	for _, name := range []string{composeName, overrideName, openBaoName, envName, secretsDir, storageDir} {
 		err = errors.Join(err, os.RemoveAll(filepath.Join(dir, name)))
 	}
 	return err

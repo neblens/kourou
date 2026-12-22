@@ -22,11 +22,14 @@ If you already run OpenBao or HashiCorp Vault, follow [Encrypt builds and subscr
 - **Kourou gets two tokens**, passwords that let it use the key. The commands below create them and write them to `.env` for you.
 - **The migration needs a third token**, `MIGRATE_MASTER_KEY_TOKEN`, the first time and after some upgrades. The first time, you pass it on the command line; after an upgrade, `kouadm compose up` creates it from the root token. It is never written to `.env`.
 
+For a new install, `kouadm compose init --with-openbao` writes OpenBao's files and settings, so you skip the steps marked for it below.
+First run the `chown` line that `init` printed, since this guide ends by starting Kourou, which cannot read its keys without it.
+
 ## Before you start
 
 - A Compose install on v0.2.0-rc.3 or later, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/).
 - `kouadm` on the Docker host, in a release that has [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/), see [Install kouadm](/operate/install-kouadm/).
-- [A backup](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up) taken just before.
+- For an install that already runs, [a backup](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up) taken just before.
 - A password manager, or another safe place that is not the Docker host.
 - A window of downtime: Kourou is stopped from the start of this guide to its end.
 
@@ -41,7 +44,8 @@ Run every command of this guide in the install's folder, the one that holds `com
 
 <Steps>
 
-1. Create OpenBao's configuration file:
+1. Create OpenBao's configuration file.
+   Skip this step and the next one if you created the install with `--with-openbao`:
 
    ```sh
    cat > openbao.hcl <<'EOF'
@@ -175,7 +179,8 @@ Stay in the same terminal until the end of the guide, since the shortcut of step
 <Steps>
 
 1. Tell Kourou where OpenBao is and what the key is called.
-   Paste this as it is, there is nothing to replace:
+   Skip this step if you created the install with `--with-openbao`.
+   Otherwise, paste this as it is, there is nothing to replace:
 
    ```sh
    cat >> .env <<'EOF'
