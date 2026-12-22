@@ -23,8 +23,8 @@ Encryption cannot simply be switched off afterwards: every encrypted build and s
 
 `
 	setUpRootAsk    = "Paste the OpenBao root token, nothing shows as you paste: "
-	createMasterKey = readBaoToken + `{ bao read "sys/mounts/$0" >/dev/null 2>&1 || bao secrets enable -path="$0" transit; } && bao write -f "$0/keys/$1"`
-	findMasterKey   = readBaoToken + `bao read "$0/keys/$1"`
+	createMasterKey = readBaoToken + `{ bao read sys/mounts/` + openBaoMount + ` >/dev/null 2>&1 || bao secrets enable -path=` + openBaoMount + ` transit; } && bao write -f ` + openBaoMount + `/keys/` + openBaoKey
+	findMasterKey   = readBaoToken + `bao read ` + openBaoMount + `/keys/` + openBaoKey
 	createRenewable = `bao token create -orphan -policy="$0" -period=768h -field=token`
 	createToken     = readBaoToken + createRenewable
 	backupPolicy    = `path "sys/storage/raft/snapshot" { capabilities = ["read"] }
@@ -63,7 +63,7 @@ func configureOpenBao(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	bao, configured, err := p.shippedOpenBao(dir)
+	configured, err := p.alreadyConfigured(dir)
 	if err != nil {
 		return err
 	}
@@ -81,10 +81,10 @@ func configureOpenBao(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.openOpenBao(ctx, dir, bao, keyInUse); err != nil {
+	if err := s.openOpenBao(ctx, dir, keyInUse); err != nil {
 		return err
 	}
-	refused, err := s.refusedTokens(ctx, dir, bao, tokens)
+	refused, err := s.refusedTokens(ctx, dir, tokens)
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func configureOpenBao(ctx context.Context, s session, args []string) error {
 		if rootToken, err = s.readRootToken(ctx, setUpRootAsk); err != nil {
 			return err
 		}
-		created, err := s.createTokens(ctx, dir, bao, rootToken, keyInUse, refused)
+		created, err := s.createTokens(ctx, dir, rootToken, keyInUse, refused)
 		if err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func configureOpenBao(ctx context.Context, s session, args []string) error {
 	if p, err = s.readProject(ctx, dir); err != nil {
 		return err
 	}
-	if _, encrypted := p.openBao(); !encrypted || !p.sharesMasterKey() {
+	if p.checkMasterKey(dir) != nil {
 		return fmt.Errorf("%s does not use the settings written to .env, so Kourou is not started: remove the MASTER_KEY variables from your shell and from compose.override.yaml, then rerun this command", dir)
 	}
 	if err := s.startProject(ctx, dir, p, rootToken); err != nil {
@@ -133,33 +133,17 @@ func (s session) checkTerminal(ctx context.Context) error {
 	return nil
 }
 
-func (p project) shippedOpenBao(dir string) (bao openBao, configured bool, err error) {
+func (p project) alreadyConfigured(dir string) (bool, error) {
 	if _, shipped := p.Services[openBaoService]; !shipped {
-		return openBao{}, false, fmt.Errorf("%s has a Compose file without OpenBao: run kouadm compose update %[1]s first", dir)
+		return false, fmt.Errorf("%s has a Compose file without OpenBao: run kouadm compose update %[1]s first", dir)
 	}
 	if p.Services["api"].Environment["API_MASTER_KEY_DRIVER"] == "" {
-		return openBao{service: openBaoService, origin: openBaoOrigin, mount: openBaoMount, key: openBaoKey}, false, nil
+		return false, nil
 	}
-	bao, inProject := p.openBao()
-	if !inProject {
-		return openBao{}, false, fmt.Errorf("%s already uses a key service outside the project: follow the guide Encrypt builds and subscription secrets at rest", dir)
+	if !p.runsOpenBao() {
+		return false, fmt.Errorf("%s already uses a key service other than its own bao service: %s", dir, externalKeyGuide)
 	}
-	if bao.service != openBaoService {
-		return openBao{}, false, fmt.Errorf("%s already runs its own OpenBao in the %s service, which this command leaves alone: follow %s", dir, bao.service, openBaoGuide)
-	}
-	if !p.sharesMasterKey() {
-		return openBao{}, false, fmt.Errorf("%s gives the services API and the devices API different master keys: set each DEVICES_MASTER_KEY_DRIVER, _URL and _NAME to its API_MASTER_KEY_ value", dir)
-	}
-	return bao, true, nil
-}
-
-func (p project) sharesMasterKey() bool {
-	for _, setting := range []string{"DRIVER", "URL", "NAME"} {
-		if p.Services["api"].Environment["API_MASTER_KEY_"+setting] != p.Services["devices"].Environment["DEVICES_MASTER_KEY_"+setting] {
-			return false
-		}
-	}
-	return true
+	return true, p.checkMasterKey(dir)
 }
 
 func profilesWithOpenBao(dir string) ([]string, error) {
@@ -212,8 +196,8 @@ func rewriteEnv(dir string, change func([]byte) []byte) error {
 	return replaceFile(rewrite{path, info, change(env)})
 }
 
-func (s session) openOpenBao(ctx context.Context, dir string, bao openBao, keyInUse bool) error {
-	state, err := s.runOpenBao(ctx, dir, bao)
+func (s session) openOpenBao(ctx context.Context, dir string, keyInUse bool) error {
+	state, err := s.runOpenBao(ctx, dir)
 	if err != nil {
 		return err
 	}
@@ -224,22 +208,22 @@ func (s session) openOpenBao(ctx context.Context, dir string, bao openBao, keyIn
 		if _, err := io.WriteString(s.stderr, keysNotice); err != nil {
 			return err
 		}
-		if err := s.dockerCompose(ctx, dir, nil, s.stderr, "exec", "-T", bao.service, "bao", "operator", "init", "-key-shares=1", "-key-threshold=1"); err != nil {
+		if err := s.dockerCompose(ctx, dir, nil, s.stderr, "exec", "-T", openBaoService, "bao", "operator", "init", "-key-shares=1", "-key-threshold=1"); err != nil {
 			return fmt.Errorf("initialize OpenBao: %w", err)
 		}
 	}
-	err = s.unlockOpenBao(ctx, dir, bao, state)
+	err = s.unlockOpenBao(ctx, dir, state)
 	if err != nil && !keyInUse {
 		return fmt.Errorf("%w; if you did not save that key, start over with %s", err, openBaoGuide)
 	}
 	return err
 }
 
-func (s session) refusedTokens(ctx context.Context, dir string, bao openBao, tokens []masterKeyToken) ([]masterKeyToken, error) {
+func (s session) refusedTokens(ctx context.Context, dir string, tokens []masterKeyToken) ([]masterKeyToken, error) {
 	var refused []masterKeyToken
 	for _, token := range tokens {
 		if token.value != "" {
-			_, err := s.renewToken(ctx, dir, bao, token)
+			_, err := s.renewToken(ctx, dir, token)
 			if err == nil {
 				continue
 			}
@@ -255,16 +239,16 @@ func (s session) refusedTokens(ctx context.Context, dir string, bao openBao, tok
 	return refused, nil
 }
 
-func (s session) createTokens(ctx context.Context, dir string, bao openBao, rootToken string, keyInUse bool, tokens []masterKeyToken) ([]string, error) {
+func (s session) createTokens(ctx context.Context, dir string, rootToken string, keyInUse bool, tokens []masterKeyToken) ([]string, error) {
 	if keyInUse {
-		_, err := s.runInOpenBao(ctx, dir, bao, rootToken+"\n", findMasterKey, bao.mount, bao.key)
+		_, err := s.runInOpenBao(ctx, dir, rootToken+"\n", findMasterKey)
 		if errors.Is(err, errTokenRefused) {
 			return nil, fmt.Errorf("find the master key with the root token: %w", err)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("find the master key %s: %w: this OpenBao is not the one that encrypted your builds, so restore its snapshot with %s", bao.key, err, openBaoGuide)
+			return nil, fmt.Errorf("find the master key %s: %w: this OpenBao is not the one that encrypted your builds, so restore its snapshot with %s", openBaoKey, err, openBaoGuide)
 		}
-	} else if _, err := s.runInOpenBao(ctx, dir, bao, rootToken+"\n", createMasterKey, bao.mount, bao.key); err != nil {
+	} else if _, err := s.runInOpenBao(ctx, dir, rootToken+"\n", createMasterKey); err != nil {
 		return nil, fmt.Errorf("create the master key with the root token: %w", err)
 	}
 	var settings []string
@@ -273,7 +257,7 @@ func (s session) createTokens(ctx context.Context, dir string, bao openBao, root
 		if token.name == backupTokenKey {
 			input, script = input+backupPolicy, createBackupToken
 		}
-		value, err := s.runInOpenBao(ctx, dir, bao, input, script, bao.key+token.policy)
+		value, err := s.runInOpenBao(ctx, dir, input, script, openBaoKey+token.policy)
 		if err != nil {
 			return nil, fmt.Errorf("create %s with the root token: %w", token.name, err)
 		}

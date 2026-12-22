@@ -18,6 +18,7 @@ import (
 
 const (
 	postgresVolume = "kourou_postgres"
+	openBaoVolume  = "kourou_bao"
 	loadOpenBao    = `copy=$(mktemp) && trap 'rm -f "$copy"' EXIT && cat >"$copy" && keys=$(bao operator init -key-shares=1 -key-threshold=1) && bao operator unseal "$(echo "$keys" | sed -n "s/^Unseal Key 1: //p")" >/dev/null && BAO_TOKEN=$(echo "$keys" | sed -n "s/^Initial Root Token: //p") && export BAO_TOKEN && for _ in $(seq 60); do bao token lookup >/dev/null 2>&1 && break; sleep 1; done && bao operator raft snapshot restore -force "$copy"`
 	restoredSteps  = `Compose project %[1]s restored and started.
 Next:
@@ -66,7 +67,7 @@ func restoreCompose(ctx context.Context, s session, args []string) error {
 		return err
 	}
 	if saved != nil {
-		if err := s.restoreOpenBao(ctx, dir, p, saved); err != nil {
+		if err := s.restoreOpenBao(ctx, dir, saved); err != nil {
 			return err
 		}
 	}
@@ -94,14 +95,11 @@ func (s session) takeOpenBaoCopy(ctx context.Context, dir string, p project, hel
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	bao, inProject := p.openBao()
-	if !inProject {
+	if !p.runsOpenBao() {
 		return nil, errors.New("the archive holds a copy of OpenBao, but its .env and Compose files name no OpenBao to load it into")
 	}
-	for _, mounted := range p.Services[bao.service].Volumes {
-		if name := p.Volumes[mounted.Source].Name; slices.Contains(held, name) {
-			return nil, fmt.Errorf("this host already holds an OpenBao, the %[1]s volume, and the archive would replace it: if no install needs its keys, remove its container, run docker volume rm %[1]s, then restore again", name)
-		}
+	if slices.Contains(held, openBaoVolume) {
+		return nil, fmt.Errorf("this host already holds an OpenBao, the %[1]s volume, and the archive would replace it: if no install needs its keys, remove its container, run docker volume rm %[1]s, then restore again", openBaoVolume)
 	}
 	if err := s.stty(ctx, "echo"); err != nil {
 		return nil, fmt.Errorf("the archive holds a copy of OpenBao, and restoring it asks for its unseal key: %w: %s, with the archive as a file", err, fromATerminal)
@@ -113,24 +111,23 @@ func (s session) takeOpenBaoCopy(ctx context.Context, dir string, p project, hel
 	return saved, os.Remove(path)
 }
 
-func (s session) restoreOpenBao(ctx context.Context, dir string, p project, saved io.Reader) error {
-	bao, _ := p.openBao()
+func (s session) restoreOpenBao(ctx context.Context, dir string, saved io.Reader) error {
 	startOver := fmt.Sprintf("run docker compose down -v in %[1]s, delete %[1]s, then restore again", dir)
-	state, err := s.runOpenBao(ctx, dir, bao)
+	state, err := s.runOpenBao(ctx, dir)
 	if err == nil && state.Initialized {
-		return fmt.Errorf("OpenBao in the %s service already holds keys, so the archive's copy is not loaded and Kourou is not started: if no install needs those keys, %s", bao.service, startOver)
+		return fmt.Errorf("OpenBao already holds keys, so the archive's copy is not loaded and Kourou is not started: if no install needs those keys, %s", startOver)
 	}
 	if err == nil {
-		err = s.dockerCompose(ctx, dir, saved, io.Discard, "exec", "-T", bao.service, "sh", "-c", loadOpenBao)
+		err = s.dockerCompose(ctx, dir, saved, io.Discard, "exec", "-T", openBaoService, "sh", "-c", loadOpenBao)
 	}
 	if err != nil {
 		return fmt.Errorf("load the archive's copy of OpenBao: %w: Kourou is not started: to start over, %s", err, startOver)
 	}
-	if err = s.dockerCompose(ctx, dir, nil, s.stderr, "restart", bao.service); err == nil {
-		err = s.startOpenBao(ctx, dir, bao)
+	if err = s.dockerCompose(ctx, dir, nil, s.stderr, "restart", openBaoService); err == nil {
+		err = s.startOpenBao(ctx, dir)
 	}
 	if err != nil {
-		return fmt.Errorf("%s restored, but OpenBao is still locked: %w: to finish, %s", dir, err, bao.setUp(dir))
+		return fmt.Errorf("%s restored, but OpenBao is still locked: %w: to finish, %s", dir, err, setUpOpenBao(dir))
 	}
 	if err := renewTokens(ctx, s, []string{dir}); err != nil {
 		return fmt.Errorf("%s restored, but Kourou is not started:\n%w", dir, err)

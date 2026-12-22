@@ -13,10 +13,8 @@ import (
 const (
 	openBaoCopy = "\x1f\x8b\x00\xff copy \r\n\n"
 	copiedName  = "kourou-openbao.snap"
-	keysVolume  = "volume_named_by_the_operator"
+	keysVolume  = "kourou_bao"
 )
-
-var shippedProject = strings.ReplaceAll(encryptedProject, "openbao", "bao")
 
 func backUp(t *testing.T, env, config string) string {
 	t.Helper()
@@ -76,10 +74,10 @@ func TestComposeBackupOfAnEncryptedInstallHoldsAnExactCopyOfOpenBaoTakenAfterThe
 				composeCall(f.dir, "", "run", "--rm", "migrate", "migrate", "roles"),
 				composeCall(f.dir, "", "config", "--format", "json"),
 				renewCall(f.dir, "s.backup"),
-				composeCall(f.dir, "s.backup\n", "exec", "-T", "openbao", "sh", "-c", saveOpenBao),
+				composeCall(f.dir, "s.backup\n", "exec", "-T", "bao", "sh", "-c", saveOpenBao),
 				composeCall(f.dir, "", "stop", "api"),
 				composeCall(f.dir, "", "exec", "-T", "postgres", "pg_dump", "-U", "kourou", "-d", "kourou", "-Fc"),
-				composeCall(f.dir, "s.backup\n", "exec", "-T", "openbao", "sh", "-c", saveOpenBao),
+				composeCall(f.dir, "s.backup\n", "exec", "-T", "bao", "sh", "-c", saveOpenBao),
 				composeCall(f.dir, "", "start", "api"),
 			}
 			if !tt.stops {
@@ -102,8 +100,8 @@ func TestComposeBackupThatCannotCopyOpenBaoStopsNothingAndLeavesNoArchive(t *tes
 		copyError          error
 		want               string
 	}{
-		{"token never created", "", "", nil, token + " is not set: follow the guide Encrypt a Compose install with OpenBao"},
-		{"token refused", token + "=s.backup\n", refusedToken, nil, token + " expired or was revoked: to replace it, follow the guide Encrypt a Compose install with OpenBao"},
+		{"token never created", "", "", nil, token + " is not set: run kouadm compose bao configure "},
+		{"token refused", token + "=s.backup\n", refusedToken, nil, token + " expired or was revoked: to replace it, run kouadm compose bao configure "},
 		{"OpenBao locked", token + "=s.backup\n", lockedOpenBao, nil, "run kouadm compose up "},
 		{"token without the right to copy", token + "=s.backup\n", "", errors.New("exit status 2"), "copy OpenBao"},
 	}
@@ -131,7 +129,7 @@ func TestComposeBackupThatCannotCopyOpenBaoStopsNothingAndLeavesNoArchive(t *tes
 func TestComposeRestoreBringsBackOpenBaoAskingOnlyForItsUnsealKey(t *testing.T) {
 	f, o := newRestoredHost(t), &typist{}
 
-	out, err := f.restore(t, o, backUp(t, backupReadyEnv, shippedProject))
+	out, err := f.restore(t, o, backUp(t, backupReadyEnv, encryptedProject))
 
 	if err != nil || f.kourou != "encrypting" || f.loaded != openBaoCopy {
 		t.Fatalf("restore = %v, Kourou %s, OpenBao loaded with %q, want Kourou encrypting with %q", err, f.kourou, f.loaded, openBaoCopy)
@@ -158,7 +156,7 @@ func TestComposeRestoreThatCannotFinishWithOpenBaoChangesNothing(t *testing.T) {
 			f := newRestoredHost(t)
 			tt.change(f)
 
-			_, err := f.restore(t, &typist{}, backUp(t, backupReadyEnv, shippedProject))
+			_, err := f.restore(t, &typist{}, backUp(t, backupReadyEnv, encryptedProject))
 
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want it to hold %q", err, tt.want)
@@ -177,7 +175,7 @@ func TestComposeRestoreThatCannotFinishWithOpenBaoChangesNothing(t *testing.T) {
 }
 
 func TestComposeRestoreOfAnArchiveWithoutACopyUsesTheOpenBaoOfTheHost(t *testing.T) {
-	archive := backUp(t, configuredEnv, strings.Replace(shippedProject, "transit", "", 1))
+	archive := backUp(t, configuredEnv, strings.Replace(encryptedProject, "transit", "", 1))
 	f := newRestoredHost(t)
 	f.volumes, f.initialized, f.noTerminal = keysVolume+"\n", true, true
 	f.sealed = false
@@ -202,7 +200,7 @@ func TestComposeRestoreThatCannotStartKourouNamesTheCommandThatFinishes(t *testi
 			f := newRestoredHost(t)
 			f.valid = tt.valid
 
-			_, err := f.restore(t, tt.typist, backUp(t, backupReadyEnv, shippedProject))
+			_, err := f.restore(t, tt.typist, backUp(t, backupReadyEnv, encryptedProject))
 
 			for _, want := range append(tt.want, "run kouadm compose bao configure "+f.dir) {
 				if err == nil || !strings.Contains(err.Error(), want) {
@@ -233,7 +231,7 @@ func TestComposeRestoreThatCannotLoadOpenBaoNeverStartsKourou(t *testing.T) {
 			f := newRestoredHost(t)
 			tt.change(f)
 
-			_, err := f.restore(t, &typist{}, backUp(t, backupReadyEnv, shippedProject))
+			_, err := f.restore(t, &typist{}, backUp(t, backupReadyEnv, encryptedProject))
 
 			if err == nil || !strings.Contains(err.Error(), tt.want) || f.loaded != "" || f.kourou != "absent" {
 				t.Fatalf("restore = %v, OpenBao loaded with %q, Kourou %s, want nothing loaded or started and %q", err, f.loaded, f.kourou, tt.want)

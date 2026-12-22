@@ -34,12 +34,12 @@ const (
 Next:
   cd %[2]s
   sudo chown -R 65532:65532 secrets storage
-%[5]s  kouadm %[4]soperators link %[3]s
+%[5]s  kouadm compose bao configure .
+    or, to store builds unencrypted: kouadm compose up .
+  kouadm %[4]soperators link %[3]s
   kouadm %[4]s--profile %[3]s organizations list
 `
-	fillBucket   = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
-	startInstall = "  kouadm compose up .\n"
-	setUpOpenBao = "  kouadm compose bao configure .\n"
+	fillBucket = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
 )
 
 var (
@@ -55,12 +55,11 @@ type composeFlags struct {
 	operator   string
 	version    string
 	storage    string
-	openBao    bool
 	yes        bool
 }
 
 func composeCommand(s *session) *cobra.Command {
-	command := leaf(s, "init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>] [--storage fs|s3] [--with-openbao]", "Write a Docker Compose project for one host into <dir>, with its passwords, link keys and admin server certificate, and add the operator profile", initCompose, cmdline.ExactArgs("dir"))
+	command := leaf(s, "init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>] [--storage fs|s3]", "Write a Docker Compose project for one host into <dir>, with its passwords, link keys and admin server certificate, and add the operator profile", initCompose, cmdline.ExactArgs("dir"))
 	flags := command.Flags()
 	flags.StringVar(&s.compose.caDir, "ca", "", "The directory holding ca.pem and ca.key, from certs ca")
 	flags.BoolVar(&s.compose.withCA, "with-ca", false, "Issue a new CA into the --ca directory first, as certs ca does")
@@ -69,7 +68,6 @@ func composeCommand(s *session) *cobra.Command {
 	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to the home, registered later by operators link")
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	flags.StringVar(&s.compose.storage, "storage", "fs", "Where builds are stored: fs for the project's storage folder, s3 for a bucket set in .env")
-	flags.BoolVar(&s.compose.openBao, "with-openbao", false, "Turn on the OpenBao service that holds the master key encrypting builds, which compose bao configure then sets up, for Kourou v0.2.0-rc.3 or later")
 	_ = command.MarkFlagRequired("ca")
 	return cmdline.Group("compose", "Write, start, stop, update, back up or restore a Docker Compose project for one host", command,
 		upCommand(s),
@@ -119,14 +117,11 @@ func initCompose(_ context.Context, s session, args []string) error {
 		}
 		return err
 	}
-	start := startInstall
-	if f.openBao {
-		start = setUpOpenBao
-	}
+	bucketStep := ""
 	if f.storage == "s3" {
-		start = fillBucket + start
+		bucketStep = fillBucket
 	}
-	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home), start)
+	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home), bucketStep)
 	return err
 }
 
@@ -266,9 +261,6 @@ func envFile(tag string, f composeFlags) []byte {
 		for _, name := range bucketSettings {
 			fmt.Fprintf(&env, "%s=\n", name)
 		}
-	}
-	if f.openBao {
-		env.WriteString(profilesKey + "=" + openBaoProfile + "\n" + strings.Join(openBaoSettings, "\n") + "\n")
 	}
 	return []byte(env.String())
 }

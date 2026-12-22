@@ -12,60 +12,48 @@ const (
 	lockedOpenBao  = "Error renewing token: Error making API request.\n\nCode: 503. Errors:\n\n* Vault is sealed\n"
 	apiRenewed     = "API_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.\n"
 	devicesRenewed = "DEVICES_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.\n"
+	backupRenewed  = "BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.\n"
 )
 
 func renewCall(dir, token string) dockerCall {
-	return composeCall(dir, token+"\n", "exec", "-T", "openbao", "sh", "-c", renewToken)
+	return composeCall(dir, token+"\n", "exec", "-T", "bao", "sh", "-c", renewToken)
 }
 
 func TestBaoRenewRenewsEveryTokenAskingNothingAndKeepsThemOutOfArgumentsAndOutput(t *testing.T) {
-	tests := []struct {
-		name, env string
-		renewed   []string
-		out       string
-	}{
-		{"three tokens", backupTokenKey + "=s.backup\n", []string{"s.api", "s.devices", "s.backup"}, apiRenewed + devicesRenewed + "BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.\n"},
-		{"set up by hand without a backup token", "", []string{"s.api", "s.devices"}, apiRenewed + devicesRenewed},
+	dir := newFakeInstall(t, backupReadyEnv).dir
+	docker := &fakeDocker{config: encryptedProject}
+
+	out, err := runCompose(t, docker, nil, "bao", "renew", dir)
+
+	want := []dockerCall{composeCall(dir, "", "config", "--format", "json"), renewCall(dir, "s.api"), renewCall(dir, "s.devices"), renewCall(dir, "s.backup")}
+	if err != nil || !reflect.DeepEqual(docker.calls, want) {
+		t.Fatalf("renew = %v, docker calls = %q, want %q", err, docker.calls, want)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := newFakeInstall(t, tt.env).dir
-			docker := &fakeDocker{config: encryptedProject}
-
-			out, err := runCompose(t, docker, nil, "bao", "renew", dir)
-
-			want := []dockerCall{composeCall(dir, "", "config", "--format", "json")}
-			for _, token := range tt.renewed {
-				want = append(want, renewCall(dir, token))
-			}
-			if err != nil || !reflect.DeepEqual(docker.calls, want) {
-				t.Fatalf("renew = %v, docker calls = %q, want %q", err, docker.calls, want)
-			}
-			if out != tt.out {
-				t.Fatalf("output = %q, want %q", out, tt.out)
-			}
-		})
+	if want := apiRenewed + devicesRenewed + backupRenewed; out != want {
+		t.Fatalf("output = %q, want %q", out, want)
 	}
 }
 
 func TestBaoRenewThatFailsSaysWhatToDo(t *testing.T) {
-	const newToken = " expired or was revoked: to replace it, follow the guide Encrypt a Compose install with OpenBao"
+	const newToken = " expired or was revoked: to replace it, run kouadm compose bao configure "
 	tests := []struct {
 		name     string
+		unset    string
 		failures map[string]string
 		out      string
 		want     []string
 	}{
-		{"a refused token leaves the other renewed", map[string]string{"s.api": refusedToken}, devicesRenewed, []string{"API_MASTER_KEY_TOKEN" + newToken}},
-		{"both tokens refused", map[string]string{"s.api": refusedToken, "s.devices": refusedToken}, "", []string{"API_MASTER_KEY_TOKEN" + newToken, "DEVICES_MASTER_KEY_TOKEN" + newToken}},
-		{"a token that cannot be renewed leaves the other renewed", map[string]string{"s.api": fixedToken}, devicesRenewed, []string{"renew API_MASTER_KEY_TOKEN: "}},
-		{"OpenBao locked", map[string]string{"s.api": lockedOpenBao, "s.devices": lockedOpenBao}, "", []string{"renew API_MASTER_KEY_TOKEN: ", "if OpenBao is locked or stopped, run kouadm compose up "}},
+		{"a token that is not set leaves the others renewed", "s.devices", nil, apiRenewed + backupRenewed, []string{"DEVICES_MASTER_KEY_TOKEN is not set: run kouadm compose bao configure "}},
+		{"a refused token leaves the others renewed", "", map[string]string{"s.api": refusedToken}, devicesRenewed + backupRenewed, []string{"API_MASTER_KEY_TOKEN" + newToken}},
+		{"two tokens refused", "", map[string]string{"s.api": refusedToken, "s.devices": refusedToken}, backupRenewed, []string{"API_MASTER_KEY_TOKEN" + newToken, "DEVICES_MASTER_KEY_TOKEN" + newToken}},
+		{"a token that cannot be renewed leaves the others renewed", "", map[string]string{"s.api": fixedToken}, devicesRenewed + backupRenewed, []string{"renew API_MASTER_KEY_TOKEN: "}},
+		{"OpenBao locked", "", map[string]string{"s.api": lockedOpenBao, "s.devices": lockedOpenBao, "s.backup": lockedOpenBao}, "", []string{"renew API_MASTER_KEY_TOKEN: ", "if OpenBao is locked or stopped, run kouadm compose up "}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dir, _ := newBackupProject(t)
+			dir := newFakeInstall(t, backupReadyEnv).dir
 
-			out, err := runCompose(t, &fakeDocker{config: encryptedProject, renewFailures: tt.failures}, nil, "bao", "renew", dir)
+			out, err := runCompose(t, &fakeDocker{config: strings.Replace(encryptedProject, tt.unset, "", 1), renewFailures: tt.failures}, nil, "bao", "renew", dir)
 
 			if out != tt.out {
 				t.Fatalf("output = %q, want %q", out, tt.out)
@@ -79,24 +67,16 @@ func TestBaoRenewThatFailsSaysWhatToDo(t *testing.T) {
 	}
 }
 
-func TestBaoRenewWithNothingToRenewRunsNothingInAContainer(t *testing.T) {
-	tests := []struct{ name, config, want string }{
-		{"no encryption", plainProject, "runs no OpenBao"},
-		{"OpenBao not set up yet", strings.Replace(encryptedProject, "s.devices", "", 1), "DEVICES_MASTER_KEY_TOKEN is not set: follow the guide Encrypt a Compose install with OpenBao"},
+func TestBaoRenewWithoutOpenBaoRunsNothingInAContainer(t *testing.T) {
+	dir, _ := newBackupProject(t)
+	docker := &fakeDocker{config: plainProject}
+
+	_, err := runCompose(t, docker, nil, "bao", "renew", dir)
+
+	if err == nil || !strings.Contains(err.Error(), "runs no OpenBao") {
+		t.Fatalf("error = %v, want a refusal", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir, _ := newBackupProject(t)
-			docker := &fakeDocker{config: tt.config}
-
-			_, err := runCompose(t, docker, nil, "bao", "renew", dir)
-
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("error = %v, want it to hold %q", err, tt.want)
-			}
-			if want := []dockerCall{composeCall(dir, "", "config", "--format", "json")}; !reflect.DeepEqual(docker.calls, want) {
-				t.Fatalf("docker calls = %q, want %q", docker.calls, want)
-			}
-		})
+	if want := []dockerCall{composeCall(dir, "", "config", "--format", "json")}; !reflect.DeepEqual(docker.calls, want) {
+		t.Fatalf("docker calls = %q, want %q", docker.calls, want)
 	}
 }
