@@ -63,6 +63,8 @@ The dev database mirrors the four database users recommended for a real install,
 
 OpenBao holds the development master key the same way: the key lives in a `kourou` namespace, as it would beside other tenants in an operator's OpenBao, and the API, the devices API and the tests each get their own token, allowed only what that caller needs. [openbao.hcl](../../.devcontainer/openbao.hcl) creates them on the first start and unseals OpenBao on every start, so the key survives a rebuild. To start over with a fresh key, remove the `openbao` volume.
 
+A further token, `kourou-rewrap`, is the one `admin master-key rewrap` uses, set as `MIGRATE_MASTER_KEY_*` in the compose file, and the test token can rewrap `test-*` keys. OpenBao creates its policies and tokens only on a fresh volume, so a dev OpenBao that predates them makes the rewrap tests fail with 403. Remove the `openbao` volume to fix it, knowing that this loses the dev master key, so the encrypted builds and subscription secrets you stored cannot be read again.
+
 Run `make` to list every command, and `go test ./<package>/...` to test one package.
 
 ## Pre-commit hook

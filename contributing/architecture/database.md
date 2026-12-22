@@ -96,3 +96,7 @@ In development, the `make migrate-*` targets run `admin migrate`, see [setup.md]
 `api.subscriptions.wrapped_secret` holds the subscription's signing secret wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). `secret` is NULL then, and a check constraint keeps exactly one of the two set. A subscription created without a master key keeps its plaintext `secret` until the services API next starts with one, which wraps it.
 
 Rolling back the migration is refused while any secret is wrapped, as for encrypted builds, since the plaintext cannot be restored without the key service.
+
+## Rewrapping after a master key rotation
+
+`admin master-key rewrap` rewrites `api.builds.data_key` and `api.subscriptions.wrapped_secret` after the operator rotates the master key, see [encryption at rest](security.md#encryption-at-rest). It connects as the database owner, through `MIGRATE_DATABASE_URL`, like `admin migrate`, so no process role gains an `UPDATE` on those columns. It updates a value only if it still equals the one it read, so a concurrent change wins and the run is safe while the services run.

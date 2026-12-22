@@ -38,4 +38,4 @@ Accepted.
 - Losing the master key makes every encrypted build unreadable, so the operator backs it up with the rest of the install.
 - The key service is a new dependency of the services API and the devices API at startup and on every download: when it is down, an encrypted build cannot be served.
 - No key service ships with Kourou, and there is no key per organization.
-- Revisit when master key rotation lands: the wrapped key then needs to be rewrapped, never the builds.
+- Master key rotation rewraps the stored keys and never the builds, see [encryption at rest](../architecture/security.md#encryption-at-rest).

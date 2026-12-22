@@ -79,6 +79,16 @@ A subscription's signing secret follows the same key, wrapped by Transit `encryp
 - The services API policy needs the Transit `encrypt` grant on the master key. Without it, creating a subscription answers 500 and the API refuses to start while plaintext secrets exist.
 - Losing the master key also makes wrapped secrets unusable, so notifications stop being sent.
 
+Rotating the master key never rewrites a build:
+
+- The operator rotates the Transit key in their key service, then runs `admin master-key rewrap`, which rewraps every `api.builds.data_key` and `api.subscriptions.wrapped_secret` to the latest key version through Transit `rewrap`. Bucket files are never read or written, and no plaintext leaves the key service.
+- After it, the operator can raise `min_decryption_version`, and every existing build downloads identical.
+- The command reads `MIGRATE_DATABASE_URL` and `MIGRATE_MASTER_KEY_DRIVER`, `_URL`, `_NAME` and `_TOKEN`, and stops naming `MIGRATE_MASTER_KEY_DRIVER` when the driver is unset.
+- Its token is limited to `read` on `keys/<key>` and `update` on `rewrap/<key>`, so it cannot unwrap, and the running processes' tokens gain nothing.
+- It pages by id with no transaction held across key service calls, and writes each value with a compare-and-set, so it is safe while the services run and an upload or a concurrent change is never overwritten.
+- It rewraps every non-NULL value, even one already at the latest version, so a stopped run is resumed by running it again. A value Transit answers 400 to, which it cannot read, is skipped and reported by id at the end, so one corrupt or retired value never blocks a rotation; any other error stops the run at once, and the values already rewrapped stay valid.
+- It makes one Transit call per value, which is slow on an install holding very many builds.
+
 ## Telemetry
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).
