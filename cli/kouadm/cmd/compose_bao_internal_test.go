@@ -18,18 +18,33 @@ func renewCall(dir, token string) dockerCall {
 	return composeCall(dir, token+"\n", "exec", "-T", "openbao", "sh", "-c", renewToken)
 }
 
-func TestBaoRenewRenewsBothTokensAskingNothingAndKeepsThemOutOfArgumentsAndOutput(t *testing.T) {
-	dir, _ := newBackupProject(t)
-	docker := &fakeDocker{config: encryptedProject}
-
-	out, err := runCompose(t, docker, nil, "bao", "renew", dir)
-
-	want := []dockerCall{composeCall(dir, "", "config", "--format", "json"), renewCall(dir, "s.api"), renewCall(dir, "s.devices")}
-	if err != nil || !reflect.DeepEqual(docker.calls, want) {
-		t.Fatalf("renew = %v, docker calls = %q, want %q", err, docker.calls, want)
+func TestBaoRenewRenewsEveryTokenAskingNothingAndKeepsThemOutOfArgumentsAndOutput(t *testing.T) {
+	tests := []struct {
+		name, env string
+		renewed   []string
+		out       string
+	}{
+		{"three tokens", backupTokenKey + "=s.backup\n", []string{"s.api", "s.devices", "s.backup"}, apiRenewed + devicesRenewed + "BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.\n"},
+		{"set up by hand without a backup token", "", []string{"s.api", "s.devices"}, apiRenewed + devicesRenewed},
 	}
-	if out != apiRenewed+devicesRenewed {
-		t.Fatalf("output = %q, want %q", out, apiRenewed+devicesRenewed)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := newFakeInstall(t, tt.env).dir
+			docker := &fakeDocker{config: encryptedProject}
+
+			out, err := runCompose(t, docker, nil, "bao", "renew", dir)
+
+			want := []dockerCall{composeCall(dir, "", "config", "--format", "json")}
+			for _, token := range tt.renewed {
+				want = append(want, renewCall(dir, token))
+			}
+			if err != nil || !reflect.DeepEqual(docker.calls, want) {
+				t.Fatalf("renew = %v, docker calls = %q, want %q", err, docker.calls, want)
+			}
+			if out != tt.out {
+				t.Fatalf("output = %q, want %q", out, tt.out)
+			}
+		})
 	}
 }
 

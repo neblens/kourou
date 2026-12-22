@@ -18,6 +18,7 @@ const (
 	profiledEnv   = "KOUROU_VERSION=v1.2.0\n# kept\nCOMPOSE_PROFILES=metrics,openbao\nPOSTGRES_PASSWORD=x\n"
 	configuredEnv = profiledEnv + "API_MASTER_KEY_DRIVER=transit\nAPI_MASTER_KEY_URL=http://bao:8200/v1/transit\nAPI_MASTER_KEY_NAME=kourou\nAPI_MASTER_KEY_TOKEN=s.api\n" +
 		"DEVICES_MASTER_KEY_DRIVER=transit\nDEVICES_MASTER_KEY_URL=http://bao:8200/v1/transit\nDEVICES_MASTER_KEY_NAME=kourou\nDEVICES_MASTER_KEY_TOKEN=s.devices\n"
+	backupReadyEnv = configuredEnv + "BACKUP_MASTER_KEY_TOKEN=s.backup\n"
 )
 
 type fakeInstall struct {
@@ -34,6 +35,10 @@ type fakeInstall struct {
 	kourou              string
 	dieAfter            string
 	commands            []string
+	backupPolicy        string
+	volumes             string
+	loaded              string
+	loadError           error
 }
 
 func newFakeInstall(t *testing.T, env string) *fakeInstall {
@@ -117,8 +122,21 @@ func (f *fakeInstall) run(_ context.Context, env []string, name string, args []s
 		if err = f.root(token); err == nil && f.masterKeys == 0 {
 			return errors.New("exit status 2")
 		}
-	case slices.Contains(args, createToken), slices.Contains(args, createMigrateToken):
+	case slices.Contains(args, "volume"):
+		_, err = io.WriteString(stdout, f.volumes)
+	case slices.Contains(args, loadOpenBao):
+		if f.loadError != nil {
+			return f.loadError
+		}
+		f.loaded, f.initialized, f.sealed = input, true, false
+		f.masterKeys++
+	case strings.HasSuffix(line, " restart bao"):
+		f.sealed = true
+	case slices.Contains(args, createToken), slices.Contains(args, createBackupToken), slices.Contains(args, createMigrateToken):
 		policy := args[len(args)-1]
+		if policy == "kourou-backup" {
+			_, f.backupPolicy, _ = strings.Cut(input, "\n")
+		}
 		step = "create the token of " + policy
 		if err = f.root(token); err == nil {
 			created := fmt.Sprintf("s.%s-%d", policy, len(f.valid))
@@ -165,12 +183,16 @@ func (f *fakeInstall) config(stdout io.Writer, args []string) error {
 	if profiles == nil {
 		profiles = strings.Split(f.resolved("COMPOSE_PROFILES"), ",")
 	}
+	type volume struct {
+		Source string `json:"source"`
+	}
 	type service struct {
 		Environment map[string]string `json:"environment"`
+		Volumes     []volume          `json:"volumes"`
 	}
 	services := map[string]service{"admin": {}, "migrate": {}, "postgres": {}}
 	for name, prefix := range map[string]string{"api": "API", "devices": "DEVICES"} {
-		services[name] = service{map[string]string{}}
+		services[name] = service{Environment: map[string]string{}}
 		for _, setting := range []string{"DRIVER", "URL", "NAME", "TOKEN"} {
 			variable := prefix + "_MASTER_KEY_" + setting
 			services[name].Environment[variable] = f.resolved(variable)
@@ -178,10 +200,10 @@ func (f *fakeInstall) config(stdout io.Writer, args []string) error {
 	}
 	for _, name := range f.services {
 		if name != openBaoService || slices.Contains(profiles, openBaoProfile) {
-			services[name] = service{}
+			services[name] = service{Volumes: []volume{{"keys"}}}
 		}
 	}
-	return json.NewEncoder(stdout).Encode(map[string]any{"services": services})
+	return json.NewEncoder(stdout).Encode(map[string]any{"services": services, "volumes": map[string]any{"keys": map[string]string{"name": keysVolume}}})
 }
 
 type typist struct {
@@ -229,6 +251,7 @@ func TestBaoConfigureInterruptedAnywhereFinishesOnRerunWithOneMasterKeyAndNeverR
 		{"create the master key", "plain"},
 		{"create the token of kourou-api", "plain"},
 		{"create the token of kourou-devices", "plain"},
+		{"create the token of kourou-backup", "plain"},
 		{"stop Kourou", "stopped"},
 		{"create the token of kourou-migrate", "stopped"},
 		{"migrate", "stopped"},
@@ -272,18 +295,20 @@ func TestBaoConfigureCreatesNoMasterKeyUntilBothSecretsArePastedBack(t *testing.
 	}
 }
 
-func TestBaoConfigureReplacesOnlyTheTokensOpenBaoRefuses(t *testing.T) {
+func TestBaoConfigureCreatesOnlyTheTokensThatAreMissingOrRefused(t *testing.T) {
+	const copyOnly = `path "sys/storage/raft/snapshot" { capabilities = ["read"] }` + "\n"
 	tests := []struct {
-		name  string
-		valid []string
-		want  string
+		name, env    string
+		valid        []string
+		want, policy string
 	}{
-		{"both valid", []string{"s.api", "s.devices"}, configuredEnv},
-		{"one refused", []string{"s.api"}, strings.Replace(configuredEnv, "s.devices", "s.kourou-devices-1", 1)},
+		{"all valid", backupReadyEnv, []string{"s.api", "s.devices", "s.backup"}, backupReadyEnv, ""},
+		{"one refused", backupReadyEnv, []string{"s.api", "s.backup"}, strings.Replace(backupReadyEnv, "s.devices", "s.kourou-devices-2", 1), ""},
+		{"set up before backups copied OpenBao", configuredEnv, []string{"s.api", "s.devices"}, strings.Replace(backupReadyEnv, "s.backup", "s.kourou-backup-2", 1), copyOnly},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newFakeInstall(t, configuredEnv)
+			f := newFakeInstall(t, tt.env)
 			f.initialized, f.sealed, f.masterKeys, f.valid, f.granted = true, false, 1, tt.valid, true
 			o := &typist{}
 
@@ -296,8 +321,11 @@ func TestBaoConfigureReplacesOnlyTheTokensOpenBaoRefuses(t *testing.T) {
 			if info, err := os.Stat(path); err != nil || string(got) != tt.want || info.Mode().Perm() != 0o600 {
 				t.Fatalf(".env = %q, %v, want %q with its mode kept", got, err, tt.want)
 			}
-			if asked := strings.Contains(o.screen, "root token"); asked != (len(tt.valid) == 1) {
-				t.Fatalf("screen = %q, want the root token asked for only to replace a token", o.screen)
+			if asked := strings.Contains(o.screen, "root token"); asked != (tt.want != tt.env) {
+				t.Fatalf("screen = %q, want the root token asked for only to create a token", o.screen)
+			}
+			if f.backupPolicy != tt.policy {
+				t.Fatalf("policy of the backup token = %q, want %q", f.backupPolicy, tt.policy)
 			}
 		})
 	}

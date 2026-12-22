@@ -3,6 +3,7 @@ package cmd
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +29,8 @@ type fakeDocker struct {
 	silent        string
 	tokens        []string
 	renewFailures map[string]string
+	copyError     error
+	copies        int
 }
 
 func (d *fakeDocker) run(_ context.Context, env []string, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -44,7 +47,13 @@ func (d *fakeDocker) run(_ context.Context, env []string, name string, args []st
 		_, err := io.WriteString(stdout, "kourou_postgres\n")
 		return err
 	case slices.Contains(args, "config"):
-		_, err := io.WriteString(stdout, d.config)
+		_, err := io.WriteString(stdout, cmp.Or(d.config, plainProject))
+		return err
+	case slices.Contains(args, saveOpenBao):
+		if d.copies--; d.copyError != nil && d.copies < 0 {
+			return d.copyError
+		}
+		_, err := io.WriteString(stdout, openBaoCopy)
 		return err
 	case slices.Contains(args, "unseal"):
 		d.sealed = false
@@ -147,24 +156,33 @@ func archivedFiles(t *testing.T, archive string) map[string]string {
 }
 
 func TestComposeBackupDumpsTheDatabaseWithTheServicesAPIStoppedAndArchivesTheProject(t *testing.T) {
-	dir, files := newBackupProject(t)
-	docker := &fakeDocker{}
-	archive, err := runCompose(t, docker, nil, "backup", "--yes", dir, "-")
-	if err != nil {
-		t.Fatal(err)
+	tests := []struct{ name, config string }{
+		{"no encryption", plainProject},
+		{"key service outside the project", externalProject},
 	}
-	wantCalls := []dockerCall{
-		composeCall(dir, "", "run", "--rm", "migrate", "migrate", "roles"),
-		composeCall(dir, "", "stop", "api"),
-		composeCall(dir, "", "exec", "-T", "postgres", "pg_dump", "-U", "kourou", "-d", "kourou", "-Fc"),
-		composeCall(dir, "", "start", "api"),
-	}
-	if !reflect.DeepEqual(docker.calls, wantCalls) {
-		t.Fatalf("docker calls = %q, want %q", docker.calls, wantCalls)
-	}
-	files[dumpName] = "DUMP"
-	if got := archivedFiles(t, archive); !reflect.DeepEqual(got, files) {
-		t.Fatalf("archive = %q, want %q", got, files)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, files := newBackupProject(t)
+			docker := &fakeDocker{config: tt.config}
+			archive, err := runCompose(t, docker, nil, "backup", "--yes", dir, "-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantCalls := []dockerCall{
+				composeCall(dir, "", "run", "--rm", "migrate", "migrate", "roles"),
+				composeCall(dir, "", "config", "--format", "json"),
+				composeCall(dir, "", "stop", "api"),
+				composeCall(dir, "", "exec", "-T", "postgres", "pg_dump", "-U", "kourou", "-d", "kourou", "-Fc"),
+				composeCall(dir, "", "start", "api"),
+			}
+			if !reflect.DeepEqual(docker.calls, wantCalls) {
+				t.Fatalf("docker calls = %q, want %q", docker.calls, wantCalls)
+			}
+			files[dumpName] = "DUMP"
+			if got := archivedFiles(t, archive); !reflect.DeepEqual(got, files) {
+				t.Fatalf("archive = %q, want %q", got, files)
+			}
+		})
 	}
 }
 
@@ -193,6 +211,7 @@ func TestComposeBackupOnS3KeepsTheServicesAPIRunningWithoutAsking(t *testing.T) 
 
 			wantCalls := []dockerCall{
 				composeCall(dir, "", "run", "--rm", "migrate", "migrate", "roles"),
+				composeCall(dir, "", "config", "--format", "json"),
 				composeCall(dir, "", "exec", "-T", "postgres", "pg_dump", "-U", "kourou", "-d", "kourou", "-Fc"),
 			}
 			if !reflect.DeepEqual(docker.calls, wantCalls) {
@@ -262,6 +281,7 @@ func TestAFailedComposeBackupStartsTheServicesAPIAgainAndLeavesNoArchive(t *test
 	}{
 		{"stop fails", &fakeDocker{stopError: errors.New("killed")}, nil},
 		{"dump fails", &fakeDocker{dumpError: errors.New("postgres down")}, nil},
+		{"copying OpenBao fails once stopped", &fakeDocker{config: encryptedProject, copyError: errors.New("disk full"), copies: 1}, func(dir string) error { return writeSettings(dir, backupTokenKey+"=s.backup") }},
 		{"a link in the project", &fakeDocker{}, func(dir string) error { return os.Symlink("/mnt/storage", filepath.Join(dir, "storage", "link")) }},
 	}
 	for _, tt := range tests {
@@ -319,8 +339,10 @@ func TestComposeBackupKeepsItsArchiveWhenOnlyRestartingTheServicesAPIFails(t *te
 
 func TestComposeBackupLeavesItsOwnFilesOutOfTheArchive(t *testing.T) {
 	dir, files := newBackupProject(t)
-	if err := os.WriteFile(filepath.Join(dir, ".kourou-killed.dump"), []byte("OLD DUMP"), 0o600); err != nil {
-		t.Fatal(err)
+	for _, leftover := range []string{".kourou-killed.dump", ".kourou-killed.snap", "kourou-openbao.snap"} {
+		if err := os.WriteFile(filepath.Join(dir, leftover), []byte("OLD"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	archive := filepath.Join(dir, "kourou.tar")
 	if _, err := runCompose(t, &fakeDocker{}, nil, "backup", "--yes", dir, archive); err != nil {
@@ -362,10 +384,14 @@ func TestComposeRestoreBringsBackTheProjectAndTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCalls := []dockerCall{
-		{"docker", []string{"volume", "ls", "-q", "--filter", "name=^kourou_postgres$"}, ""},
+		{"docker", []string{"volume", "ls", "-q"}, ""},
+		composeCall(dir, "", "config", "--format", "json"),
 		composeCall(dir, "", "run", "--rm", "migrate", "migrate", "roles"),
 		composeCall(dir, "DUMP", "exec", "-T", "postgres", "pg_restore", "-U", "kourou", "-d", "kourou", "--exit-on-error"),
+		composeCall(dir, "", "run", "--rm", "migrate"),
 		composeCall(dir, "", "up", "-d"),
+		answerCall(dir, "http://api:3100/healthz"),
+		answerCall(dir, "http://devices:3101/healthz"),
 	}
 	if !reflect.DeepEqual(docker.calls, wantCalls) {
 		t.Fatalf("docker calls = %q, want %q", docker.calls, wantCalls)

@@ -46,16 +46,31 @@ configure_cut_off() {
 	[[ -n $unseal_key && -n $root_token ]] || fail "configure did not print the keys"
 }
 once_asked() {
-	retry grep -q "$1" "$work/configure.log" 2>/dev/null
-	printf '%s\n' "$2"
+	retry grep -q "$2" "$work/$1.log" 2>/dev/null
+	printf '%s\n' "$3"
 }
 configure_answering() {
 	: >"$work/configure.log"
 	{
-		once_asked "paste its unseal key" "$unseal_key"
-		once_asked "Paste the OpenBao root token" "$root_token"
+		[[ ${1:-} != unseal ]] || once_asked configure "paste its unseal key" "$unseal_key"
+		once_asked configure "Paste the OpenBao root token" "$root_token"
 	} | configure
 	grep -q "stores every new build encrypted" "$work/configure.log" || fail "configure did not finish"
+}
+backup_from_cron() { sudo env -i HOME=/root PATH=/usr/bin:/bin "$work/bin/kouadm" compose backup --yes "$dir" "$work/$1.tar" </dev/null 2>&1; }
+backup_refused() {
+	! backup_from_cron refused >"$work/backup.log" || fail "backup succeeded, want: $1"
+	grep -q "$1" "$work/backup.log" || fail "backup did not say: $1, but: $(cat "$work/backup.log")"
+	[[ ! -e $work/refused.tar ]] || fail "a refused backup left an archive"
+}
+destroy_install() {
+	project down -v
+	sudo rm -rf "$dir"
+}
+restore() { script -qefc "sudo '$work/bin/kouadm' compose restore '$dir' '$work/$1.tar'" "$work/restore.log"; }
+restore_answering() {
+	: >"$work/restore.log"
+	once_asked restore "paste its unseal key" "$unseal_key" | restore "$1"
 }
 one_master_key() { [[ $(bao read -field=latest_version transit/keys/kourou) == 1 ]] || fail "the master key is missing or was replaced"; }
 build_link() { kourou --json builds link "$model" "$version" "$1" | jq -r .url; }
@@ -66,7 +81,7 @@ no_leak() {
 	docker inspect $(docker ps -aq) >"$work/containers.json"
 	project logs >"$work/containers.log" 2>&1
 	local leaks
-	leaks=$(sudo grep -rlF -e "$unseal_key" -e "$root_token" "$dir" "$work/containers.json" "$work/containers.log" || true)
+	leaks=$(sudo grep -rlsF -e "$unseal_key" -e "$root_token" "$dir" "$work/containers.json" "$work/containers.log" "$work"/*.tar || true)
 	[[ -z $leaks ]] || fail "a secret of OpenBao is in $leaks"
 }
 set_up_openbao() {
@@ -166,6 +181,17 @@ echo "== With OpenBao unlocked, up asks nothing"
 up_without_terminal
 answers
 
+echo "== Backing up asks for the token the guide creates, then a destroyed install comes back with its unseal key alone"
+backup_refused "BACKUP_MASTER_KEY_TOKEN is not set: follow the guide"
+answers
+bao policy write kourou-backup - <<<'path "sys/storage/raft/snapshot" { capabilities = ["read"] }'
+echo "BACKUP_MASTER_KEY_TOKEN=$(bao token create -orphan -policy=kourou-backup -period=768h -field=token)" >>"$dir/.env"
+backup_from_cron by-hand
+destroy_install
+restore_answering by-hand
+answers
+one_master_key
+
 echo "== A refused token is named and the other one is still renewed"
 bao token revoke "$(token API)"
 renew_refused "API_MASTER_KEY_TOKEN expired or was revoked"
@@ -203,7 +229,7 @@ answers
 downloads "$old" "$work/old.onnx"
 
 echo "== Rerun, configure finishes with one master key, and only new builds are unreadable in storage"
-configure_answering
+configure_answering unseal
 grep -q "subscription secrets encrypted: 1" "$work/configure.log" || fail "the subscription secret was not encrypted"
 answers
 one_master_key
@@ -219,6 +245,45 @@ configure </dev/null
 ! grep -q "paste its unseal key\|Paste the OpenBao root token" "$work/configure.log" || fail "configure asked for a secret"
 one_master_key
 renew_from_cron
+
+echo "== With OpenBao locked, a backup is refused before Kourou stops"
+bao operator seal
+backup_refused "run kouadm compose up"
+answers
+bao operator unseal "$unseal_key" >/dev/null
+
+echo "== Backed up by a scheduled task and destroyed, the install comes back with its unseal key alone"
+backup_from_cron serving
+destroy_install
+restore_answering serving
+! grep -q "root token" "$work/restore.log" || fail "restore spoke of the root token"
+answers
+one_master_key
+downloads "$old" "$work/old.onnx"
+downloads "$new" "$work/new.onnx"
+! sudo test -e "$dir/kourou-openbao.snap" || fail "restore left the copy of OpenBao in the folder"
+renew_from_cron
+no_leak
+
+echo "== Restoring over another OpenBao is refused, and an archive with an expired token says how to finish"
+expired=$(bao token create -orphan -policy=kourou-devices -period=1s -field=token)
+sed -i "s/^DEVICES_MASTER_KEY_TOKEN=.*/DEVICES_MASTER_KEY_TOKEN=$expired/" "$dir/.env"
+backup_from_cron expired
+project down
+docker volume rm kourou_postgres
+sudo rm -rf "$dir"
+! restore expired </dev/null || fail "restore replaced an OpenBao"
+grep -q "already holds an OpenBao" "$work/restore.log" || fail "restore did not say why it refused"
+[[ ! -e $dir ]] || fail "a refused restore left its folder"
+docker volume rm kourou_bao
+! restore_answering expired || fail "restore started an install whose token expired"
+grep -q "restored, but Kourou is not started" "$work/restore.log" || fail "restore did not say Kourou is stopped"
+grep -q "DEVICES_MASTER_KEY_TOKEN expired or was revoked" "$work/restore.log" || fail "restore did not name the expired token"
+! curl -fsS http://localhost:3100/healthz 2>/dev/null || fail "Kourou runs with an expired token"
+configure_answering
+answers
+one_master_key
+downloads "$new" "$work/new.onnx"
 
 echo "== With the OpenBao volume lost, configure refuses to create another master key"
 project rm -sf bao
@@ -238,6 +303,6 @@ sudo chown -R 65532:65532 "$dir/secrets" "$dir/storage"
 ! up_without_terminal 2>"$work/up.log" || fail "up started an install whose OpenBao is not set up"
 grep -q "run kouadm compose bao configure" "$work/up.log" || fail "up did not name configure"
 configure_cut_off
-configure_answering
+configure_answering unseal
 answers
 one_master_key

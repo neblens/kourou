@@ -23,8 +23,15 @@ const (
 	needsToken    = "rerun with " + migrateTokenKey
 )
 
+type service struct {
+	Environment map[string]string
+	Volumes     []struct{ Source string }
+}
+
 type project struct {
-	Services map[string]struct{ Environment map[string]string }
+	Services    map[string]service
+	Volumes     map[string]struct{ Name string }
+	backupToken masterKeyToken
 }
 
 func upCommand(s *session) *cobra.Command {
@@ -116,6 +123,7 @@ func (s session) readProject(ctx context.Context, dir string, flags ...string) (
 	if _, present := p.Services[openBaoService]; len(flags) == 0 && !present && slices.Contains(envProfiles(env), openBaoProfile) {
 		return project{}, fmt.Errorf("%s turns OpenBao on in .env, but Compose leaves it out: remove COMPOSE_PROFILES from your shell, or run kouadm compose update %[1]s if its Compose file has no bao service", dir)
 	}
+	p.backupToken = masterKeyToken{backupTokenKey, "-backup", envValue(env, backupTokenKey)}
 	return p, nil
 }
 

@@ -17,15 +17,18 @@ import (
 )
 
 const (
-	dumpName  = "kourou.dump"
-	dumpTemp  = ".kourou-*.dump"
-	stdStream = "-"
-	sudoHint  = "run kouadm with sudo, since the images' user owns secrets and storage"
-	stopAsk   = "The services API stops while the backup runs, so clients get no answer from it. Continue? [y/N] "
+	dumpName        = "kourou.dump"
+	dumpTemp        = ".kourou-*.dump"
+	openBaoCopyName = "kourou-openbao.snap"
+	openBaoCopyTemp = ".kourou-*.snap"
+	saveOpenBao     = readBaoToken + `copy=$(mktemp) && trap 'rm -f "$copy"' EXIT && bao operator raft snapshot save "$copy" >&2 && cat "$copy"`
+	stdStream       = "-"
+	sudoHint        = "run kouadm with sudo, since the images' user owns secrets and storage"
+	stopAsk         = "The services API stops while the backup runs, so clients get no answer from it. Continue? [y/N] "
 )
 
 func backupCommand(s *session) *cobra.Command {
-	command := leaf(s, "backup <dir> <archive|-> [--yes]", "Archive the database and the folder of a project from compose init into a tar file, or stdout for -, with the services API stopped meanwhile unless the builds sit in a bucket, which the archive leaves out", backupCompose, cmdline.ExactArgs("dir", "archive"))
+	command := leaf(s, "backup <dir> <archive|-> [--yes]", "Archive the database, the folder and the OpenBao of a project from compose init into a tar file, or stdout for -, with the services API stopped meanwhile unless the builds sit in a bucket, which the archive leaves out, as it does the OpenBao unseal key", backupCompose, cmdline.ExactArgs("dir", "archive"))
 	command.Flags().BoolVar(&s.compose.yes, "yes", false, "Stop the services API without asking")
 	return command
 }
@@ -57,8 +60,9 @@ func backupCompose(ctx context.Context, s session, args []string) error {
 			return finish(err)
 		}
 	}
-	if err := s.dockerCompose(ctx, dir, nil, s.stderr, createRolesRun...); err != nil {
-		return finish(fmt.Errorf("check the install's release restores its roles: %w: update the install with kouadm compose update first", err))
+	p, err := s.checkRestorable(ctx, dir)
+	if err != nil {
+		return finish(err)
 	}
 	if !bucket {
 		// shortcut: the services API stays stopped while storage is archived, pin its files with hard links during the stop once that window hurts.
@@ -67,7 +71,7 @@ func backupCompose(ctx context.Context, s session, args []string) error {
 		}
 	}
 	if err == nil {
-		err = writeArchive(ctx, s, dir, out)
+		err = writeArchive(ctx, s, dir, p, out)
 	}
 	err = finish(err)
 	if bucket {
@@ -77,6 +81,28 @@ func backupCompose(ctx context.Context, s session, args []string) error {
 		err = errors.Join(err, fmt.Errorf("start the services API again: %w", startErr))
 	}
 	return err
+}
+
+func (s session) checkRestorable(ctx context.Context, dir string) (project, error) {
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, createRolesRun...); err != nil {
+		return project{}, fmt.Errorf("check the install's release restores its roles: %w: update the install with kouadm compose update first", err)
+	}
+	p, err := s.readProject(ctx, dir)
+	if err != nil {
+		return project{}, err
+	}
+	if bao, encrypted := p.openBao(); encrypted {
+		if err := p.backupToken.checkSet(dir, bao); err != nil {
+			return project{}, err
+		}
+		if _, err := s.renewOrExplain(ctx, dir, bao, p.backupToken); err != nil {
+			return project{}, err
+		}
+		if err := s.copyOpenBao(ctx, dir, bao, p.backupToken, io.Discard); err != nil {
+			return project{}, err
+		}
+	}
+	return p, nil
 }
 
 func storesInBucket(dir string) (bool, error) {
@@ -113,7 +139,7 @@ func confirmStop(ctx context.Context, s session) error {
 	return nil
 }
 
-func writeArchive(ctx context.Context, s session, dir string, out io.Writer) (err error) {
+func writeArchive(ctx context.Context, s session, dir string, p project, out io.Writer) (err error) {
 	dump, err := os.CreateTemp(dir, dumpTemp)
 	if err != nil {
 		return err
@@ -121,10 +147,6 @@ func writeArchive(ctx context.Context, s session, dir string, out io.Writer) (er
 	defer func() { err = errors.Join(err, dump.Close(), os.Remove(dump.Name())) }()
 	if err := s.dockerCompose(ctx, dir, nil, dump, postgresExec("pg_dump", "-Fc")...); err != nil {
 		return fmt.Errorf("dump the database: %w", err)
-	}
-	dumpInfo, err := dump.Stat()
-	if err != nil {
-		return err
 	}
 	var self fs.FileInfo
 	if file, ok := out.(*os.File); ok {
@@ -147,13 +169,45 @@ func writeArchive(ctx context.Context, s session, dir string, out io.Writer) (er
 		}
 		return err
 	}
-	if _, err := dump.Seek(0, io.SeekStart); err != nil {
-		return err
+	if bao, encrypted := p.openBao(); encrypted {
+		if err := s.archiveOpenBao(ctx, dir, bao, p.backupToken, archive); err != nil {
+			return err
+		}
 	}
-	if err := writeEntry(archive, dumpName, dumpInfo, dump); err != nil {
+	if err := writeTempEntry(archive, dumpName, dump); err != nil {
 		return err
 	}
 	return archive.Close()
+}
+
+func (s session) archiveOpenBao(ctx context.Context, dir string, bao openBao, token masterKeyToken, archive *tar.Writer) (err error) {
+	saved, err := os.CreateTemp(dir, openBaoCopyTemp)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, saved.Close(), os.Remove(saved.Name())) }()
+	if err := s.copyOpenBao(ctx, dir, bao, token, saved); err != nil {
+		return err
+	}
+	return writeTempEntry(archive, openBaoCopyName, saved)
+}
+
+func (s session) copyOpenBao(ctx context.Context, dir string, bao openBao, token masterKeyToken, out io.Writer) error {
+	if err := s.dockerCompose(ctx, dir, strings.NewReader(token.value+"\n"), out, "exec", "-T", bao.service, "sh", "-c", saveOpenBao); err != nil {
+		return fmt.Errorf("copy OpenBao: %w", err)
+	}
+	return nil
+}
+
+func writeTempEntry(archive *tar.Writer, name string, temp *os.File) error {
+	info, err := temp.Stat()
+	if err != nil {
+		return err
+	}
+	if _, err := temp.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return writeEntry(archive, name, info, temp)
 }
 
 func addEntry(archive *tar.Writer, dir, path string, entry fs.DirEntry, self fs.FileInfo) error {
@@ -165,8 +219,10 @@ func addEntry(archive *tar.Writer, dir, path string, entry fs.DirEntry, self fs.
 	if err != nil {
 		return err
 	}
-	if temp, _ := filepath.Match(dumpTemp, name); temp || name == dumpName {
-		return nil
+	for _, own := range []string{dumpTemp, dumpName, openBaoCopyTemp, openBaoCopyName} {
+		if matched, _ := filepath.Match(own, name); matched {
+			return nil
+		}
 	}
 	if self != nil && os.SameFile(info, self) {
 		return nil
