@@ -22,6 +22,13 @@ jobs:
         service: [api, devices, admin]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - id: releases
+        name: List the latest migration of each release
+        run: |
+          migrations=$(.github/scripts/release-migrations.sh)
+          echo "migrations=$migrations" >>"$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -42,6 +49,7 @@ jobs:
           build-args: |
             SERVICE=${{ matrix.service }}
             VERSION=${{ github.ref_name }}
+            RELEASES=${{ steps.releases.outputs.migrations }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

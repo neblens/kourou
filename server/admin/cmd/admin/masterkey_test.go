@@ -132,8 +132,12 @@ func migratedTestDB(t *testing.T) *postgres.DB {
 
 func emptyTestDB(t *testing.T) *postgres.DB {
 	t.Helper()
-	ctx := context.Background()
-	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
+	return openTestDB(t, emptyTestDatabaseURL(t))
+}
+
+func emptyTestDatabaseURL(t *testing.T) string {
+	t.Helper()
+	url, drop, err := postgres.OpenTestDatabase(context.Background(), os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +146,12 @@ func emptyTestDB(t *testing.T) *postgres.DB {
 			t.Error(err)
 		}
 	})
-	db, err := postgres.Open(ctx, url, "")
+	return url
+}
+
+func openTestDB(t *testing.T, url string) *postgres.DB {
+	t.Helper()
+	db, err := postgres.Open(context.Background(), url, "")
 	if err != nil {
 		t.Fatal(err)
 	}

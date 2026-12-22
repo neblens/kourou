@@ -144,19 +144,18 @@ func TestDownRevertsMigrationsUntilNoTableIsLeft(t *testing.T) {
 
 func revertAfter(t *testing.T, db *DB, version string) {
 	t.Helper()
-	ctx := context.Background()
-	for {
-		latest, err := db.Install().SchemaVersion(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if latest <= version {
-			return
-		}
-		if _, err := db.Down(ctx); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := db.DownTo(context.Background(), version); err != nil {
+		t.Fatal(err)
 	}
+}
+
+func schemaVersion(t *testing.T, db *DB) string {
+	t.Helper()
+	version, err := db.Install().SchemaVersion(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return version
 }
 
 func columnExists(t *testing.T, db *DB, table, column string) bool {
@@ -166,6 +165,52 @@ func columnExists(t *testing.T, db *DB, table, column string) bool {
 		t.Fatal(err)
 	}
 	return exists
+}
+
+func TestDownToRevertsEveryLaterMigrationLatestFirstAndKeepsTheTargets(t *testing.T) {
+	ctx := context.Background()
+	db := emptyDatabase(t)
+	applied, err := db.Up(ctx, recordGrants)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := slices.Clone(applied[slices.Index(applied, "20261230120000_install_instances")+1:])
+	slices.Reverse(want)
+
+	reverted, err := db.DownTo(ctx, "20261230120000")
+
+	if err != nil || !slices.Equal(reverted, want) {
+		t.Fatalf("DownTo = %v, %v, want %v", reverted, err, want)
+	}
+	if latest, later := schemaVersion(t, db), columnExists(t, db, "builds", "data_key"); latest != "20261230120000" || later {
+		t.Fatalf("schema version = %s with a later column kept = %v, want 20261230120000 and no later column", latest, later)
+	}
+}
+
+func TestDownToRevertsNothingWhenALaterMigrationRefuses(t *testing.T) {
+	ctx := context.Background()
+	db, _ := migratedDatabase(t)
+	if _, err := subscriptionsOf(db).Create(ctx, defaultOrganization(t, db), "https://receiver.example", "", "wrapped", 1); err != nil {
+		t.Fatal(err)
+	}
+	before := schemaVersion(t, db)
+
+	reverted, err := db.DownTo(ctx, "20261230120000")
+
+	if after := schemaVersion(t, db); err == nil || len(reverted) != 0 || after != before {
+		t.Fatalf("DownTo = %v, %v, then schema version %s, want an error, no name and %s", reverted, err, after, before)
+	}
+}
+
+func TestDownToAVersionTheBinaryDoesNotHoldIsRefusedAndRevertsNothing(t *testing.T) {
+	db, _ := migratedDatabase(t)
+	before := schemaVersion(t, db)
+
+	reverted, err := db.DownTo(context.Background(), "20261230120001")
+
+	if after := schemaVersion(t, db); err == nil || len(reverted) != 0 || after != before {
+		t.Fatalf("DownTo = %v, %v, then schema version %s, want an error, no name and %s", reverted, err, after, before)
+	}
 }
 
 func TestRollingBackBuildDataKeysIsRefusedWhileABuildIsEncrypted(t *testing.T) {
@@ -249,9 +294,9 @@ func TestRevertingAGrantStepRemovesOnlyItsHistoryRow(t *testing.T) {
 
 	reverted, err := db.Down(ctx)
 
-	latest, versionErr := db.Install().SchemaVersion(ctx)
-	if err != nil || versionErr != nil || reverted != "20270102120000_key_service_grants" || latest != "20270101120000" || !columnExists(t, db, "subscriptions", "wrapped_secret") {
-		t.Fatalf("Down = %q, %v, then schema version %q, %v, want the grant step reverted and 20270101120000 kept with its column", reverted, err, latest, versionErr)
+	latest := schemaVersion(t, db)
+	if err != nil || reverted != "20270102120000_key_service_grants" || latest != "20270101120000" || !columnExists(t, db, "subscriptions", "wrapped_secret") {
+		t.Fatalf("Down = %q, %v, then schema version %q, want the grant step reverted and 20270101120000 kept with its column", reverted, err, latest)
 	}
 }
 
