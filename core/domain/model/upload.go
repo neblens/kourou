@@ -187,7 +187,7 @@ func putChunk(ctx context.Context, storage Storage, key string, before Upload, c
 	}
 	size := chunk.Len()
 	capped := &cappedReader{r: io.TeeReader(body, hash), limit: size, remaining: size}
-	part, partSize, err := sealed(capped, size, dataKey, before.Received/chunkUnit, chunk.final())
+	part, partSize, err := sealed(capped, chunk, dataKey)
 	if err != nil {
 		return Upload{}, "", err
 	}
