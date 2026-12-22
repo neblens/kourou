@@ -31,7 +31,8 @@ path "<mount>/encrypt/<key>" { capabilities = ["update"] }
 	profilesKey        = "COMPOSE_PROFILES"
 	openBaoGuide       = "the guide Encrypt a Compose install with OpenBao"
 	readBaoToken       = `read -r BAO_TOKEN && export BAO_TOKEN && `
-	createMigrateToken = readBaoToken + `bao policy write "$0" - >/dev/null && bao token create -policy="$0" -ttl=15m -field=token`
+	writeBaoPolicy     = `bao policy write "$0" - >/dev/null && `
+	createMigrateToken = readBaoToken + writeBaoPolicy + `bao token create -policy="$0" -ttl=15m -field=token`
 )
 
 var openBaoSettings = []string{
@@ -109,7 +110,7 @@ func (s session) unlockOpenBao(ctx context.Context, dir string, bao openBao, sta
 			return err
 		}
 		if err := s.dockerCompose(ctx, dir, s.stdin, s.stderr, "exec", bao.service, "bao", "operator", "unseal"); err != nil {
-			return fmt.Errorf("unlock OpenBao: %w: %s, with the unseal key OpenBao printed when it was set up", err, fromATerminal)
+			return fmt.Errorf("unlock OpenBao: %w: this takes a terminal and the unseal key OpenBao printed when it was set up", err)
 		}
 		var err error
 		if state, err = s.readOpenBao(ctx, dir, bao); err != nil {

@@ -25,13 +25,17 @@ Encryption cannot simply be switched off afterwards: every encrypted build and s
 	setUpRootAsk    = "Paste the OpenBao root token, nothing shows as you paste: "
 	createMasterKey = readBaoToken + `{ bao read "sys/mounts/$0" >/dev/null 2>&1 || bao secrets enable -path="$0" transit; } && bao write -f "$0/keys/$1"`
 	findMasterKey   = readBaoToken + `bao read "$0/keys/$1"`
-	createToken     = readBaoToken + `bao token create -orphan -policy="$0" -period=768h -field=token`
-	historyExists   = "SELECT to_regclass('admin.schema_migrations') IS NOT NULL"
-	keyGranted      = "SELECT EXISTS (SELECT 1 FROM admin.schema_migrations WHERE name = 'key_service_grants')"
-	configuredSteps = `OpenBao is set up: Kourou stores every new build encrypted.
+	createRenewable = `bao token create -orphan -policy="$0" -period=768h -field=token`
+	createToken     = readBaoToken + createRenewable
+	backupPolicy    = `path "sys/storage/raft/snapshot" { capabilities = ["read"] }
+`
+	createBackupToken = readBaoToken + writeBaoPolicy + createRenewable
+	historyExists     = "SELECT to_regclass('admin.schema_migrations') IS NOT NULL"
+	keyGranted        = "SELECT EXISTS (SELECT 1 FROM admin.schema_migrations WHERE name = 'key_service_grants')"
+	configuredSteps   = `OpenBao is set up: Kourou stores every new build encrypted.
 Next:
-  schedule kouadm compose bao renew %s every week, since Kourou's two tokens expire after 32 days
-  back up OpenBao with ` + openBaoGuide + `
+  schedule kouadm compose bao renew %[1]s every week, since Kourou's three tokens expire after 32 days
+  back up with kouadm compose backup %[1]s <archive>, which copies OpenBao but not its unseal key: keep that key apart from the archive
 `
 )
 
@@ -259,7 +263,11 @@ func (s session) createTokens(ctx context.Context, dir string, bao openBao, root
 	}
 	var settings []string
 	for _, token := range tokens {
-		value, err := s.runInOpenBao(ctx, dir, bao, rootToken+"\n", createToken, bao.key+token.policy)
+		input, script := rootToken+"\n", createToken
+		if token.name == backupTokenKey {
+			input, script = input+backupPolicy, createBackupToken
+		}
+		value, err := s.runInOpenBao(ctx, dir, bao, input, script, bao.key+token.policy)
 		if err != nil {
 			return nil, fmt.Errorf("create %s with the root token: %w", token.name, err)
 		}

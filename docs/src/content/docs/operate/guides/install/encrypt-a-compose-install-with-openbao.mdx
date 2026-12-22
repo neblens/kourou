@@ -20,7 +20,7 @@ If you set OpenBao up with an earlier version of this guide, see [If you set Ope
 
 - **You save two values**, which OpenBao prints once: an unseal key, which unlocks OpenBao after each restart, and a root token, which is your administrator password for it.
 - **You never see the master key.** OpenBao creates it and keeps it, and Kourou only knows its name, `kourou`.
-- **Kourou gets two tokens**, passwords that let it use the key, which the command creates and writes to `.env`.
+- **The command creates three tokens** and writes them to `.env`: two passwords that let Kourou use the key, and one that lets `kouadm compose backup` copy OpenBao.
 
 ## Before you start
 
@@ -79,8 +79,8 @@ If you lose the master key, every encrypted build is lost for good, so do not sk
    Compose project . started: the services API and the devices API answer.
    OpenBao is set up: Kourou stores every new build encrypted.
    Next:
-     schedule kouadm compose bao renew . every week, since Kourou's two tokens expire after 32 days
-     back up OpenBao with the guide Encrypt a Compose install with OpenBao
+     schedule kouadm compose bao renew . every week, since Kourou's three tokens expire after 32 days
+     back up with kouadm compose backup . <archive>, which copies OpenBao but not its unseal key: keep that key apart from the archive
    ```
 
 </Steps>
@@ -96,12 +96,12 @@ Two things are left to do now, or encryption stops working later: [renew the tok
 
 ## Renew the tokens every week
 
-Kourou's two tokens expire 32 days after their last renewal, and uploads, downloads and notifications then fail.
+The three tokens expire 32 days after their last renewal, and uploads, downloads, notifications and backups then fail.
 Kourou does not renew them, so schedule it.
 
 <Steps>
 
-1. [Renew both tokens](/operate/reference/client/compose/renew-the-openbao-tokens/) once:
+1. [Renew the tokens](/operate/reference/client/compose/renew-the-openbao-tokens/) once:
 
    ```sh
    kouadm compose bao renew .
@@ -110,6 +110,7 @@ Kourou does not renew them, so schedule it.
    ```txt
    API_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
    DEVICES_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
+   BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
    ```
 
 2. Open your scheduled tasks with `crontab -e`, and add this line to renew them every Monday at 4:00:
@@ -123,7 +124,7 @@ Kourou does not renew them, so schedule it.
 
 </Steps>
 
-If you already scheduled `renew-tokens.sh` from an earlier version of this guide, it keeps working, and the line above can replace it.
+If you already scheduled `renew-tokens.sh` from an earlier version of this guide, replace it with the line above: it renews Kourou's two tokens only, so the backup token would expire.
 
 ## Unlock OpenBao after a restart
 
@@ -159,57 +160,65 @@ It can also bring a new OpenBao version, which restarts OpenBao locked, and `up`
 
    With the root token, `up` creates a 15-minute migration token, runs the migration and starts Kourou, and writes the root token nowhere.
 
+4. If `.env` holds no `BACKUP_MASTER_KEY_TOKEN`, run `kouadm compose bao configure .` once and paste the root token when it asks.
+
+   It creates the token and restarts Kourou, and until then `kouadm compose backup` fails.
+   For OpenBao set up by hand, [create the backup token](#create-the-backup-token) instead.
+
 </Steps>
 
 ## Back up OpenBao
 
-The master key is not in the archive of `kouadm compose backup`, so save it separately, once now and once after each [rotation](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).
+`kouadm compose backup` puts a copy of OpenBao, `kourou-openbao.snap`, in the archive, so back up once now and once after each [rotation](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).
+The copy opens only with your unseal key, which the archive never holds, so keep that key apart from the archive, and as long as you keep it.
 
 :::danger
-Never run `docker compose down -v` on this install: it deletes the master key and the database.
+Never run `docker compose down -v` on this install, unless `kouadm compose restore` tells you to after it stopped before the end: it deletes the master key and the database.
 :::
 
 <Steps>
 
-1. In the install's folder, define `bao`, a shortcut that runs OpenBao's command in its container, so you have nothing to install:
+1. From the folder above the install's, with OpenBao unlocked, [back up the install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up):
 
    ```sh
-   bao() { docker compose exec -T -e BAO_TOKEN="$BAO_TOKEN" bao bao "$@"; }
+   sudo kouadm compose backup kourou - | ssh <backup_host> 'cat > kourou-<date>.tar'
    ```
 
-2. Give your terminal the root token.
-   Run this line alone, paste the token, and press Enter; nothing shows as you paste:
+   `<backup_host>` is the machine that keeps your archives, and `<date>` tells them apart.
+   It asks for no key.
+   When it cannot copy OpenBao, it fails and leaves no archive.
+
+2. On the backup host, check that the archive holds the copy:
 
    ```sh
-   read -rs BAO_TOKEN
+   tar -tf kourou-<date>.tar | grep kourou-openbao.snap
    ```
 
-3. Save a snapshot of OpenBao next to the install's folder:
-
-   ```sh
-   bao operator raft snapshot save /tmp/openbao.snap
-   docker compose cp bao:/tmp/openbao.snap ../openbao.snap
-   ```
-
-4. Move `openbao.snap` off the host, and keep it apart from the install's archive.
-
-   It opens only with the unseal key you saved, so keep that key as long as the snapshot.
-
-5. Make your terminal forget the root token:
-
-   ```sh
-   unset BAO_TOKEN
-   ```
+   It prints `kourou-openbao.snap`.
 
 </Steps>
 
 ### Restore the snapshot
 
-Do not run `kouadm compose bao configure` before the snapshot is loaded: restoring starts from a new OpenBao that you initialize by hand.
+[`kouadm compose restore`](/operate/guides/install/back-up-and-restore-a-compose-install/#restore) loads the archive's copy into a new OpenBao, asking for your original unseal key only:
+
+```sh
+sudo kouadm compose restore kourou kourou-<date>.tar
+```
+
+It refuses to replace an OpenBao already on the host.
+
+#### Load a snapshot by hand
+
+Do this when OpenBao's volume is lost but the database is not, or when you hold an `openbao.snap` saved with an earlier version of this guide.
+The latter includes a restored archive without a copy, which ends with `OpenBao in the bao service is not initialized: ...`.
+To use the copy of an archive instead, take it out from the install's folder with `tar -xOf <archive> kourou-openbao.snap > ../openbao.snap`, where `<archive>` is the path of your archive.
+
+Do not run `kouadm compose bao configure` before the snapshot is loaded: loading starts from a new OpenBao that you initialize by hand.
 
 <Steps>
 
-1. Start a new OpenBao, initialize it and unlock it with the unseal key it prints:
+1. In the install's folder, start a new OpenBao, initialize it and unlock it with the unseal key it prints:
 
    ```sh
    docker compose up -d bao
@@ -219,14 +228,27 @@ Do not run `kouadm compose bao configure` before the snapshot is loaded: restori
 
    This unseal key and root token are temporary.
 
-2. Define the `bao` shortcut, give it the temporary root token, as in steps 1 and 2 above, and load the snapshot:
+2. Define `bao`, a shortcut that runs OpenBao's command in its container, so you have nothing to install:
+
+   ```sh
+   bao() { docker compose exec -T -e BAO_TOKEN="$BAO_TOKEN" bao bao "$@"; }
+   ```
+
+3. Run this line alone, paste the temporary root token, and press Enter; nothing shows as you paste:
+
+   ```sh
+   read -rs BAO_TOKEN
+   ```
+
+4. Load the snapshot, then make your terminal forget the token:
 
    ```sh
    docker compose cp ../openbao.snap bao:/tmp/openbao.snap
    bao operator raft snapshot restore -force /tmp/openbao.snap
+   unset BAO_TOKEN
    ```
 
-3. Unlock OpenBao and start Kourou:
+5. Unlock OpenBao and start Kourou:
 
    ```sh
    kouadm compose bao configure .
@@ -234,7 +256,7 @@ Do not run `kouadm compose bao configure` before the snapshot is loaded: restori
 
    Paste your original unseal key when it asks.
    Your original root token works again, and the temporary values no longer do.
-   If the snapshot is more than 32 days old, its tokens have expired: the command replaces them, and asks for your original root token.
+   The command asks for your original root token when a token is missing or refused, as when the snapshot is more than 32 days old.
 
 </Steps>
 
@@ -251,20 +273,27 @@ Then find the message here:
 | `... has a Compose file without OpenBao: ...` | The install's Compose file is from an older release. | [Upgrade the install](/operate/guides/install/upgrade-a-compose-install/), then run `configure` again. |
 | `... already runs its own OpenBao in the openbao service, ...` | OpenBao was set up by hand. | See [If you set OpenBao up by hand](#if-you-set-openbao-up-by-hand). |
 | `... already uses a key service outside the project: ...` | `.env` names a key service that is not part of the install. | Follow [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/). |
-| `unlock OpenBao: ...` | The unseal key was refused. | Run the command again with the key you saved. If you did not save it and the message ends with `if you did not save that key, ...`, see [Lost keys](#lost-keys). |
-| `OpenBao is empty while this install already used a master key, ...` | OpenBao's volume was lost. | [Restore the snapshot](#restore-the-snapshot). |
+| `unlock OpenBao: ...` | The unseal key was refused, or there is no terminal. | Run the command again with the key you saved. If you did not save it and the message ends with `if you did not save that key, ...`, see [Lost keys](#lost-keys). |
+| `OpenBao is empty while this install already used a master key, ...` | OpenBao's volume was lost. | [Load a snapshot by hand](#load-a-snapshot-by-hand). |
 | `... with the root token: OpenBao refused the token` | The value pasted is not the root token. | Run `configure` again and paste the root token, not the unseal key. If you did not save it and the message starts with `create the master key`, see [Lost keys](#lost-keys). |
-| `find the master key kourou: ...` | This OpenBao is not the one that encrypted your builds. | [Restore the snapshot](#restore-the-snapshot). |
+| `find the master key kourou: ...` | This OpenBao is not the one that encrypted your builds. | [Load a snapshot by hand](#load-a-snapshot-by-hand). |
 | `... does not use the settings written to .env, ...` | Your shell or `compose.override.yaml` overrides what the command wrote to `.env`. | Remove the `MASTER_KEY` variables from both, then run `configure` again. |
 | `... turns OpenBao on in .env, but Compose leaves it out: ...` | Your shell sets `COMPOSE_PROFILES`, which overrides `.env`. | Run `unset COMPOSE_PROFILES`, then the command that failed. |
 | `check the install's release can encrypt: ...` | The install runs a release older than v0.2.0-rc.3, or Postgres did not start. | Read the lines above the message, then [upgrade the install](/operate/guides/install/upgrade-a-compose-install/) if its release is older. |
-| `bao: command not found` | The shortcut exists only in the terminal where you defined it. | Repeat steps 1 and 2 of [Back up OpenBao](#back-up-openbao). |
-| `permission denied`, from `bao` | Your terminal does not hold the root token. | Repeat step 2 of [Back up OpenBao](#back-up-openbao), then the command that failed. |
+| `bao: command not found` | The shortcut exists only in the terminal where you defined it. | Define it again, as in [Load a snapshot by hand](#load-a-snapshot-by-hand) or [If you set OpenBao up by hand](#if-you-set-openbao-up-by-hand). |
+| `permission denied`, from `bao` | Your terminal does not hold the root token. | Run `read -rs BAO_TOKEN` again, paste the token, then repeat the command that failed. |
 | `connection refused`, from `bao` | OpenBao is still starting, or stopped. | Wait a few seconds and retry, then read `docker compose logs bao`. |
 | `no such host` | The two `_MASTER_KEY_URL` lines of `.env` do not name OpenBao's service. | Set both to `http://bao:8200/v1/transit`, then repeat the command that failed. |
 | `Vault is sealed` | OpenBao restarted. | [Run `kouadm compose up .`](#unlock-openbao-after-a-restart). |
 | `key service grants are pending` | The migration ran without its token. | Run `kouadm compose up .` and paste the root token when it asks. |
-| `403 Forbidden permission denied`, from `kourou-api` or `kourou-devices`, or `..._MASTER_KEY_TOKEN expired or was revoked` | OpenBao refuses a token of Kourou. | Run `kouadm compose bao configure .`, which replaces it and asks for the root token. |
+| `403 Forbidden permission denied`, from `kourou-api` or `kourou-devices`, or `..._MASTER_KEY_TOKEN expired or was revoked` | OpenBao refuses a token. | Run `kouadm compose bao configure .`, which replaces it and asks for the root token. For OpenBao set up by hand, [replace it](#if-you-set-openbao-up-by-hand). |
+| `BACKUP_MASTER_KEY_TOKEN is not set: ...` | The install was set up with an earlier release, or by hand. | Run `kouadm compose bao configure .`, or [create the backup token](#create-the-backup-token) for OpenBao set up by hand. |
+| `renew BACKUP_MASTER_KEY_TOKEN: ...` | `backup` or `renew` could not reach OpenBao, such as a locked or stopped one. | [Run `kouadm compose up .`](#unlock-openbao-after-a-restart) from a terminal, then the command that failed. |
+| `copy OpenBao: ...` | The copy failed, and no archive is left. | Read the lines above the message. For `permission denied`, the policy of the token is missing: [create the backup token](#create-the-backup-token) again. Otherwise read `docker compose logs bao`. |
+| `this host already holds an OpenBao, ...` | `restore` would replace the OpenBao of the host. | [Make room on the host](/operate/guides/install/back-up-and-restore-a-compose-install/#make-room-on-the-same-host). |
+| `... already holds keys, so the archive's copy is not loaded ...` or `load the archive's copy of OpenBao: ...` | `restore` stopped before Kourou started. | If no install needs those keys, run `docker compose down -v` in the restored folder, delete the folder, then restore again. |
+| `... restored, but OpenBao is still locked: ...` | The unseal key was wrong. | Run `kouadm compose bao configure .` in the restored folder, or [finish by hand](#finish-a-restore). |
+| `... restored, but Kourou is not started: ...` | The archive's tokens have expired, as after 32 days. | Run `kouadm compose bao configure .` in the restored folder, which asks for your original root token, or [finish by hand](#finish-a-restore). |
 
 ### Lost keys
 
@@ -294,10 +323,51 @@ docker compose exec -T postgres psql -U kourou -d kourou -Atc "SELECT EXISTS (SE
 ```
 
 - `f`: nothing is encrypted yet. Remove the `openbao` service from `compose.override.yaml` and the `_MASTER_KEY_` lines from `.env`, then [set up OpenBao](#set-up-openbao) with the command.
-- `t`: subscription secrets may already be encrypted with that key. Keep this OpenBao, and finish by creating both tokens with the steps below.
+- `t`: subscription secrets may already be encrypted with that key. Keep this OpenBao, and finish by creating the tokens with the steps below.
 
-In the commands of [Back up OpenBao](#back-up-openbao), use `openbao` instead of `bao` as the service name: `openbao bao "$@"` in the shortcut, `openbao:/tmp/openbao.snap` in the copies.
-After restoring a snapshot, unlock with `docker compose exec openbao bao operator unseal`, then run `docker compose up -d`.
+In the commands of [Load a snapshot by hand](#load-a-snapshot-by-hand), use `openbao` instead of `bao` as the service name: `up -d openbao`, `exec openbao`, `openbao bao "$@"` in the shortcut and `openbao:/tmp/openbao.snap` in the copy.
+After loading a snapshot, unlock with `docker compose exec openbao bao operator unseal`, then run `kouadm compose up .`.
+
+### Create the backup token
+
+`kouadm compose backup` fails until `.env` holds `BACKUP_MASTER_KEY_TOKEN`, a token that can only copy OpenBao.
+Kourou needs no restart, since only `kouadm` reads it.
+
+<Steps>
+
+1. In the install's folder, with OpenBao unlocked, define the shortcut and give it the root token, pasted after the second line:
+
+   ```sh
+   bao() { docker compose exec -T -e BAO_TOKEN="$BAO_TOKEN" openbao bao "$@"; }
+   read -rs BAO_TOKEN
+   ```
+
+2. Write the token's policy, create the token and add it to `.env`:
+
+   ```sh
+   bao policy write kourou-backup - <<EOF
+   path "sys/storage/raft/snapshot" { capabilities = ["read"] }
+   EOF
+   echo "BACKUP_MASTER_KEY_TOKEN=$(bao token create -orphan -policy=kourou-backup -period=768h -field=token)" >> .env
+   ```
+
+3. Make your terminal forget the root token:
+
+   ```sh
+   unset BAO_TOKEN
+   ```
+
+</Steps>
+
+### Finish a restore
+
+`kouadm compose restore` loads the copy of this OpenBao too, but `configure` cannot finish for it.
+
+- After `restored, but OpenBao is still locked`, run `docker compose exec openbao bao operator unseal` in the restored folder with your original unseal key, then `kouadm compose bao renew .`.
+- After `restored, but Kourou is not started`, or when `renew` refuses a token, replace the tokens with the steps below.
+- When `renew` refuses none, run `kouadm compose up .`.
+
+### Replace the tokens
 
 To create the tokens, or replace one that has expired or was revoked, with OpenBao unlocked:
 
@@ -312,19 +382,23 @@ To create the tokens, or replace one that has expired or was revoked, with OpenB
 
 2. Delete the `_MASTER_KEY_TOKEN` lines from `.env`.
 
-3. Create both tokens and write them to `.env`:
+3. Write the backup token's policy, then create the three tokens and write them to `.env`:
 
    ```sh
+   bao policy write kourou-backup - <<EOF
+   path "sys/storage/raft/snapshot" { capabilities = ["read"] }
+   EOF
    cat >> .env <<EOF
    API_MASTER_KEY_TOKEN=$(bao token create -orphan -policy=kourou-api -period=768h -field=token)
    DEVICES_MASTER_KEY_TOKEN=$(bao token create -orphan -policy=kourou-devices -period=768h -field=token)
+   BACKUP_MASTER_KEY_TOKEN=$(bao token create -orphan -policy=kourou-backup -period=768h -field=token)
    EOF
    ```
 
 4. Start Kourou with them, and make your terminal forget the root token:
 
    ```sh
-   docker compose up -d
+   kouadm compose up .
    unset BAO_TOKEN
    ```
 

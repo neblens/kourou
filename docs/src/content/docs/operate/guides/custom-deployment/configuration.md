@@ -181,6 +181,7 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `DEVICES_MASTER_KEY_URL`            |        | Passed to the devices API, see above                                                                                                         | none            |
 | `DEVICES_MASTER_KEY_NAME`           |        | Passed to the devices API, see above                                                                                                         | none            |
 | `DEVICES_MASTER_KEY_TOKEN`          | yes    | Passed to the devices API, see [get the tokens](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens)                    | none            |
+| `BACKUP_MASTER_KEY_TOKEN`           | yes    | Read by `kouadm` alone, to [copy OpenBao](/operate/reference/client/compose/back-up-a-compose-install/) in the Compose project               | none            |
 | `MIGRATE_MASTER_KEY_TOKEN`          | yes    | [Token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens) for one run of the `migrate` service, never kept in `.env` | none            |
 | `MIGRATE_MASTER_KEY_NAMESPACE`      |        | Passed to the admin image, see above                                                                                                         | none            |
 | `MIGRATE_MASTER_KEY_GRANTS_APPLIED` |        | Passed to the admin image, see above                                                                                                         | none            |
