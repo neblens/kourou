@@ -42,6 +42,29 @@ func TestAWrappedSecretUnwrapsToTheSameBytes(t *testing.T) {
 	}
 }
 
+func TestAKeyRewrappedAfterARotationIsOfTheNewVersionAndUnwrapsToTheSameDataKey(t *testing.T) {
+	ctx := context.Background()
+	keys, cfg := transittest.NewKeys(t)
+	wrapped, err := keys.NewDataKey(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataKey, err := keys.Unwrap(ctx, wrapped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := transittest.Rotate(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	rewrapped, rewrapErr := keys.Rewrap(ctx, wrapped)
+	plain, unwrapErr := keys.Unwrap(ctx, rewrapped)
+
+	if rewrapErr != nil || unwrapErr != nil || !strings.HasPrefix(rewrapped, "vault:v2:") || !bytes.Equal(plain, dataKey) {
+		t.Fatalf("rewrapped %q unwrapping to %x, %v, %v, want a vault:v2: key unwrapping to %x", rewrapped, plain, rewrapErr, unwrapErr, dataKey)
+	}
+}
+
 func TestTheMasterKeyTokenNeverFollowsARedirect(t *testing.T) {
 	var leaked atomic.Bool
 	elsewhere := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

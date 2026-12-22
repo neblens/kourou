@@ -53,7 +53,7 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context(), providers) },
 	}
-	root.AddCommand(migrateCommand())
+	root.AddCommand(migrateCommand(), masterKeyCommand())
 	return root
 }
 
