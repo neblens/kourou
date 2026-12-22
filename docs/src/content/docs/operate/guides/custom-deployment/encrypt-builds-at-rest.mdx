@@ -122,6 +122,59 @@ Every upload follows the same chunk rule, with encryption on or off: every chunk
 The largest file you can allow is therefore 9,999 × 4 GiB, see [Configuration](/operate/guides/custom-deployment/configuration/).
 `kourou` and the SDKs already send chunks of 32, 64, 128 or 256 MiB.
 
+## Rotate the master key
+
+Rotate the key in your key service, then rewrap what Kourou stores, and no build file is read or rewritten: existing builds download identical.
+Kourou does not rotate the key itself.
+
+<Steps>
+
+1. Rotate the Transit key in your key service, such as `bao write -f <mount>/keys/<key>/rotate`, or let its `auto_rotate_period` do it.
+
+   New builds and subscription secrets use the new version at once, and the stored ones still unwrap, since the key service keeps the old versions.
+
+2. Create a policy and a token for the rewrap, apart from the two processes' tokens, with `<mount>` and `<key>` as above:
+
+   ```hcl
+   path "<mount>/keys/<key>" { capabilities = ["read"] }
+   path "<mount>/rewrap/<key>" { capabilities = ["update"] }
+   ```
+
+3. Rewrap every stored build data key and subscription secret with the latest version, through the admin image's `master-key rewrap` command.
+
+   On a Compose install, the `migrate` service reads the driver, the URL and the name from the `API_MASTER_KEY_*` variables of `.env`, and you give the token in the shell for this run only:
+
+   ```sh
+   MIGRATE_MASTER_KEY_TOKEN=<rewrap_token> docker compose run --rm migrate master-key rewrap
+   ```
+
+   On a custom install, run the admin image of your release with the database owner's URL and the four `MIGRATE_MASTER_KEY_*` variables, see [Configuration](/operate/guides/custom-deployment/configuration/#migrations):
+
+   ```sh
+   docker run --rm -e MIGRATE_DATABASE_URL \
+     -e MIGRATE_MASTER_KEY_DRIVER -e MIGRATE_MASTER_KEY_URL \
+     -e MIGRATE_MASTER_KEY_NAME -e MIGRATE_MASTER_KEY_TOKEN \
+     ghcr.io/neblens/kourou-admin:<tag> master-key rewrap
+   ```
+
+   `<rewrap_token>` is the token of step 2 and `<tag>` is your release tag, such as `v1.2.0`.
+   On success it prints `rewrapped: <builds> build keys, <secrets> subscription secrets`.
+
+   Give the token on the command line as above, never `export` it nor keep it in `.env`: otherwise a later `docker compose up` stores it in the exited `migrate` container's configuration.
+
+</Steps>
+
+- The command never receives a plaintext key, since Transit's `rewrap` answers a new wrapped value only.
+- Run it while the services run: each value is replaced only if it has not changed since it was read.
+- A value your key service cannot read, such as one under a retired version, is skipped: the command rewraps the rest, then exits with an error naming each skipped build or subscription id, which you delete since nothing can read it.
+- Any other failure, such as a refused token or an unreachable key service, stops the command at once with the id and the key service's reason, the values already rewrapped stay valid, and running it again resumes.
+- An unset `MIGRATE_MASTER_KEY_DRIVER` stops it with an error naming the variable.
+
+To retire the old versions, raise the key's `min_decryption_version` once the rewrap has succeeded, and take these points into account first:
+
+- Rerun the rewrap right before retiring, since a build whose upload started before the rotation can commit after the rewrap with an old-version key.
+- A database backup taken before the rewrap holds old-version keys, so keep the old versions as long as you may restore such a backup.
+
 ## Revoke access
 
 Kourou keeps no copy of the master key and caches no data key, so the key service stays in control.
@@ -132,6 +185,7 @@ Kourou keeps no copy of the master key and caches no data key, so the key servic
 ## Back up the master key
 
 Losing the master key makes every encrypted build unreadable and every encrypted subscription secret unusable, so notifications stop being sent, with no way to recover either.
+After a rotation, keep the old key versions for as long as you may restore a backup taken before the rewrap, see [Rotate the master key](#rotate-the-master-key).
 Back up your key service with the rest of the install, see [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/) and [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/), and keep that backup apart from the install's archive.
 
 ## Next steps
