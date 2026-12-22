@@ -21,7 +21,10 @@ import (
 
 const defaultPort = "3102"
 
-var version = "dev"
+var (
+	version  = "dev"
+	releases string
+)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -53,7 +56,7 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return serve(cmd.Context(), providers) },
 	}
-	root.AddCommand(migrateCommand(), masterKeyCommand())
+	root.AddCommand(migrateCommand(releases), masterKeyCommand())
 	return root
 }
 

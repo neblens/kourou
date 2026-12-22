@@ -17,7 +17,7 @@ import (
 	"github.com/neblens/kourou/server/common/driver/postgres"
 )
 
-func migrateCommand() *cobra.Command {
+func migrateCommand(releases string) *cobra.Command {
 	migrate := &cobra.Command{
 		Use:   "migrate",
 		Short: "Apply or revert Kourou's migrations, for its admin and api schemas, or create its process roles, on MIGRATE_DATABASE_URL",
@@ -35,7 +35,7 @@ func migrateCommand() *cobra.Command {
 			RunE:  withDB(up(processLogins(), masterKeyConfig())),
 		},
 		&cobra.Command{Use: "roles", Short: "Create the process roles a restored database grants its tables to, keeping those that exist", Args: cobra.NoArgs, RunE: withDB(createRoles)},
-		confirmed(&cobra.Command{Use: "down", Short: "Revert the latest migration"}, down),
+		downCommand(releases),
 		confirmed(&cobra.Command{Use: "reset", Short: "Revert every migration and reapply them"}, resetMigrations(masterKeyConfig())),
 	)
 	return migrate
@@ -200,15 +200,59 @@ func printApplied(printf func(string, ...any), applied []string, err error) erro
 	return nil
 }
 
-func down(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
-	reverted, err := db.Down(ctx)
+func downCommand(releases string) *cobra.Command {
+	var to string
+	cmd := &cobra.Command{Use: "down", Short: "Revert the latest migration, or with --to every migration a release does not have"}
+	cmd.Flags().StringVar(&to, "to", "", "`release` to go back to, such as v0.1.1, reverting every migration it does not have")
+	return confirmed(cmd, func(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
+		if cmd.Flags().Changed("to") {
+			return downTo(ctx, printf, db, releases, to)
+		}
+		return down(ctx, printf, db)
+	})
+}
+
+func releaseVersion(releases, release string) (string, error) {
+	if releases == "" {
+		return "", errors.New("this is a development build, which knows no release")
+	}
+	var known []string
+	for entry := range strings.SplitSeq(releases, ",") {
+		name, version, _ := strings.Cut(entry, "=")
+		if name == release {
+			return version, nil
+		}
+		known = append(known, name)
+	}
+	return "", fmt.Errorf("release %q is unknown to this build, which knows %s", release, strings.Join(known, ", "))
+}
+
+func downTo(ctx context.Context, printf func(string, ...any), db *postgres.DB, releases, release string) error {
+	version, err := releaseVersion(releases, release)
 	if err != nil {
 		return err
 	}
+	reverted, err := db.DownTo(ctx, version)
+	return printReverted(printf, reverted, err)
+}
+
+func down(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
+	reverted, err := db.Down(ctx)
 	if reverted == "" {
-		printf("no migration to revert\n")
-		return nil
+		return printReverted(printf, nil, err)
 	}
-	printf("migration reverted: %s\n", reverted)
+	return printReverted(printf, []string{reverted}, err)
+}
+
+func printReverted(printf func(string, ...any), reverted []string, err error) error {
+	if err != nil {
+		return err
+	}
+	for _, name := range reverted {
+		printf("migration reverted: %s\n", name)
+	}
+	if len(reverted) == 0 {
+		printf("no migration to revert\n")
+	}
 	return nil
 }

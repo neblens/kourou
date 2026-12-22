@@ -3,12 +3,13 @@
 FROM --platform=$BUILDPLATFORM golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 ARG SERVICE TARGETOS TARGETARCH
 ARG VERSION=dev
+ARG RELEASES=
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/$SERVICE ./server/$SERVICE/cmd/$SERVICE
+    go build -trimpath -ldflags="-s -w -X main.version=$VERSION -X main.releases=$RELEASES" -o /out/$SERVICE ./server/$SERVICE/cmd/$SERVICE
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runtime
 

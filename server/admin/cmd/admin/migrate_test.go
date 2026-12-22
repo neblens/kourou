@@ -290,6 +290,68 @@ func TestMigrateUpWithATokenEncryptsPlaintextSecretsEvenWithTwoRunsAtOnceAndThey
 	}
 }
 
+func migratedInstall(t *testing.T) *postgres.DB {
+	t.Helper()
+	url := emptyTestDatabaseURL(t)
+	db := openTestDB(t, url)
+	if _, err := db.Up(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MIGRATE_DATABASE_URL", url)
+	return db
+}
+
+func migrateDownTo(releases, to string) (string, error) {
+	var out strings.Builder
+	cmd := migrateCommand(releases)
+	cmd.SetArgs([]string{"down", "--to", to, "--yes"})
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	err := cmd.ExecuteContext(context.Background())
+	return out.String(), err
+}
+
+func TestMigrateDownToAReleaseLeavesTheSchemaAtItsVersionAndPrintsEachRevertedMigration(t *testing.T) {
+	db := migratedInstall(t)
+
+	out, err := migrateDownTo("v0.1.1=20261221120000,v0.2.0-rc.2=20261230120000", "v0.2.0-rc.2")
+
+	latest, versionErr := db.Install().SchemaVersion(context.Background())
+	if err != nil || versionErr != nil || latest != "20261230120000" {
+		t.Fatalf("migrate down --to = %v, then schema version %q, %v, want 20261230120000", err, latest, versionErr)
+	}
+	if want := "migration reverted: 20270101120000_subscription_secrets\nmigration reverted: 20261231120000_build_data_keys\n"; !strings.HasSuffix(out, want) {
+		t.Fatalf("output = %q, want it to end with %q", out, want)
+	}
+}
+
+func TestMigrateDownToAReleaseTheBuildDoesNotKnowIsRefusedAndRevertsNothing(t *testing.T) {
+	const releases = "v0.1.1=20261221120000,v0.2.0-rc.2=20261230120000"
+	tests := []struct {
+		name     string
+		releases string
+		to       string
+		want     string
+	}{
+		{"unknown release", releases, "v9.9.9", `release "v9.9.9" is unknown to this build, which knows v0.1.1, v0.2.0-rc.2`},
+		{"empty release", releases, "", `release "" is unknown to this build, which knows v0.1.1, v0.2.0-rc.2`},
+		{"development build", "", "v0.1.1", "this is a development build, which knows no release"},
+	}
+	db := migratedInstall(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := migrateDownTo(tt.releases, tt.to)
+
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("migrate down --to = %v, want %q", err, tt.want)
+			}
+			if sql, _, err := db.Pending(context.Background()); err != nil || sql {
+				t.Fatalf("migrations pending = %v, %v, want none reverted", sql, err)
+			}
+		})
+	}
+}
+
 func TestMigrateUpWithPlaintextSecretsAndNoTokenStopsNamingTheCount(t *testing.T) {
 	db := emptyTestDB(t)
 	t.Setenv("MIGRATE_MASTER_KEY_GRANTS_APPLIED", "true")

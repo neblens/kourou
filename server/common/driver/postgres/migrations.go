@@ -161,7 +161,7 @@ func (db *DB) Down(ctx context.Context) (string, error) {
 		if err := lock(ctx, tx); err != nil {
 			return err
 		}
-		r, err := revertLatest(ctx, tx, steps)
+		r, err := revertLatest(ctx, tx, steps, "")
 		reverted = r
 		return err
 	})
@@ -171,35 +171,56 @@ func (db *DB) Down(ctx context.Context) (string, error) {
 	return reverted, nil
 }
 
+func (db *DB) DownTo(ctx context.Context, version string) ([]string, error) {
+	steps, err := migrationSteps()
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(steps, func(s step) bool { return versionOf(s.base) == version }) {
+		return nil, fmt.Errorf("no migration has version %q", version)
+	}
+	reverted, err := db.revertLater(ctx, steps, version)
+	if err != nil {
+		return nil, fmt.Errorf("revert migrations down to %s: %w", version, err)
+	}
+	return reverted, nil
+}
+
 func (db *DB) Reset(ctx context.Context, grant Grant) ([]string, error) {
 	steps, err := migrationSteps()
 	if err != nil {
 		return nil, err
 	}
-	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		if err := lock(ctx, tx); err != nil {
-			return err
-		}
-		for {
-			reverted, err := revertLatest(ctx, tx, steps)
-			if err != nil || reverted == "" {
-				return err
-			}
-		}
-	})
-	if err != nil {
+	if _, err := db.revertLater(ctx, steps, ""); err != nil {
 		return nil, fmt.Errorf("revert every migration: %w", err)
 	}
 	return db.Up(ctx, grant)
 }
 
-func revertLatest(ctx context.Context, tx pgx.Tx, steps []step) (string, error) {
+func (db *DB) revertLater(ctx context.Context, steps []step, after string) ([]string, error) {
+	var reverted []string
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx); err != nil {
+			return err
+		}
+		for {
+			name, err := revertLatest(ctx, tx, steps, after)
+			if err != nil || name == "" {
+				return err
+			}
+			reverted = append(reverted, name)
+		}
+	})
+	return reverted, err
+}
+
+func revertLatest(ctx context.Context, tx pgx.Tx, steps []step, after string) (string, error) {
 	var exists bool
 	if err := tx.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", history).Scan(&exists); err != nil || !exists {
 		return "", err
 	}
 	var version string
-	err := tx.QueryRow(ctx, "SELECT version FROM "+history+" ORDER BY version DESC LIMIT 1").Scan(&version)
+	err := tx.QueryRow(ctx, "SELECT version FROM "+history+" WHERE version > $1 ORDER BY version DESC LIMIT 1", after).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
