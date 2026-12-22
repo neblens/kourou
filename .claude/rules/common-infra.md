@@ -3,7 +3,7 @@
 ## Deployment parity
 
 - Until the Helm chart lands, a runtime change lands in `.devcontainer/compose.yaml`, in `cli/kouadm/cmd/compose.yaml`, which `kouadm compose init` embeds, and in `docs/src/content/docs/operate/guides/custom-deployment/configuration.md`.
-- `kouadm compose init --with-openbao` writes the OpenBao files of the guide "Encrypt a Compose install with OpenBao", so a change to one lands in the other and in `.github/scripts/compose-test.sh`.
+- OpenBao ships in `cli/kouadm/cmd/compose.yaml` as the service `bao`, off until `COMPOSE_PROFILES` holds `openbao`, and never takes the name `openbao`, which installs made by hand with an earlier guide use.
 - `.devcontainer/compose.yaml` holds only development values, never a production secret.
 - A change to a service's runtime requirements (env var, volume, port, healthcheck, new service) lands in the same change in the Helm chart and in the compose file.
 - Declare secrets and host-specific values as Helm values and as `${VAR}` in compose, and pass a secret as a Kubernetes `Secret`.

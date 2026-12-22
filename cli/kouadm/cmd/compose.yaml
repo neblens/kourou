@@ -134,6 +134,23 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  bao:
+    image: openbao/openbao:2.7.4
+    command: server
+    profiles: [openbao]
+    restart: unless-stopped
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+      BAO_LOCAL_CONFIG: |
+        {
+          "api_addr": "http://bao:8200",
+          "cluster_addr": "http://bao:8201",
+          "storage": {"raft": {"path": "/openbao/file", "node_id": "bao"}},
+          "listener": {"tcp": {"address": "0.0.0.0:8200", "tls_disable": true}}
+        }
+    volumes:
+      - bao:/openbao/file
+
 secrets:
   link-signing.key:
     file: ./secrets/link-signing.key
@@ -155,3 +172,4 @@ networks:
 
 volumes:
   postgres:
+  bao:

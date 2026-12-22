@@ -23,16 +23,8 @@ import (
 //go:embed compose.yaml
 var composeFile []byte
 
-//go:embed compose.openbao.yaml
-var openBaoOverride []byte
-
-//go:embed openbao.hcl
-var openBaoConfig []byte
-
 const (
 	composeName   = "compose.yaml"
-	overrideName  = "compose.override.yaml"
-	openBaoName   = "openbao.hcl"
 	envName       = ".env"
 	secretsDir    = "secrets"
 	storageDir    = "storage"
@@ -42,19 +34,12 @@ const (
 Next:
   cd %[2]s
   sudo chown -R 65532:65532 secrets storage
-%[5]s  kouadm compose up .
-  kouadm %[4]soperators link %[3]s
+%[5]s  kouadm %[4]soperators link %[3]s
   kouadm %[4]s--profile %[3]s organizations list
 `
-	fillBucket      = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
-	setUpOpenBao    = "  set up OpenBao with " + openBaoGuide + "\n"
-	openBaoSettings = `API_MASTER_KEY_DRIVER=transit
-API_MASTER_KEY_URL=http://openbao:8200/v1/transit
-API_MASTER_KEY_NAME=kourou
-DEVICES_MASTER_KEY_DRIVER=transit
-DEVICES_MASTER_KEY_URL=http://openbao:8200/v1/transit
-DEVICES_MASTER_KEY_NAME=kourou
-`
+	fillBucket   = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
+	startInstall = "  kouadm compose up .\n"
+	setUpOpenBao = "  kouadm compose bao configure .\n"
 )
 
 var (
@@ -84,7 +69,7 @@ func composeCommand(s *session) *cobra.Command {
 	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to the home, registered later by operators link")
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	flags.StringVar(&s.compose.storage, "storage", "fs", "Where builds are stored: fs for the project's storage folder, s3 for a bucket set in .env")
-	flags.BoolVar(&s.compose.openBao, "with-openbao", false, "Add an OpenBao service that holds the master key encrypting builds, to initialize before the first start, for Kourou v0.2.0-rc.3 or later")
+	flags.BoolVar(&s.compose.openBao, "with-openbao", false, "Turn on the OpenBao service that holds the master key encrypting builds, which compose bao configure then sets up, for Kourou v0.2.0-rc.3 or later")
 	_ = command.MarkFlagRequired("ca")
 	return cmdline.Group("compose", "Write, start, stop, update, back up or restore a Docker Compose project for one host", command,
 		upCommand(s),
@@ -134,14 +119,14 @@ func initCompose(_ context.Context, s session, args []string) error {
 		}
 		return err
 	}
-	beforeUp := ""
-	if f.storage == "s3" {
-		beforeUp = fillBucket
-	}
+	start := startInstall
 	if f.openBao {
-		beforeUp += setUpOpenBao
+		start = setUpOpenBao
 	}
-	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home), beforeUp)
+	if f.storage == "s3" {
+		start = fillBucket + start
+	}
+	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home), start)
 	return err
 }
 
@@ -238,10 +223,6 @@ func writeProject(home, dir string, absent bool, ca issuer, tag string, f compos
 	if err == nil {
 		err = cmdline.WriteAllNew(files...)
 	}
-	if err == nil && f.openBao {
-		// OpenBao runs as another user than the operator, whose umask can keep the file private.
-		err = os.Chmod(filepath.Join(dir, openBaoName), 0o644)
-	}
 	if err == nil {
 		err = addProfile(home, &ca, f.operator, profileURL(f.adminHosts))
 	}
@@ -261,7 +242,7 @@ func projectFiles(dir string, ca issuer, tag string, f composeFlags) ([]cmdline.
 		return nil, err
 	}
 	secrets := filepath.Join(dir, secretsDir)
-	files := []cmdline.NewFile{
+	return []cmdline.NewFile{
 		{Path: filepath.Join(dir, composeName), Data: composeFile},
 		{Path: filepath.Join(dir, envName), Data: envFile(tag, f), Private: true},
 		{Path: filepath.Join(secrets, linkSigningKey), Data: linkKey, Private: true},
@@ -269,13 +250,7 @@ func projectFiles(dir string, ca issuer, tag string, f composeFlags) ([]cmdline.
 		{Path: filepath.Join(secrets, serverKey), Data: key, Private: true},
 		{Path: filepath.Join(secrets, serverCert), Data: server},
 		{Path: filepath.Join(secrets, caCert), Data: ca.pem},
-	}
-	if f.openBao {
-		files = append(files,
-			cmdline.NewFile{Path: filepath.Join(dir, overrideName), Data: openBaoOverride},
-			cmdline.NewFile{Path: filepath.Join(dir, openBaoName), Data: openBaoConfig})
-	}
-	return files, nil
+	}, nil
 }
 
 func envFile(tag string, f composeFlags) []byte {
@@ -293,7 +268,7 @@ func envFile(tag string, f composeFlags) []byte {
 		}
 	}
 	if f.openBao {
-		env.WriteString(openBaoSettings)
+		env.WriteString(profilesKey + "=" + openBaoProfile + "\n" + strings.Join(openBaoSettings, "\n") + "\n")
 	}
 	return []byte(env.String())
 }
@@ -303,7 +278,7 @@ func removeProject(dir string, absent bool) error {
 		return os.RemoveAll(dir)
 	}
 	var err error
-	for _, name := range []string{composeName, overrideName, openBaoName, envName, secretsDir, storageDir} {
+	for _, name := range []string{composeName, envName, secretsDir, storageDir} {
 		err = errors.Join(err, os.RemoveAll(filepath.Join(dir, name)))
 	}
 	return err

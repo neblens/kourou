@@ -112,8 +112,13 @@ func newBackupProject(t *testing.T) (string, map[string]string) {
 
 func runCompose(t *testing.T, docker *fakeDocker, stdin io.Reader, args ...string) (string, error) {
 	t.Helper()
+	return runComposeWith(t, docker.run, stdin, io.Discard, args...)
+}
+
+func runComposeWith(t *testing.T, run runner, stdin io.Reader, stderr io.Writer, args ...string) (string, error) {
+	t.Helper()
 	var stdout bytes.Buffer
-	s := &session{stdout: &stdout, stderr: io.Discard, stdin: stdin, run: docker.run}
+	s := &session{stdout: &stdout, stderr: stderr, stdin: stdin, run: run}
 	err := execute(t.Context(), s, append([]string{"compose"}, args...))
 	return stdout.String(), err
 }

@@ -5,7 +5,8 @@ tag=$1
 work=$(mktemp -d)
 dir=$work/kourou
 project() { docker compose --project-directory "$dir" "$@"; }
-bao() { project exec -T -e BAO_TOKEN="${root_token:-}" openbao bao "$@"; }
+service=openbao
+bao() { project exec -T -e BAO_TOKEN="${root_token:-}" "$service" bao "$@"; }
 fail() {
 	echo "FAIL: $*" >&2
 	exit 1
@@ -37,6 +38,37 @@ renew_refused() {
 	! renew_from_cron >"$work/renew.log" || fail "renew succeeded, want: $1"
 	grep -q "$1" "$work/renew.log" || fail "renew did not say: $1, but: $(cat "$work/renew.log")"
 }
+configure() { script -qefc "kouadm compose bao configure '$dir'" "$work/configure.log"; }
+saved() { sed -n "s/^$1: //p" "$work/configure.log" | tr -d '\r'; }
+configure_cut_off() {
+	! printf 'not the unseal key\n' | configure || fail "configure went on without the unseal key"
+	unseal_key=$(saved "Unseal Key 1") root_token=$(saved "Initial Root Token")
+	[[ -n $unseal_key && -n $root_token ]] || fail "configure did not print the keys"
+}
+once_asked() {
+	retry grep -q "$1" "$work/configure.log" 2>/dev/null
+	printf '%s\n' "$2"
+}
+configure_answering() {
+	: >"$work/configure.log"
+	{
+		once_asked "paste its unseal key" "$unseal_key"
+		once_asked "Paste the OpenBao root token" "$root_token"
+	} | configure
+	grep -q "stores every new build encrypted" "$work/configure.log" || fail "configure did not finish"
+}
+one_master_key() { [[ $(bao read -field=latest_version transit/keys/kourou) == 1 ]] || fail "the master key is missing or was replaced"; }
+build_link() { kourou --json builds link "$model" "$version" "$1" | jq -r .url; }
+upload() { kourou --json builds upload "$model" "$version" onnxruntime "$1" --quantization "$2" | jq -r .id; }
+downloads() { curl -fsS "$(build_link "$1")" | cmp - "$2" || fail "build $1 does not download identical to $2"; }
+in_storage() { sudo grep -rqF "$1" "$dir/storage"; }
+no_leak() {
+	docker inspect $(docker ps -aq) >"$work/containers.json"
+	project logs >"$work/containers.log" 2>&1
+	local leaks
+	leaks=$(sudo grep -rlF -e "$unseal_key" -e "$root_token" "$dir" "$work/containers.json" "$work/containers.log" || true)
+	[[ -z $leaks ]] || fail "a secret of OpenBao is in $leaks"
+}
 set_up_openbao() {
 	local keys
 	root_token=
@@ -54,7 +86,7 @@ set_up_openbao() {
 }
 
 ! docker volume inspect kourou_postgres >/dev/null 2>&1 || fail "this host already holds an install, whose database this script would delete"
-go build -o "$work/bin/kouadm" ./cli/kouadm
+go build -o "$work/bin/" ./cli/kouadm ./cli/kourou
 PATH=$work/bin:$PATH
 kouadm --home "$work/home" compose init "$dir" --ca "$work/ca" --with-ca --version "$tag"
 trap finish EXIT
@@ -140,16 +172,72 @@ renew_refused "API_MASTER_KEY_TOKEN expired or was revoked"
 grep -q "DEVICES_MASTER_KEY_TOKEN renewed" "$work/renew.log" || fail "the devices token was not renewed"
 
 echo "== Neither the unseal key nor the root token stays on the host"
-docker inspect $(docker ps -aq) >"$work/containers.json"
-leaks=$(sudo grep -rlF -e "$unseal_key" -e "$root_token" "$dir" "$work/containers.json" || true)
-[[ -z $leaks ]] || fail "a secret of OpenBao is in $leaks"
+no_leak
 
-echo "== An install created with --with-openbao starts once OpenBao is set up"
+echo "== kouadm compose bao configure leaves an install set up with the guide alone"
+cp "$dir/.env" "$work/env"
+! configure </dev/null || fail "configure accepted an OpenBao it did not set up"
+grep -q "already runs its own OpenBao in the openbao service" "$work/configure.log" || fail "configure did not say why it refused"
+cmp "$work/env" "$dir/.env" || fail "configure changed .env"
+
+echo "== An install serving a build and a subscription, whose setup is cut off as OpenBao prints its keys, goes on unencrypted"
 project down -v
-by_hand=$dir dir=$work/with-openbao
-kouadm --home "$work/home" compose init "$dir" --ca "$work/ca" --operator with-openbao --version "$tag" --with-openbao
-for file in openbao.hcl compose.override.yaml; do cmp "$by_hand/$file" "$dir/$file" || fail "$file differs from the guide's"; done
+service=bao dir=$work/serving
+export KOUADM_HOME=$work/home KOUROU_HOME=$work/kourou-home
+kouadm compose init "$dir" --ca "$work/ca" --operator serving --version "$tag"
 sudo chown -R 65532:65532 "$dir/secrets" "$dir/storage"
-set_up_openbao
-up_answering "$root_token" "paste the OpenBao root token" "paste its unseal key"
+up_without_terminal
+(cd "$dir" && kouadm operators link serving)
+retry kouadm --profile serving organizations list >/dev/null
+org=$(kouadm --json --profile serving organizations list | jq -r '.[] | select(.name == "default").id')
+kouadm --json --profile serving service-accounts create "$org" ci | jq -r .key | kourou profiles add ci http://localhost:3100
+kourou profiles use ci
+model=$(kourou --json models create ci --build onnxruntime:fp32,int8 | jq -r .id)
+version=$(kourou --json versions create "$model" 1.0.0 | jq -r .id)
+echo "a build stored before encryption" >"$work/old.onnx"
+echo "a build stored after encryption" >"$work/new.onnx"
+old=$(upload "$work/old.onnx" fp32)
+kourou subscriptions create https://subscriber.invalid/events
+configure_cut_off
 answers
+downloads "$old" "$work/old.onnx"
+
+echo "== Rerun, configure finishes with one master key, and only new builds are unreadable in storage"
+configure_answering
+grep -q "subscription secrets encrypted: 1" "$work/configure.log" || fail "the subscription secret was not encrypted"
+answers
+one_master_key
+new=$(upload "$work/new.onnx" int8)
+downloads "$old" "$work/old.onnx"
+downloads "$new" "$work/new.onnx"
+in_storage "$(cat "$work/old.onnx")" || fail "the old build is not where this test looks for builds"
+! in_storage "$(cat "$work/new.onnx")" || fail "the new build is readable in storage"
+no_leak
+
+echo "== Run again on a finished setup, configure asks nothing, and the tokens renew"
+configure </dev/null
+! grep -q "paste its unseal key\|Paste the OpenBao root token" "$work/configure.log" || fail "configure asked for a secret"
+one_master_key
+renew_from_cron
+
+echo "== With the OpenBao volume lost, configure refuses to create another master key"
+project rm -sf bao
+docker volume rm kourou_bao
+! configure </dev/null || fail "configure replaced a lost master key"
+grep -q "its volume was lost" "$work/configure.log" || fail "configure did not say the volume was lost"
+sed -i '/_MASTER_KEY_TOKEN=/d' "$dir/.env"
+! configure </dev/null || fail "configure replaced a lost master key once its tokens were deleted from .env"
+grep -q "its volume was lost" "$work/configure.log" || fail "configure did not find in the database that a master key was used"
+[[ $(project exec -T bao bao status -format=json | jq .initialized) == false ]] || fail "OpenBao was initialized again"
+
+echo "== An install created with --with-openbao waits for configure, which sets it up and starts it"
+project down -v
+dir=$work/with-openbao
+kouadm compose init "$dir" --ca "$work/ca" --operator with-openbao --version "$tag" --with-openbao
+sudo chown -R 65532:65532 "$dir/secrets" "$dir/storage"
+! up_without_terminal 2>"$work/up.log" || fail "up started an install whose OpenBao is not set up"
+grep -q "run kouadm compose bao configure" "$work/up.log" || fail "up did not name configure"
+configure_cut_off
+configure_answering
+answers
+one_master_key
