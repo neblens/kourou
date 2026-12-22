@@ -82,6 +82,13 @@ rotate_answering() {
 	grep -q "rewrapped: $1 build keys, $2 subscription secrets" "$work/rotate.log" || fail "rotate did not rewrap $1 build keys and $2 subscription secrets"
 	[[ -s $dir/kourou-openbao.snap ]] || fail "rotate left no copy of OpenBao"
 }
+disable() { env -i HOME="$HOME" PATH=/usr/bin:/bin "$work/bin/kouadm" compose bao disable "$dir" </dev/null >"$work/disable.log" 2>&1; }
+disabled() {
+	disable || fail "disable failed: $(cat "$work/disable.log")"
+	grep -q "$1" "$work/disable.log" || fail "disable did not say: $1"
+	! grep -q "_MASTER_KEY_" "$dir/.env" || fail "disable left a master key setting in .env"
+	answers
+}
 stored_files() { sudo find "$dir/storage" -type f -exec sha256sum {} + | sort; }
 running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q api devices); }
 build_link() { kourou --json builds link "$model" "$version" "$1" | jq -r .url; }
@@ -229,6 +236,10 @@ cp "$dir/.env" "$work/env"
 grep -q "already runs its own OpenBao in the openbao service" "$work/configure.log" || fail "configure did not say why it refused"
 cmp "$work/env" "$dir/.env" || fail "configure changed .env"
 
+echo "== Turning encryption off works with a revoked token, and names the OpenBao the operator set up"
+disabled "remove the openbao service from your Compose file"
+bao status >/dev/null || fail "disable stopped an OpenBao it did not set up"
+
 echo "== An install serving a build and a subscription, whose setup is cut off as OpenBao prints its keys, goes on unencrypted"
 project down -v
 service=bao dir=$work/serving
@@ -316,6 +327,33 @@ grep -q "restored, but Kourou is not started" "$work/restore.log" || fail "resto
 grep -q "DEVICES_MASTER_KEY_TOKEN expired or was revoked" "$work/restore.log" || fail "restore did not name the expired token"
 ! curl -fsS http://localhost:3100/healthz 2>/dev/null || fail "Kourou runs with an expired token"
 configure_answering
+answers
+master_key_at 2
+downloads "$new" "$work/new.onnx"
+
+echo "== With encrypted data stored, turning encryption off is refused, counts it and changes nothing"
+cp "$dir/.env" "$work/env"
+files=$(stored_files) since=$(running_since)
+! disable || fail "disable went on with encrypted data stored"
+grep -q "default ($org): builds: 1, uploads in progress: 0, subscriptions: 1" "$work/disable.log" || fail "disable did not count what is encrypted: $(cat "$work/disable.log")"
+! DEVICES_MASTER_KEY_NAME=kourou kouadm compose bao disable "$dir" 2>"$work/disable.log" || fail "disable went on with a master key setting outside .env"
+grep -q "gets DEVICES_MASTER_KEY_NAME from outside .env" "$work/disable.log" || fail "disable did not name the setting outside .env: $(cat "$work/disable.log")"
+cmp "$work/env" "$dir/.env" || fail "a refused disable changed .env"
+[[ $(stored_files) == "$files" && $(running_since) == "$since" ]] || fail "a refused disable changed the storage or restarted Kourou"
+
+echo "== Once it is deleted, Kourou runs without OpenBao and stores new builds in plaintext"
+kourou builds delete "$model" "$version" "$new"
+kourou subscriptions delete "$(kourou --json subscriptions list | jq -r '.[0].id')"
+disabled "its volume is kept"
+[[ -z $(docker ps -aq --filter label=com.docker.compose.project=kourou --filter label=com.docker.compose.service=bao) ]] || fail "disable left the OpenBao container"
+docker volume inspect kourou_bao >/dev/null || fail "disable deleted the volume of OpenBao"
+downloads "$old" "$work/old.onnx"
+new=$(upload "$work/new.onnx" int8)
+downloads "$new" "$work/new.onnx"
+in_storage "$(cat "$work/new.onnx")" || fail "the new build is not in plaintext in storage"
+
+echo "== Configured again, the install encrypts with the same master key"
+configure_answering unseal
 answers
 master_key_at 2
 downloads "$new" "$work/new.onnx"
