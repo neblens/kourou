@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -99,6 +100,15 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	})
 	if err != nil {
 		return err
+	}
+	if masterKey == nil {
+		wrapped, err := db.HasWrappedKeys(ctx)
+		if err != nil {
+			return err
+		}
+		if wrapped {
+			return errors.New("master key: encrypted builds or subscription secrets are stored, and without a master key new ones would be stored in plaintext: set API_MASTER_KEY_DRIVER")
+		}
 	}
 	server, err := api.New(api.Config{
 		Addr:                ":" + cmp.Or(os.Getenv("API_PORT"), defaultPort),
