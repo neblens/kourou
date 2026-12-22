@@ -195,6 +195,7 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `ADMIN_S3_SECRET_ACCESS_KEY`        | yes    | List-only (`s3:ListBucket`) storage credentials, passed to the admin process only                                                            | none            |
 
 - The `S3_*` and key variables apply only when `STORAGE_DRIVER` is `s3`, which `kouadm compose init --storage s3` writes with the others empty, to fill before `docker compose up`.
+- `kouadm compose init --with-openbao` writes the driver, URL and name of the master key for both APIs, and you add their tokens once [OpenBao is set up](/operate/guides/install/encrypt-a-compose-install-with-openbao/).
 - The admin process mounts the `storage` folder read-only, and checks it or the bucket only when the install diagnostic runs.
 - Switching an existing install to `s3` means adding these lines to `.env`, and `kouadm` does not move the build files already in `storage` into the bucket.
 - The devices API's port 3101 is published on every host address, IPv4 and IPv6, unless you set `DEVICES_ADDRESS`, such as `127.0.0.1` when a proxy on the host is the only entry point.
