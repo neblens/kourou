@@ -27,10 +27,13 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
    Next:
      cd kourou
      sudo chown -R 65532:65532 secrets storage
-     kouadm compose up .
+     kouadm compose bao configure .
+       or, to store builds unencrypted: kouadm compose up .
      kouadm operators link admin
      kouadm --profile admin organizations list
    ```
+
+   This quickstart takes `kouadm compose up`, which stores builds unencrypted, while [a production install](/operate/guides/install/deploy-kourou-in-production/) uses encryption.
 
    The folder holds the Compose file, a `.env` with a random password for the database owner and for each process, the link key pair and admin certificates in `secrets`, and an empty `storage` folder.
    `./kourou-ca` keeps the CA key, which never goes to a container, and the `admin` profile reaches the admin process at `https://localhost:3102`.

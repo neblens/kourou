@@ -1,0 +1,64 @@
+---
+title: Turn encryption off
+description: Run a Compose install without OpenBao again, once every encrypted build and subscription is deleted.
+sidebar:
+  order: 6
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, Kourou runs without OpenBao and stores every new build and subscription secret in plaintext.
+
+[`kouadm compose bao disable`](/operate/reference/client/compose/turn-encryption-off/) does it once nothing encrypted is left, since Kourou cannot decrypt in place what it stored.
+
+## Before you start
+
+- A Compose install [encrypted with its own OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/).
+- The agreement of the teams calling Kourou: they lose every build stored since encryption was turned on, and every subscription, until they create them again.
+
+You need neither the unseal key nor the root token, and OpenBao can be locked.
+
+## Turn it off
+
+<Steps>
+
+1. Have the teams calling Kourou delete, with their service accounts, every subscription and every build stored since encryption was turned on, and cancel their uploads in progress.
+
+   Turning encryption on encrypted every existing subscription secret, so every subscription has to go.
+   Builds stored before encryption was turned on can stay.
+   A canceled upload clears at once, and an expired one within 10 minutes while Kourou runs.
+   Ask the teams to create subscriptions and upload builds again only after the next step, since anything created before it is encrypted again.
+
+2. In the install's folder, run the command:
+
+   ```sh
+   kouadm compose bao disable .
+   ```
+
+   While something encrypted is left, it counts it per organization and keeps encryption on: have it deleted, then run the command again.
+   Otherwise the services API stops for a short time, the devices API restarts, and the command ends with:
+
+   ```txt
+   Compose project . started: the services API and the devices API answer.
+   Encryption is off: Kourou stores every new build and subscription secret in plaintext.
+   OpenBao is removed and its volume is kept: with it and the same unseal key, kouadm compose bao configure . turns encryption on again.
+   ```
+
+3. Open your scheduled tasks with `crontab -e`, and remove the line that runs `kouadm compose bao renew`, which fails once encryption is off.
+
+4. Tell the teams calling Kourou to create their subscriptions again, and to upload again the builds they still need.
+
+   A new subscription has a new secret, so its receivers must be given it.
+
+</Steps>
+
+:::caution
+Keep the volume `kourou_bao`, your unseal key and your root token.
+[Turning encryption on again](/operate/guides/install/encrypt-a-compose-install-with-openbao/#set-up-openbao) uses the same OpenBao, and without its volume `kouadm compose bao configure` refuses to create another master key.
+Backups taken while encryption is off hold no copy of OpenBao.
+:::
+
+## Next steps
+
+- [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/), since older archives hold encrypted data.
+- [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/) to turn encryption on again.

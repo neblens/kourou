@@ -71,7 +71,7 @@ A process gets its rights on the key service from a grant step, a migration hold
 - Write each of the three policies in full, since applying a step replaces the previous ones.
 - Use `<mount>` and `<key>` for the operator's Transit mount and key name, which `admin migrate up` fills in.
 
-The backup token, `BACKUP_MASTER_KEY_TOKEN`, belongs to no process, so no grant step holds its policy: `kouadm compose bao configure`, or the operator of an OpenBao set up by hand, writes it. It can only read `sys/storage/raft/snapshot`, the copy of OpenBao's encrypted storage that `kouadm compose backup` archives, and only `kouadm` reads it, so it never reaches a Kourou process.
+The backup token, `BACKUP_MASTER_KEY_TOKEN`, belongs to no process, so no grant step holds its policy: `kouadm compose bao configure` writes it. It can only read `sys/storage/raft/snapshot`, the copy of OpenBao's encrypted storage that `kouadm compose backup` archives, and only `kouadm` reads it, so it never reaches a Kourou process.
 
 `admin migrate up` also wraps the subscription secrets stored before the master key was set, since a SQL migration cannot reach the key service. Two runs at once are harmless.
 

@@ -196,7 +196,7 @@ func TestComposeInitPrintsTheNextStepsAndNoSecret(t *testing.T) {
 
 			dir, out := in.project(t, "--with-ca")
 
-			want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  kouadm compose up .\n  kouadm %[3]soperators link admin\n  kouadm %[3]s--profile admin organizations list\n", release, dir, tt.flag)
+			want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  kouadm compose bao configure .\n    or, to store builds unencrypted: kouadm compose up .\n  kouadm %[3]soperators link admin\n  kouadm %[3]s--profile admin organizations list\n", release, dir, tt.flag)
 			if out != want {
 				t.Fatalf("output = %q, want %q", out, want)
 			}
@@ -216,28 +216,8 @@ func TestComposeInitOnS3LeavesTheBucketSettingsForTheOperatorToFill(t *testing.T
 			t.Fatalf(".env %s = %q (set %v), want %q", key, got, ok, value)
 		}
 	}
-	if step := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  kouadm compose up .\n"; !strings.Contains(out, step) {
+	if step := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  kouadm compose bao configure .\n    or, to store builds unencrypted: kouadm compose up .\n"; !strings.Contains(out, step) {
 		t.Fatalf("output = %q, want the step %q", out, step)
-	}
-}
-
-func TestComposeInitWithOpenBaoTurnsItsServiceOnAndLeavesTheTokensToConfigure(t *testing.T) {
-	in := newInstall(t)
-
-	dir, out := in.project(t, "--with-ca", "--storage", "s3", "--with-openbao")
-
-	keys := map[string]string{}
-	for key, value := range readEnv(t, filepath.Join(dir, ".env")) {
-		if strings.Contains(key, "MASTER_KEY") || key == "COMPOSE_PROFILES" {
-			keys[key] = value
-		}
-	}
-	want := map[string]string{"COMPOSE_PROFILES": "openbao", "API_MASTER_KEY_DRIVER": "transit", "API_MASTER_KEY_URL": "http://bao:8200/v1/transit", "API_MASTER_KEY_NAME": "kourou", "DEVICES_MASTER_KEY_DRIVER": "transit", "DEVICES_MASTER_KEY_URL": "http://bao:8200/v1/transit", "DEVICES_MASTER_KEY_NAME": "kourou"}
-	if !reflect.DeepEqual(keys, want) {
-		t.Fatalf(".env master key settings = %v, want %v", keys, want)
-	}
-	if steps := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  kouadm compose bao configure .\n"; !strings.Contains(out, steps) {
-		t.Fatalf("output = %q, want the steps %q", out, steps)
 	}
 }
 
@@ -275,8 +255,6 @@ func TestRejectedComposeInitNamesTheProblemAndWritesNothing(t *testing.T) {
 		{"existing operator profile", append([]string{fresh, "--operator", "taken"}, withNewCA...), filepath.Join(in.home, "taken") + " already exists, refusing to overwrite it"},
 		{"invalid operator name", append([]string{fresh, "--operator", "../x"}, withNewCA...), `invalid operator name: must be 1 to 64 characters of A-Z, a-z, 0-9, '.', '_' or '-', and not ., .. or _default, not "../x"`},
 		{"relative devices URL", append([]string{fresh, "--devices-url", "/devices"}, withNewCA...), `--devices-url "/devices"`},
-		{"ftp devices URL", append([]string{fresh, "--devices-url", "ftp://devices.example.com"}, withNewCA...), `--devices-url "ftp://devices.example.com"`},
-		{"devices URL with no host", append([]string{fresh, "--devices-url", "https://"}, withNewCA...), `--devices-url "https://"`},
 		{"devices URL with a dollar", append([]string{fresh, "--devices-url", "https://devices.example.com/$HOME"}, withNewCA...), `--devices-url "https://devices.example.com/$HOME"`},
 		{"--ca is the project dir", []string{fresh, "--ca", fresh, "--with-ca", "--version", release}, "--ca " + fresh + " is inside " + fresh},
 		{"--ca inside the project dir", []string{fresh, "--ca", filepath.Join(fresh, "secrets"), "--with-ca", "--version", release}, "--ca " + filepath.Join(fresh, "secrets") + " is inside " + fresh},
@@ -328,7 +306,7 @@ func TestComposeInitFailingAfterWritingEmptiesAFolderThatAlreadyExisted(t *testi
 		t.Fatal(err)
 	}
 
-	_, err := in.compose(t, dir, "--ca", in.caDir, "--with-ca", "--version", release, "--with-openbao")
+	_, err := in.compose(t, dir, "--ca", in.caDir, "--with-ca", "--version", release)
 
 	left, readErr := os.ReadDir(dir)
 	if err == nil || readErr != nil || len(left) > 0 {

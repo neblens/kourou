@@ -7,7 +7,7 @@ sidebar:
 
 import { Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-Production changes three things from the [quickstart](/operate/quickstart/): the CA stays off the Docker host, the services API and the admin process listen on a private address, and devices download through a proxy over `https`.
+Production changes four things from the [quickstart](/operate/quickstart/): the CA stays off the Docker host, the services API and the admin process listen on a private address, devices download through a proxy over `https`, and builds are stored encrypted.
 
 ## Before you start
 
@@ -15,6 +15,7 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
 - `kouadm` on the machine that keeps the admin CA and on the Docker host, see [Install kouadm](/operate/install-kouadm/).
 - The DNS name or address operators will use to reach the admin process.
 - The public `https` address devices will download from, see [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/).
+- A password manager, or another safe place that is not the Docker host, for the two keys that open the encrypted builds.
 
 ## Create the install away from the CA
 
@@ -54,7 +55,6 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
    - `--devices-url` is the public devices root that download links point at.
    - `--admin-host` is the name or address on the admin server certificate, repeated for each one operators use.
    - `<name>` names your operator profile, which reaches the admin process at `https://kourou-admin.example.com:3102`.
-   - `--with-openbao`, if you add it, prepares the install to store builds encrypted: you then [start it by setting up OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/).
 
    The folder holds no CA key, so it can leave this machine.
 
@@ -144,16 +144,38 @@ Keep your changes there, so the Compose file of a new release replaces the old o
 
 ## Start the install
 
-On the Docker host, in the install's folder, give `secrets` and `storage` to the images' user and [start the install](/operate/reference/client/compose/start-a-compose-install/):
+<Steps>
+
+1. On the Docker host, in the install's folder, give `secrets` and `storage` to the images' user:
+
+   ```sh
+   sudo chown -R 65532:65532 secrets storage
+   ```
+
+2. From a terminal, set up encryption and start the install:
+
+   ```sh
+   kouadm compose bao configure .
+   ```
+
+   It starts [OpenBao](https://openbao.org), a server that keeps the master key, beside Kourou, and prints an unseal key and a root token once: save both in your password manager, then paste them back when it asks.
+   It then applies the migrations, starts the install and checks that the services API and the devices API answer, see [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/#set-up-openbao) for each step.
+
+</Steps>
+
+Encryption asks three things of you:
+
+- **Paste the unseal key after each restart of the host.** Kourou stays stopped until you run `kouadm compose up .` from a terminal, see [Unlock OpenBao after a restart](/operate/guides/install/encrypt-a-compose-install-with-openbao/#unlock-openbao-after-a-restart).
+- **Schedule `kouadm compose bao renew` every week.** Without it, uploads and downloads fail after 32 days, see [Renew the tokens every week](/operate/guides/install/encrypt-a-compose-install-with-openbao/#renew-the-tokens-every-week).
+- **Keep the unseal key, away from this host and from your backups.** If you lose it, every encrypted build is lost for good.
+
+To store builds unencrypted instead, [start the install](/operate/reference/client/compose/start-a-compose-install/) without OpenBao:
 
 ```sh
-sudo chown -R 65532:65532 secrets storage
 kouadm compose up .
 ```
 
-It applies the migrations, starts the install and checks that the services API and the devices API answer.
-
-With `--with-openbao`, run [`kouadm compose bao configure .`](/operate/guides/install/encrypt-a-compose-install-with-openbao/#set-up-openbao) instead of `kouadm compose up .`: it sets up OpenBao, then starts the install.
+You can run `bao configure` later, but the builds stored before stay in plaintext.
 
 ## Register the first operator
 
@@ -201,5 +223,5 @@ From then on, [monitor the install](/operate/guides/operations/install/monitor-a
 
 - [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/) to publish the devices API to your devices.
 - [Add an organization](/operate/guides/organizations/add-an-organization/) for each company or team using the install.
-- [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) when a new version ships.
+- [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/), the master key included.
 - [Configuration](/operate/guides/custom-deployment/configuration/) lists every variable you can set in `.env` or `compose.override.yaml`.

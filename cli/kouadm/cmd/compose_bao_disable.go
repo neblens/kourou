@@ -27,10 +27,7 @@ FROM (
 ) e LEFT JOIN admin.organizations o ON o.id = e.organization_id
 GROUP BY o.name, e.organization_id ORDER BY o.name, e.organization_id`
 	disabledSteps = `Encryption is off: Kourou stores every new build and subscription secret in plaintext.
-`
-	removedOpenBao = `OpenBao is removed and its volume is kept: with it and the same unseal key, kouadm compose bao configure %s turns encryption on again.
-`
-	keptOpenBao = `OpenBao still runs: to stop it, remove the %s service from your Compose file, then run docker compose --project-directory %s up -d --remove-orphans, which keeps its volume.
+OpenBao is removed and its volume is kept: with it and the same unseal key, kouadm compose bao configure %s turns encryption on again.
 `
 )
 
@@ -46,11 +43,10 @@ func disableOpenBao(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	bao, encrypted := p.openBao()
-	if !encrypted {
+	if !p.runsOpenBao() {
 		return fmt.Errorf("%s runs no OpenBao of its own, so this command has nothing to turn off: if an earlier run was cut off, finish it with kouadm compose up %[1]s", dir)
 	}
-	unencrypted, err := s.previewWithoutMasterKey(ctx, dir, bao)
+	unencrypted, err := s.previewWithoutMasterKey(ctx, dir)
 	if err != nil {
 		return err
 	}
@@ -60,16 +56,16 @@ func disableOpenBao(ctx context.Context, s session, args []string) error {
 	if err := s.checkNothingEncrypted(ctx, dir); err != nil {
 		return err
 	}
-	if err := s.forgetMasterKey(ctx, dir, bao); err != nil {
+	if err := s.forgetMasterKey(ctx, dir); err != nil {
 		if startErr := s.dockerCompose(context.WithoutCancel(ctx), dir, nil, s.stderr, "start", "api"); startErr != nil {
 			err = errors.Join(err, fmt.Errorf("start the services API again: %w", startErr))
 		}
 		return err
 	}
-	return s.restartWithoutOpenBao(ctx, dir, unencrypted, bao)
+	return s.restartWithoutOpenBao(ctx, dir, unencrypted)
 }
 
-func (s session) previewWithoutMasterKey(ctx context.Context, dir string, bao openBao) (p project, err error) {
+func (s session) previewWithoutMasterKey(ctx context.Context, dir string) (p project, err error) {
 	env, err := os.ReadFile(filepath.Join(dir, envName))
 	if err != nil {
 		return project{}, err
@@ -83,7 +79,7 @@ func (s session) previewWithoutMasterKey(ctx context.Context, dir string, bao op
 		return project{}, err
 	}
 	defer func() { err = errors.Join(err, os.Remove(preview.Name())) }()
-	_, err = preview.Write(withoutMasterKey(env, bao))
+	_, err = preview.Write(withoutMasterKey(env))
 	if err = errors.Join(err, preview.Close()); err != nil {
 		return project{}, err
 	}
@@ -111,40 +107,31 @@ func (s session) checkNothingEncrypted(ctx context.Context, dir string) error {
 	return nil
 }
 
-func (s session) forgetMasterKey(ctx context.Context, dir string, bao openBao) error {
+func (s session) forgetMasterKey(ctx context.Context, dir string) error {
 	if err := s.dockerCompose(ctx, dir, nil, s.stderr, "stop", "api"); err != nil {
 		return fmt.Errorf("stop the services API: %w", err)
 	}
 	if err := s.checkNothingEncrypted(ctx, dir); err != nil {
 		return err
 	}
-	return rewriteEnv(dir, func(env []byte) []byte { return withoutMasterKey(env, bao) })
+	return rewriteEnv(dir, withoutMasterKey)
 }
 
-func withoutMasterKey(env []byte, bao openBao) []byte {
+func withoutMasterKey(env []byte) []byte {
 	kept := masterKeySettings.ReplaceAll(env, nil)
-	if bao.service != openBaoService {
-		return kept
-	}
 	profiles := slices.DeleteFunc(envProfiles(kept), func(profile string) bool { return profile == openBaoProfile })
 	return withSetting(kept, profilesKey+"="+strings.Join(profiles, ","))
 }
 
-func (s session) restartWithoutOpenBao(ctx context.Context, dir string, p project, bao openBao) error {
+func (s session) restartWithoutOpenBao(ctx context.Context, dir string, p project) error {
 	remove := []string{"--profile", openBaoProfile, "rm", "-sf", openBaoService}
-	finish, last := "run kouadm compose up "+dir, fmt.Sprintf(keptOpenBao, bao.service, dir)
-	if bao.service == openBaoService {
-		finish += ", then docker " + strings.Join(composeArgs(dir, remove...), " ")
-		last = fmt.Sprintf(removedOpenBao, dir)
-	}
+	finish := "run kouadm compose up " + dir + ", then docker " + strings.Join(composeArgs(dir, remove...), " ")
 	if err := s.startProject(ctx, dir, p, ""); err != nil {
 		return fmt.Errorf("%w: encryption is off in .env, but Kourou did not restart: fix what is printed above, then %s", err, finish)
 	}
-	if bao.service == openBaoService {
-		if err := s.dockerCompose(ctx, dir, nil, s.stderr, remove...); err != nil {
-			return fmt.Errorf("remove OpenBao: %w: Kourou runs without encryption: to finish, %s", err, finish)
-		}
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, remove...); err != nil {
+		return fmt.Errorf("remove OpenBao: %w: Kourou runs without encryption: to finish, %s", err, finish)
 	}
-	_, err := fmt.Fprint(s.stdout, disabledSteps, last)
+	_, err := fmt.Fprintf(s.stdout, disabledSteps, dir)
 	return err
 }

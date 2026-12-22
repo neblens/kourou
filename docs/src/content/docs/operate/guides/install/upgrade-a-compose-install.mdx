@@ -13,9 +13,9 @@ By the end, the install runs the new release, with its database migrated and its
 
 - The install's folder, from [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or the [quickstart](/operate/quickstart/).
 - `kouadm` on the Docker host, to stop and start the install.
+- With [OpenBao beside the install](/operate/guides/install/encrypt-a-compose-install-with-openbao/), its unseal key and its root token.
 - A window of downtime: clients and devices get no answer while the processes are stopped.
 - A backup taken just before, see [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up).
-  If it fails with `BACKUP_MASTER_KEY_TOKEN is not set: ...`, run `kouadm compose bao configure .` in the install's folder first, or, for OpenBao set up by hand, [create the backup token](/operate/guides/install/encrypt-a-compose-install-with-openbao/#create-the-backup-token).
 
 The three processes upgrade together, never one at a time, since each refuses to start while the database's migrations are behind or ahead of it.
 
@@ -47,9 +47,9 @@ The three processes upgrade together, never one at a time, since each refuses to
    kouadm compose up .
    ```
 
-   If OpenBao runs beside the install, have its unseal key and root token at hand, see [Upgrade Kourou with encryption on](/operate/guides/install/encrypt-a-compose-install-with-openbao/#upgrade-kourou-with-encryption-on).
+   With OpenBao beside the install, run `up` from a terminal: it asks for the unseal key when OpenBao restarted, and for the root token when the release needs new rights on the master key.
 
-   With a key service outside the install's Compose project and a pending key service grant step, `up` stops at the migrations, so run them first with a short-lived token of your key service, then start:
+   With any other key service and a pending key service grant step, `up` stops at the migrations, so run them first with a short-lived token of your key service, then start:
 
    ```sh
    MIGRATE_MASTER_KEY_TOKEN=<migrate_token> docker compose run --rm migrate

@@ -25,12 +25,10 @@ const (
 
 type service struct {
 	Environment map[string]string
-	Volumes     []struct{ Source string }
 }
 
 type project struct {
 	Services    map[string]service
-	Volumes     map[string]struct{ Name string }
 	backupToken masterKeyToken
 }
 
@@ -52,15 +50,18 @@ func upCompose(ctx context.Context, s session, args []string) error {
 }
 
 func (s session) startProject(ctx context.Context, dir string, p project, rootToken string) error {
-	bao, encrypted := p.openBao()
+	encrypted := p.runsOpenBao()
 	if encrypted {
-		if err := s.startOpenBao(ctx, dir, bao); err != nil {
+		if err := s.startOpenBao(ctx, dir); err != nil {
 			return err
 		}
 	}
 	log, err := s.migrate(ctx, dir)
 	if err != nil && encrypted && strings.Contains(log, needsToken) {
-		token, tokenErr := s.migrateToken(ctx, dir, bao, rootToken)
+		if err := p.checkMasterKey(dir); err != nil {
+			return err
+		}
+		token, tokenErr := s.migrateToken(ctx, dir, rootToken)
 		if tokenErr != nil {
 			return tokenErr
 		}
@@ -89,10 +90,10 @@ func downCompose(ctx context.Context, s session, args []string) error {
 		return err
 	}
 	down, kept := []string{"down"}, ""
-	if bao, encrypted := p.openBao(); encrypted {
-		delete(p.Services, bao.service)
+	if p.runsOpenBao() {
+		delete(p.Services, openBaoService)
 		down = append(down, slices.Sorted(maps.Keys(p.Services))...)
-		kept = fmt.Sprintf("OpenBao keeps running in the %s service, so the next kouadm compose up asks for no key unless it restarts.\n", bao.service)
+		kept = "OpenBao keeps running, so the next kouadm compose up asks for no key unless it restarts.\n"
 	}
 	if err := s.dockerCompose(ctx, dir, nil, s.stderr, down...); err != nil {
 		return fmt.Errorf("stop the install: %w", err)

@@ -12,9 +12,6 @@ import (
 )
 
 const (
-	guideKeys = "API_MASTER_KEY_DRIVER=transit\nAPI_MASTER_KEY_URL=http://openbao:8200/v1/team/transit\nAPI_MASTER_KEY_NAME=kourou\nAPI_MASTER_KEY_TOKEN=s.api\n" +
-		"export DEVICES_MASTER_KEY_DRIVER=transit\nDEVICES_MASTER_KEY_URL=http://openbao:8200/v1/team/transit\nDEVICES_MASTER_KEY_NAME=kourou\nDEVICES_MASTER_KEY_TOKEN=s.devices\n" +
-		"MIGRATE_MASTER_KEY_NAMESPACE=team\n"
 	ownSetting     = "# API_MASTER_KEY_DRIVER is set by kouadm\nVAULTWARDEN_MASTER_KEY_SECRET=mine\n"
 	stillEncrypted = "  default (0197): builds: 1, uploads in progress: 0, subscriptions: 2\n  other (0198): builds: 0, uploads in progress: 1, subscriptions: 0\n"
 )
@@ -77,33 +74,18 @@ func (d *shutdown) disable(t *testing.T) (out, env string, err error) {
 }
 
 func TestBaoDisableWithNothingEncryptedRestartsKourouWithoutAMasterKey(t *testing.T) {
-	restarted := []string{"start Postgres", "count", "stop", "count", "migrate", "start"}
-	tests := []struct {
-		name, env, after string
-		services         []string
-		steps            []string
-		want             string
-	}{
-		{"the OpenBao kouadm set up", backupReadyEnv + ownSetting, plainEnv + ownSetting, []string{openBaoService}, append(slices.Clone(restarted), "remove OpenBao"), "its volume is kept"},
-		{"an OpenBao set up by hand", profiledEnv + guideKeys, profiledEnv, []string{openBaoService, "openbao"}, restarted, "remove the openbao service from your Compose file"},
+	d := &shutdown{fakeInstall: newFakeInstall(t, backupReadyEnv+ownSetting)}
+
+	out, env, err := d.disable(t)
+
+	if want := []string{"start Postgres", "count", "stop", "count", "migrate", "start", "remove OpenBao"}; err != nil || !slices.Equal(d.steps, want) {
+		t.Fatalf("disable = %v after %q, want %q", err, d.steps, want)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			d := &shutdown{fakeInstall: newFakeInstall(t, tt.env)}
-			d.services = tt.services
-
-			out, env, err := d.disable(t)
-
-			if err != nil || !slices.Equal(d.steps, tt.steps) {
-				t.Fatalf("disable = %v after %q, want %q", err, d.steps, tt.steps)
-			}
-			if env != tt.after {
-				t.Fatalf(".env = %q, want %q", env, tt.after)
-			}
-			if !strings.Contains(out, tt.want) {
-				t.Fatalf("output = %q, want it to hold %q", out, tt.want)
-			}
-		})
+	if want := plainEnv + ownSetting; env != want {
+		t.Fatalf(".env = %q, want %q", env, want)
+	}
+	if !strings.Contains(out, "its volume is kept") {
+		t.Fatalf("output = %q, want it to say the volume is kept", out)
 	}
 }
 

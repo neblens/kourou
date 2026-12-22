@@ -28,7 +28,7 @@ An install deployed without `kouadm compose init` backs up as in [Back up and re
 | Link key pair | `secrets/link-signing.key` and `secrets/link-signing.pub` | every link already issued, see [the link key pair](/operate/security/signed-links/#the-link-key-pair) |
 | Admin server certificate | `secrets/admin-server.pem`, `secrets/admin-server.key` and `secrets/ca.pem` | nothing you cannot [reissue from the CA](/operate/guides/operations/install/reissue-the-admin-server-certificate/) |
 | Settings | `.env` and `compose.override.yaml` | the database passwords, the release tag and your settings |
-| Master key | your key service, when `.env` sets `API_MASTER_KEY_DRIVER`. The archive holds a copy of [OpenBao beside the install](/operate/guides/install/encrypt-a-compose-install-with-openbao/#back-up-openbao), never its unseal key, and no copy of any other key service | every encrypted build, whose file stays in the storage and can never be read, and every encrypted subscription secret, so its notifications stop being sent, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key) |
+| Master key | your key service, when `.env` sets `API_MASTER_KEY_DRIVER`. The archive holds a copy of [OpenBao beside the install](/operate/guides/install/encrypt-a-compose-install-with-openbao/#back-up-openbao), never its unseal key, and nothing of any other key service: back that one up yourself | every encrypted build, whose file stays in the storage and can never be read, and every encrypted subscription secret, so its notifications stop being sent, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key) |
 
 The admin CA key never sits in the install's folder: back up the CA folder on the machine that keeps it, and store that copy apart from the install's archive, since whoever holds the CA key can issue an operator certificate.
 
@@ -91,7 +91,7 @@ Two installs cannot share one host, since both claim the same `kourou` network a
 
    It prints `kourou-openbao.snap`.
 
-4. Only then, delete OpenBao's volume, `kourou_openbao` for one [set up by hand](/operate/guides/install/encrypt-a-compose-install-with-openbao/#if-you-set-openbao-up-by-hand):
+4. Only then, delete OpenBao's volume:
 
    ```sh
    docker volume rm kourou_bao
@@ -140,7 +140,7 @@ Two installs cannot share one host, since both claim the same `kourou` network a
    ```
 
    It then prints one `renewed` line per token before the lines above.
-   An archive more than 32 days old holds expired tokens, so the command stops with `kourou restored, but Kourou is not started: ...`: run `kouadm compose bao configure kourou` and paste your original root token, or [finish by hand](/operate/guides/install/encrypt-a-compose-install-with-openbao/#finish-a-restore) for OpenBao set up by hand.
+   An archive more than 32 days old holds expired tokens, so the command stops with `kourou restored, but Kourou is not started: ...`: run `kouadm compose bao configure kourou` and paste your original root token.
 
    Starting the install sets the three process passwords from `.env` again, see [restore a Compose install](/operate/reference/client/compose/restore-a-compose-install/) for every step.
 

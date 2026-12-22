@@ -1,0 +1,109 @@
+---
+title: Recover the OpenBao of a Compose install
+description: Load a copy of OpenBao by hand when its volume is lost, or start its setup over when its keys were never saved.
+sidebar:
+  order: 7
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, OpenBao holds the master key that opens your encrypted builds again, or a new one if nothing was encrypted yet.
+
+Which section to follow depends on what [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) answers:
+
+| Its message holds | Follow |
+| --- | --- |
+| `its volume was lost`, or `this OpenBao is not the one that encrypted your builds` | [Load a copy by hand](#load-a-copy-by-hand) |
+| `if you did not save that key`, or `create the master key with the root token` | [Start over after lost keys](#start-over-after-lost-keys) |
+
+When the whole install is lost, [restore its archive](/operate/guides/install/back-up-and-restore-a-compose-install/#restore) instead: `kouadm compose restore` loads the copy of OpenBao for you.
+
+## Before you start
+
+- A terminal on the Docker host, in the install's folder, the one that holds `compose.yaml` and `.env`.
+- To load a copy, your original unseal key, and your original root token if the copy is more than 32 days old.
+
+## Load a copy by hand
+
+Do this when OpenBao is lost but the database is not.
+Without a copy, or without the unseal key that OpenBao printed when you set it up, every encrypted build is lost for good.
+
+<Steps>
+
+1. Take out the most recent copy of OpenBao you have.
+
+   From an archive of `kouadm compose backup`, where `<archive>` is its path:
+
+   ```sh
+   tar -xOf <archive> kourou-openbao.snap > ../openbao.snap
+   ```
+
+   Or from the install's folder, where the last [rotation of the master key](/operate/reference/client/compose/rotate-the-master-key/) left one:
+
+   ```sh
+   cat kourou-openbao.snap > ../openbao.snap
+   ```
+
+   A copy taken before a rotation opens nothing stored after it.
+   If the last rotation stopped before its end, the copy it left can date from before it: prefer a newer archive if you have one.
+
+2. Start a new OpenBao, initialize it and unlock it with the unseal key it prints:
+
+   ```sh
+   docker compose up -d bao
+   docker compose exec bao bao operator init -key-shares=1 -key-threshold=1
+   docker compose exec bao bao operator unseal
+   ```
+
+   This unseal key and root token are temporary.
+   Do not run `kouadm compose bao configure` before the copy is loaded.
+
+3. Run this line alone, paste the temporary root token, and press Enter; nothing shows as you paste:
+
+   ```sh
+   read -rs BAO_TOKEN
+   ```
+
+4. Load the copy, then make your terminal forget the token:
+
+   ```sh
+   docker compose cp ../openbao.snap bao:/tmp/openbao.snap
+   docker compose exec -T -e BAO_TOKEN="$BAO_TOKEN" bao bao operator raft snapshot restore -force /tmp/openbao.snap
+   unset BAO_TOKEN
+   ```
+
+5. Unlock OpenBao and start Kourou:
+
+   ```sh
+   kouadm compose bao configure .
+   ```
+
+   Paste your original unseal key when it asks.
+   Your original root token works again, and the temporary values no longer do.
+   The command asks for your original root token when a token is missing or refused, as when the copy is more than 32 days old.
+
+</Steps>
+
+If `operator init` answers that OpenBao is already initialized, as with `this OpenBao is not the one that encrypted your builds`, use that OpenBao's own unseal key and root token in place of the temporary ones: loading the copy replaces everything it holds.
+
+## Start over after lost keys
+
+Do this only when `configure` stopped before it created the master key, and you did not save the unseal key or the root token.
+Nothing is encrypted yet when its message holds `if you did not save that key` or starts with `create the master key`.
+
+Delete this OpenBao, then set up another one:
+
+```sh
+docker compose rm -sf bao
+docker volume rm kourou_bao
+kouadm compose bao configure .
+```
+
+:::danger
+Never do this after any other message: deleting the volume deletes the master key, and every encrypted build is lost for good.
+:::
+
+## Next steps
+
+- [Back up OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/#back-up-openbao) right away, with a new archive of the install.
+- [Renew the tokens every week](/operate/guides/install/encrypt-a-compose-install-with-openbao/#renew-the-tokens-every-week), so they never expire.

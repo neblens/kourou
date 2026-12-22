@@ -184,12 +184,8 @@ func (f *fakeInstall) config(stdout io.Writer, args []string) error {
 	if profiles == nil {
 		profiles = strings.Split(f.resolved("COMPOSE_PROFILES"), ",")
 	}
-	type volume struct {
-		Source string `json:"source"`
-	}
 	type service struct {
 		Environment map[string]string `json:"environment"`
-		Volumes     []volume          `json:"volumes"`
 	}
 	services := map[string]service{"admin": {}, "migrate": {}, "postgres": {}}
 	for name, prefix := range map[string]string{"api": "API", "devices": "DEVICES"} {
@@ -201,10 +197,10 @@ func (f *fakeInstall) config(stdout io.Writer, args []string) error {
 	}
 	for _, name := range f.services {
 		if name != openBaoService || slices.Contains(profiles, openBaoProfile) {
-			services[name] = service{Volumes: []volume{{"keys"}}}
+			services[name] = service{}
 		}
 	}
-	return json.NewEncoder(stdout).Encode(map[string]any{"services": services, "volumes": map[string]any{"keys": map[string]string{"name": keysVolume}}})
+	return json.NewEncoder(stdout).Encode(map[string]any{"services": services})
 }
 
 type typist struct {
@@ -305,7 +301,7 @@ func TestBaoConfigureCreatesOnlyTheTokensThatAreMissingOrRefused(t *testing.T) {
 	}{
 		{"all valid", backupReadyEnv, []string{"s.api", "s.devices", "s.backup"}, backupReadyEnv, ""},
 		{"one refused", backupReadyEnv, []string{"s.api", "s.backup"}, strings.Replace(backupReadyEnv, "s.devices", "s.kourou-devices-2", 1), ""},
-		{"set up before backups copied OpenBao", configuredEnv, []string{"s.api", "s.devices"}, strings.Replace(backupReadyEnv, "s.backup", "s.kourou-backup-2", 1), copyOnly},
+		{"one missing", configuredEnv, []string{"s.api", "s.devices"}, strings.Replace(backupReadyEnv, "s.backup", "s.kourou-backup-2", 1), copyOnly},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -333,8 +329,7 @@ func TestBaoConfigureCreatesOnlyTheTokensThatAreMissingOrRefused(t *testing.T) {
 }
 
 func TestBaoConfigureRefusesWhatItCannotSafelySetUp(t *testing.T) {
-	guideMade := strings.ReplaceAll(configuredEnv, "http://bao:", "http://openbao:")
-	outside := strings.ReplaceAll(configuredEnv, "http://bao:", "https://bao.example.com:")
+	beside := strings.ReplaceAll(configuredEnv, "http://bao:", "http://openbao:")
 	tests := []struct {
 		name, env string
 		change    func(f *fakeInstall)
@@ -342,15 +337,14 @@ func TestBaoConfigureRefusesWhatItCannotSafelySetUp(t *testing.T) {
 	}{
 		{"no terminal", plainEnv, func(f *fakeInstall) { f.noTerminal = true }, "run this command from a terminal"},
 		{"a Compose file from an older release", plainEnv, func(f *fakeInstall) { f.services = nil }, "run kouadm compose update"},
-		{"an OpenBao made with the guide", guideMade, func(f *fakeInstall) { f.services = append(f.services, "openbao") }, "already runs its own OpenBao in the openbao service"},
-		{"a key service outside the project", outside, func(*fakeInstall) {}, "already uses a key service outside the project"},
+		{"another OpenBao in the project", beside, func(f *fakeInstall) { f.services = append(f.services, "openbao") }, "already uses a key service other than its own bao service"},
 		{"a lost OpenBao volume", configuredEnv, func(*fakeInstall) {}, "its volume was lost"},
 		{"another OpenBao than the one that encrypted", configuredEnv, func(f *fakeInstall) { f.initialized = true }, "not the one that encrypted your builds"},
 		{"a lost OpenBao volume with its tokens deleted from .env", profiledEnv, func(f *fakeInstall) { f.granted = true }, "its volume was lost"},
 		{"a database that does not answer", profiledEnv, func(f *fakeInstall) { f.databaseDown = true }, "find whether the database already uses a master key"},
 		{"a release that cannot encrypt", plainEnv, func(f *fakeInstall) { f.oldRelease = true }, "with kouadm compose update first"},
 		{"a shell that turns OpenBao off", profiledEnv, func(f *fakeInstall) { f.shell = map[string]string{"COMPOSE_PROFILES": "metrics"} }, "remove COMPOSE_PROFILES from your shell"},
-		{"APIs with different master keys", strings.Replace(configuredEnv, "DEVICES_MASTER_KEY_NAME=kourou", "DEVICES_MASTER_KEY_NAME=other", 1), func(*fakeInstall) {}, "different master keys"},
+		{"APIs with different master keys", strings.Replace(configuredEnv, "DEVICES_MASTER_KEY_NAME=kourou", "DEVICES_MASTER_KEY_NAME=other", 1), func(*fakeInstall) {}, "another master key than the one kouadm manages"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
