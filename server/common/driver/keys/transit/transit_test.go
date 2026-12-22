@@ -3,12 +3,18 @@ package transit_test
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"go.opentelemetry.io/otel/log/logtest"
+
+	"github.com/neblens/kourou/core/domain/install"
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/server/common/driver/keys/transit"
 	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 )
@@ -67,6 +73,133 @@ func TestAMasterKeyThatFailsTheCheckRefusesToOpenWithItsReason(t *testing.T) {
 
 			if err == nil || !strings.HasPrefix(err.Error(), "master key: ") || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("Open = %v, want master key: ... %s", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheLifetimeOfTheTokenIsReadFromTheKeyService(t *testing.T) {
+	keys, _ := transittest.NewKeys(t)
+
+	left, whole, err := keys.TokenLifetime(context.Background())
+
+	if err != nil || left <= 0 || left > whole {
+		t.Fatalf("lifetime = %v left of %v, %v, want some of it left", left, whole, err)
+	}
+}
+
+const secretToken = "s.never-logged"
+
+type keyService struct {
+	lookupStatus int
+	lookup       string
+	keyRefused   atomic.Bool
+}
+
+func (s *keyService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.URL.Path == "/behind/a/proxy/v1/auth/token/lookup-self":
+		w.WriteHeader(s.lookupStatus)
+		_, _ = w.Write([]byte(s.lookup))
+	case s.keyRefused.Load():
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(refusal))
+	}
+}
+
+const refusal = `{"errors":["permission denied"]}`
+
+func openOn(t *testing.T, service *keyService, keyRefused bool) model.Keys {
+	t.Helper()
+	server := httptest.NewServer(service)
+	t.Cleanup(server.Close)
+	keys, err := transit.Open(context.Background(), transit.Config{URL: server.URL + "/behind/a/proxy/v1/kourou/transit", Name: "kourou", Token: secretToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.keyRefused.Store(keyRefused)
+	return keys
+}
+
+func TestARefusedLookupProvesADeadTokenOnlyWhenTheKeyIsRefusedToo(t *testing.T) {
+	tests := []struct {
+		name       string
+		lookup     string
+		keyRefused bool
+		want       error
+	}{
+		{"key readable", refusal, false, model.ErrTokenLifetimeUnreadable},
+		{"key readable behind a proxy refusing the lookup", "<html>Forbidden</html>", false, model.ErrTokenLifetimeUnreadable},
+		{"key refused", refusal, true, model.ErrTokenRefused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			keys := openOn(t, &keyService{lookupStatus: http.StatusForbidden, lookup: tt.lookup}, tt.keyRefused)
+
+			_, _, err := keys.TokenLifetime(context.Background())
+
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("lifetime error = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAKeyServiceAnsweringAnythingButALifetimeProvesNothingAboutTheToken(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		lookup string
+	}{
+		{"locked", http.StatusServiceUnavailable, `{"errors":["Vault is sealed"]}`},
+		{"no lifetime in the reply", http.StatusOK, `{"data":{}}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			keys := openOn(t, &keyService{lookupStatus: tt.status, lookup: tt.lookup}, false)
+
+			_, _, err := keys.TokenLifetime(context.Background())
+
+			if err == nil || errors.Is(err, model.ErrTokenRefused) || errors.Is(err, model.ErrTokenLifetimeUnreadable) {
+				t.Fatalf("lifetime error = %v, want one saying nothing about the token", err)
+			}
+		})
+	}
+}
+
+type recordedReasons struct{ reasons chan string }
+
+func (r recordedReasons) Record(_ context.Context, me install.Instance) error {
+	r.reasons <- me.MasterKey.Reason
+	return nil
+}
+
+func (recordedReasons) Forget(context.Context, install.Instance) error { return nil }
+
+func TestAWarningNeverContainsTheToken(t *testing.T) {
+	tests := []struct {
+		name       string
+		service    *keyService
+		keyRefused bool
+	}{
+		{"old", &keyService{lookupStatus: http.StatusOK, lookup: `{"data":{"id":"` + secretToken + `","ttl":1,"creation_ttl":2764800}}`}, false},
+		{"dead", &keyService{lookupStatus: http.StatusForbidden, lookup: refusal}, true},
+		{"unreadable", &keyService{lookupStatus: http.StatusForbidden, lookup: refusal}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs, recorded := logtest.NewRecorder(), recordedReasons{make(chan string, 1)}
+
+			stop := install.Heartbeat(context.Background(), logs, recorded, install.Instance{Process: "api"}, openOn(t, tt.service, tt.keyRefused))
+			reason := <-recorded.reasons
+			stop()
+
+			logged := fmt.Sprintf("%+v", logs.Result())
+			if !strings.Contains(logged, reason) || !strings.Contains(reason, "API_MASTER_KEY_TOKEN") {
+				t.Fatalf("logged %s, want the recorded reason %q", logged, reason)
+			}
+			if strings.Contains(logged+reason, secretToken) {
+				t.Fatalf("logged %s and recorded %q, want no token", logged, reason)
 			}
 		})
 	}

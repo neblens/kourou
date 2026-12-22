@@ -87,6 +87,10 @@ rotate() {
 	: >"$work/rotate.log"
 	once_asked rotate "Paste the OpenBao root token" "$root_token" | script -qefc "kouadm compose bao rotate '$dir'" "$work/rotate.log"
 }
+diagnosed_healthy_tokens() {
+	rm -f "$work/diagnostic.json"
+	kouadm --profile serving diagnose "$work/diagnostic.json" && jq -e '.install.master_key.healthy == true' "$work/diagnostic.json"
+}
 stored_files() { sudo find "$dir/storage" -type f -exec sha256sum {} + | sort; }
 running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q api devices); }
 build_link() { kourou --json builds link "$model" "$version" "$1" | jq -r .url; }
@@ -141,6 +145,7 @@ echo "== Rerun, configure finishes with one master key, and only new builds are 
 configure_answering unseal
 grep -q "subscription secrets encrypted: 1" "$work/configure.log" || fail "the subscription secret was not encrypted"
 answers
+retry diagnosed_healthy_tokens
 master_key_at 1
 new=$(upload "$work/new.onnx" int8)
 downloads "$old" "$work/old.onnx"

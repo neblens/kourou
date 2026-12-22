@@ -73,12 +73,6 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		return err
 	}
 	defer db.Close()
-	host, err := os.Hostname()
-	if err != nil {
-		return fmt.Errorf("name the instance: %w", err)
-	}
-	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "api", Instance: host, Version: version, Config: install.Config("API_", os.Environ())})
-	defer stopHeartbeat()
 	store, err := storage.Open(ctx, storage.Config{
 		Driver: os.Getenv("API_STORAGE_DRIVER"),
 		S3: s3.Config{
@@ -110,6 +104,12 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 			return errors.New("master key: encrypted builds or subscription secrets are stored, and without a master key new ones would be stored in plaintext: set API_MASTER_KEY_DRIVER")
 		}
 	}
+	host, err := os.Hostname()
+	if err != nil {
+		return fmt.Errorf("name the instance: %w", err)
+	}
+	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "api", Instance: host, Version: version, Config: install.Config("API_", os.Environ())}, masterKey)
+	defer stopHeartbeat()
 	server, err := api.New(api.Config{
 		Addr:                ":" + cmp.Or(os.Getenv("API_PORT"), defaultPort),
 		LinkSigningKeyFile:  os.Getenv("API_LINK_SIGNING_KEY"),

@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/job"
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/telemetry"
 )
 
@@ -40,6 +41,7 @@ type Instance struct {
 	StartedAt time.Time         `json:"started_at"`
 	SeenAt    time.Time         `json:"seen_at"`
 	Config    map[string]string `json:"config"`
+	MasterKey *Check            `json:"-"`
 }
 
 type Recorder interface {
@@ -63,9 +65,16 @@ func Config(prefix string, environ []string) map[string]string {
 	return config
 }
 
-func Heartbeat(ctx context.Context, logs log.LoggerProvider, recorder Recorder, me Instance) (stop func()) {
-	record := func(ctx context.Context) error { return recorder.Record(ctx, me) }
+func Heartbeat(ctx context.Context, logs log.LoggerProvider, recorder Recorder, me Instance, masterKey model.Keys) (stop func()) {
 	logger := logs.Logger(scope)
+	checkToken := tokenCheck(logger, me.Process, masterKey)
+	record := func(ctx context.Context) error {
+		me.MasterKey = checkToken(ctx)
+		if err := recorder.Record(ctx, me); err != nil && ctx.Err() == nil {
+			return err
+		}
+		return nil
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() {

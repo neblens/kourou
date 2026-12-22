@@ -32,6 +32,8 @@ type Config struct {
 
 type Keys struct{ cfg Config }
 
+var errForbidden = errors.New("403 Forbidden")
+
 var client = &http.Client{
 	Timeout:       timeout,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -40,7 +42,7 @@ var client = &http.Client{
 func Open(ctx context.Context, cfg Config) (model.Keys, error) {
 	cfg.URL = strings.TrimSuffix(cfg.URL, "/")
 	k := &Keys{cfg}
-	if err := k.call(ctx, http.MethodGet, "keys", nil, nil); err != nil {
+	if err := k.readKey(ctx); err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
 	}
 	return k, nil
@@ -121,6 +123,40 @@ func (k *Keys) Rewrap(ctx context.Context, wrapped string) (string, error) {
 	return k.ciphertext(ctx, "rewrap", map[string]string{"ciphertext": wrapped})
 }
 
+func (k *Keys) TokenLifetime(ctx context.Context) (left, whole time.Duration, err error) {
+	origin, _, _ := strings.Cut(k.cfg.URL, "/v1/")
+	var token struct {
+		TTL         *int64
+		CreationTTL *int64 `json:"creation_ttl"`
+	}
+	err = send(ctx, k.cfg.Token, http.MethodGet, origin+"/v1", "auth/token/lookup-self", nil, &token)
+	if errors.Is(err, errForbidden) {
+		return 0, 0, k.explainRefusedLookup(ctx)
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	if token.TTL == nil || token.CreationTTL == nil {
+		return 0, 0, errors.New("look up the token: no lifetime in the reply")
+	}
+	return time.Duration(*token.TTL) * time.Second, time.Duration(*token.CreationTTL) * time.Second, nil
+}
+
+func (k *Keys) explainRefusedLookup(ctx context.Context) error {
+	err := k.readKey(ctx)
+	if err == nil {
+		return model.ErrTokenLifetimeUnreadable
+	}
+	if errors.Is(err, errForbidden) {
+		return model.ErrTokenRefused
+	}
+	return err
+}
+
+func (k *Keys) readKey(ctx context.Context) error {
+	return k.call(ctx, http.MethodGet, "keys", nil, nil)
+}
+
 func (k *Keys) ciphertext(ctx context.Context, action string, in any) (string, error) {
 	var out struct{ Ciphertext string }
 	if err := k.call(ctx, http.MethodPost, action, in, &out); err != nil {
@@ -163,7 +199,11 @@ func send(ctx context.Context, token, method, base, path string, in, out any) er
 		Data   any
 		Errors []string
 	}{Data: out}
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxResponseBytes)).Decode(&reply); err != nil && !errors.Is(err, io.EOF) {
+	err = json.NewDecoder(io.LimitReader(res.Body, maxResponseBytes)).Decode(&reply)
+	if res.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("transit %s: %w %s", path, errForbidden, strings.Join(reply.Errors, "; "))
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("transit %s: %s: %w", path, res.Status, err)
 	}
 	if res.StatusCode == http.StatusBadRequest {

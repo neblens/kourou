@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -101,6 +102,31 @@ func TestEveryInstanceOfAProcessIsReportedWithItsOwnVersionAndConfiguration(t *t
 	}
 	if !reflect.DeepEqual(reported, recorded) {
 		t.Fatalf("instances = %+v, want %+v", reported, recorded)
+	}
+}
+
+func TestAnOldMasterKeyTokenIsReportedForTheInstallAndNotInItsInstances(t *testing.T) {
+	me := install.Instance{Process: "api", Instance: uuid.NewV7().String(), Config: map[string]string{}, MasterKey: &install.Check{Reason: "old token"}}
+	if err := testRecorder.Record(context.Background(), me); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = testRecorder.Forget(context.Background(), me) })
+	p := newPKI(t)
+
+	res := p.adminAs(t, startServer(t, p.cfg).URL, p.client).call(t, http.MethodGet, diagnosticPath, nil)
+
+	wantStatus(t, res, http.StatusOK)
+	got := decode[struct {
+		MasterKey install.Check    `json:"master_key"`
+		Instances []map[string]any `json:"instances"`
+	}](t, res)
+	if want := (install.Check{Reason: "api: old token"}); got.MasterKey != want {
+		t.Fatalf("master key = %+v, want %+v", got.MasterKey, want)
+	}
+	for _, i := range got.Instances {
+		if want := []string{"config", "instance", "process", "seen_at", "started_at", "version"}; !slices.Equal(slices.Sorted(maps.Keys(i)), want) {
+			t.Fatalf("instance = %v, want only %q", i, want)
+		}
 	}
 }
 
