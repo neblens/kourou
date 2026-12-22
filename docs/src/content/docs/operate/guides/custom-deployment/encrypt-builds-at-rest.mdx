@@ -214,6 +214,8 @@ To turn encryption off, delete every encrypted build and subscription first, and
 - A canceled upload loses its key at once.
 - An expired upload loses it within 10 minutes, while the services API still runs with its master key.
 
+On a Compose install with OpenBao in the project, [`kouadm compose bao disable`](/operate/guides/install/encrypt-a-compose-install-with-openbao/#turn-encryption-off) then turns encryption off.
+
 ## Use a namespace
 
 If your key service has several namespaces, create the Transit key's policies and all the tokens in the same one.
