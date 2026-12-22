@@ -27,7 +27,7 @@ Kourou has no user interface. Its clients are software: a fleet management platf
 
 Today a build is a file the team uploads, which Kourou never opens, see [hostile uploads](https://kourou.neblens.com/operate/security/hostile-uploads/). [concepts.md](concepts.md) defines the vocabulary.
 
-Kourou is released under the MIT license as a single public edition. A hosted offering, if one exists, is a separate application calling the admin API, never extra code in this repository: a need it has lands here as a generic admin feature an operator could use too.
+Kourou is a single public edition, source-available under the Elastic License 2.0, which forbids offering it to third parties as a hosted service. The SDKs stay under the MIT license, so a customer can embed them in its own product, see [licenses](../development/codebase.md#licenses). A hosted offering, if one exists, is a separate application calling the admin API, never extra code in this repository: a need it has lands here as a generic admin feature an operator could use too.
 
 ## Roadmap
 

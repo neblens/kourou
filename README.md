@@ -28,4 +28,6 @@ Issues are welcome, and only collaborators can open a pull request: see [CONTRIB
 
 ## License
 
-[MIT](LICENSE.md).
+Copyright 2026 Jonathan ARNAULT.
+
+Kourou is source-available under the [Elastic License 2.0](LICENSE.md): use, modify and redistribute it for free, but do not offer it to third parties as a hosted or managed service. The Go, Node and browser SDKs in [client/](client/LICENSE), and the [core/](core/LICENSE) module the Go SDK imports, are open source under the MIT license.
