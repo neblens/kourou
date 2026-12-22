@@ -35,6 +35,14 @@ Outside the Go workspace, [docs/](../../docs/) holds the public documentation si
 
 A new module is added to `go.work` only: the makefile and CI derive the module list from it. Because `go mod tidy` ignores `go.work`, each module keeps a `replace` directive to the workspace modules it requires.
 
+## Licenses
+
+The repository is under the [Elastic License 2.0](../../LICENSE.md), so nobody else can sell Kourou as a hosted service. `client` and `core` are under the MIT license instead: customers embed the SDKs in their own products, and the Go SDK imports `core`.
+
+- Code moved from `server/` or `cli/` into `core` or `client` becomes MIT, and a published release cannot take that back.
+- Each published Go module holds its own `LICENSE`, since Go adds the root file to a module only when it is named exactly `LICENSE`.
+- Each npm package holds its own `LICENSE.md`, since pnpm would otherwise pack the root one.
+
 ## Conventions
 
 These rules are not visible from any one file, but every change is expected to keep them:
