@@ -166,7 +166,7 @@ func (r models) UploadStatus(ctx context.Context, organizationID string, f model
 func (r models) CancelUpload(ctx context.Context, f model.FileRef) error {
 	var canceled []notified
 	err := r.notifying(ctx, func(tx pgx.Tx) (_ []notified, err error) {
-		canceled, err = r.cancel(ctx, tx, subscription.ReasonCanceled, "UPDATE builds AS f SET canceled_at = now() WHERE f.id = $1 AND "+fileUnfinished, f.BuildID)
+		canceled, err = r.cancel(ctx, tx, subscription.ReasonCanceled, "f.id = $1", f.BuildID)
 		return canceled, err
 	})
 	if err == nil && len(canceled) == 0 {
@@ -188,9 +188,8 @@ func (r models) CancelExpired(ctx context.Context, now time.Time) error {
 	var errs []error
 	for _, organizationID := range organizations {
 		errs = append(errs, r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
-			return r.cancel(ctx, tx, subscription.ReasonExpired, `UPDATE builds SET canceled_at = now()
-				WHERE id IN (SELECT f.id FROM builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id
-					WHERE m.organization_id = $2 AND f.upload_expires_at <= $1 AND `+fileUnfinished+` FOR UPDATE OF f SKIP LOCKED)`, now, organizationID)
+			return r.cancel(ctx, tx, subscription.ReasonExpired, `f.id IN (SELECT f.id FROM builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id
+				WHERE m.organization_id = $2 AND f.upload_expires_at <= $1 AND `+fileUnfinished+` FOR UPDATE OF f SKIP LOCKED)`, now, organizationID)
 		}))
 	}
 	return errors.Join(errs...)
@@ -201,8 +200,8 @@ type canceledUpload struct {
 	Event          subscription.Event
 }
 
-func (r models) cancel(ctx context.Context, tx pgx.Tx, reason, update string, args ...any) ([]notified, error) {
-	rows, err := tx.Query(ctx, `WITH c AS (`+update+` RETURNING id, version_id, runtime, quantization, sha256)
+func (r models) cancel(ctx context.Context, tx pgx.Tx, reason, where string, args ...any) ([]notified, error) {
+	rows, err := tx.Query(ctx, `WITH c AS (UPDATE builds AS f SET canceled_at = now(), data_key = NULL WHERE `+where+` AND `+fileUnfinished+` RETURNING id, version_id, runtime, quantization, sha256)
 		SELECT m.organization_id::text, m.id::text, m.name, v.id::text, v.name, c.id::text, c.runtime, c.quantization, coalesce(u.size, 0), c.sha256
 		FROM c JOIN versions v ON v.id = c.version_id JOIN models m ON m.id = v.model_id LEFT JOIN uploads u ON u.id = c.id`, args...)
 	if err != nil {
