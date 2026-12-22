@@ -47,7 +47,7 @@ Next:
   kouadm %[4]s--profile %[3]s organizations list
 `
 	fillBucket      = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
-	setUpOpenBao    = "  set up OpenBao with the guide Encrypt a Compose install with OpenBao\n"
+	setUpOpenBao    = "  set up OpenBao with " + openBaoGuide + "\n"
 	openBaoSettings = `API_MASTER_KEY_DRIVER=transit
 API_MASTER_KEY_URL=http://openbao:8200/v1/transit
 API_MASTER_KEY_NAME=kourou
@@ -89,6 +89,7 @@ func composeCommand(s *session) *cobra.Command {
 	return cmdline.Group("compose", "Write, start, stop, update, back up or restore a Docker Compose project for one host", command,
 		upCommand(s),
 		downCommand(s),
+		baoCommand(s),
 		updateCommand(s),
 		backupCommand(s),
 		restoreCommand(s),

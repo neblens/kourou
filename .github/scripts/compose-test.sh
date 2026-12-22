@@ -30,6 +30,13 @@ up_answering() {
 	grep -q "$2" "$work/up.log" || fail "up did not ask: $2"
 	! grep -q "$3" "$work/up.log" || fail "up also asked: $3"
 }
+token() { sed -n "s/^$1_MASTER_KEY_TOKEN=//p" "$dir/.env"; }
+ttl() { bao token lookup -format=json "$(token "$1")" | jq .data.ttl; }
+renew_from_cron() { env -i HOME="$HOME" PATH=/usr/bin:/bin "$work/bin/kouadm" compose bao renew "$dir" </dev/null 2>&1; }
+renew_refused() {
+	! renew_from_cron >"$work/renew.log" || fail "renew succeeded, want: $1"
+	grep -q "$1" "$work/renew.log" || fail "renew did not say: $1, but: $(cat "$work/renew.log")"
+}
 set_up_openbao() {
 	local keys
 	root_token=
@@ -110,12 +117,27 @@ project down
 up_answering "$unseal_key" "paste its unseal key" "paste the OpenBao root token"
 answers
 
-echo "== After kouadm compose down, OpenBao is still unlocked and nothing is asked"
+echo "== After kouadm compose down, OpenBao is still unlocked and a scheduled task renews both tokens"
 kouadm compose down "$dir"
 stopped
 bao status >/dev/null || fail "OpenBao is locked or stopped"
+api_ttl=$(ttl API) devices_ttl=$(ttl DEVICES)
+renew_from_cron
+(($(ttl API) > api_ttl && $(ttl DEVICES) > devices_ttl)) || fail "a token was not renewed"
+
+echo "== Renewing with OpenBao locked says to run kouadm compose up"
+bao operator seal
+renew_refused "run kouadm compose up"
+bao operator unseal "$unseal_key" >/dev/null
+
+echo "== With OpenBao unlocked, up asks nothing"
 up_without_terminal
 answers
+
+echo "== A refused token is named and the other one is still renewed"
+bao token revoke "$(token API)"
+renew_refused "API_MASTER_KEY_TOKEN expired or was revoked"
+grep -q "DEVICES_MASTER_KEY_TOKEN renewed" "$work/renew.log" || fail "the devices token was not renewed"
 
 echo "== Neither the unseal key nor the root token stays on the host"
 docker inspect $(docker ps -aq) >"$work/containers.json"

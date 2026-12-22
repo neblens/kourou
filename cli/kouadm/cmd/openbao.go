@@ -23,7 +23,9 @@ path "<namespace>sys/policies/acl/<key>-rewrap" { capabilities = ["create", "rea
 path "<mount>/keys/<key>" { capabilities = ["read"] }
 path "<mount>/encrypt/<key>" { capabilities = ["update"] }
 `
-	createMigrateToken = `read -r BAO_TOKEN && export BAO_TOKEN && bao policy write "$0" - >/dev/null && bao token create -policy="$0" -ttl=15m -field=token`
+	openBaoGuide       = "the guide Encrypt a Compose install with OpenBao"
+	readBaoToken       = `read -r BAO_TOKEN && export BAO_TOKEN && `
+	createMigrateToken = readBaoToken + `bao policy write "$0" - >/dev/null && bao token create -policy="$0" -ttl=15m -field=token`
 )
 
 type openBao struct{ service, origin, namespace, mount, key string }
@@ -57,7 +59,7 @@ func (s session) startOpenBao(ctx context.Context, dir string, bao openBao) erro
 			return fmt.Errorf("read the state of OpenBao: %w", err)
 		}
 		if !status.Initialized {
-			return fmt.Errorf("OpenBao in the %s service is not initialized: finish the guide Encrypt a Compose install with OpenBao first", bao.service)
+			return fmt.Errorf("OpenBao in the %s service is not initialized: finish %s first", bao.service, openBaoGuide)
 		}
 		if !status.Sealed {
 			break

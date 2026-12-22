@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,17 +16,18 @@ import (
 )
 
 type fakeDocker struct {
-	calls        []dockerCall
-	volumeExists bool
-	rolesError   error
-	stopError    error
-	dumpError    error
-	startError   error
-	config       string
-	sealed       bool
-	pending      string
-	silent       string
-	tokens       []string
+	calls         []dockerCall
+	volumeExists  bool
+	rolesError    error
+	stopError     error
+	dumpError     error
+	startError    error
+	config        string
+	sealed        bool
+	pending       string
+	silent        string
+	tokens        []string
+	renewFailures map[string]string
 }
 
 func (d *fakeDocker) run(_ context.Context, env []string, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -50,6 +52,14 @@ func (d *fakeDocker) run(_ context.Context, env []string, name string, args []st
 		return err
 	case slices.Contains(args, createMigrateToken):
 		_, err := io.WriteString(stdout, "s.minted\n")
+		return err
+	case slices.Contains(args, renewToken):
+		token := strings.TrimSpace(string(input))
+		if failure := d.renewFailures[token]; failure != "" {
+			_, _ = io.WriteString(stderr, failure)
+			return errors.New("exit status 2")
+		}
+		_, err := fmt.Fprintf(stdout, `{"lease_duration":0,"auth":{"client_token":%q,"lease_duration":2764800}}`, token)
 		return err
 	case slices.Contains(args, "timeout"):
 		return d.answer(args[len(args)-1], stdout)
