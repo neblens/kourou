@@ -12,8 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/neblens/kourou/core/domain/organization"
-	"github.com/neblens/kourou/core/domain/subscription"
 	"github.com/neblens/kourou/server/common/driver/keys"
 	"github.com/neblens/kourou/server/common/driver/keys/transit"
 	"github.com/neblens/kourou/server/common/driver/postgres"
@@ -29,20 +27,13 @@ func migrateCommand() *cobra.Command {
 			return errors.New("migrate needs a subcommand: up, roles, down or reset")
 		},
 	}
-	upCommand := &cobra.Command{
-		Use:   "up",
-		Short: "Apply pending migrations and key service grants, encrypt the subscription secrets stored in plaintext, then set each process login whose MIGRATE_<PROCESS>_PASSWORD is set",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			grantsApplied, err := grantsAppliedByHand()
-			if err != nil {
-				return err
-			}
-			return withDB(up(processLogins(), masterKeyConfig(), grantsApplied))(cmd, args)
-		},
-	}
 	migrate.AddCommand(
-		upCommand,
+		&cobra.Command{
+			Use:   "up",
+			Short: "Apply pending migrations and key service grants, encrypt the subscription secrets stored in plaintext, then set each process login whose MIGRATE_<PROCESS>_PASSWORD is set",
+			Args:  cobra.NoArgs,
+			RunE:  withDB(up(processLogins(), masterKeyConfig())),
+		},
 		&cobra.Command{Use: "roles", Short: "Create the process roles a restored database grants its tables to, keeping those that exist", Args: cobra.NoArgs, RunE: withDB(createRoles)},
 		confirmed(&cobra.Command{Use: "down", Short: "Revert the latest migration"}, down),
 		confirmed(&cobra.Command{Use: "reset", Short: "Revert every migration and reapply them"}, resetMigrations(masterKeyConfig())),
@@ -88,9 +79,10 @@ func grantsAppliedByHand() (bool, error) {
 	return applied, nil
 }
 
-func grant(masterKey keys.Config, grantsApplied bool, printf func(string, ...any)) postgres.Grant {
-	if masterKey.Driver == "" {
-		return nil
+func grant(masterKey keys.Config, printf func(string, ...any)) (postgres.Grant, error) {
+	grantsApplied, err := grantsAppliedByHand()
+	if err != nil || masterKey.Driver == "" {
+		return nil, err
 	}
 	return func(ctx context.Context, templates map[string]string) error {
 		policies, err := transit.Policies(masterKey.Transit, templates)
@@ -105,7 +97,7 @@ func grant(masterKey keys.Config, grantsApplied bool, printf func(string, ...any
 			return errors.New("key service grants are pending: rerun with MIGRATE_MASTER_KEY_TOKEN set to an admin token, or with MIGRATE_MASTER_KEY_GRANTS_APPLIED=true once these policies are applied by hand" + describe(policies, masterKey.Transit.Namespace))
 		}
 		return transit.WritePolicies(ctx, masterKey.Transit, policies)
-	}
+	}, nil
 }
 
 func describe(policies map[string]string, namespace string) string {
@@ -124,8 +116,7 @@ func encryptSecrets(ctx context.Context, printf func(string, ...any), db *postgr
 	if masterKey.Driver == "" {
 		return nil
 	}
-	subscriptions := db.Subscriptions(organization.MinPendingNotifications)
-	plaintext, err := subscriptions.PlaintextSecrets(ctx)
+	plaintext, err := db.PlaintextSecrets(ctx)
 	if err != nil || len(plaintext) == 0 {
 		return err
 	}
@@ -136,16 +127,20 @@ func encryptSecrets(ctx context.Context, printf func(string, ...any), db *postgr
 	if err != nil {
 		return err
 	}
-	if err := subscription.EncryptSecrets(ctx, subscriptions, k); err != nil {
+	if err := db.WrapSecrets(ctx, plaintext, k.Wrap); err != nil {
 		return fmt.Errorf("master key: encrypt subscription secrets: %w", err)
 	}
 	printf("subscription secrets encrypted: %d\n", len(plaintext))
 	return nil
 }
 
-func up(logins []login, masterKey keys.Config, grantsApplied bool) func(context.Context, func(string, ...any), *postgres.DB) error {
+func up(logins []login, masterKey keys.Config) func(context.Context, func(string, ...any), *postgres.DB) error {
 	return func(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
-		applied, err := db.Up(ctx, grant(masterKey, grantsApplied, printf))
+		grants, err := grant(masterKey, printf)
+		if err != nil {
+			return err
+		}
+		applied, err := db.Up(ctx, grants)
 		if err := printApplied(printf, applied, err); err != nil {
 			return err
 		}
@@ -183,11 +178,11 @@ func createRoles(ctx context.Context, printf func(string, ...any), db *postgres.
 
 func resetMigrations(masterKey keys.Config) func(context.Context, func(string, ...any), *postgres.DB) error {
 	return func(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
-		grantsApplied, err := grantsAppliedByHand()
+		grants, err := grant(masterKey, printf)
 		if err != nil {
 			return err
 		}
-		applied, err := db.Reset(ctx, grant(masterKey, grantsApplied, printf))
+		applied, err := db.Reset(ctx, grants)
 		return printApplied(printf, applied, err)
 	}
 }

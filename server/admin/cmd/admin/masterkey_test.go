@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -28,19 +26,8 @@ func TestMasterKeyRewrapRewrapsEveryBuildKeyAndSubscriptionSecretAndLeavesPlaint
 	ctx := context.Background()
 	db := migratedTestDB(t)
 	masterKey, cfg := transittest.NewKeys(t)
-	org, err := db.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	models, subscriptions := db.Models(lognoop.NewLoggerProvider(), 10), db.Subscriptions(10)
-	m, err := model.CreateModel(ctx, models, org.ID, "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8", "fp16"}}}, nil, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, err := model.CreateVersion(ctx, models, org.ID, m.ID, "v1", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	models, org, version := newVersion(t, db)
+	subscriptions := db.Subscriptions(10)
 	wrappedDataKey, err := masterKey.NewDataKey(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -49,27 +36,25 @@ func TestMasterKeyRewrapRewrapsEveryBuildKeyAndSubscriptionSecretAndLeavesPlaint
 	if err != nil {
 		t.Fatal(err)
 	}
-	encryptedBuild := newBuild(t, models, org.ID, model.FileRef{ModelID: m.ID, VersionID: v.ID}, "int8", wrappedDataKey)
-	plainBuild := newBuild(t, models, org.ID, model.FileRef{ModelID: m.ID, VersionID: v.ID}, "fp16", "")
+	encryptedBuild := newBuild(t, models, org, version, "int8", wrappedDataKey)
+	plainBuild := newBuild(t, models, org, version, "fp16", "")
 	wrappedSecret, err := masterKey.Wrap(ctx, []byte("webhook-secret"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	encryptedSubscription, err := subscriptions.Create(ctx, org.ID, "https://a.example.com/hook", "", wrappedSecret, 10)
+	encryptedSubscription, err := subscriptions.Create(ctx, org, "https://a.example.com/hook", "", wrappedSecret, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plainSubscription, err := subscriptions.Create(ctx, org.ID, "https://b.example.com/hook", "plain-secret", "", 10)
+	plainSubscription, err := subscriptions.Create(ctx, org, "https://b.example.com/hook", "plain-secret", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := transittest.Rotate(cfg); err != nil {
 		t.Fatal(err)
 	}
-	var out strings.Builder
-	printf := func(format string, args ...any) { fmt.Fprintf(&out, format, args...) }
 
-	err = rewrap(masterKey)(ctx, printf, db)
+	out, err := output(db, rewrap(masterKey))
 
 	if err != nil {
 		t.Fatal(err)
@@ -85,8 +70,8 @@ func TestMasterKeyRewrapRewrapsEveryBuildKeyAndSubscriptionSecretAndLeavesPlaint
 		return string(plain)
 	}
 	encrypted, plain := pendingFile(t, models, encryptedBuild), pendingFile(t, models, plainBuild)
-	encryptedSub, plainSub := storedSubscription(t, subscriptions, org.ID, encryptedSubscription.ID), storedSubscription(t, subscriptions, org.ID, plainSubscription.ID)
-	got := rewrapOutcome{out.String(), unwrap(encrypted.DataKey), plain.DataKey, unwrap(encryptedSub.WrappedSecret), plainSub.Secret, plainSub.WrappedSecret}
+	encryptedSub, plainSub := storedSubscription(t, subscriptions, org, encryptedSubscription.ID), storedSubscription(t, subscriptions, org, plainSubscription.ID)
+	got := rewrapOutcome{out, unwrap(encrypted.DataKey), plain.DataKey, unwrap(encryptedSub.WrappedSecret), plainSub.Secret, plainSub.WrappedSecret}
 	want := rewrapOutcome{"rewrapped: 1 build keys, 1 subscription secrets\n", string(dataKey), "", "webhook-secret", "plain-secret", ""}
 	if got != want {
 		t.Fatalf("rewrap = %+v, want %+v", got, want)
@@ -97,42 +82,43 @@ func TestMasterKeyRewrapReportsAValueTheKeyServiceCannotReadAndStillRewrapsTheOt
 	ctx := context.Background()
 	db := migratedTestDB(t)
 	masterKey, cfg := transittest.NewKeys(t)
-	org, err := db.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	models := db.Models(lognoop.NewLoggerProvider(), 10)
-	m, err := model.CreateModel(ctx, models, org.ID, "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8", "fp16"}}}, nil, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, err := model.CreateVersion(ctx, models, org.ID, m.ID, "v1", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	models, org, version := newVersion(t, db)
 	wrappedDataKey, err := masterKey.NewDataKey(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	corrupt := newBuild(t, models, org.ID, model.FileRef{ModelID: m.ID, VersionID: v.ID}, "int8", "vault:v1:bm90IGEgd3JhcHBlZCBrZXk=")
-	readable := newBuild(t, models, org.ID, model.FileRef{ModelID: m.ID, VersionID: v.ID}, "fp16", wrappedDataKey)
+	corrupt := newBuild(t, models, org, version, "int8", "vault:v1:bm90IGEgd3JhcHBlZCBrZXk=")
+	readable := newBuild(t, models, org, version, "fp16", wrappedDataKey)
 	if err := transittest.Rotate(cfg); err != nil {
 		t.Fatal(err)
 	}
-	var out strings.Builder
-	printf := func(format string, args ...any) { fmt.Fprintf(&out, format, args...) }
 
-	err = rewrap(masterKey)(ctx, printf, db)
+	out, err := output(db, rewrap(masterKey))
 
 	if err == nil || !strings.Contains(err.Error(), "build "+corrupt.BuildID) || !errors.Is(err, model.ErrUnreadable) {
 		t.Fatalf("rewrap = %v, want an error naming build %s as unreadable", err, corrupt.BuildID)
 	}
-	if want := "rewrapped: 1 build keys, 0 subscription secrets\n"; out.String() != want {
-		t.Fatalf("output = %q, want %q", out.String(), want)
+	if want := "rewrapped: 1 build keys, 0 subscription secrets\n"; out != want {
+		t.Fatalf("output = %q, want %q", out, want)
 	}
 	if rewrapped := pendingFile(t, models, readable).DataKey; !strings.HasPrefix(rewrapped, "vault:v2:") {
 		t.Fatalf("readable build key = %q, want it rewrapped to version 2", rewrapped)
 	}
+}
+
+func newVersion(t *testing.T, db *postgres.DB) (model.Repository, string, model.FileRef) {
+	t.Helper()
+	ctx := context.Background()
+	org, models := newOrganization(t, db), db.Models(lognoop.NewLoggerProvider(), 10)
+	m, err := model.CreateModel(ctx, models, org, "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8", "fp16"}}}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := model.CreateVersion(ctx, models, org, m.ID, "v1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return models, org, model.FileRef{ModelID: m.ID, VersionID: v.ID}
 }
 
 func migratedTestDB(t *testing.T) *postgres.DB {
