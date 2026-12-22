@@ -55,6 +55,8 @@ A migration is either a pair of SQL files or a grant step, three `.hcl` files ho
 - Without a master key it stays pending, which stops only a process that has one from starting.
 - Reverting one deletes only its history row, since the rights stay in the key service.
 
+`admin migrate down --to <release>` relies on a release being identified by its latest migration version, and on each release's migrations being a prefix of the next one's.
+
 `admin migrate` sends each login password as a SCRAM-SHA-256 verifier computed in the process, so no clear password reaches a statement log, and it refuses a password that is not printable ASCII.
 
 An upload row carries `receiving_until`, the deadline of the one chunk its build is receiving, and the claim lives in Postgres rather than in memory so it holds across API replicas, see [chunks](security.md#chunks).
@@ -90,6 +92,7 @@ When you write a migration:
 
 - Name the schema of every table and function you create, and grant it to the role that uses it, since new functions grant `PUBLIC` nothing.
 - Never edit a migration your change did not create: add a new one, so every install upgrades in place.
+- Give a new migration a version that sorts after every released one, since a rollback to a release reverts everything after that release's latest version.
 
 In development, the `make migrate-*` targets run `admin migrate`, see [setup.md](../development/setup.md).
 
