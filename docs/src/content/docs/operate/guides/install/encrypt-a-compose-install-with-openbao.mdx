@@ -169,7 +169,7 @@ It can also bring a new OpenBao version, which restarts OpenBao locked, and `up`
 
 ## Back up OpenBao
 
-`kouadm compose backup` puts a copy of OpenBao, `kourou-openbao.snap`, in the archive, so back up once now and once after each [rotation](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).
+`kouadm compose backup` puts a copy of OpenBao, `kourou-openbao.snap`, in the archive, so back up once now and once after each [rotation](#rotate-the-master-key).
 The copy opens only with your unseal key, which the archive never holds, so keep that key apart from the archive, and as long as you keep it.
 
 :::danger
@@ -213,6 +213,8 @@ It refuses to replace an OpenBao already on the host.
 Do this when OpenBao's volume is lost but the database is not, or when you hold an `openbao.snap` saved with an earlier version of this guide.
 The latter includes a restored archive without a copy, which ends with `OpenBao in the bao service is not initialized: ...`.
 To use the copy of an archive instead, take it out from the install's folder with `tar -xOf <archive> kourou-openbao.snap > ../openbao.snap`, where `<archive>` is the path of your archive.
+After a [rotation](#rotate-the-master-key), the install's folder holds a `kourou-openbao.snap` too: take it with `cat kourou-openbao.snap > ../openbao.snap`, since OpenBao cannot read a file that `cp` keeps private.
+If the last `rotate` stopped before its rewrap, or if the key was rotated since by other means, this copy opens only what was stored before that rotation: prefer a newer archive if you have one.
 
 Do not run `kouadm compose bao configure` before the snapshot is loaded: loading starts from a new OpenBao that you initialize by hand.
 
@@ -260,6 +262,43 @@ Do not run `kouadm compose bao configure` before the snapshot is loaded: loading
 
 </Steps>
 
+## Rotate the master key
+
+[`kouadm compose bao rotate`](/operate/reference/client/compose/rotate-the-master-key/) rotates the master key and rewraps what Kourou stores, while Kourou keeps running and no build file is rewritten.
+It works with the `bao` service and with OpenBao [set up by hand](#if-you-set-openbao-up-by-hand).
+It needs the root token, so you cannot schedule it.
+
+<Steps>
+
+1. Take the root token out of your password manager, and the unseal key in case OpenBao is locked.
+
+2. In the install's folder, run the command from a terminal:
+
+   ```sh
+   kouadm compose bao rotate .
+   ```
+
+3. Paste what it asks for, the unseal key only if OpenBao is locked, then the root token; nothing shows as you paste.
+
+   It ends with:
+
+   ```txt
+   rewrapped: 12 build keys, 3 subscription secrets
+   The master key of . is rotated, and kourou-openbao.snap holds a copy of OpenBao that opens everything stored.
+   Next:
+     back up now with kouadm compose backup . <archive>, since a copy of OpenBao taken earlier opens nothing stored from now on
+   ```
+
+4. [Back up the install](#back-up-openbao) right away.
+
+   The copy in the install's folder sits on the same host as OpenBao, so it covers a lost volume, not a lost host.
+   For OpenBao set up by hand, `backup` needs [the backup token](#create-the-backup-token).
+
+</Steps>
+
+If the command fails or is interrupted, fix what it reports and run it again: each run adds one more key version, and OpenBao keeps the old ones.
+The command never retires old versions: to do it yourself, see [retire old versions](/operate/guides/custom-deployment/encrypt-builds-at-rest/#retire-old-versions).
+
 ## If something goes wrong
 
 When `kouadm` answers `apply the migrations: ...`, the migration stopped, and nothing starts until it succeeds.
@@ -275,7 +314,13 @@ Then find the message here:
 | `... already uses a key service outside the project: ...` | `.env` names a key service that is not part of the install. | Follow [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/). |
 | `unlock OpenBao: ...` | The unseal key was refused, or there is no terminal. | Run the command again with the key you saved. If you did not save it and the message ends with `if you did not save that key, ...`, see [Lost keys](#lost-keys). |
 | `OpenBao is empty while this install already used a master key, ...` | OpenBao's volume was lost. | [Load a snapshot by hand](#load-a-snapshot-by-hand). |
-| `... with the root token: OpenBao refused the token` | The value pasted is not the root token. | Run `configure` again and paste the root token, not the unseal key. If you did not save it and the message starts with `create the master key`, see [Lost keys](#lost-keys). |
+| `... with the root token: OpenBao refused the token` | The value pasted is not the root token. | Run the command again and paste the root token, not the unseal key. If you did not save it and the message starts with `create the master key`, see [Lost keys](#lost-keys). |
+| `... runs no OpenBao, so it has no master key to rotate` | Encryption is off, or the key service is outside the install. | For another key service, [rotate the key by hand](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key). |
+| `create the rewrap's token with the root token: ...` | OpenBao refused the root token, or the `kourou-rewrap` policy is missing. Nothing is changed. | Run `rotate` again and paste the root token. For `No policy named`, run `kouadm compose up .`, or [apply the policy by hand](/operate/guides/custom-deployment/encrypt-builds-at-rest/#apply-the-policies-by-hand) if you manage the policies yourself. |
+| `...: the master key is not rotated` | The copy of OpenBao taken before the rotation failed. | Fix what is printed above the message, then run `rotate` again. |
+| `rotate the master key: ...` | OpenBao did not confirm the rotation, so the key may be rotated or not. | Read the lines above the message, then run `rotate` again. |
+| `...: the master key is rotated, but ... opens nothing stored from now on: rerun this command` | The copy of OpenBao taken after the rotation failed, so nothing is rewrapped. | Fix what is printed above the message, then run `rotate` again. |
+| `rewrap what Kourou stores: ...` | The key is rotated, but the rewrap stopped. | Fix what is printed above the message, then run `rotate` again. For `these values stay on their old key version, ...`, delete each build or subscription it names first. |
 | `find the master key kourou: ...` | This OpenBao is not the one that encrypted your builds. | [Load a snapshot by hand](#load-a-snapshot-by-hand). |
 | `... does not use the settings written to .env, ...` | Your shell or `compose.override.yaml` overrides what the command wrote to `.env`. | Remove the `MASTER_KEY` variables from both, then run `configure` again. |
 | `... turns OpenBao on in .env, but Compose leaves it out: ...` | Your shell sets `COMPOSE_PROFILES`, which overrides `.env`. | Run `unset COMPOSE_PROFILES`, then the command that failed. |
@@ -289,7 +334,7 @@ Then find the message here:
 | `403 Forbidden permission denied`, from `kourou-api` or `kourou-devices`, or `..._MASTER_KEY_TOKEN expired or was revoked` | OpenBao refuses a token. | Run `kouadm compose bao configure .`, which replaces it and asks for the root token. For OpenBao set up by hand, [replace it](#if-you-set-openbao-up-by-hand). |
 | `BACKUP_MASTER_KEY_TOKEN is not set: ...` | The install was set up with an earlier release, or by hand. | Run `kouadm compose bao configure .`, or [create the backup token](#create-the-backup-token) for OpenBao set up by hand. |
 | `renew BACKUP_MASTER_KEY_TOKEN: ...` | `backup` or `renew` could not reach OpenBao, such as a locked or stopped one. | [Run `kouadm compose up .`](#unlock-openbao-after-a-restart) from a terminal, then the command that failed. |
-| `copy OpenBao: ...` | The copy failed, and no archive is left. | Read the lines above the message. For `permission denied`, the policy of the token is missing: [create the backup token](#create-the-backup-token) again. Otherwise read `docker compose logs bao`. |
+| `copy OpenBao: ...` | The copy failed: `backup` leaves no archive, and `rotate` says whether the key is rotated. | Read the lines above the message. For `permission denied` from `backup`, the policy of the token is missing: [create the backup token](#create-the-backup-token) again. Otherwise read `docker compose logs bao`. |
 | `this host already holds an OpenBao, ...` | `restore` would replace the OpenBao of the host. | [Make room on the host](/operate/guides/install/back-up-and-restore-a-compose-install/#make-room-on-the-same-host). |
 | `... already holds keys, so the archive's copy is not loaded ...` or `load the archive's copy of OpenBao: ...` | `restore` stopped before Kourou started. | If no install needs those keys, run `docker compose down -v` in the restored folder, delete the folder, then restore again. |
 | `... restored, but OpenBao is still locked: ...` | The unseal key was wrong. | Run `kouadm compose bao configure .` in the restored folder, or [finish by hand](#finish-a-restore). |
@@ -409,6 +454,6 @@ To run it on another machine, give it a certificate and use an `https://` addres
 
 ## Next steps
 
-- [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/) explains what encryption protects, and how to rotate the master key or cut off access.
+- [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/) explains what encryption protects, and how to retire old key versions or cut off access.
 - [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/) saves the rest of the install.
 - [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) covers the rest of an upgrade.

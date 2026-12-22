@@ -77,6 +77,8 @@ The backup token, `BACKUP_MASTER_KEY_TOKEN`, belongs to no process, so no grant 
 
 After the operator rotates the master key, `admin master-key rewrap` updates the wrapped values and never touches a build file, see [rewrapping](database.md#rewrapping-after-a-master-key-rotation). It skips a value the key service cannot read and reports it at the end, so one corrupt value never blocks a rotation, and stops at once on any other error. It makes one call per value, which is slow on an install holding very many builds.
 
+On a Compose install with its own OpenBao, `kouadm compose bao rotate` drives the rotation. It copies OpenBao before rotating, so a failed rotation leaves a way back, and again before the rewrap, so the rewrap never puts a stored value under a key version that the copy lacks. It asks for the root token because no token in `.env` may rotate the key, and mints a one-hour token on the rewrap policy for the rewrap.
+
 ## Telemetry
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).
