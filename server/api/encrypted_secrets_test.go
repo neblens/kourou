@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -62,45 +61,6 @@ func TestWithAMasterKeyASecretIsStoredOnlyWrappedAndSignsWithTheSecretReturnedAt
 
 	wantWrapped(t, stored(t, org, s.ID), s.Secret)
 	onlyEvent(t, rc, s.Secret)
-}
-
-func TestPlaintextSecretsAreWrappedAtStartEvenByTwoReplicasAndStillSign(t *testing.T) {
-	cfg, org := withMasterKey(t), newTenant(t)
-	rc := newReceiver(t)
-	s := subscribe(t, newServer(t), org.key, rc.server.URL)
-
-	var replicas sync.WaitGroup
-	errs := make([]error, 2)
-	for i := range errs {
-		replicas.Go(func() { errs[i] = subscription.EncryptSecrets(context.Background(), cfg.Subscriptions, cfg.Keys) })
-	}
-	replicas.Wait()
-	uploadAndDrain(t, cfg, org)
-
-	if errs[0] != nil || errs[1] != nil {
-		t.Fatalf("encrypt secrets = %v and %v, want both to succeed", errs[0], errs[1])
-	}
-	wantWrapped(t, stored(t, org, s.ID), s.Secret)
-	onlyEvent(t, rc, s.Secret)
-}
-
-func TestAPIStartFailsNamingTheReasonWhenAPlaintextSecretCannotBeWrapped(t *testing.T) {
-	org := newTenant(t)
-	subscribe(t, newServer(t), org.key, "https://hooks.example/kourou")
-	cfg := withDeletedMasterKey(t)
-	cfg.Addr = "127.0.0.1:0"
-	api, err := New(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	err = api.Run(ctx)
-
-	if err == nil || !strings.HasPrefix(err.Error(), "master key: encrypt subscription secrets: ") {
-		t.Fatalf("Run = %v, want master key: encrypt subscription secrets: ...", err)
-	}
 }
 
 func TestAWrappedSecretOnAServerWithoutAMasterKeyIsNeverPosted(t *testing.T) {

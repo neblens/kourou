@@ -49,6 +49,12 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 
 Both schemas share one migration history, kept in `admin.schema_migrations` and applied only by `admin migrate up|down|reset`: the API and the devices process have no `migrate` command. Each process checks at startup that the history is complete and not newer than its binary, and otherwise refuses to start and tells the operator to run `admin migrate up`. Down migrations keep the roles and the schemas.
 
+A migration is either a `<version>_<name>.up.sql` and `.down.sql` pair or a grant step, the three files `<version>_<name>.api.hcl`, `.devices.hcl` and `.rewrap.hcl`, which hold the key service policies the processes need, see [encryption at rest](security.md#encryption-at-rest). Both share one history and one version order, and any other file name in the folder is an error:
+
+- A grant step runs no SQL: it writes its policies to the key service, and its history row is recorded in the same transaction only if that succeeds.
+- It is skipped when `admin migrate up` has no master key driver, so it stays pending, and a process with a master key then refuses to start. A process without one starts regardless.
+- Reverting one deletes only its history row, since the rights stay in the key service.
+
 `admin migrate` sends each login password as a SCRAM-SHA-256 verifier computed in the process, so no clear password reaches a statement log, and it refuses a password that is not printable ASCII.
 
 An upload row carries `receiving_until`, the deadline of the one chunk its build is receiving, and the claim lives in Postgres rather than in memory so it holds across API replicas, see [chunks](security.md#chunks).
@@ -93,7 +99,7 @@ In development, the `make migrate-*` targets run `admin migrate`, see [setup.md]
 
 ## Subscriptions and their wrapped secrets
 
-`api.subscriptions.wrapped_secret` holds the subscription's signing secret wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). `secret` is NULL then, and a check constraint keeps exactly one of the two set. A subscription created without a master key keeps its plaintext `secret` until the services API next starts with one, which wraps it.
+`api.subscriptions.wrapped_secret` holds the subscription's signing secret wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). `secret` is NULL then, and a check constraint keeps exactly one of the two set. A subscription created without a master key keeps its plaintext `secret` until the next `admin migrate up` with a master key driver, which wraps it.
 
 Rolling back the migration is refused while any secret is wrapped, as for encrypted builds, since the plaintext cannot be restored without the key service.
 

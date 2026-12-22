@@ -28,6 +28,7 @@ services:
       MIGRATE_MASTER_KEY_URL: ${API_MASTER_KEY_URL:-}
       MIGRATE_MASTER_KEY_NAME: ${API_MASTER_KEY_NAME:-}
       MIGRATE_MASTER_KEY_TOKEN: ${MIGRATE_MASTER_KEY_TOKEN:-}
+      MIGRATE_MASTER_KEY_NAMESPACE: ${MIGRATE_MASTER_KEY_NAMESPACE:-}
     depends_on:
       postgres:
         condition: service_healthy

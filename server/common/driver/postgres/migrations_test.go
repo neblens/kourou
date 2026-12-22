@@ -51,11 +51,13 @@ func migratedDatabase(t *testing.T) (*DB, string) {
 	t.Helper()
 	url := emptyDatabaseURL(t)
 	db := open(t, url, "")
-	if _, err := db.Up(context.Background()); err != nil {
+	if _, err := db.Up(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	return db, url
 }
+
+func recordGrants(context.Context, map[string]string) error { return nil }
 
 func assertOneDefaultOrganization(t *testing.T, db *DB) {
 	t.Helper()
@@ -79,7 +81,7 @@ func TestConcurrentUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganiza
 	errs := make(chan error, 4)
 	for range 4 {
 		wg.Go(func() {
-			names, err := db.Up(ctx)
+			names, err := db.Up(ctx, nil)
 			mu.Lock()
 			applied = append(applied, names...)
 			mu.Unlock()
@@ -94,7 +96,7 @@ func TestConcurrentUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganiza
 		}
 	}
 	slices.Sort(applied)
-	again, err := db.Up(ctx)
+	again, err := db.Up(ctx, nil)
 	if err != nil {
 		t.Fatalf("second Up: %v", err)
 	}
@@ -211,7 +213,7 @@ func TestBuildDataKeysLowersAFileSizeCapAboveTheNewMaximumAndKeepsTheInstallDefa
 		t.Fatal(err)
 	}
 
-	if _, err := db.Up(ctx); err != nil {
+	if _, err := db.Up(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -232,8 +234,40 @@ func TestPendingRefusesADatabaseNewerThanTheBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := db.Pending(ctx); err == nil {
+	if _, _, err := db.Pending(ctx); err == nil {
 		t.Fatal("Pending = nil error, want an error")
+	}
+}
+
+func TestRevertingAGrantStepRemovesOnlyItsHistoryRow(t *testing.T) {
+	ctx := context.Background()
+	db, _ := migratedDatabase(t)
+	if _, err := db.Up(ctx, recordGrants); err != nil {
+		t.Fatal(err)
+	}
+	revertAfter(t, db, "20270102120000")
+
+	reverted, err := db.Down(ctx)
+
+	latest, versionErr := db.Install().SchemaVersion(ctx)
+	if err != nil || versionErr != nil || reverted != "20270102120000_key_service_grants" || latest != "20270101120000" || !columnExists(t, db, "subscriptions", "wrapped_secret") {
+		t.Fatalf("Down = %q, %v, then schema version %q, %v, want the grant step reverted and 20270101120000 kept with its column", reverted, err, latest, versionErr)
+	}
+}
+
+func TestAProcessWithAMasterKeyRefusesToStartWhileAGrantStepIsPendingAndOneWithoutStarts(t *testing.T) {
+	ctx := context.Background()
+	_, url := migratedDatabase(t)
+
+	_, withKeyErr := OpenMigrated(ctx, url, "", true)
+	withoutKey, withoutKeyErr := OpenMigrated(ctx, url, "", false)
+
+	if withoutKeyErr != nil {
+		t.Fatalf("without a master key = %v, want it to start", withoutKeyErr)
+	}
+	withoutKey.Close()
+	if want := "key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN"; withKeyErr == nil || withKeyErr.Error() != want {
+		t.Fatalf("with a master key = %v, want %q", withKeyErr, want)
 	}
 }
 
@@ -250,7 +284,7 @@ func TestResetRevertsEveryKourouTableAndKeepsUnrelatedOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := db.Reset(ctx); err != nil {
+	if _, err := db.Reset(ctx, nil); err != nil {
 		t.Fatalf("Reset: %v", err)
 	}
 

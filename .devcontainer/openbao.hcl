@@ -39,25 +39,17 @@ initialize "transit" {
 }
 
 initialize "policies" {
-  request "api" {
+  request "admin" {
     operation = "update"
-    path      = "sys/policies/acl/kourou-api"
+    path      = "sys/policies/acl/kourou-admin"
     data = {
       policy = <<-EOT
+        path "sys/policies/acl/kourou-api" { capabilities = ["create", "read", "update"] }
+        path "sys/policies/acl/kourou-devices" { capabilities = ["create", "read", "update"] }
+        path "sys/policies/acl/kourou-rewrap" { capabilities = ["create", "read", "update"] }
         path "kourou/transit/keys/kourou" { capabilities = ["read"] }
-        path "kourou/transit/datakey/wrapped/kourou" { capabilities = ["update"] }
         path "kourou/transit/encrypt/kourou" { capabilities = ["update"] }
-        path "kourou/transit/decrypt/kourou" { capabilities = ["update"] }
-      EOT
-    }
-  }
-  request "devices" {
-    operation = "update"
-    path      = "sys/policies/acl/kourou-devices"
-    data = {
-      policy = <<-EOT
-        path "kourou/transit/keys/kourou" { capabilities = ["read"] }
-        path "kourou/transit/decrypt/kourou" { capabilities = ["update"] }
+        path "kourou/transit/rewrap/kourou" { capabilities = ["update"] }
       EOT
     }
   }
@@ -66,21 +58,12 @@ initialize "policies" {
     path      = "sys/policies/acl/kourou-test"
     data = {
       policy = <<-EOT
+        path "sys/policies/acl/test-*" { capabilities = ["create", "read", "update", "delete"] }
         path "kourou/transit/keys/test-*" { capabilities = ["create", "read", "update", "delete"] }
         path "kourou/transit/datakey/wrapped/test-*" { capabilities = ["update"] }
         path "kourou/transit/encrypt/test-*" { capabilities = ["update"] }
         path "kourou/transit/decrypt/test-*" { capabilities = ["update"] }
         path "kourou/transit/rewrap/test-*" { capabilities = ["update"] }
-      EOT
-    }
-  }
-  request "rewrap" {
-    operation = "update"
-    path      = "sys/policies/acl/kourou-rewrap"
-    data = {
-      policy = <<-EOT
-        path "kourou/transit/keys/kourou" { capabilities = ["read"] }
-        path "kourou/transit/rewrap/kourou" { capabilities = ["update"] }
       EOT
     }
   }
@@ -117,12 +100,12 @@ initialize "tokens" {
       ttl       = "87600h"
     }
   }
-  request "rewrap" {
+  request "admin" {
     operation = "update"
     path      = "auth/token/create"
     data = {
-      id        = "kourou-rewrap"
-      policies  = ["kourou-rewrap"]
+      id        = "kourou-admin"
+      policies  = ["kourou-admin"]
       no_parent = true
       ttl       = "87600h"
     }

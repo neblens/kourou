@@ -100,9 +100,6 @@ func preflight(cfg Config) (int64, error) {
 }
 
 func (s *Server) Run(ctx context.Context) error {
-	if err := subscription.EncryptSecrets(ctx, s.cfg.Subscriptions, s.cfg.Keys); err != nil {
-		return fmt.Errorf("master key: encrypt subscription secrets: %w", err)
-	}
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	var sweeper sync.WaitGroup
 	defer stopSweep()

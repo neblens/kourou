@@ -3,10 +3,18 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/neblens/kourou/core/domain/organization"
+	"github.com/neblens/kourou/core/domain/subscription"
+	"github.com/neblens/kourou/server/common/driver/keys"
+	"github.com/neblens/kourou/server/common/driver/keys/transit"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 )
 
@@ -20,11 +28,21 @@ func migrateCommand() *cobra.Command {
 			return errors.New("migrate needs a subcommand: up, roles, down or reset")
 		},
 	}
+	var grantsApplied bool
+	upCommand := &cobra.Command{
+		Use:   "up",
+		Short: "Apply pending migrations and key service grants, encrypt the subscription secrets stored in plaintext, then set each process login whose MIGRATE_<PROCESS>_PASSWORD is set",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return withDB(up(processLogins(), masterKeyConfig(), grantsApplied))(cmd, args)
+		},
+	}
+	upCommand.Flags().BoolVar(&grantsApplied, "grants-applied", false, "record the pending key service grants as applied by hand, without calling the key service")
 	migrate.AddCommand(
-		&cobra.Command{Use: "up", Short: "Apply pending migrations, then set each process login whose MIGRATE_<PROCESS>_PASSWORD is set", Args: cobra.NoArgs, RunE: withDB(up(processLogins()))},
+		upCommand,
 		&cobra.Command{Use: "roles", Short: "Create the process roles a restored database grants its tables to, keeping those that exist", Args: cobra.NoArgs, RunE: withDB(createRoles)},
 		confirmed(&cobra.Command{Use: "down", Short: "Revert the latest migration"}, down),
-		confirmed(&cobra.Command{Use: "reset", Short: "Revert every migration and reapply them"}, resetMigrations),
+		confirmed(&cobra.Command{Use: "reset", Short: "Revert every migration and reapply them"}, resetMigrations(masterKeyConfig())),
 	)
 	return migrate
 }
@@ -55,10 +73,71 @@ func withDB(step func(context.Context, func(string, ...any), *postgres.DB) error
 
 type login struct{ name, role, password string }
 
-func up(logins []login) func(context.Context, func(string, ...any), *postgres.DB) error {
+func grant(masterKey keys.Config, grantsApplied bool, printf func(string, ...any)) postgres.Grant {
+	if masterKey.Driver == "" {
+		return nil
+	}
+	return func(ctx context.Context, templates map[string]string) error {
+		policies, err := transit.Policies(masterKey.Transit, templates)
+		if err != nil {
+			return err
+		}
+		if grantsApplied {
+			for _, name := range slices.Sorted(maps.Keys(policies)) {
+				printf("policy recorded as applied by hand: %s\n", name)
+			}
+			return nil
+		}
+		if masterKey.Transit.Token == "" {
+			return grantsNeeded(policies, masterKey.Transit.Namespace)
+		}
+		return transit.WritePolicies(ctx, masterKey.Transit, policies)
+	}
+}
+
+func grantsNeeded(policies map[string]string, namespace string) error {
+	in := ""
+	if namespace != "" {
+		in = " in namespace " + namespace
+	}
+	var text strings.Builder
+	text.WriteString("key service grants are pending: rerun with MIGRATE_MASTER_KEY_TOKEN set to an admin token, or with --grants-applied once these policies are applied by hand")
+	for _, name := range slices.Sorted(maps.Keys(policies)) {
+		fmt.Fprintf(&text, "\n\npolicy %s%s:\n%s", name, in, policies[name])
+	}
+	return errors.New(text.String())
+}
+
+func encryptSecrets(ctx context.Context, printf func(string, ...any), db *postgres.DB, masterKey keys.Config) error {
+	if masterKey.Driver == "" {
+		return nil
+	}
+	subscriptions := db.Subscriptions(organization.MinPendingNotifications)
+	plaintext, err := subscriptions.PlaintextSecrets(ctx)
+	if err != nil || len(plaintext) == 0 {
+		return err
+	}
+	if masterKey.Transit.Token == "" {
+		return fmt.Errorf("%d subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN", len(plaintext))
+	}
+	k, err := keys.Open(ctx, masterKey)
+	if err != nil {
+		return err
+	}
+	if err := subscription.EncryptSecrets(ctx, subscriptions, k); err != nil {
+		return fmt.Errorf("master key: encrypt subscription secrets: %w", err)
+	}
+	printf("subscription secrets encrypted: %d\n", len(plaintext))
+	return nil
+}
+
+func up(logins []login, masterKey keys.Config, grantsApplied bool) func(context.Context, func(string, ...any), *postgres.DB) error {
 	return func(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
-		applied, err := db.Up(ctx)
+		applied, err := db.Up(ctx, grant(masterKey, grantsApplied, printf))
 		if err := printApplied(printf, applied, err); err != nil {
+			return err
+		}
+		if err := encryptSecrets(ctx, printf, db, masterKey); err != nil {
 			return err
 		}
 		for _, l := range logins {
@@ -90,9 +169,11 @@ func createRoles(ctx context.Context, printf func(string, ...any), db *postgres.
 	return nil
 }
 
-func resetMigrations(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
-	applied, err := db.Reset(ctx)
-	return printApplied(printf, applied, err)
+func resetMigrations(masterKey keys.Config) func(context.Context, func(string, ...any), *postgres.DB) error {
+	return func(ctx context.Context, printf func(string, ...any), db *postgres.DB) error {
+		applied, err := db.Reset(ctx, grant(masterKey, false, printf))
+		return printApplied(printf, applied, err)
+	}
 }
 
 func printApplied(printf func(string, ...any), applied []string, err error) error {

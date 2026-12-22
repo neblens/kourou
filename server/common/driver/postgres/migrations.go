@@ -13,10 +13,20 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-//go:embed migrations/*.sql
+//go:embed migrations/*.sql migrations/*.hcl
 var migrations embed.FS
 
-var processRoles = []string{AdminRole, APIRole, DevicesRole}
+var (
+	processRoles   = []string{AdminRole, APIRole, DevicesRole}
+	policySuffixes = []string{"api", "devices", "rewrap"}
+)
+
+type Grant func(ctx context.Context, policies map[string]string) error
+
+type step struct {
+	base   string
+	grants bool
+}
 
 const (
 	AdminRole   = "kourou_admin"
@@ -34,20 +44,50 @@ func file(base, direction string) ([]byte, error) {
 	return fs.ReadFile(migrations, "migrations/"+base+"."+direction+".sql")
 }
 
-func migrationNames() ([]string, error) {
+func policyTemplates(base string) (map[string]string, error) {
+	templates := map[string]string{}
+	for _, suffix := range policySuffixes {
+		text, err := fs.ReadFile(migrations, "migrations/"+base+"."+suffix+".hcl")
+		if err != nil {
+			return nil, err
+		}
+		templates[suffix] = string(text)
+	}
+	return templates, nil
+}
+
+func migrationSteps() ([]step, error) {
 	entries, err := fs.ReadDir(migrations, "migrations")
 	if err != nil {
 		return nil, fmt.Errorf("list migrations: %w", err)
 	}
-	var names []string
+	var steps []step
 	for _, e := range entries {
 		if base, up := strings.CutSuffix(e.Name(), ".up.sql"); up {
-			names = append(names, base)
-		} else if !strings.HasSuffix(e.Name(), ".down.sql") {
-			return nil, fmt.Errorf("migration %s: name is not <version>_<name>.up|down.sql", e.Name())
+			steps = append(steps, step{base: base})
+			continue
+		}
+		if strings.HasSuffix(e.Name(), ".down.sql") {
+			continue
+		}
+		base, ok := grantBase(e.Name())
+		if !ok {
+			return nil, fmt.Errorf("migration %s: name is not <version>_<name>.up|down.sql or <version>_<name>.api|devices|rewrap.hcl", e.Name())
+		}
+		if len(steps) == 0 || steps[len(steps)-1].base != base {
+			steps = append(steps, step{base: base, grants: true})
 		}
 	}
-	return names, nil
+	return steps, nil
+}
+
+func grantBase(name string) (string, bool) {
+	for _, suffix := range policySuffixes {
+		if base, ok := strings.CutSuffix(name, "."+suffix+".hcl"); ok {
+			return base, true
+		}
+	}
+	return "", false
 }
 
 func versionOf(base string) string {
@@ -55,26 +95,45 @@ func versionOf(base string) string {
 	return version
 }
 
-func (db *DB) Up(ctx context.Context) ([]string, error) {
-	names, err := migrationNames()
+func (db *DB) Up(ctx context.Context, grant Grant) ([]string, error) {
+	steps, err := migrationSteps()
 	if err != nil {
 		return nil, err
 	}
 	var applied []string
-	for _, base := range names {
-		done, err := db.apply(ctx, base)
+	for _, s := range steps {
+		if s.grants && grant == nil {
+			continue
+		}
+		done, err := db.apply(ctx, s, grant)
 		if err != nil {
-			return applied, fmt.Errorf("apply migration %s: %w", base, err)
+			return applied, fmt.Errorf("apply migration %s: %w", s.base, err)
 		}
 		if done {
-			applied = append(applied, base)
+			applied = append(applied, s.base)
 		}
 	}
 	return applied, nil
 }
 
-func (db *DB) apply(ctx context.Context, base string) (bool, error) {
-	version, name, _ := strings.Cut(base, "_")
+func run(ctx context.Context, tx pgx.Tx, s step, grant Grant) error {
+	if s.grants {
+		templates, err := policyTemplates(s.base)
+		if err != nil {
+			return err
+		}
+		return grant(ctx, templates)
+	}
+	up, err := file(s.base, "up")
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, string(up))
+	return err
+}
+
+func (db *DB) apply(ctx context.Context, s step, grant Grant) (bool, error) {
+	version, name, _ := strings.Cut(s.base, "_")
 	done := false
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx); err != nil {
@@ -90,11 +149,7 @@ func (db *DB) apply(ctx context.Context, base string) (bool, error) {
 		if exists {
 			return nil
 		}
-		up, err := file(base, "up")
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, string(up)); err != nil {
+		if err := run(ctx, tx, s, grant); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "INSERT INTO "+history+" (version, name) VALUES ($1, $2)", version, name); err != nil {
@@ -107,7 +162,7 @@ func (db *DB) apply(ctx context.Context, base string) (bool, error) {
 }
 
 func (db *DB) Down(ctx context.Context) (string, error) {
-	names, err := migrationNames()
+	steps, err := migrationSteps()
 	if err != nil {
 		return "", err
 	}
@@ -116,7 +171,7 @@ func (db *DB) Down(ctx context.Context) (string, error) {
 		if err := lock(ctx, tx); err != nil {
 			return err
 		}
-		r, err := revertLatest(ctx, tx, names)
+		r, err := revertLatest(ctx, tx, steps)
 		reverted = r
 		return err
 	})
@@ -126,8 +181,8 @@ func (db *DB) Down(ctx context.Context) (string, error) {
 	return reverted, nil
 }
 
-func (db *DB) Reset(ctx context.Context) ([]string, error) {
-	names, err := migrationNames()
+func (db *DB) Reset(ctx context.Context, grant Grant) ([]string, error) {
+	steps, err := migrationSteps()
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +191,7 @@ func (db *DB) Reset(ctx context.Context) ([]string, error) {
 			return err
 		}
 		for {
-			reverted, err := revertLatest(ctx, tx, names)
+			reverted, err := revertLatest(ctx, tx, steps)
 			if err != nil || reverted == "" {
 				return err
 			}
@@ -145,10 +200,10 @@ func (db *DB) Reset(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("revert every migration: %w", err)
 	}
-	return db.Up(ctx)
+	return db.Up(ctx, grant)
 }
 
-func revertLatest(ctx context.Context, tx pgx.Tx, names []string) (string, error) {
+func revertLatest(ctx context.Context, tx pgx.Tx, steps []step) (string, error) {
 	var exists bool
 	if err := tx.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", history).Scan(&exists); err != nil || !exists {
 		return "", err
@@ -161,38 +216,46 @@ func revertLatest(ctx context.Context, tx pgx.Tx, names []string) (string, error
 	if err != nil {
 		return "", err
 	}
-	i := slices.IndexFunc(names, func(base string) bool { return versionOf(base) == version })
+	i := slices.IndexFunc(steps, func(s step) bool { return versionOf(s.base) == version })
 	if i < 0 {
 		return "", fmt.Errorf("applied migration %s has no migration file", version)
 	}
-	down, err := file(names[i], "down")
-	if err != nil {
-		return "", err
-	}
-	if _, err := tx.Exec(ctx, string(down)); err != nil {
-		return "", err
+	if !steps[i].grants {
+		down, err := file(steps[i].base, "down")
+		if err != nil {
+			return "", err
+		}
+		if _, err := tx.Exec(ctx, string(down)); err != nil {
+			return "", err
+		}
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM "+history+" WHERE version = $1", version); err != nil {
 		return "", err
 	}
-	return names[i], nil
+	return steps[i].base, nil
 }
 
-func (db *DB) Pending(ctx context.Context) (bool, error) {
-	names, err := migrationNames()
+func (db *DB) Pending(ctx context.Context) (sql, grants bool, err error) {
+	steps, err := migrationSteps()
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	applied, err := db.appliedVersions(ctx)
 	if err != nil {
-		return false, fmt.Errorf("read applied migrations: %w", err)
+		return false, false, fmt.Errorf("read applied migrations: %w", err)
 	}
 	for _, version := range applied {
-		if !slices.ContainsFunc(names, func(base string) bool { return versionOf(base) == version }) {
-			return false, fmt.Errorf("applied migration %s has no migration file: the database is newer than this binary", version)
+		if !slices.ContainsFunc(steps, func(s step) bool { return versionOf(s.base) == version }) {
+			return false, false, fmt.Errorf("applied migration %s has no migration file: the database is newer than this binary", version)
 		}
 	}
-	return len(applied) < len(names), nil
+	for _, s := range steps {
+		if !slices.Contains(applied, versionOf(s.base)) {
+			grants = grants || s.grants
+			sql = sql || !s.grants
+		}
+	}
+	return sql, grants, nil
 }
 
 func (db *DB) appliedVersions(ctx context.Context) ([]string, error) {
@@ -215,16 +278,18 @@ func lock(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-func OpenMigrated(ctx context.Context, url, role string) (*DB, error) {
+func OpenMigrated(ctx context.Context, url, role string, masterKey bool) (*DB, error) {
 	db, err := Open(ctx, url, role)
 	if err != nil {
 		return nil, err
 	}
-	pending, err := db.Pending(ctx)
+	sql, grants, err := db.Pending(ctx)
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && (pgErr.Code == invalidParameterValue || pgErr.Code == insufficientPrivilege) {
 		err = fmt.Errorf("migrations are pending or the login role is not a member of %s: run admin migrate up first: %w", role, err)
-	} else if err == nil && pending {
+	} else if err == nil && sql {
 		err = errors.New("migrations are pending: run admin migrate up first")
+	} else if err == nil && grants && masterKey {
+		err = errors.New("key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN")
 	}
 	if err != nil {
 		db.Close()

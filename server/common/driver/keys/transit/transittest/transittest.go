@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -63,6 +64,23 @@ func RetireOldVersions(cfg transit.Config) error {
 		return err
 	}
 	_, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name+"/config", fmt.Sprintf(`{"min_decryption_version":%d}`, key.LatestVersion), nil)
+	return err
+}
+
+func policies(cfg transit.Config) transit.Config {
+	origin, _, _ := strings.Cut(cfg.URL, "/v1/")
+	cfg.URL = origin + "/v1/sys/policies/acl/"
+	return cfg
+}
+
+func ReadPolicy(cfg transit.Config, name string) (string, error) {
+	var policy struct{ Policy string }
+	_, err := call(policies(cfg), http.MethodGet, name, "", &policy)
+	return policy.Policy, err
+}
+
+func DeletePolicy(cfg transit.Config, name string) error {
+	_, err := call(policies(cfg), http.MethodDelete, name, "", nil)
 	return err
 }
 

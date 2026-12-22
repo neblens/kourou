@@ -29,6 +29,7 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api adds download usage", APIRole, "INSERT INTO api.download_usage VALUES (gen_random_uuid(), '2026-01-01', 1)"},
 		{"api rewrites download usage", APIRole, "UPDATE api.download_usage SET bytes = 0"},
 		{"api deletes download usage", APIRole, "DELETE FROM api.download_usage"},
+		{"api rewrites a subscription secret", APIRole, "UPDATE api.subscriptions SET secret = 'x', wrapped_secret = NULL"},
 		{"api adds tag download usage", APIRole, "INSERT INTO api.tag_download_usage VALUES (gen_random_uuid(), 'org', 'a', '2026-01-01', 1)"},
 		{"api counts the install", APIRole, "SELECT * FROM api.install_counts()"},
 		{"api counts what is late in the install", APIRole, "SELECT * FROM api.install_lateness(now(), now())"},
@@ -134,12 +135,12 @@ func TestOpenMigratedAcceptsALoginOfEachRoleEvenWhenPublicGrantsNothing(t *testi
 	if _, err := owner.pool.Exec(ctx, "REVOKE ALL ON SCHEMA public FROM PUBLIC"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Up(ctx); err != nil {
+	if _, err := owner.Up(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, role := range processRoles {
 		t.Run(role, func(t *testing.T) {
-			db, err := OpenMigrated(ctx, loginURL(t, owner, url, role), role)
+			db, err := OpenMigrated(ctx, loginURL(t, owner, url, role), role, false)
 
 			if err != nil {
 				t.Fatal(err)
@@ -157,7 +158,7 @@ func TestOpenMigratedAsksEveryRoleForAdminMigrateOnceTheHistoryIsReverted(t *tes
 	}
 	for _, role := range processRoles {
 		t.Run(role, func(t *testing.T) {
-			_, err := OpenMigrated(ctx, url, role)
+			_, err := OpenMigrated(ctx, url, role, false)
 
 			if err == nil || !strings.Contains(err.Error(), "admin migrate up") {
 				t.Fatalf("error = %v, want one asking for admin migrate up", err)

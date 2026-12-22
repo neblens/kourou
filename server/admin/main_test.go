@@ -75,7 +75,7 @@ func setup(ctx context.Context, url string) error {
 		return err
 	}
 	defer owner.Close()
-	if _, err := owner.Up(ctx); err != nil {
+	if _, err := owner.Up(ctx, nil); err != nil {
 		return err
 	}
 	db, err := postgres.Open(ctx, url, postgres.AdminRole)

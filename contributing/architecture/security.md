@@ -66,8 +66,9 @@ A build is encrypted before it reaches the bucket when the operator configures a
 - A download unwraps the data key every time and caches nothing, so revoking or disabling the master key stops downloads at once.
 - A failed unwrap answers 500 with a generic body and logs the reason, so a client never learns about the key service.
 - An encrypted build on a process with no master key answers 500 and is logged: ciphertext is never served.
+- A services API with no master key refuses to start while a wrapped data key or secret is stored, so a lost variable never stores new builds in plaintext beside encrypted ones.
 - A build stored before encryption was turned on is served as it is, since its `data_key` is NULL.
-- Each token holds only what its process needs: the services API creates and unwraps data keys and wraps and unwraps subscription secrets, the devices API only unwraps data keys.
+- Each token holds only what its process needs: the services API creates and unwraps data keys and wraps and unwraps subscription secrets, the devices API only decrypts. Transit grants a right per key, so the devices API's token could also unwrap a subscription secret, which its database role cannot read.
 - The SHA-256 of a build stays the plaintext file's, so a client verifies the same hash whether the build is encrypted or not.
 
 A subscription's signing secret follows the same key, wrapped by Transit `encrypt` instead of a data key:
@@ -75,9 +76,21 @@ A subscription's signing secret follows the same key, wrapped by Transit `encryp
 - With a master key set, a new subscription's secret is stored only wrapped, in `api.subscriptions.wrapped_secret`, and the client still receives the plaintext once, in the create response.
 - A notification unwraps the secret on every delivery and signs as before, so subscribers change nothing.
 - A wrapped secret on a services API with no master key fails the delivery, which is retried and logged, and nothing is sent.
-- Every services API start with a master key wraps the plaintext secrets left from before, before it serves, and stops with `master key: encrypt subscription secrets: <reason>` on a failure. A SQL migration cannot reach the key service, so startup does it, and concurrent replicas are harmless.
-- The services API policy needs the Transit `encrypt` grant on the master key. Without it, creating a subscription answers 500 and the API refuses to start while plaintext secrets exist.
+- Every `admin migrate up` with a master key driver wraps the plaintext secrets left from before, and stops with `master key: encrypt subscription secrets: <reason>` on a failure. A SQL migration cannot reach the key service, so this step does it, and two concurrent runs are harmless. The services API no longer wraps anything at start.
+- With plaintext secrets and no `MIGRATE_MASTER_KEY_TOKEN`, `migrate up` stops with `N subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN`.
 - Losing the master key also makes wrapped secrets unusable, so notifications stop being sent.
+
+The key service rights of the processes are granted by migrations, so an upgrade never depends on a policy the operator copies by hand:
+
+- A grant step is a migration made of three policy templates, `<version>_<name>.api.hcl`, `.devices.hcl` and `.rewrap.hcl`, recorded in `admin.schema_migrations` like a SQL one, see [migrations](database.md#migrations).
+- Kourou owns three policies named after the master key, `<key>-api`, `<key>-devices` and `<key>-rewrap`, written in the key service namespace `MIGRATE_MASTER_KEY_NAMESPACE` names, or in the root one when it is unset. A policy only applies to tokens of its own namespace, so an operator sharing a key service between tenants picks the one their tokens live in. The operator's tokens must carry those names, and the key name must be unique per namespace, since two installs sharing one would overwrite each other's policies.
+- In a template, `<mount>` is the part of `MIGRATE_MASTER_KEY_URL` after `/v1/`, without the chosen namespace since the key service reads a policy's paths relative to its namespace, and `<key>` is `MIGRATE_MASTER_KEY_NAME`.
+- `migrate up` applies the SQL migrations first, then runs a pending grant step with the admin token in `MIGRATE_MASTER_KEY_TOKEN`, and records it only if the key service accepted every policy. A refusal stops the run with the key service's reason and records nothing.
+- The admin token's policy lists exact names, never a glob, so the token cannot rewrite its own policy: `create`, `read` and `update` on `sys/policies/acl/<key>-api`, `-devices` and `-rewrap` in the chosen namespace, plus `read` on `<mount>/keys/<key>` and `update` on `<mount>/encrypt/<key>` for the secrets step. It can still rewrite the policies the two processes' tokens carry, so the operator docs ask for a short-lived token, revoked after the run.
+- Without a token, `migrate up` stops after the SQL migrations and prints each policy with its name and full text, so an operator who manages policies by hand can apply them, then run `admin migrate up --grants-applied` to record the step without calling the key service.
+- A run with nothing for the key service to do never contacts it, so routine runs need no token.
+- Rolling a grant step back with `migrate down` or `reset` only removes its history row: the rights stay in the key service.
+- The services API and the devices API refuse to start with a master key while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`. A process with no master key starts regardless, so an install without encryption leaves grant steps pending, and turning encryption on later goes through `migrate up` with the admin token.
 
 Rotating the master key never rewrites a build:
 
