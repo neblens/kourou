@@ -44,7 +44,7 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_MASTER_KEY_TOKEN`                  | yes    | Token of the services API on the key service, required with `API_MASTER_KEY_DRIVER`                                                      |                           |
 | `API_LOG_LEVEL`                         |        | `debug`, `info`, `warn` or `error`                                                                                                       | `info`                    |
 
-`API_MASTER_KEY_DRIVER` and `DEVICES_MASTER_KEY_DRIVER` turn on [build and subscription secret encryption](/operate/guides/custom-deployment/encrypt-builds-at-rest/), and each process refuses to start, with an error starting `master key:`, when the driver is unknown, or its key service does not answer or does not hold the key.
+`API_MASTER_KEY_DRIVER` and `DEVICES_MASTER_KEY_DRIVER` turn on [build and subscription secret encryption](/operate/guides/custom-deployment/encrypt-builds-at-rest/), and each process refuses to start, with an error starting `master key:`, when the driver is unknown, or its key service does not answer or does not hold the key, and the services API also when its driver is unset while an encrypted build or subscription secret is stored.
 
 `API_DEFAULT_MAX_PENDING_NOTIFICATIONS` below 100 or not a whole number stops the API at startup with an error naming the variable.
 

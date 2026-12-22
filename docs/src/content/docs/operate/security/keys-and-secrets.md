@@ -8,7 +8,7 @@ sidebar:
 - A service account key is shown once, and Kourou stores only its hash, so reading the database yields no usable key.
 - A service account's key rotates in place: the old key works for a grace of 0 to 7 days, 1 hour by default, then is refused, and at most two keys work at once.
 - Without a master key, a subscription's secret is stored as is, since signing needs it, so protect database access and [backups](/operate/guides/install/back-up-and-restore-a-compose-install/) like the link key.
-- With a master key set, each new subscription secret is stored encrypted, and existing ones are encrypted at the next start of the services API, see [encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/).
+- With a master key set, each new subscription secret is stored encrypted, and existing ones are encrypted by the next `migrate up` run with an admin token, see [encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/).
 - With a master key set, each new build file is encrypted before it reaches the storage, and only the key wrapped by your key service is stored, so a copied bucket yields no readable build, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/).
 - Builds stored before you set a master key stay in plaintext, and losing the master key makes every encrypted build unreadable and every encrypted subscription secret unusable.
 - You rotate the master key in your key service, then rewrap what Kourou stores without rewriting any build file, see [rotate the master key](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).

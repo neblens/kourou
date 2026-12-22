@@ -37,6 +37,7 @@ Kourou ships no key service: you run your own, such as OpenBao or HashiCorp Vaul
 ## Grant the token policies
 
 Each process needs its own token, so a compromised devices API cannot encrypt anything new.
+The devices API's token decrypts anything encrypted with the key, a subscription secret included, and only its database role keeps those secrets out of its reach.
 Kourou manages three policies named after the key: `<key>-api` for the services API, `<key>-devices` for the devices API and `<key>-rewrap` for the [rewrap](#rotate-the-master-key).
 
 If your key service has several namespaces, set `MIGRATE_MASTER_KEY_NAMESPACE` to the one your tokens are issued in, such as `team/kourou`, before you run `migrate up`.
@@ -60,6 +61,7 @@ The key name must be unique per namespace, since two installs with the same key 
    ```
 
    List the three names exactly and never as a glob such as `<key>-*`, so this token cannot rewrite its own policy.
+   It can still rewrite the policies of the two processes' tokens, so issue it with a short lifetime and revoke it once `migrate up` has run.
    The last two lines let `migrate up` encrypt the [subscription secrets stored before](#subscription-secrets-stored-before).
 
 2. Run `migrate up` with that token, which applies the SQL migrations then writes the three policies:
@@ -106,8 +108,11 @@ Set these eight variables, see [Configuration](/operate/guides/custom-deployment
 | Devices API  | `DEVICES_MASTER_KEY_DRIVER`, `DEVICES_MASTER_KEY_URL`, `DEVICES_MASTER_KEY_NAME`, `DEVICES_MASTER_KEY_TOKEN` |
 
 - The driver is `transit`, for an OpenBao or Vault Transit engine, and a process with a URL, a name or a token but no driver refuses to start, so encryption never stays off by mistake.
+- A services API with no driver refuses to start while an encrypted build or subscription secret is stored, with an error beginning `master key: encrypted builds or subscription secrets are stored`, so a lost variable never stores new builds in plaintext.
+- To turn encryption off, delete every encrypted build and subscription first.
 - The URL is the Transit mount, such as `https://openbao:8200/v1/<namespace>/transit`.
 - Use `https://` on any network you do not fully control: each unwrap answer carries a build's data key, and each request carries the token.
+- To trust a key service certificate signed by your own authority, mount that authority's certificate in a directory of each container and set `SSL_CERT_DIR` to that directory, which adds it to the authorities of the image.
 - The name is the Transit key, the same for both processes.
 - On a Compose install, add them to `.env`, where `kouadm compose init` writes none of them.
 - Set the services API's four and the devices API's four on every instance of each process.
@@ -138,7 +143,8 @@ Have a team calling Kourou upload a build, download it from a device, and compar
 - A subscription secret stored before you turned encryption on is encrypted by `migrate up`, on every run with a master key driver set, and the services API no longer checks it at start.
 - `migrate up` needs an admin token in `MIGRATE_MASTER_KEY_TOKEN` for it: without one, it stops with `N subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN`.
 - If your key service refuses, `migrate up` stops with an error beginning `master key: encrypt subscription secrets:` and the reason.
-- A services API with no master key set that finds an encrypted secret fails that delivery, logs the cause and retries it, and never sends it.
+- A services API that started with no master key and later finds an encrypted secret fails that delivery, logs the cause and retries it, and never sends it.
+- A database backup taken before that `migrate up` still holds those secrets in plaintext, so keep protecting it as before, or have the teams calling Kourou delete and recreate their subscriptions to retire the old secrets.
 - Rolling back the database migration `20270101120000_subscription_secrets` is refused while any secret is encrypted.
 
 ## Upgrade an install that already uses a master key
@@ -209,6 +215,7 @@ Kourou keeps no copy of the master key and caches no data key, so the key servic
 
 - Disable or delete the master key, or revoke the devices API's token, and every download of an encrypted build answers `500` with a generic body at once, and the cause is logged.
 - Revoke the services API's token, and notifications stop being sent until it works again, since each delivery needs the secret decrypted.
+- A build keeps its data key for life, and a rotation never changes it: if a token leaked, revoke it, then have the teams calling Kourou delete and upload again each build whose key it may have unwrapped, since a copy of that key still opens the stored file.
 
 ## Back up the master key
 
