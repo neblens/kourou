@@ -54,6 +54,7 @@ func (a routes) diagnoseDatabase(ctx context.Context) install.Diagnostic {
 	}
 	background := lateness.Background()
 	d.Database.Healthy, d.Counts, d.Background, d.Instances = true, &counts, &background, instances
+	d.MasterKey = install.MasterKeyOf(instances)
 	return d
 }
 

@@ -19,6 +19,7 @@ type Diagnostic struct {
 	Schema     string      `json:"schema"`
 	Database   Check       `json:"database"`
 	Storage    Check       `json:"storage"`
+	MasterKey  *Check      `json:"master_key,omitempty"`
 	Counts     *Counts     `json:"counts,omitempty"`
 	Background *Background `json:"background,omitempty"`
 	Instances  []Instance  `json:"instances,omitzero"`

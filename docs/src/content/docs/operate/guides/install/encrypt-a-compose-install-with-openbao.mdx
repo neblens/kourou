@@ -95,6 +95,7 @@ Two things are left to do now: [schedule the renewal of the tokens](#renew-the-t
 
 The three tokens expire 32 days after their last renewal, and uploads, downloads, notifications and backups then fail.
 Kourou does not renew them, so schedule it.
+If renewals stop, the services API and the devices API log a warning once their token has less than half of its life left, and the [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#master-key-tokens) reports it.
 
 <Steps>
 

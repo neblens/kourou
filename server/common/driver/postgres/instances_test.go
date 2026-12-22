@@ -55,6 +55,58 @@ func TestAnInstanceRecordingAgainKeepsOneRowItsStartKeptAndItsLastSeenMoved(t *t
 	}
 }
 
+func TestAnInstanceIsListedWithTheVerdictOfItsLastMasterKeyCheck(t *testing.T) {
+	ctx := context.Background()
+	_, url := migratedDatabase(t)
+	admin := open(t, url, AdminRole).Install()
+	for process, role := range map[string]string{"api": APIRole, "devices": DevicesRole} {
+		t.Run(process, func(t *testing.T) {
+			recorder := open(t, url, role).Recorder()
+			for _, verdict := range []*install.Check{{Reason: "old token"}, {Healthy: true}, nil} {
+				if err := recorder.Record(ctx, install.Instance{Process: process, Instance: process, Config: map[string]string{}, MasterKey: verdict}); err != nil {
+					t.Fatal(err)
+				}
+
+				instances, err := admin.Instances(ctx, time.Time{})
+
+				i := slices.IndexFunc(instances, func(i install.Instance) bool { return i.Process == process })
+				if err != nil || i < 0 || !reflect.DeepEqual(instances[i].MasterKey, verdict) {
+					t.Fatalf("instances = %+v (%v), want %s with the verdict %+v", instances, err, process, verdict)
+				}
+			}
+		})
+	}
+}
+
+func TestAnInstanceOfThePreviousReleaseStillRecordsItselfAcrossTheMasterKeyMigration(t *testing.T) {
+	ctx := context.Background()
+	owner, url := migratedDatabase(t)
+	previous := map[string]*DB{
+		"SELECT admin.record_api_instance($1, $2, $3)":     open(t, url, APIRole),
+		"SELECT admin.record_devices_instance($1, $2, $3)": open(t, url, DevicesRole),
+	}
+	recordAll := func() {
+		t.Helper()
+		for query, db := range previous {
+			if _, err := db.pool.Exec(ctx, query, "previous", "1.4.0", map[string]string{}); err != nil {
+				t.Fatalf("%s: %v", query, err)
+			}
+		}
+	}
+	revertAfter(t, owner, "20270104120000")
+	recordAll()
+	if _, err := owner.Up(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	recordAll()
+
+	instances, err := open(t, url, AdminRole).Install().Instances(ctx, time.Time{})
+	if want := []string{"api/previous", "devices/previous"}; err != nil || !slices.Equal(instanceNames(instances), want) || install.MasterKeyOf(instances) != nil {
+		t.Fatalf("instances = %+v (%v), want %q without a verdict", instances, err, want)
+	}
+}
+
 func TestOnlyInstancesSeenWithinHalfAnHourAreListed(t *testing.T) {
 	owner, url := migratedDatabase(t)
 	api := open(t, url, APIRole)
