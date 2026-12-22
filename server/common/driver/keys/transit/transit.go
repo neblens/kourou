@@ -81,6 +81,17 @@ func (k *Keys) Unwrap(ctx context.Context, wrapped string) ([]byte, error) {
 	return plain, nil
 }
 
+func (k *Keys) Rewrap(ctx context.Context, wrapped string) (string, error) {
+	var out struct{ Ciphertext string }
+	if err := k.call(ctx, http.MethodPost, "rewrap", map[string]string{"ciphertext": wrapped}, &out); err != nil {
+		return "", err
+	}
+	if out.Ciphertext == "" {
+		return "", errors.New("rewrap: no ciphertext in the reply")
+	}
+	return out.Ciphertext, nil
+}
+
 func (k *Keys) call(ctx context.Context, method, action string, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -110,6 +121,9 @@ func (k *Keys) call(ctx context.Context, method, action string, in, out any) err
 	}{Data: out}
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxResponseBytes)).Decode(&reply); err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("transit %s: %s: %w", path, res.Status, err)
+	}
+	if res.StatusCode == http.StatusBadRequest {
+		return fmt.Errorf("transit %s: %w: %s %s", path, model.ErrUnreadable, res.Status, strings.Join(reply.Errors, "; "))
 	}
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("transit %s: %s %s", path, res.Status, strings.Join(reply.Errors, "; "))

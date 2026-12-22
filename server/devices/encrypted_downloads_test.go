@@ -2,13 +2,16 @@ package devices
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/log/logtest"
 
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/server/common/driver/keys/transit"
 	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 )
@@ -30,6 +33,53 @@ func TestAnEncryptedBuildDownloadsIdenticalToTheOriginalWholeAndResumedFromTheMi
 	if !bytes.Equal(rest.body, archive[middle:]) {
 		t.Fatalf("resumed %d bytes, want the last %d of the build", len(rest.body), len(archive)-middle)
 	}
+}
+
+func TestAnEncryptedBuildDownloadsIdenticalAfterTheMasterKeyIsRotatedAndItsOldVersionsRetiredWithoutRewritingItsFile(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig
+	var key transit.Config
+	cfg.Keys, key = transittest.NewKeys(t)
+	server, org := newServerWith(t, cfg), newTenant(t)
+	archive := newArchive()
+	s := storedBuildWith(t, cfg.Keys, org, archive)
+	before := storedObject(t, org, s)
+	if err := transittest.Rotate(key); err != nil {
+		t.Fatal(err)
+	}
+	rewrapOwn := func(ctx context.Context, wrapped string) (string, error) {
+		if wrapped != s.build.DataKey {
+			return wrapped, nil
+		}
+		return cfg.Keys.Rewrap(ctx, wrapped)
+	}
+	if _, _, err := testOwner.RewrapKeys(ctx, rewrapOwn); err != nil {
+		t.Fatal(err)
+	}
+	if err := transittest.RetireOldVersions(key); err != nil {
+		t.Fatal(err)
+	}
+
+	res := get(t, downloadLink(server, org, s))
+
+	wantBuild(t, res, archive)
+	if after := storedObject(t, org, s); !bytes.Equal(after, before) {
+		t.Fatalf("stored object changed from %d to %d bytes, want it untouched", len(before), len(after))
+	}
+}
+
+func storedObject(t *testing.T, org tenant, s stored) []byte {
+	t.Helper()
+	r, err := testBucket.Get(context.Background(), model.OrganizationPrefix(org.id)+"versions/"+s.file.VersionID+"/build/"+s.build.Object, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	object, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return object
 }
 
 func TestABuildStoredBeforeActivationDownloadsAsItIs(t *testing.T) {

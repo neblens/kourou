@@ -70,6 +70,17 @@ initialize "policies" {
         path "kourou/transit/datakey/wrapped/test-*" { capabilities = ["update"] }
         path "kourou/transit/encrypt/test-*" { capabilities = ["update"] }
         path "kourou/transit/decrypt/test-*" { capabilities = ["update"] }
+        path "kourou/transit/rewrap/test-*" { capabilities = ["update"] }
+      EOT
+    }
+  }
+  request "rewrap" {
+    operation = "update"
+    path      = "sys/policies/acl/kourou-rewrap"
+    data = {
+      policy = <<-EOT
+        path "kourou/transit/keys/kourou" { capabilities = ["read"] }
+        path "kourou/transit/rewrap/kourou" { capabilities = ["update"] }
       EOT
     }
   }
@@ -102,6 +113,16 @@ initialize "tokens" {
     data = {
       id        = "kourou-test"
       policies  = ["kourou-test"]
+      no_parent = true
+      ttl       = "87600h"
+    }
+  }
+  request "rewrap" {
+    operation = "update"
+    path      = "auth/token/create"
+    data = {
+      id        = "kourou-rewrap"
+      policies  = ["kourou-rewrap"]
       no_parent = true
       ttl       = "87600h"
     }

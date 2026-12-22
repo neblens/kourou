@@ -13,6 +13,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/log/noop"
 
 	"github.com/neblens/kourou/core/domain/model"
@@ -131,11 +132,22 @@ func TestModelDeletionChosenAsADeadlockVictimIsRetried(t *testing.T) {
 	ctx := context.Background()
 	db, repo, orgID, modelID := modelSchema(t)
 	f, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+	// Postgres checks a waiter for a deadlock once, deadlock_timeout after it blocks: the deletion checks after 3s, so this transaction has blocked by then, and this transaction never checks first.
+	cfg := db.pool.Config()
+	cfg.ConnConfig.RuntimeParams["deadlock_timeout"] = "3s"
+	deleting, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(deleting.Close)
 	other, err := db.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = other.Rollback(ctx) }()
+	if _, err := other.Exec(ctx, "SET LOCAL deadlock_timeout = '1min'"); err != nil {
+		t.Fatal(err)
+	}
 	var holder int
 	if err := other.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
 		t.Fatal(err)
@@ -145,7 +157,7 @@ func TestModelDeletionChosenAsADeadlockVictimIsRetried(t *testing.T) {
 	}
 	deleted := make(chan error, 1)
 	go func() {
-		deleted <- repo.DeleteModel(ctx, orgID, modelID)
+		deleted <- (&DB{pool: deleting}).Models(noop.NewLoggerProvider(), organization.MinPendingNotifications).DeleteModel(ctx, orgID, modelID)
 	}()
 	waitUntilBlockedBy(t, db, holder)
 

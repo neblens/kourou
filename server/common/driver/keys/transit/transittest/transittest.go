@@ -3,6 +3,7 @@ package transittest
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -19,11 +20,11 @@ func NewKeys(t testing.TB) (model.Keys, transit.Config) {
 	if cfg.URL == "" {
 		t.Fatal("TEST_MASTER_KEY_URL is not set: point it at the test Transit mount, such as http://openbao:8200/v1/kourou/transit")
 	}
-	if _, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name, `{"type":"aes256-gcm96"}`); err != nil {
+	if _, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name, `{"type":"aes256-gcm96"}`, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		status, err := call(cfg, http.MethodGet, "/keys/"+cfg.Name, "")
+		status, err := call(cfg, http.MethodGet, "/keys/"+cfg.Name, "", nil)
 		if status == http.StatusNotFound {
 			return
 		}
@@ -42,14 +43,30 @@ func NewKeys(t testing.TB) (model.Keys, transit.Config) {
 }
 
 func Delete(cfg transit.Config) error {
-	if _, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name+"/config", `{"deletion_allowed":true}`); err != nil {
+	if _, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name+"/config", `{"deletion_allowed":true}`, nil); err != nil {
 		return err
 	}
-	_, err := call(cfg, http.MethodDelete, "/keys/"+cfg.Name, "")
+	_, err := call(cfg, http.MethodDelete, "/keys/"+cfg.Name, "", nil)
 	return err
 }
 
-func call(cfg transit.Config, method, path, body string) (int, error) {
+func Rotate(cfg transit.Config) error {
+	_, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name+"/rotate", "", nil)
+	return err
+}
+
+func RetireOldVersions(cfg transit.Config) error {
+	var key struct {
+		LatestVersion int `json:"latest_version"`
+	}
+	if _, err := call(cfg, http.MethodGet, "/keys/"+cfg.Name, "", &key); err != nil {
+		return err
+	}
+	_, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name+"/config", fmt.Sprintf(`{"min_decryption_version":%d}`, key.LatestVersion), nil)
+	return err
+}
+
+func call(cfg transit.Config, method, path, body string, out any) (int, error) {
 	req, err := http.NewRequestWithContext(context.Background(), method, cfg.URL+path, bytes.NewBufferString(body))
 	if err != nil {
 		return 0, err
@@ -62,6 +79,11 @@ func call(cfg transit.Config, method, path, body string) (int, error) {
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= http.StatusMultipleChoices {
 		return res.StatusCode, fmt.Errorf("%s %s: %s", method, path, res.Status)
+	}
+	if out != nil {
+		if err := json.NewDecoder(res.Body).Decode(&struct{ Data any }{out}); err != nil {
+			return res.StatusCode, fmt.Errorf("%s %s: %w", method, path, err)
+		}
 	}
 	return res.StatusCode, nil
 }

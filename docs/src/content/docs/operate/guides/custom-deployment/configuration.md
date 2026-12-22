@@ -7,7 +7,7 @@ sidebar:
 
 Each process reads its settings from environment variables at startup, and refuses to start on an invalid value.
 
-Each variable is prefixed with its process (`API_`, `DEVICES_`, `ADMIN_`, or `MIGRATE_` for the admin image's `migrate` command), so all processes can share one environment.
+Each variable is prefixed with its process (`API_`, `DEVICES_`, `ADMIN_`, or `MIGRATE_` for the admin image's `migrate` and `master-key` commands), so all processes can share one environment.
 The [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#instances) lists each instance's set variables and shows the value of only the options it declares as non-secret, so a variable not marked secret here can still read `masked` there.
 A variable marked secret belongs in your secret store, never in a file checked into a repository.
 
@@ -118,12 +118,16 @@ A certificate signed by one of these CAs is necessary, not sufficient: its opera
 
 ## Migrations
 
-| Variable                   | Secret | Meaning                                                                                                    |
-| -------------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
-| `MIGRATE_DATABASE_URL`     | yes    | Postgres URL of the database owner, used only by the admin image's `migrate` command                       |
-| `MIGRATE_API_PASSWORD`     | yes    | Password `migrate up` sets on `kourou_api_login`, creating the login if missing; unset leaves it untouched |
-| `MIGRATE_DEVICES_PASSWORD` | yes    | Password `migrate up` sets on `kourou_devices_login`, the same way                                         |
-| `MIGRATE_ADMIN_PASSWORD`   | yes    | Password `migrate up` sets on `kourou_admin_login`, the same way                                           |
+| Variable                    | Secret | Meaning                                                                                                                                             |
+| --------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MIGRATE_DATABASE_URL`      | yes    | Postgres URL of the database owner, used only by the admin image's `migrate` command                                                                |
+| `MIGRATE_API_PASSWORD`      | yes    | Password `migrate up` sets on `kourou_api_login`, creating the login if missing; unset leaves it untouched                                          |
+| `MIGRATE_DEVICES_PASSWORD`  | yes    | Password `migrate up` sets on `kourou_devices_login`, the same way                                                                                  |
+| `MIGRATE_ADMIN_PASSWORD`    | yes    | Password `migrate up` sets on `kourou_admin_login`, the same way                                                                                    |
+| `MIGRATE_MASTER_KEY_DRIVER` |        | `transit`, required by `master-key rewrap`, which stops with an error naming it when unset                                                          |
+| `MIGRATE_MASTER_KEY_URL`    |        | Transit mount of your key service, the same as `API_MASTER_KEY_URL`                                                                                 |
+| `MIGRATE_MASTER_KEY_NAME`   |        | Name of the Transit key, the same as `API_MASTER_KEY_NAME`                                                                                          |
+| `MIGRATE_MASTER_KEY_TOKEN`  | yes    | Token allowed only to read and rewrap with the key, see [rotation](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key) |
 
 See [set up the database](/operate/guides/custom-deployment/set-up-the-database/) for the four database users and how to create them.
 
@@ -174,6 +178,7 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `DEVICES_MASTER_KEY_URL`            |        | Passed to the devices API, see above                                                                                                  | none            |
 | `DEVICES_MASTER_KEY_NAME`           |        | Passed to the devices API, see above                                                                                                  | none            |
 | `DEVICES_MASTER_KEY_TOKEN`          | yes    | Passed to the devices API, see above                                                                                                  | none            |
+| `MIGRATE_MASTER_KEY_TOKEN`          | yes    | Token for `master-key rewrap`, given in the shell for one run, never kept in `.env`                                                   | none            |
 | `STORAGE_DRIVER`                    |        | `fs` for the `storage` folder or `s3` for a bucket, becomes `API_STORAGE_DRIVER`, `DEVICES_STORAGE_DRIVER` and `ADMIN_STORAGE_DRIVER` | `fs`            |
 | `S3_ENDPOINT`                       |        | Becomes `API_S3_ENDPOINT`, `DEVICES_S3_ENDPOINT` and `ADMIN_S3_ENDPOINT`                                                              | none            |
 | `S3_REGION`                         |        | Becomes `API_S3_REGION`, `DEVICES_S3_REGION` and `ADMIN_S3_REGION`                                                                    | `us-east-1`     |

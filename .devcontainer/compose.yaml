@@ -5,6 +5,10 @@ services:
       - ..:/workspaces/kourou:cached
     environment:
       MIGRATE_DATABASE_URL: postgres://kourou:kourou@postgres:5432/kourou
+      MIGRATE_MASTER_KEY_DRIVER: transit
+      MIGRATE_MASTER_KEY_URL: http://openbao:8200/v1/kourou/transit
+      MIGRATE_MASTER_KEY_NAME: kourou
+      MIGRATE_MASTER_KEY_TOKEN: kourou-rewrap
       API_DATABASE_URL: postgres://kourou_api_login:kourou@postgres:5432/kourou
       ADMIN_DATABASE_URL: postgres://kourou_admin_login:kourou@postgres:5432/kourou
       DEVICES_DATABASE_URL: postgres://kourou_devices_login:kourou@postgres:5432/kourou

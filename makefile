@@ -31,7 +31,7 @@ build:									## Build the binaries into bin/, the Node SDK into client/kourou-
 	@pnpm exec turbo run go-workspace#build @kourou/client#build @kourou/browser#build
 
 test:									## Run the tests
-	@go test work
+	@go test -race work
 
 lint-check:								## Lint the Go code, type-check the Node and browser SDKs and check the other files with Biome, without writing fixes
 	@golangci-lint run $(MODULES)

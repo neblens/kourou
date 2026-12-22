@@ -70,7 +70,7 @@ Tests exercise behavior through the real stack: HTTP endpoints are tested agains
 
 The Node SDK has its own suites in `client/kourou-node/test/`: one against a local HTTP server for the client rules, one against the real API. `server/e2e` runs both with `node --test` against the in-process API, so `make test` and CI need Node, and CI runs them again on Node 24, the oldest the package supports.
 
-Run `make test` for everything, or `go test ./<package>/...` for one package.
+Run `make test` for everything, with the race detector as CI does, or `go test -race ./<package>/...` for one package.
 
 ## Releasing
 

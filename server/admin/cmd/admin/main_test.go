@@ -14,6 +14,9 @@ import (
 
 func TestCommandsRejectedBeforeTouchingTheDatabase(t *testing.T) {
 	t.Setenv("MIGRATE_DATABASE_URL", "://unreachable")
+	for _, setting := range []string{"DRIVER", "URL", "NAME", "TOKEN"} {
+		t.Setenv("MIGRATE_MASTER_KEY_"+setting, "")
+	}
 	cases := []struct {
 		name string
 		args []string
@@ -22,6 +25,7 @@ func TestCommandsRejectedBeforeTouchingTheDatabase(t *testing.T) {
 		{"reset without confirmation", []string{"migrate", "reset"}, "--yes"},
 		{"down without confirmation", []string{"migrate", "down"}, "--yes"},
 		{"migrate without subcommand", []string{"migrate"}, "up, roles, down or reset"},
+		{"rewrap without a master key driver", []string{"master-key", "rewrap"}, "MIGRATE_MASTER_KEY_DRIVER"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
