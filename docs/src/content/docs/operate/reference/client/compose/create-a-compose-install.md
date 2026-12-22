@@ -35,13 +35,13 @@ Compose project for Kourou v1.2.0 written to kourou, operator profile admin adde
 Next:
   cd kourou
   sudo chown -R 65532:65532 secrets storage
-  docker compose up -d
+  kouadm compose up .
   kouadm operators link admin
   kouadm --profile admin organizations list
 ```
 
 When a home was set with `--home` or the `KOUADM_HOME` variable, the last two lines carry `--home <absolute path>`.
-With `--storage s3`, the line `  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys` comes right before `  docker compose up -d`.
+With `--storage s3`, the line `  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys` comes right before `  kouadm compose up .`.
 
 ## Output
 
@@ -54,7 +54,7 @@ The next steps on standard output, and these files in `<dir>`:
 | `secrets/`     | 0700 | The link key pair, the admin server certificate and key, and `ca.pem`, never the CA key.                                                                                                                                                                                                                                                                                                                                       |
 | `storage/`     | 0700 | Empty, for the builds.                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-The profile is written as [issue an operator profile](/operate/reference/client/operators/add-an-operator/) does, with the URL `https://<first admin host>:3102`, but not registered: the admin process refuses it until you run [`kouadm operators link`](/operate/reference/client/operators/link-an-operator/) from `<dir>`, after `docker compose up -d`.
+The profile is written as [issue an operator profile](/operate/reference/client/operators/add-an-operator/) does, with the URL `https://<first admin host>:3102`, but not registered: the admin process refuses it until you run [`kouadm operators link`](/operate/reference/client/operators/link-an-operator/) from `<dir>`, after [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/).
 If a step fails after writing started, the folder is removed, and a CA created by `--with-ca` stays.
 
 ## Errors

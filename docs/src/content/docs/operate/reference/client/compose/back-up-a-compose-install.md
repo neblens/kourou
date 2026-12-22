@@ -2,7 +2,7 @@
 title: Back up a Compose install
 description: Archive a Compose install's database and folder into one tar file, with the services API stopped meanwhile unless the builds sit in a bucket.
 sidebar:
-  order: 4
+  order: 6
 ---
 
 Checks that the release of an install made by [create a Compose install](/operate/reference/client/compose/create-a-compose-install/) can restore its process roles, saves its database and archives the dump with every file of the install's folder, to [back it up](/operate/guides/install/back-up-and-restore-a-compose-install/).

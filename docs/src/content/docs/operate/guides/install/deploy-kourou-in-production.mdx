@@ -12,7 +12,7 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
 ## Before you start
 
 - A Docker host with Docker Compose, on a private network.
-- `kouadm` on the machine that keeps the admin CA, see [Install kouadm](/operate/install-kouadm/).
+- `kouadm` on the machine that keeps the admin CA and on the Docker host, see [Install kouadm](/operate/install-kouadm/).
 - The DNS name or address operators will use to reach the admin process.
 - The public `https` address devices will download from, see [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/).
 
@@ -143,12 +143,14 @@ Keep your changes there, so the Compose file of a new release replaces the old o
 
 ## Start the install
 
-On the Docker host, in the install's folder, give `secrets` and `storage` to the images' user and start Compose:
+On the Docker host, in the install's folder, give `secrets` and `storage` to the images' user and [start the install](/operate/reference/client/compose/start-a-compose-install/):
 
 ```sh
 sudo chown -R 65532:65532 secrets storage
-docker compose up -d
+kouadm compose up .
 ```
+
+It applies the migrations, starts the install and checks that the services API and the devices API answer.
 
 ## Register the first operator
 
