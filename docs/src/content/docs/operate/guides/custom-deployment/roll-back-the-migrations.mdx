@@ -1,52 +1,89 @@
 ---
 title: Roll back the migrations
-description: Revert the latest database migration, or every migration and reapply them, to recover a failed upgrade or reset a test install.
+description: Revert the database migrations to an earlier release, revert the latest one, or revert them all and reapply them.
 sidebar:
   order: 9
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-You will revert the latest migration with `migrate down`, or revert every migration and reapply them with `migrate reset`, through the admin image.
-Both destroy data, so use them to recover a failed upgrade or to reset a test install, never as a routine step.
+You will revert every migration an earlier release does not have with one command, `migrate down --to <release>`, through the admin image.
+`migrate down` alone reverts the latest migration, and `migrate reset` reverts every migration and reapplies them.
+All of them destroy data, so use them to recover a failed upgrade or to reset a test install, never as a routine step.
 
 ## Before you start
 
-- A database backup, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/): both commands drop tables and their data, and nothing else brings them back.
+- A database backup, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/): these commands drop the data of every migration they revert, and only the backup brings it back.
 - The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
 - Every Kourou process stopped, since each refuses to start while the migration history is pending or newer than its binary.
 
 `kouadm` has no equivalent command.
 
-## Roll back
+## Roll back to a release
 
 <Steps>
 
-1. Revert the latest migration:
+1. Revert every migration the target release does not have, with the admin image of the release the install runs now:
 
    ```sh
-   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate down --yes
-   ```
-
-   Or revert every migration and reapply them, in one transaction:
-
-   ```sh
-   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate reset --yes
+   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate down --to <release> --yes
    ```
 
    `<tag>` is the release the install runs now, since only its image holds the migrations to revert.
-   Run `migrate down` once for each migration to revert.
+   `<release>` is the release to go back to, such as `v0.1.1`.
 
-2. Start the processes on the images of the release whose migrations remain: each refuses to start until the history matches its binary.
+   It prints each reverted migration, latest first, such as for `v0.1.1`:
+
+   ```txt
+   migration reverted: 20270103120000_subscription_secret_grant
+   migration reverted: 20270101120000_subscription_secrets
+   migration reverted: 20261231120000_build_data_keys
+   migration reverted: 20261230120000_install_instances
+   migration reverted: 20261229120000_install_lateness
+   migration reverted: 20261228120000_install_counts
+   migration reverted: 20261227120000_tag_storage_usage
+   migration reverted: 20261226120000_tag_download_limits
+   migration reverted: 20261225120000_tag_download_usage
+   migration reverted: 20261224120000_notification_replay
+   migration reverted: 20261223120000_notification_cap
+   migration reverted: 20261222120000_notification_retries
+   ```
+
+   When there is nothing left to revert, it prints `no migration to revert`.
+
+2. Start the processes on the images of `<release>`.
 
 </Steps>
 
-Without `--yes`, each command refuses with `<down|reset> drops tables of Kourou's admin and api schemas and their data: confirm with --yes`.
+- The whole rollback is one transaction, so a refusal reverts nothing.
+- The earliest release you can go back to is `v0.1.0-rc.1`.
+- An image knows only the releases tagged when it was built whose migrations it holds unchanged, and refuses any other with the list it knows: `release "v9.9.9" is unknown to this build, which knows v0.1.0-rc.1, ...`.
+- The images of `v0.2.0-rc.3` and earlier have no `--to`: their `migrate down` reverts one migration at a time.
+
+## Revert the latest migration or all of them
+
+Revert the latest migration:
+
+```sh
+docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate down --yes
+```
+
+Or revert every migration and reapply them, in one transaction:
+
+```sh
+docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate reset --yes
+```
+
+Then start the processes on the images of the release whose migrations remain: each refuses to start until the history matches its binary.
+
+Without `--yes`, `migrate down`, with or without `--to`, and `migrate reset` refuse with `<down|reset> drops tables of Kourou's admin and api schemas and their data: confirm with --yes`.
 
 ## What it destroys
 
-- `migrate down` drops the tables the reverted migration created, with their data.
-- `migrate down` of the build encryption migration refuses while any build is encrypted, since dropping its data key would leave the file unreadable for good: delete those builds first.
+- `migrate down`, with or without `--to`, drops what each reverted migration created, such as tables and columns, with their data.
+- Reverting the build encryption migration is refused while any build is encrypted, since dropping its data key would leave the file unreadable for good: delete those builds first.
+- Reverting the subscription secret encryption migration is refused while any subscription secret is encrypted, since the secret would become unreadable: delete those subscriptions first.
+- `migrate down --to` meets these two refusals when the target release predates that encryption, and so does `migrate reset`.
 - `migrate reset` drops every table, so the organizations, service accounts, operators, models, versions, builds, uploads, subscriptions and usage are gone, then recreates them empty.
 - Reverting the key service grant step only removes it from the migration history: the policies stay in your key service, with their rights.
 - The roles and schemas stay.
