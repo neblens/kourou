@@ -34,33 +34,67 @@ Kourou ships no key service: you run your own, such as OpenBao or HashiCorp Vaul
 - The team calling Kourou still receives the secret in plaintext once, when it creates the subscription, and listing never returns it.
 - Each notification delivery asks your key service to decrypt the secret, then signs exactly as before, so subscribers change nothing.
 
-## Grant two token policies
+## Grant the token policies
 
 Each process needs its own token, so a compromised devices API cannot encrypt anything new.
+Kourou manages three policies named after the key: `<key>-api` for the services API, `<key>-devices` for the devices API and `<key>-rewrap` for the [rewrap](#rotate-the-master-key).
+
+If your key service has several namespaces, set `MIGRATE_MASTER_KEY_NAMESPACE` to the one your tokens are issued in, such as `team/kourou`, before you run `migrate up`.
+Kourou writes the policies there, and in the root namespace when the variable is unset.
+It must be the namespace of the Transit mount or one above it, and `migrate up` stops with an error beginning `master key namespace` otherwise.
+Create the admin policy and issue all the tokens below in that same namespace.
+
+The key name must be unique per namespace, since two installs with the same key name would overwrite each other's policies.
+`<key>` below is the key's name, and `<mount>` the part of `API_MASTER_KEY_URL` after `/v1/`, without the namespace you chose: `transit` for the URL `https://openbao:8200/v1/team/kourou/transit` and the namespace `team/kourou`.
 
 <Steps>
 
-1. Create a policy for the services API, with `<mount>` the Transit mount and `<key>` the key's name:
+1. Create the admin policy once, with a name of your choice, and issue a token for it:
 
    ```hcl
+   path "sys/policies/acl/<key>-api" { capabilities = ["create", "read", "update"] }
+   path "sys/policies/acl/<key>-devices" { capabilities = ["create", "read", "update"] }
+   path "sys/policies/acl/<key>-rewrap" { capabilities = ["create", "read", "update"] }
    path "<mount>/keys/<key>" { capabilities = ["read"] }
-   path "<mount>/datakey/wrapped/<key>" { capabilities = ["update"] }
    path "<mount>/encrypt/<key>" { capabilities = ["update"] }
-   path "<mount>/decrypt/<key>" { capabilities = ["update"] }
    ```
 
-2. Create a policy for the devices API:
+   List the three names exactly and never as a glob such as `<key>-*`, so this token cannot rewrite its own policy.
+   The last two lines let `migrate up` encrypt the [subscription secrets stored before](#subscription-secrets-stored-before).
 
-   ```hcl
-   path "<mount>/keys/<key>" { capabilities = ["read"] }
-   path "<mount>/decrypt/<key>" { capabilities = ["update"] }
+2. Run `migrate up` with that token, which applies the SQL migrations then writes the three policies:
+
+   On a Compose install:
+
+   ```sh
+   MIGRATE_MASTER_KEY_TOKEN=<admin_token> docker compose run --rm migrate
    ```
 
-3. Issue one token for each policy, as a periodic token or one with no expiry, and keep both in your secret store.
+   On a custom install, with the variables of [Configuration](/operate/guides/custom-deployment/configuration/#migrations):
+
+   ```sh
+   docker run --rm -e MIGRATE_DATABASE_URL \
+     -e MIGRATE_MASTER_KEY_DRIVER -e MIGRATE_MASTER_KEY_URL \
+     -e MIGRATE_MASTER_KEY_NAME -e MIGRATE_MASTER_KEY_TOKEN \
+     -e MIGRATE_MASTER_KEY_NAMESPACE \
+     ghcr.io/neblens/kourou-admin:<tag> migrate up
+   ```
+
+   Without that token, `migrate up` applies the SQL migrations, stops and prints each policy to apply, with its name, its namespace if you set one, and its full text.
+   Apply them yourself, then run it again with `--grants-applied` to record the step without calling your key service.
+
+3. Issue one token for each of `<key>-api` and `<key>-devices`, as a periodic token or one with no expiry, and keep both in your secret store.
 
    Kourou never renews a token, so an expired one stops every encrypted upload and download until you set a new one and restart.
 
 </Steps>
+
+`<admin_token>` is the token of step 1 and `<tag>` your release tag, such as `v1.2.0`.
+Give the token on the command line, never `export` it nor keep it in `.env`.
+A routine `migrate up` with nothing to grant and no plaintext secret never contacts your key service.
+
+The services API and the devices API refuse to start with a master key while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`.
+A process with no master key is not affected, so an install without encryption leaves the step pending, and you apply it through `migrate up` when you turn encryption on.
 
 ## Set the variables
 
@@ -101,20 +135,19 @@ Have a team calling Kourou upload a build, download it from a device, and compar
 
 ## Subscription secrets stored before
 
-- A subscription secret stored before you turned encryption on is encrypted at the next start of the services API, before it serves any request.
-- If your key service refuses, the services API stops with an error beginning `master key: encrypt subscription secrets:` and the reason.
-- Several instances starting together is harmless.
+- A subscription secret stored before you turned encryption on is encrypted by `migrate up`, on every run with a master key driver set, and the services API no longer checks it at start.
+- `migrate up` needs an admin token in `MIGRATE_MASTER_KEY_TOKEN` for it: without one, it stops with `N subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN`.
+- If your key service refuses, `migrate up` stops with an error beginning `master key: encrypt subscription secrets:` and the reason.
 - A services API with no master key set that finds an encrypted secret fails that delivery, logs the cause and retries it, and never sends it.
 - Rolling back the database migration `20270101120000_subscription_secrets` is refused while any secret is encrypted.
 
 ## Upgrade an install that already uses a master key
 
-Add the `encrypt` line to the services API policy before you upgrade, see [Grant two token policies](#grant-two-token-policies).
-Without it, creating a subscription answers `500`, and the services API refuses to start while a plaintext secret remains.
-The devices API policy does not change.
+Run `migrate up` once with an admin token before you start the new release, or apply the printed policies by hand and pass `--grants-applied`, see [Grant the token policies](#grant-the-token-policies).
+If your tokens carry other policy names, reissue them with `<key>-api` and `<key>-devices`, or keep managing your policies by hand.
 
 Upgrade every services API replica in one rollout.
-Until the last old replica stops, it retries rather than sends the notifications of a subscription created on an upgraded replica, and a subscription created on it keeps a plaintext secret until the services API next starts.
+Until the last old replica stops, it retries rather than sends the notifications of a subscription created on an upgraded replica, and a subscription created on it keeps a plaintext secret until the next `migrate up`.
 
 ## Chunk sizes
 
@@ -133,12 +166,7 @@ Kourou does not rotate the key itself.
 
    New builds and subscription secrets use the new version at once, and the stored ones still unwrap, since the key service keeps the old versions.
 
-2. Create a policy and a token for the rewrap, apart from the two processes' tokens, with `<mount>` and `<key>` as above:
-
-   ```hcl
-   path "<mount>/keys/<key>" { capabilities = ["read"] }
-   path "<mount>/rewrap/<key>" { capabilities = ["update"] }
-   ```
+2. Issue a token for the `<key>-rewrap` policy that Kourou wrote, apart from the two processes' tokens.
 
 3. Rewrap every stored build data key and subscription secret with the latest version, through the admin image's `master-key rewrap` command.
 

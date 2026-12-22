@@ -45,6 +45,16 @@ The three processes upgrade together, never one at a time, since each refuses to
    docker compose up -d
    ```
 
+   An install with a master key and a pending key service grant step stops `up` at the migrations, so run them first with an admin token, then start:
+
+   ```sh
+   MIGRATE_MASTER_KEY_TOKEN=<admin_token> docker compose run --rm migrate
+   docker compose up -d
+   ```
+
+   `<admin_token>` is the token of the admin policy in [Grant the token policies](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies).
+   Never `export` it nor keep it in `.env`.
+
    `down` keeps the database and the storage folder, and removes the `kourou` network so `up` creates it again with the new release's subnet, then applies the new migrations before it starts the three processes. Start the proxy again afterwards, with a fixed `ipv4_address`, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose).
 
 3. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do, and `kouadm` prints `Unauthorized`:

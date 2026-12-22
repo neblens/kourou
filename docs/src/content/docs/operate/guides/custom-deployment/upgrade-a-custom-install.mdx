@@ -41,6 +41,8 @@ A Compose install from `kouadm compose init` upgrades with one command instead, 
    no pending migration
    ```
 
+   An install with a master key and a pending key service grant step also needs `MIGRATE_MASTER_KEY_TOKEN` set to an admin token, see [Grant the token policies](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies).
+
    `migrate up` sends each login password as a SCRAM-SHA-256 verifier, and refuses a `MIGRATE_*_PASSWORD` that is not printable ASCII, so change such a password before you upgrade.
 
 3. Start all three processes on the new images.
