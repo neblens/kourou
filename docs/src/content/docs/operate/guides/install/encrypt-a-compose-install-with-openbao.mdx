@@ -32,7 +32,7 @@ If you set OpenBao up with an earlier version of this guide, see [If you set Ope
 - A short downtime at the end of the command, while Kourou restarts.
 
 :::caution
-You cannot simply switch encryption off later: every encrypted build and subscription must be deleted first.
+You cannot simply switch encryption off later: every encrypted build and subscription must be deleted first, see [Turn encryption off](#turn-encryption-off).
 If you lose the master key, every encrypted build is lost for good, so do not skip [the backup of OpenBao](#back-up-openbao).
 :::
 
@@ -299,6 +299,50 @@ It needs the root token, so you cannot schedule it.
 If the command fails or is interrupted, fix what it reports and run it again: each run adds one more key version, and OpenBao keeps the old ones.
 The command never retires old versions: to do it yourself, see [retire old versions](/operate/guides/custom-deployment/encrypt-builds-at-rest/#retire-old-versions).
 
+## Turn encryption off
+
+[`kouadm compose bao disable`](/operate/reference/client/compose/turn-encryption-off/) turns encryption off and restarts Kourou without OpenBao, once nothing encrypted is left.
+It asks for no key or token, and works with OpenBao locked.
+It works with the `bao` service and with OpenBao [set up by hand](#if-you-set-openbao-up-by-hand).
+
+<Steps>
+
+1. Have the teams calling Kourou delete, with their service accounts, every subscription and every build stored since encryption was turned on, and cancel their uploads in progress.
+
+   Setting OpenBao up encrypted every existing subscription secret, so every subscription has to go.
+   Builds stored before encryption was turned on are not concerned.
+   A canceled upload clears at once, and an expired one within 10 minutes while Kourou runs.
+   Ask the teams to create subscriptions and upload builds again only after the next step, since one created before is encrypted again.
+
+2. In the install's folder, run the command:
+
+   ```sh
+   kouadm compose bao disable .
+   ```
+
+   While something encrypted is left, it counts it per organization and keeps encryption on: have it deleted, then run the command again.
+   Otherwise the services API stops for a short time, the devices API restarts, and the command ends with:
+
+   ```txt
+   Compose project . started: the services API and the devices API answer.
+   Encryption is off: Kourou stores every new build and subscription secret in plaintext.
+   OpenBao is removed and its volume is kept: with it and the same unseal key, kouadm compose bao configure . turns encryption on again.
+   ```
+
+3. Open your scheduled tasks with `crontab -e`, and remove the line that runs `kouadm compose bao renew`, which [you added to renew the tokens](#renew-the-tokens-every-week) and which fails once encryption is off.
+
+4. Tell the teams calling Kourou to create their subscriptions again, and to upload again the builds they still need.
+
+   A new subscription has a new secret, so its receivers must be given it.
+
+</Steps>
+
+Keep the volume `kourou_bao`, your unseal key and your root token: [turning encryption on again](#set-up-openbao) uses the same OpenBao, and without the volume `bao configure` refuses to create another master key.
+Backups taken while encryption is off hold no copy of OpenBao.
+
+For OpenBao set up by hand, OpenBao keeps running, and the command names the service to remove from your Compose file instead.
+The tokens it removed from `.env` stay valid in OpenBao for up to 32 days unless you revoke them.
+
 ## If something goes wrong
 
 When `kouadm` answers `apply the migrations: ...`, the migration stopped, and nothing starts until it succeeds.
@@ -321,6 +365,10 @@ Then find the message here:
 | `rotate the master key: ...` | OpenBao did not confirm the rotation, so the key may be rotated or not. | Read the lines above the message, then run `rotate` again. |
 | `...: the master key is rotated, but ... opens nothing stored from now on: rerun this command` | The copy of OpenBao taken after the rotation failed, so nothing is rewrapped. | Fix what is printed above the message, then run `rotate` again. |
 | `rewrap what Kourou stores: ...` | The key is rotated, but the rewrap stopped. | Fix what is printed above the message, then run `rotate` again. For `these values stay on their old key version, ...`, delete each build or subscription it names first. |
+| `... still stores encrypted data, so encryption stays on: ...` | `disable` found encrypted builds, uploads or subscriptions. | Have each organization listed delete or cancel them, then run `disable` again, see [Turn encryption off](#turn-encryption-off). |
+| `... runs no OpenBao of its own, so this command has nothing to turn off: ...` | Encryption is off, or the key service is outside the install. It is also the answer after `disable` was killed midway. | If `disable` was killed, run `kouadm compose up .`, then `docker compose --profile openbao rm -sf bao` when OpenBao runs in the `bao` service. For another key service, see [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/). |
+| `... gets ..._MASTER_KEY_... from outside .env, so encryption stays on: ...` | Your shell or `compose.override.yaml` sets this variable, so clearing `.env` would not turn encryption off. Nothing is changed. | Remove the `MASTER_KEY` variables from both, keeping them in `.env`, then run `disable` again. |
+| `...: encryption is off in .env, but Kourou did not restart: ...` or `remove OpenBao: ...` | `disable` turned encryption off but did not finish. | Fix what is printed above the message, then run the commands it names. |
 | `find the master key kourou: ...` | This OpenBao is not the one that encrypted your builds. | [Load a snapshot by hand](#load-a-snapshot-by-hand). |
 | `... does not use the settings written to .env, ...` | Your shell or `compose.override.yaml` overrides what the command wrote to `.env`. | Remove the `MASTER_KEY` variables from both, then run `configure` again. |
 | `... turns OpenBao on in .env, but Compose leaves it out: ...` | Your shell sets `COMPOSE_PROFILES`, which overrides `.env`. | Run `unset COMPOSE_PROFILES`, then the command that failed. |
