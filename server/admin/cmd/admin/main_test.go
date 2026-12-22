@@ -14,7 +14,7 @@ import (
 
 func TestCommandsRejectedBeforeTouchingTheDatabase(t *testing.T) {
 	t.Setenv("MIGRATE_DATABASE_URL", "://unreachable")
-	for _, setting := range []string{"DRIVER", "URL", "NAME", "TOKEN", "NAMESPACE"} {
+	for _, setting := range []string{"DRIVER", "URL", "NAME", "TOKEN", "NAMESPACE", "GRANTS_APPLIED"} {
 		t.Setenv("MIGRATE_MASTER_KEY_"+setting, "")
 	}
 	cases := []struct {

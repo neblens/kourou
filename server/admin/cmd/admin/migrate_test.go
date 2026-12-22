@@ -134,7 +134,7 @@ func TestMigrateUpWithoutATokenStopsNamingEachPolicyAndKeepsTheSQLMigrationsBefo
 	}
 	for _, want := range []string{
 		"MIGRATE_MASTER_KEY_TOKEN",
-		"--grants-applied",
+		"MIGRATE_MASTER_KEY_GRANTS_APPLIED=true",
 		"policy kourou-api:\npath \"kourou/transit/keys/kourou\"",
 		"policy kourou-devices:\npath \"kourou/transit/keys/kourou\"",
 		"policy kourou-rewrap:\npath \"kourou/transit/keys/kourou\"",
@@ -219,9 +219,33 @@ func TestMigrateUpWithGrantsAppliedRecordsThePendingGrantStepWithoutCallingTheKe
 		t.Fatalf("migrate up = %v with %d key service calls and grants pending = %v, want none and none", err, calls.Load(), grantsPending(t, db))
 	}
 	for _, name := range []string{"kourou-api", "kourou-devices", "kourou-rewrap"} {
-		if !strings.Contains(out, "policy recorded as applied by hand: "+name+"\n") {
-			t.Fatalf("output = %q, want it to name %s as recorded without being written", out, name)
+		if !strings.Contains(out, "policy "+name+":\npath \"kourou/transit/keys/kourou\"") {
+			t.Fatalf("output = %q, want the full text of %s, recorded without being written", out, name)
 		}
+	}
+}
+
+func TestGrantsCountAsAppliedByHandOnlyWhenTheVariableIsTrue(t *testing.T) {
+	tests := []struct {
+		value   string
+		want    bool
+		wantErr string
+	}{
+		{"true", true, ""},
+		{"false", false, ""},
+		{"", false, ""},
+		{"yes", false, `MIGRATE_MASTER_KEY_GRANTS_APPLIED is "yes": use true or false`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			t.Setenv("MIGRATE_MASTER_KEY_GRANTS_APPLIED", tt.value)
+
+			got, err := grantsAppliedByHand()
+
+			if got != tt.want || (err == nil) != (tt.wantErr == "") || err != nil && err.Error() != tt.wantErr {
+				t.Fatalf("grants applied = %v, %v, want %v, %q", got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }
 

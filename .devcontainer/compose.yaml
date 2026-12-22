@@ -10,6 +10,7 @@ services:
       MIGRATE_MASTER_KEY_NAME: kourou
       MIGRATE_MASTER_KEY_TOKEN: kourou-admin
       MIGRATE_MASTER_KEY_NAMESPACE: ""
+      MIGRATE_MASTER_KEY_GRANTS_APPLIED: ""
       API_DATABASE_URL: postgres://kourou_api_login:kourou@postgres:5432/kourou
       ADMIN_DATABASE_URL: postgres://kourou_admin_login:kourou@postgres:5432/kourou
       DEVICES_DATABASE_URL: postgres://kourou_devices_login:kourou@postgres:5432/kourou
