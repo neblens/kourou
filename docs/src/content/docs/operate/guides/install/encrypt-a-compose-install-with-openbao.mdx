@@ -28,7 +28,7 @@ First run the `chown` line that `init` printed, since this guide ends by startin
 ## Before you start
 
 - A Compose install on v0.2.0-rc.3 or later, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/).
-- `kouadm` on the Docker host, in a release that has [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/), see [Install kouadm](/operate/install-kouadm/).
+- `kouadm` on the Docker host, in a release that has [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) and [`kouadm compose bao renew`](/operate/reference/client/compose/renew-the-openbao-tokens/), see [Install kouadm](/operate/install-kouadm/).
 - For an install that already runs, [a backup](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up) taken just before.
 - A password manager, or another safe place that is not the Docker host.
 - A window of downtime: Kourou is stopped from the start of this guide to its end.
@@ -271,42 +271,29 @@ Kourou does not renew them, so schedule it.
 
 <Steps>
 
-1. Create a script that renews both tokens from `.env`:
+1. [Renew both tokens](/operate/reference/client/compose/renew-the-openbao-tokens/) once:
 
    ```sh
-   cat > renew-tokens.sh <<'EOF'
-   #!/bin/sh
-   set -e
-   cd "$(dirname "$0")"
-   for name in API DEVICES; do
-     token=$(sed -n "s/^${name}_MASTER_KEY_TOKEN=//p" .env)
-     docker compose exec -T -e BAO_TOKEN="$token" openbao bao token renew > /dev/null
-     echo "$name token renewed"
-   done
-   EOF
-   chmod +x renew-tokens.sh
-   ```
-
-2. Run it once:
-
-   ```sh
-   ./renew-tokens.sh
+   kouadm compose bao renew .
    ```
 
    ```txt
-   API token renewed
-   DEVICES token renewed
+   API_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
+   DEVICES_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
    ```
 
-3. Open your scheduled tasks with `crontab -e`, and add this line to run it every Monday at 4:00:
+2. Open your scheduled tasks with `crontab -e`, and add this line to renew them every Monday at 4:00:
 
    ```txt
-   0 4 * * 1 <install_folder>/renew-tokens.sh
+   0 4 * * 1 <kouadm_path> compose bao renew <install_folder>
    ```
 
-   `<install_folder>` is the full path that `pwd` prints in the install's folder.
+   `<kouadm_path>` is the full path that `command -v kouadm` prints, and `<install_folder>` the full path that `pwd` prints in the install's folder, since cron searches few folders.
+   Use the crontab of a user who can run `docker` and read `.env`.
 
 </Steps>
+
+If you already scheduled `renew-tokens.sh` from an earlier version of this guide, it keeps working, and the line above can replace it.
 
 ## Unlock OpenBao after a restart
 
@@ -416,7 +403,8 @@ Then find the message here:
 | `Policy "kourou-api" does not exist` | The migration has not run, or ran before `.env` named the key. | Repeat [Connect Kourou to OpenBao](#connect-kourou-to-openbao) from step 2, after deleting the `_MASTER_KEY_TOKEN` lines from `.env`. |
 | `key service grants are pending` | The migration ran without its token. | Run `kouadm compose up .` and paste the root token when it asks. During the first setup, repeat steps 1 and 2 of [Create the master key](#create-the-master-key), then step 2 of [Connect Kourou to OpenBao](#connect-kourou-to-openbao) and the steps after it. |
 | `403 Forbidden permission denied`, from `kourou-admin` | The migration's token expired, or lacks the `kourou-migrate` policy. | Repeat step 5 of [Create the master key](#create-the-master-key), then step 2 of [Connect Kourou to OpenBao](#connect-kourou-to-openbao). |
-| `403 Forbidden permission denied`, from `kourou-api` or `kourou-devices` | A token expired, or is not the one OpenBao printed. | Delete the `_MASTER_KEY_TOKEN` lines from `.env`, then repeat steps 3 to 5 of [Connect Kourou to OpenBao](#connect-kourou-to-openbao). |
+| `403 Forbidden permission denied`, from `kourou-api` or `kourou-devices` | A token expired, or is not the one OpenBao printed. | Repeat steps 1 and 2 of [Create the master key](#create-the-master-key), delete the `_MASTER_KEY_TOKEN` lines from `.env`, then repeat steps 3 to 7 of [Connect Kourou to OpenBao](#connect-kourou-to-openbao). |
+| `API_MASTER_KEY_TOKEN expired or was revoked`, or the same for `DEVICES_MASTER_KEY_TOKEN` | `kouadm compose bao renew` found a token that OpenBao refuses. | Repeat steps 1 and 2 of [Create the master key](#create-the-master-key), delete the `_MASTER_KEY_TOKEN` lines from `.env`, then repeat steps 3 to 7 of [Connect Kourou to OpenBao](#connect-kourou-to-openbao). |
 
 OpenBao has no published port, so its unencrypted traffic never leaves the install's Docker network.
 To run it on another machine, give it a certificate and use an `https://` address in `.env`.
