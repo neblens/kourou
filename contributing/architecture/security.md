@@ -59,48 +59,21 @@ A browser page can send chunks only when the operator opts in with `API_UPLOAD_O
 
 ## Encryption at rest
 
-A build is encrypted before it reaches the bucket when the operator configures a master key, see [ADR 0007](../adr/0007-build-encryption-at-rest.md) for the format and why. The operator steps are on the docs site.
+A build and a subscription's signing secret are stored encrypted when the operator configures a master key in their key service, an OpenBao or Vault Transit engine. [ADR 0007](../adr/0007-build-encryption-at-rest.md) has the format and why, and [encrypt builds at rest](https://kourou.neblens.com/operate/guides/custom-deployment/encrypt-builds-at-rest/) has everything an operator sees: the variables, the policies, the rotation and each refusal to start. These rules hold in the code:
 
-- A build's data key is wrapped by the master key, and only the wrapped key is stored, so the database and the bucket together never open a build.
-- The services API and the devices API check the master key at startup and refuse to start with `master key: <reason>`, so a wrong URL, name or token never surfaces on the first download.
-- A download unwraps the data key every time and caches nothing, so revoking or disabling the master key stops downloads at once.
+- Only wrapped keys and secrets are stored, so the database and the bucket together never open a build.
+- Nothing unwrapped is cached, so revoking the master key stops downloads and notifications at once.
 - A failed unwrap answers 500 with a generic body and logs the reason, so a client never learns about the key service.
-- An encrypted build on a process with no master key answers 500 and is logged: ciphertext is never served.
-- A services API with no master key refuses to start while a wrapped data key or secret is stored, so a lost variable never stores new builds in plaintext beside encrypted ones.
-- A build stored before encryption was turned on is served as it is, since its `data_key` is NULL.
-- Each token holds only what its process needs: the services API creates and unwraps data keys and wraps and unwraps subscription secrets, the devices API only decrypts. Transit grants a right per key, so the devices API's token could also unwrap a subscription secret, which its database role cannot read.
-- The SHA-256 of a build stays the plaintext file's, so a client verifies the same hash whether the build is encrypted or not.
+- Transit grants a right per key, not per value, so the devices API's token could also unwrap a subscription secret. Only its database role, which cannot read one, prevents it.
 
-A subscription's signing secret follows the same key, wrapped by Transit `encrypt` instead of a data key:
+A process gets its rights on the key service from a grant step, a migration holding one policy template per token: the services API's, the devices API's and the rewrap's, see [migrations](database.md#migrations). An upgrade therefore never depends on a policy the operator copies by hand. To give a process a new right, add a grant step:
 
-- With a master key set, a new subscription's secret is stored only wrapped, in `api.subscriptions.wrapped_secret`, and the client still receives the plaintext once, in the create response.
-- A notification unwraps the secret on every delivery and signs as before, so subscribers change nothing.
-- A wrapped secret on a services API with no master key fails the delivery, which is retried and logged, and nothing is sent.
-- Every `admin migrate up` with a master key driver wraps the plaintext secrets left from before, and stops with `master key: encrypt subscription secrets: <reason>` on a failure. A SQL migration cannot reach the key service, so this step does it, and two concurrent runs are harmless. The services API no longer wraps anything at start.
-- With plaintext secrets and no `MIGRATE_MASTER_KEY_TOKEN`, `migrate up` stops with `N subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN`.
-- Losing the master key also makes wrapped secrets unusable, so notifications stop being sent.
+- Write each of the three policies in full, since applying a step replaces the previous ones.
+- Use `<mount>` and `<key>` for the operator's Transit mount and key name, which `admin migrate up` fills in.
 
-The key service rights of the processes are granted by migrations, so an upgrade never depends on a policy the operator copies by hand:
+`admin migrate up` also wraps the subscription secrets stored before the master key was set, since a SQL migration cannot reach the key service. Two runs at once are harmless.
 
-- A grant step is a migration made of three policy templates, `<version>_<name>.api.hcl`, `.devices.hcl` and `.rewrap.hcl`, recorded in `admin.schema_migrations` like a SQL one, see [migrations](database.md#migrations).
-- Kourou owns three policies named after the master key, `<key>-api`, `<key>-devices` and `<key>-rewrap`, written in the key service namespace `MIGRATE_MASTER_KEY_NAMESPACE` names, or in the root one when it is unset. A policy only applies to tokens of its own namespace, so an operator sharing a key service between tenants picks the one their tokens live in. The operator's tokens must carry those names, and the key name must be unique per namespace, since two installs sharing one would overwrite each other's policies.
-- In a template, `<mount>` is the part of `MIGRATE_MASTER_KEY_URL` after `/v1/`, without the chosen namespace since the key service reads a policy's paths relative to its namespace, and `<key>` is `MIGRATE_MASTER_KEY_NAME`.
-- `migrate up` applies the SQL migrations first, then runs a pending grant step with the admin token in `MIGRATE_MASTER_KEY_TOKEN`, and records it only if the key service accepted every policy. A refusal stops the run with the key service's reason and records nothing.
-- The admin token's policy lists exact names, never a glob, so the token cannot rewrite its own policy: `create`, `read` and `update` on `sys/policies/acl/<key>-api`, `-devices` and `-rewrap` in the chosen namespace, plus `read` on `<mount>/keys/<key>` and `update` on `<mount>/encrypt/<key>` for the secrets step. It can still rewrite the policies the two processes' tokens carry, so the operator docs ask for a short-lived token, revoked after the run.
-- Without a token, `migrate up` stops after the SQL migrations and prints each policy with its name and full text, so an operator who manages policies by hand can apply them, then run `admin migrate up --grants-applied` to record the step without calling the key service.
-- A run with nothing for the key service to do never contacts it, so routine runs need no token.
-- Rolling a grant step back with `migrate down` or `reset` only removes its history row: the rights stay in the key service.
-- The services API and the devices API refuse to start with a master key while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`. A process with no master key starts regardless, so an install without encryption leaves grant steps pending, and turning encryption on later goes through `migrate up` with the admin token.
-
-Rotating the master key never rewrites a build:
-
-- The operator rotates the Transit key in their key service, then runs `admin master-key rewrap`, which rewraps every `api.builds.data_key` and `api.subscriptions.wrapped_secret` to the latest key version through Transit `rewrap`. Bucket files are never read or written, and no plaintext leaves the key service.
-- After it, the operator can raise `min_decryption_version`, and every existing build downloads identical.
-- The command reads `MIGRATE_DATABASE_URL` and `MIGRATE_MASTER_KEY_DRIVER`, `_URL`, `_NAME` and `_TOKEN`, and stops naming `MIGRATE_MASTER_KEY_DRIVER` when the driver is unset.
-- Its token is limited to `read` on `keys/<key>` and `update` on `rewrap/<key>`, so it cannot unwrap, and the running processes' tokens gain nothing.
-- It pages by id with no transaction held across key service calls, and writes each value with a compare-and-set, so it is safe while the services run and an upload or a concurrent change is never overwritten.
-- It rewraps every non-NULL value, even one already at the latest version, so a stopped run is resumed by running it again. A value Transit answers 400 to, which it cannot read, is skipped and reported by id at the end, so one corrupt or retired value never blocks a rotation; any other error stops the run at once, and the values already rewrapped stay valid.
-- It makes one Transit call per value, which is slow on an install holding very many builds.
+After the operator rotates the master key, `admin master-key rewrap` updates the wrapped values and never touches a build file, see [rewrapping](database.md#rewrapping-after-a-master-key-rotation). It skips a value the key service cannot read and reports it at the end, so one corrupt value never blocks a rotation, and stops at once on any other error. It makes one call per value, which is slow on an install holding very many builds.
 
 ## Telemetry
 
