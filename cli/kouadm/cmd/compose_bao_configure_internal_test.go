@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,7 +22,7 @@ const (
 )
 
 type fakeInstall struct {
-	dir, envFile        string
+	dir                 string
 	services            []string
 	noTerminal          bool
 	oldRelease          bool
@@ -52,7 +51,7 @@ func newFakeInstall(t *testing.T, env string) *fakeInstall {
 }
 
 func (f *fakeInstall) env(name string) string {
-	env, _ := os.ReadFile(cmp.Or(f.envFile, filepath.Join(f.dir, envName)))
+	env, _ := os.ReadFile(filepath.Join(f.dir, envName))
 	return envValue(env, name)
 }
 

@@ -175,15 +175,6 @@ func (s session) masterKeyInUse(ctx context.Context, dir string, tokens []master
 }
 
 func writeSettings(dir string, settings ...string) error {
-	return rewriteEnv(dir, func(env []byte) []byte {
-		for _, setting := range settings {
-			env = withSetting(env, setting)
-		}
-		return env
-	})
-}
-
-func rewriteEnv(dir string, change func([]byte) []byte) error {
 	info, err := installFile(dir, envName)
 	if err != nil {
 		return err
@@ -193,7 +184,10 @@ func rewriteEnv(dir string, change func([]byte) []byte) error {
 	if err != nil {
 		return err
 	}
-	return replaceFile(rewrite{path, info, change(env)})
+	for _, setting := range settings {
+		env = withSetting(env, setting)
+	}
+	return replaceFile(rewrite{path, info, env})
 }
 
 func (s session) openOpenBao(ctx context.Context, dir string, keyInUse bool) error {

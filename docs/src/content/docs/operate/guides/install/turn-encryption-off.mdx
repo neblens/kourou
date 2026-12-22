@@ -9,14 +9,14 @@ import { Steps } from '@astrojs/starlight/components';
 
 By the end, Kourou runs without OpenBao and stores every new build and subscription secret in plaintext.
 
-[`kouadm compose bao disable`](/operate/reference/client/compose/turn-encryption-off/) does it once nothing encrypted is left, since Kourou cannot decrypt in place what it stored.
+Everything encrypted has to be deleted first, since Kourou cannot decrypt in place what it stored.
 
 ## Before you start
 
 - A Compose install [encrypted with its own OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/).
 - The agreement of the teams calling Kourou: they lose every build stored since encryption was turned on, and every subscription, until they create them again.
 
-You need neither the unseal key nor the root token, and OpenBao can be locked.
+You need neither the unseal key nor the root token, and OpenBao can be locked, unless step 5 makes you go back to encryption.
 
 ## Turn it off
 
@@ -27,26 +27,69 @@ You need neither the unseal key nor the root token, and OpenBao can be locked.
    Turning encryption on encrypted every existing subscription secret, so every subscription has to go.
    Builds stored before encryption was turned on can stay.
    A canceled upload clears at once, and an expired one within 10 minutes while Kourou runs.
-   Ask the teams to create subscriptions and upload builds again only after the next step, since anything created before it is encrypted again.
+   Ask the teams to create subscriptions and upload builds again only once encryption is off, since anything created before it is encrypted again.
 
-2. In the install's folder, run the command:
+2. In the install's folder, count what is still encrypted, uploads in progress included:
 
    ```sh
-   kouadm compose bao disable .
+   docker compose exec -T postgres psql -U kourou -d kourou -c "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL) AS builds, (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL) AS subscriptions"
    ```
 
-   While something encrypted is left, it counts it per organization and keeps encryption on: have it deleted, then run the command again.
-   Otherwise the services API stops for a short time, the devices API restarts, and the command ends with:
+   Go on only once both counts are 0, and until then have the rest deleted as in step 1 and count again:
+
+   ```txt
+    builds | subscriptions
+   --------+---------------
+         0 |             0
+   (1 row)
+   ```
+
+3. Stop the services API, so nothing more is encrypted, and run the count of step 2 again:
+
+   ```sh
+   docker compose stop api
+   ```
+
+   If a count is no longer 0, run `docker compose start api` and go back to step 1.
+   Devices keep downloading meanwhile.
+
+4. Copy `.env`, then remove the master key settings and the OpenBao profile from it:
+
+   ```sh
+   cp -p .env .env.encrypted
+   sed -E -i -e '/^[[:space:]]*(export[[:space:]]+)?(API|DEVICES|MIGRATE|BACKUP)_MASTER_KEY_/d' -e '/^COMPOSE_PROFILES=openbao$/d' .env
+   ```
+
+   If `COMPOSE_PROFILES` lists other profiles too, remove only `openbao` from it.
+   Remove the `MASTER_KEY` variables from `compose.override.yaml` and from your shell as well, if you set any there.
+
+5. Restart Kourou without encryption:
+
+   ```sh
+   kouadm compose up .
+   ```
+
+   The services API starts again, the devices API restarts, and the command ends with:
 
    ```txt
    Compose project . started: the services API and the devices API answer.
-   Encryption is off: Kourou stores every new build and subscription secret in plaintext.
-   OpenBao is removed and its volume is kept: with it and the same unseal key, kouadm compose bao configure . turns encryption on again.
    ```
 
-3. Open your scheduled tasks with `crontab -e`, and remove the line that runs `kouadm compose bao renew`, which fails once encryption is off.
+   While something encrypted is left, the services API refuses to start rather than store new data in plaintext, and the command fails after 2 minutes.
+   To go back to encryption, run `mv .env.encrypted .env`, then `kouadm compose up .`, which needs a terminal and your unseal key if OpenBao is locked.
 
-4. Tell the teams calling Kourou to create their subscriptions again, and to upload again the builds they still need.
+6. Remove the OpenBao container, which keeps its volume, and the copy of `.env`, which holds tokens and passwords:
+
+   ```sh
+   docker compose --profile openbao rm -sf bao
+   rm .env.encrypted
+   ```
+
+   The tokens taken out of `.env` are not revoked: they expire 32 days after their last renewal.
+
+7. Open your scheduled tasks with `crontab -e`, and remove the line that runs `kouadm compose bao renew`, which fails once encryption is off.
+
+8. Tell the teams calling Kourou to create their subscriptions again, and to upload again the builds they still need.
 
    A new subscription has a new secret, so its receivers must be given it.
 

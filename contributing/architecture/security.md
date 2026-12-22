@@ -79,8 +79,6 @@ After the operator rotates the master key, `admin master-key rewrap` updates the
 
 On a Compose install with its own OpenBao, `kouadm compose bao rotate` drives the rotation. It copies OpenBao before rotating, so a failed rotation leaves a way back, and again before the rewrap, so the rewrap never puts a stored value under a key version that the copy lacks. It asks for the root token because no token in `.env` may rotate the key, and mints a one-hour token on the rewrap policy for the rewrap.
 
-`kouadm compose bao disable` turns encryption off only once nothing is stored encrypted. It counts while Kourou runs, so a refusal interrupts nothing, and again once the services API, the only running service that writes encrypted data, is stopped, so nothing encrypted in between is stranded. It removes the OpenBao that `kouadm` set up last, so a failure before the settings change leaves an install that still encrypts, and never deletes its volume, which holds the master key. The count must cover the same rows as the check that makes the services API refuse to start without a master key.
-
 ## Telemetry
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).
