@@ -8,7 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Writes the install's diagnostic to a new file, with only counts, health checks and no key or customer data, to attach to a support request.
-A failure reason can name your database host, user and database, your bucket, storage endpoint URL or storage directory path, never a password or key, so read the file before you share it.
+A failure reason can name your database host, user and database, your bucket, storage endpoint URL or storage directory path, your key service's address or your master key's name, never a password, key or token, so read the file before you share it.
 
 ```sh
 kouadm diagnose <file>
@@ -38,13 +38,17 @@ Wrote diagnostic.json
   "kouadm": "v1.4.0",
   "install": {
     "version": "v1.4.0",
-    "schema": "20261228120000",
+    "schema": "20270105120000",
     "database": {
       "healthy": true
     },
     "storage": {
       "healthy": false,
       "reason": "set ADMIN_STORAGE_DRIVER to check the storage"
+    },
+    "master_key": {
+      "healthy": false,
+      "reason": "devices: DEVICES_MASTER_KEY_TOKEN expires on 2027-01-01, with less than half of its life left: run kouadm compose bao renew <dir>, or renew it in your key service"
     },
     "counts": {
       "organizations": 12,
@@ -59,16 +63,16 @@ Wrote diagnostic.json
     },
     "instances": [
       {
-        "process": "api",
+        "process": "devices",
         "instance": "097d7b6f61e9",
         "version": "dev",
         "started_at": "2026-12-21T09:57:42.861196Z",
         "seen_at": "2026-12-21T09:57:42.861196Z",
         "config": {
-          "API_DATABASE_URL": "masked",
-          "API_DEVICES_URL": "http://localhost:3101",
-          "API_S3_BUCKET": "kourou",
-          "API_S3_SECRET_ACCESS_KEY": "masked"
+          "DEVICES_DATABASE_URL": "masked",
+          "DEVICES_MASTER_KEY_NAME": "kourou",
+          "DEVICES_MASTER_KEY_TOKEN": "masked",
+          "DEVICES_S3_BUCKET": "kourou"
         }
       }
     ]
@@ -101,6 +105,8 @@ The command prints `Wrote <file>`, and the file is a JSON object:
 | `install.database.reason`              | The technical error when it did not. It can name the database host, port, user and database, never a password. |
 | `install.storage.healthy`              | Whether the admin process reached the bucket or the storage directory.                                         |
 | `install.storage.reason`               | Why it did not. It can name the bucket, the storage endpoint URL or the directory path, never a key. Unconfigured, it reads `set ADMIN_STORAGE_DRIVER to check the storage`. |
+| `install.master_key.healthy`           | Whether every listed instance of the services API and the devices API found its [key service token](#master-key-tokens) in order. `install.master_key` is absent without encryption, when the database check fails, and when no instance of either API runs. |
+| `install.master_key.reason`            | Each distinct problem, prefixed `api:` or `devices:`.                                   |
 | `install.background.jobs.healthy`      | Whether no job has been due for over 30 minutes with none of its organization and kind running, and no file purge is failing and retrying.                     |
 | `install.background.jobs.reason`       | How many jobs are late, which means no services API is running jobs, or how many file purges fail, which means the storage the services API uses needs checking. |
 | `install.background.upload_sweep.healthy` | Whether no unfinished upload expired over 30 minutes ago without being canceled.                            |
@@ -124,9 +130,27 @@ The admin API gives the database about 5 seconds: a database that does not answe
 
 The storage check runs in parallel with the database's and gets the same time. It needs the `ADMIN_STORAGE_*` and `ADMIN_S3_*` settings of the [admin process](/operate/guides/custom-deployment/configuration/#admin-process): on S3 it checks that the bucket exists with a key allowed `s3:ListBucket` on it, and on `fs` that the directory opens. The devices API's key, which can only get objects, fails the check.
 
+### Master key tokens
+
+On an install with encryption, each instance of the services API and the devices API checks its own key service token when it starts, then every 10 minutes, with OpenBao or HashiCorp Vault, run by `kouadm` or by you.
+While a token is in trouble, the instance logs a `WARN` record, `check the master key token`, with a `reason` attribute, at every check.
+A renewed token reads healthy at the next check, with no restart.
+A process whose token expired refuses to start, so it is missing from `install.instances` and from this check, and its log says why.
+
+| The reason says | When | What to do |
+| --- | --- | --- |
+| `<variable> expires on <date>, with less than half of its life left` | With a 32-day token renewed every week, two renewals were missed and about 16 days remain. | Run `kouadm compose bao renew <dir>`, or renew it in your key service, and check your scheduled renewal. |
+| `<variable> expired or was revoked` | The key service refuses the token. | Run `kouadm compose bao configure <dir>`, or replace it in your key service and restart the process. |
+| `<variable> works, but Kourou cannot read its lifetime` | The token lacks the `default` policy, or was issued in a namespace. The instance logs it once per start. | Watch its expiry in your key service. |
+| `<variable> could not be checked: <error>` | The key service did not give the lifetime, such as when it is unreachable or locked. | Fix what `<error>` reports. |
+
+`<variable>` is `API_MASTER_KEY_TOKEN` or `DEVICES_MASTER_KEY_TOKEN`.
+A service whose agent renews a short-lived token after half its life warns until the renewal.
+`BACKUP_MASTER_KEY_TOKEN` is not checked, since [`kouadm compose backup`](/operate/reference/client/compose/back-up-a-compose-install/) renews it.
+
 ### Instances
 
-Each instance records itself when it starts and again on a regular schedule, and forgets itself when it stops cleanly. After an upgrade, apply the migrations, and each instance appears once restarted.
+Each instance records itself when it starts and again every 10 minutes, and forgets itself when it stops cleanly. After an upgrade, apply the migrations, and each instance appears once restarted.
 
 - Only instances seen within the last 30 minutes are listed, so a stopped or crashed instance drops out of the list after 30 minutes, and the install deletes the record of one unseen for 24 hours.
 - Two instances sharing a hostname share one entry, so give each its own hostname.
@@ -135,8 +159,8 @@ Each instance records itself when it starts and again on a regular schedule, and
 
 | Process      | Variables shown with their value                                                                                                                                                                                                                                                                                                  |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Services API | `API_PORT`, `API_LOG_LEVEL`, `API_DEVICES_URL`, `API_DEFAULT_MAX_FILE_SIZE`, `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`, `API_RATE_LIMIT_IP`, `API_RATE_LIMIT_READ`, `API_RATE_LIMIT_WRITE`, `API_RATE_LIMIT_TRANSFER`, `API_RATE_LIMIT_LINK`, `API_RATE_LIMIT_CHUNK`, `API_STORAGE_DRIVER`, `API_STORAGE_DIR`, `API_S3_ENDPOINT`, `API_S3_REGION`, `API_S3_BUCKET`, `API_TRUSTED_PROXIES`, `API_UPLOAD_ORIGINS`, `API_WEBHOOK_ALLOWED_CIDRS`, `API_WEBHOOK_HTTP_CIDRS` |
-| Devices API  | `DEVICES_PORT`, `DEVICES_LOG_LEVEL`, `DEVICES_RATE_LIMIT_IP`, `DEVICES_STORAGE_DRIVER`, `DEVICES_STORAGE_DIR`, `DEVICES_S3_ENDPOINT`, `DEVICES_S3_REGION`, `DEVICES_S3_BUCKET`, `DEVICES_TRUSTED_PROXIES`                                                                                                                         |
+| Services API | `API_PORT`, `API_LOG_LEVEL`, `API_DEVICES_URL`, `API_DEFAULT_MAX_FILE_SIZE`, `API_DEFAULT_MAX_PENDING_NOTIFICATIONS`, `API_RATE_LIMIT_IP`, `API_RATE_LIMIT_READ`, `API_RATE_LIMIT_WRITE`, `API_RATE_LIMIT_TRANSFER`, `API_RATE_LIMIT_LINK`, `API_RATE_LIMIT_CHUNK`, `API_STORAGE_DRIVER`, `API_STORAGE_DIR`, `API_S3_ENDPOINT`, `API_S3_REGION`, `API_S3_BUCKET`, `API_TRUSTED_PROXIES`, `API_UPLOAD_ORIGINS`, `API_WEBHOOK_ALLOWED_CIDRS`, `API_WEBHOOK_HTTP_CIDRS`, `API_MASTER_KEY_DRIVER`, `API_MASTER_KEY_URL`, `API_MASTER_KEY_NAME` |
+| Devices API  | `DEVICES_PORT`, `DEVICES_LOG_LEVEL`, `DEVICES_RATE_LIMIT_IP`, `DEVICES_STORAGE_DRIVER`, `DEVICES_STORAGE_DIR`, `DEVICES_S3_ENDPOINT`, `DEVICES_S3_REGION`, `DEVICES_S3_BUCKET`, `DEVICES_TRUSTED_PROXIES`, `DEVICES_MASTER_KEY_DRIVER`, `DEVICES_MASTER_KEY_URL`, `DEVICES_MASTER_KEY_NAME` |
 | Admin process | `ADMIN_PORT`, `ADMIN_LOG_LEVEL`, `ADMIN_RATE_LIMIT_READ`, `ADMIN_RATE_LIMIT_WRITE`, `ADMIN_STORAGE_DRIVER`, `ADMIN_STORAGE_DIR`, `ADMIN_S3_ENDPOINT`, `ADMIN_S3_REGION`, `ADMIN_S3_BUCKET`, `ADMIN_CLIENT_CA`, `ADMIN_TLS_CERT`                                                                                                |
 | All          | `OTEL_LOGS_EXPORTER`, `OTEL_TRACES_EXPORTER`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL`, `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`                                                                                                                                                                              |
 
