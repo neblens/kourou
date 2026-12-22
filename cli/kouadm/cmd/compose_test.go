@@ -196,7 +196,7 @@ func TestComposeInitPrintsTheNextStepsAndNoSecret(t *testing.T) {
 
 			dir, out := in.project(t, "--with-ca")
 
-			want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  docker compose up -d\n  kouadm %[3]soperators link admin\n  kouadm %[3]s--profile admin organizations list\n", release, dir, tt.flag)
+			want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  kouadm compose up .\n  kouadm %[3]soperators link admin\n  kouadm %[3]s--profile admin organizations list\n", release, dir, tt.flag)
 			if out != want {
 				t.Fatalf("output = %q, want %q", out, want)
 			}
@@ -216,7 +216,7 @@ func TestComposeInitOnS3LeavesTheBucketSettingsForTheOperatorToFill(t *testing.T
 			t.Fatalf(".env %s = %q (set %v), want %q", key, got, ok, value)
 		}
 	}
-	if step := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  docker compose up -d\n"; !strings.Contains(out, step) {
+	if step := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  kouadm compose up .\n"; !strings.Contains(out, step) {
 		t.Fatalf("output = %q, want the step %q", out, step)
 	}
 }

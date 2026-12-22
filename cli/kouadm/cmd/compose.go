@@ -34,7 +34,7 @@ const (
 Next:
   cd %[2]s
   sudo chown -R 65532:65532 secrets storage
-%[5]s  docker compose up -d
+%[5]s  kouadm compose up .
   kouadm %[4]soperators link %[3]s
   kouadm %[4]s--profile %[3]s organizations list
 `
@@ -67,7 +67,9 @@ func composeCommand(s *session) *cobra.Command {
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	flags.StringVar(&s.compose.storage, "storage", "fs", "Where builds are stored: fs for the project's storage folder, s3 for a bucket set in .env")
 	_ = command.MarkFlagRequired("ca")
-	return cmdline.Group("compose", "Write, update, back up or restore a Docker Compose project for one host", command,
+	return cmdline.Group("compose", "Write, start, stop, update, back up or restore a Docker Compose project for one host", command,
+		upCommand(s),
+		downCommand(s),
 		updateCommand(s),
 		backupCommand(s),
 		restoreCommand(s),
@@ -80,7 +82,11 @@ func postgresExec(tool string, args ...string) []string {
 }
 
 func (s session) dockerCompose(ctx context.Context, dir string, stdin io.Reader, stdout io.Writer, args ...string) error {
-	return s.run(ctx, "docker", append([]string{"compose", "--project-directory", dir}, args...), stdin, stdout, s.stderr)
+	return s.run(ctx, nil, "docker", composeArgs(dir, args...), stdin, stdout, s.stderr)
+}
+
+func composeArgs(dir string, args ...string) []string {
+	return append([]string{"compose", "--project-directory", dir}, args...)
 }
 
 func printComposeFile(_ context.Context, s session, _ []string) error {

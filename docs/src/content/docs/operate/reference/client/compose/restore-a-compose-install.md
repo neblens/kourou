@@ -2,7 +2,7 @@
 title: Restore a Compose install
 description: Extract an archive from compose backup into a new folder, restore its database, and start the install.
 sidebar:
-  order: 5
+  order: 7
 ---
 
 Extracts an archive from [back up a Compose install](/operate/reference/client/compose/back-up-a-compose-install/) into a new folder, gives every file back its owner and mode, creates the database's process roles with the install's own `migrate` service, restores the database, and starts the install, to [restore it](/operate/guides/install/back-up-and-restore-a-compose-install/).

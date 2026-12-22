@@ -2,7 +2,7 @@
 title: Update a Compose install
 description: Move a Compose install to this kouadm's release, keeping its passwords and settings.
 sidebar:
-  order: 2
+  order: 4
 ---
 
 Writes the Compose file of this `kouadm`'s release into an install made by [create a Compose install](/operate/reference/client/compose/create-a-compose-install/), and sets its version in `.env`, keeping every other setting, to [upgrade](/operate/guides/install/upgrade-a-compose-install/) it.
@@ -29,8 +29,8 @@ kouadm compose update kourou
 Compose project kourou updated to Kourou v1.3.0.
 Next:
   cd kourou
-  docker compose down
-  docker compose up -d
+  kouadm compose down .
+  kouadm compose up .
 ```
 
 ## Output

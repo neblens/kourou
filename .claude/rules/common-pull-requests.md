@@ -1,5 +1,11 @@
 # Pull requests
 
+## When
+
+- Once a feature is implemented, whatever its size, always run the `polish-branch` skill, rewrite the branch's history into one commit per changeset, push it and open the pull request, without asking first.
+- Never open the pull request before the polish.
+- When the feature comes from a Notion pitch, always update the pitch once the pull request is open, per step 10 of `.claude/feature-team.md`.
+
 ## Title
 
 - A Conventional Commit summary (`feat: make a model version a name without a file`), under 72 characters.

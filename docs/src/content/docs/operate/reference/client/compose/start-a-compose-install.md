@@ -1,0 +1,78 @@
+---
+title: Start a Compose install
+description: Apply the migrations of a Compose install, start it, and check that the services API and the devices API answer.
+sidebar:
+  order: 2
+---
+
+Applies the migrations of an install made by [create a Compose install](/operate/reference/client/compose/create-a-compose-install/), starts it, and checks that the services API and the devices API answer.
+It runs on the Docker host, through `docker compose`, and needs no `sudo`.
+
+```sh
+kouadm compose up <dir>
+```
+
+## Arguments
+
+| Argument | Required | Description                                              |
+| -------- | -------- | -------------------------------------------------------- |
+| `<dir>`  | yes      | The install's folder, holding `compose.yaml` and `.env`. |
+
+It reads the resolved Compose project, so `.env` and `compose.override.yaml` both count.
+It runs `docker compose run --rm migrate`, then `docker compose up -d`, then waits up to 2 minutes for each of the services API and the devices API to answer `/healthz`.
+It asks from inside the `postgres` container, so the check works whatever address or proxy you set.
+
+## With OpenBao in the project
+
+When `.env` sets the `transit` driver and `API_MASTER_KEY_URL` points at a service of the same Compose project, as [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/) sets up, `up` first starts Postgres and OpenBao.
+Then it asks only for what it needs:
+
+- When OpenBao is locked, it prints `OpenBao is locked: paste its unseal key, nothing shows as you paste.` and lets OpenBao ask for the key, which goes straight to OpenBao.
+- Only when the migration needs new rights on the master key, or must encrypt subscription secrets stored in plaintext, it asks `The migration needs new rights on the master key: paste the OpenBao root token, nothing shows as you paste: `.
+  It then writes the `<key>-migrate` policy, creates a 15-minute token with it, and runs the migration again.
+  `<key>` is the value of `API_MASTER_KEY_NAME`, and the root token is written nowhere.
+
+Both prompts need a terminal; when there is nothing to ask, `up` runs without one.
+
+With a key service outside the project, `up` never asks.
+When a grant step is pending, run the migration with its token first, then `up`:
+
+```sh
+MIGRATE_MASTER_KEY_TOKEN=<migrate_token> docker compose run --rm migrate
+```
+
+`<migrate_token>` is the token that step 2 of [Grant the token policies](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies) prints.
+
+## Example
+
+```sh
+kouadm compose up kourou
+```
+
+```txt
+Compose project kourou started: the services API and the devices API answer.
+```
+
+## Output
+
+The line above on standard output, once both APIs answer.
+The progress of Docker Compose and everything else `kouadm` prints go to standard error.
+
+## Errors
+
+| Message                                                                                                              | When                                                                               |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `<dir> is not a Compose install from kouadm compose init`                                                            | `<dir>` lacks `compose.yaml` or `.env`, or one is not a regular file.              |
+| `read the Compose project: ...`                                                                                      | Docker Compose cannot read the project, or it holds no service.                    |
+| `start OpenBao: ...`                                                                                                 | Docker Compose could not start Postgres and OpenBao.                               |
+| `OpenBao in the <service> service is not initialized: finish the guide Encrypt a Compose install with OpenBao first` | OpenBao was never initialized.                                                     |
+| `read the state of OpenBao: ...`                                                                                     | The service at `API_MASTER_KEY_URL` did not answer as OpenBao does.                |
+| `unlock OpenBao: ...: run kouadm compose up from a terminal, with the unseal key OpenBao printed when it was set up` | OpenBao refused the key, or there is no terminal.                                  |
+| `hide what you type: ...: run kouadm compose up from a terminal`                                                     | The root token is needed and there is no terminal.                                 |
+| `read the root token: ...`                                                                                           | No root token was entered.                                                         |
+| `create the migration's token with the root token: ...`                                                              | OpenBao refused the root token, or could not write the policy or create the token. |
+| `apply the migrations: ...`                                                                                          | The migration failed, for the reason printed above the message.                    |
+| `start the install: ...`                                                                                             | `docker compose up -d` failed.                                                     |
+| `<url> does not answer: run docker compose logs <service> in <dir> to see why: ...`                                  | The services API, the devices API or OpenBao did not answer within 2 minutes.      |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

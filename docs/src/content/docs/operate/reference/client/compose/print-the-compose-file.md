@@ -2,7 +2,7 @@
 title: Print the Compose file
 description: Print the Compose file of this kouadm's release, to upgrade a Compose install.
 sidebar:
-  order: 3
+  order: 5
 ---
 
 Prints the Compose file of this `kouadm`'s release, the same one [create a Compose install](/operate/reference/client/compose/create-a-compose-install/) writes, to compare or manage the file yourself; [update a Compose install](/operate/reference/client/compose/update-a-compose-install/) does the upgrade.
