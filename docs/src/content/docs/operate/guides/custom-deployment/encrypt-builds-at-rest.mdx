@@ -207,7 +207,10 @@ Kourou stops rather than store anything in plaintext by mistake:
 - A process with a master key refuses to start while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`.
 - A process with no master key is not affected, so an install without encryption leaves the step pending, and you apply it through `migrate up` when you turn encryption on.
 
-To turn encryption off, delete every encrypted build and subscription first.
+To turn encryption off, delete every encrypted build and subscription first, and wait until no encrypted upload is left:
+
+- A canceled upload loses its key at once.
+- An expired upload loses it within 10 minutes, while the services API still runs with its master key.
 
 ## Use a namespace
 
