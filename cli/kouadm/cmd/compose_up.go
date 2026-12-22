@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -39,6 +41,10 @@ func upCompose(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
+	return s.startProject(ctx, dir, p, "")
+}
+
+func (s session) startProject(ctx context.Context, dir string, p project, rootToken string) error {
 	bao, encrypted := p.openBao()
 	if encrypted {
 		if err := s.startOpenBao(ctx, dir, bao); err != nil {
@@ -47,7 +53,7 @@ func upCompose(ctx context.Context, s session, args []string) error {
 	}
 	log, err := s.migrate(ctx, dir)
 	if err != nil && encrypted && strings.Contains(log, needsToken) {
-		token, tokenErr := s.migrateToken(ctx, dir, bao)
+		token, tokenErr := s.migrateToken(ctx, dir, bao, rootToken)
 		if tokenErr != nil {
 			return tokenErr
 		}
@@ -88,12 +94,12 @@ func downCompose(ctx context.Context, s session, args []string) error {
 	return err
 }
 
-func (s session) readProject(ctx context.Context, dir string) (project, error) {
+func (s session) readProject(ctx context.Context, dir string, flags ...string) (project, error) {
 	if err := checkInstall(dir); err != nil {
 		return project{}, err
 	}
 	var config strings.Builder
-	if err := s.dockerCompose(ctx, dir, nil, &config, "config", "--format", "json"); err != nil {
+	if err := s.dockerCompose(ctx, dir, nil, &config, append(flags, "config", "--format", "json")...); err != nil {
 		return project{}, fmt.Errorf("read the Compose project: %w", err)
 	}
 	var p project
@@ -102,6 +108,13 @@ func (s session) readProject(ctx context.Context, dir string) (project, error) {
 	}
 	if len(p.Services) == 0 {
 		return project{}, errors.New("read the Compose project: it holds no service")
+	}
+	env, err := os.ReadFile(filepath.Join(dir, envName))
+	if err != nil {
+		return project{}, err
+	}
+	if _, present := p.Services[openBaoService]; len(flags) == 0 && !present && slices.Contains(envProfiles(env), openBaoProfile) {
+		return project{}, fmt.Errorf("%s turns OpenBao on in .env, but Compose leaves it out: remove COMPOSE_PROFILES from your shell, or run kouadm compose update %[1]s if its Compose file has no bao service", dir)
 	}
 	return p, nil
 }

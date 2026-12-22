@@ -84,15 +84,19 @@ func storesInBucket(dir string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	driver := ""
+	return envValue(env, "STORAGE_DRIVER") == "s3", nil
+}
+
+func envValue(env []byte, variable string) string {
+	last := ""
 	for line := range strings.Lines(string(env)) {
 		name, value, ok := strings.Cut(line, "=")
-		if ok && strings.TrimPrefix(strings.TrimSpace(name), "export ") == "STORAGE_DRIVER" {
+		if ok && strings.TrimPrefix(strings.TrimSpace(name), "export ") == variable {
 			value, _, _ = strings.Cut(value, " #")
-			driver = strings.Trim(strings.TrimSpace(value), `"'`)
+			last = strings.Trim(strings.TrimSpace(value), `"'`)
 		}
 	}
-	return driver == "s3", nil
+	return last
 }
 
 func confirmStop(ctx context.Context, s session) error {

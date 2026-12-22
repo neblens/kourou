@@ -66,7 +66,7 @@ func updateCompose(_ context.Context, s session, args []string) error {
 	if missing := missingVariables(env); len(missing) > 0 {
 		return fmt.Errorf("%s lacks %s, which this release's Compose file requires", envPath, strings.Join(missing, ", "))
 	}
-	if err := rewritePair(rewrite{composePath, composeInfo, composeFile}, rewrite{envPath, envInfo, withVersion(env, tag)}, oldCompose); err != nil {
+	if err := rewritePair(rewrite{composePath, composeInfo, composeFile}, rewrite{envPath, envInfo, withSetting(env, versionKey+tag)}, oldCompose); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(s.stdout, updatedSteps, dir, tag)
@@ -110,13 +110,14 @@ func missingVariables(env []byte) []string {
 	return missing
 }
 
-func withVersion(env []byte, tag string) []byte {
+func withSetting(env []byte, setting string) []byte {
+	name, _, _ := strings.Cut(setting, "=")
 	var out strings.Builder
 	found := false
 	for line := range strings.Lines(string(env)) {
-		if strings.HasPrefix(line, versionKey) {
+		if strings.HasPrefix(line, name+"=") {
 			found = true
-			line = versionKey + tag + line[len(strings.TrimRight(line, "\r\n")):]
+			line = setting + line[len(strings.TrimRight(line, "\r\n")):]
 		}
 		out.WriteString(line)
 	}
@@ -124,8 +125,7 @@ func withVersion(env []byte, tag string) []byte {
 		if len(env) > 0 && !strings.HasSuffix(string(env), "\n") {
 			out.WriteString("\n")
 		}
-		out.WriteString(versionKey)
-		out.WriteString(tag)
+		out.WriteString(setting)
 		out.WriteString("\n")
 	}
 	return []byte(out.String())

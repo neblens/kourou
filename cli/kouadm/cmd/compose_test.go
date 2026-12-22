@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/neblens/kourou/cli/kouadm/cmd"
@@ -222,32 +221,22 @@ func TestComposeInitOnS3LeavesTheBucketSettingsForTheOperatorToFill(t *testing.T
 	}
 }
 
-func TestComposeInitWithOpenBaoAddsItsServiceAndLeavesTheTokensToTheOperator(t *testing.T) {
+func TestComposeInitWithOpenBaoTurnsItsServiceOnAndLeavesTheTokensToConfigure(t *testing.T) {
 	in := newInstall(t)
-	defer syscall.Umask(syscall.Umask(0o077))
 
 	dir, out := in.project(t, "--with-ca", "--storage", "s3", "--with-openbao")
 
-	for written, embedded := range map[string]string{"compose.yaml": "compose.yaml", "compose.override.yaml": "compose.openbao.yaml", "openbao.hcl": "openbao.hcl"} {
-		want, _ := os.ReadFile(embedded)
-		if got, err := os.ReadFile(filepath.Join(dir, written)); err != nil || !bytes.Equal(got, want) {
-			t.Fatalf("%s = %v, want the embedded %s", written, err, embedded)
-		}
-	}
-	if info, err := os.Stat(filepath.Join(dir, "openbao.hcl")); err != nil || info.Mode().Perm() != 0o644 {
-		t.Fatalf("openbao.hcl = %v, %v, want it readable by OpenBao's user under any umask", info, err)
-	}
 	keys := map[string]string{}
 	for key, value := range readEnv(t, filepath.Join(dir, ".env")) {
-		if strings.Contains(key, "MASTER_KEY") {
+		if strings.Contains(key, "MASTER_KEY") || key == "COMPOSE_PROFILES" {
 			keys[key] = value
 		}
 	}
-	want := map[string]string{"API_MASTER_KEY_DRIVER": "transit", "API_MASTER_KEY_URL": "http://openbao:8200/v1/transit", "API_MASTER_KEY_NAME": "kourou", "DEVICES_MASTER_KEY_DRIVER": "transit", "DEVICES_MASTER_KEY_URL": "http://openbao:8200/v1/transit", "DEVICES_MASTER_KEY_NAME": "kourou"}
+	want := map[string]string{"COMPOSE_PROFILES": "openbao", "API_MASTER_KEY_DRIVER": "transit", "API_MASTER_KEY_URL": "http://bao:8200/v1/transit", "API_MASTER_KEY_NAME": "kourou", "DEVICES_MASTER_KEY_DRIVER": "transit", "DEVICES_MASTER_KEY_URL": "http://bao:8200/v1/transit", "DEVICES_MASTER_KEY_NAME": "kourou"}
 	if !reflect.DeepEqual(keys, want) {
 		t.Fatalf(".env master key settings = %v, want %v", keys, want)
 	}
-	if steps := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  set up OpenBao with the guide Encrypt a Compose install with OpenBao\n  kouadm compose up .\n"; !strings.Contains(out, steps) {
+	if steps := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  kouadm compose bao configure .\n"; !strings.Contains(out, steps) {
 		t.Fatalf("output = %q, want the steps %q", out, steps)
 	}
 }

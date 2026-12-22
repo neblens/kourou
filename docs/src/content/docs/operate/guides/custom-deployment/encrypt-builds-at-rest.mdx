@@ -10,7 +10,7 @@ import { Steps } from '@astrojs/starlight/components';
 By the end, every build uploaded to your install and every subscription secret is stored encrypted, and only a process that your key service lets use the master key can read it back.
 
 This guide connects Kourou to a key service you already run, such as OpenBao or HashiCorp Vault.
-If you have none, follow [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/) instead: it starts OpenBao beside a Compose install and gives every command to paste.
+If you have none, follow [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/) instead: one command sets up OpenBao beside a Compose install.
 
 Encryption is optional and off until you set the variables below.
 It protects the build files in your bucket or storage folder, and the subscription secrets in your database, against someone who reads that storage without your key service, such as a copied bucket, a stolen disk or a database dump.
@@ -35,7 +35,7 @@ If your key service has several namespaces, read [Use a namespace](#use-a-namesp
 ## Name the master key
 
 Set these six variables, on every instance of each process.
-On a Compose install, add them to `.env`, where `kouadm compose init` writes none of them unless you pass `--with-openbao`, which is for an OpenBao run beside the install:
+On a Compose install, add them to `.env`, where `kouadm compose init` writes none of them unless you pass `--with-openbao`, which is for the OpenBao of its own Compose file:
 
 ```sh
 API_MASTER_KEY_DRIVER=transit

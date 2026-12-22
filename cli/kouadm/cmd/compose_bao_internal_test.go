@@ -34,7 +34,7 @@ func TestBaoRenewRenewsBothTokensAskingNothingAndKeepsThemOutOfArgumentsAndOutpu
 }
 
 func TestBaoRenewThatFailsSaysWhatToDo(t *testing.T) {
-	const newToken = " expired or was revoked: create a new one with the guide Encrypt a Compose install with OpenBao"
+	const newToken = " expired or was revoked: to replace it, follow the guide Encrypt a Compose install with OpenBao"
 	tests := []struct {
 		name     string
 		failures map[string]string
@@ -67,7 +67,7 @@ func TestBaoRenewThatFailsSaysWhatToDo(t *testing.T) {
 func TestBaoRenewWithNothingToRenewRunsNothingInAContainer(t *testing.T) {
 	tests := []struct{ name, config, want string }{
 		{"no encryption", plainProject, "runs no OpenBao"},
-		{"OpenBao not set up yet", strings.Replace(encryptedProject, "s.devices", "", 1), "DEVICES_MASTER_KEY_TOKEN is not set: finish the guide Encrypt a Compose install with OpenBao first"},
+		{"OpenBao not set up yet", strings.Replace(encryptedProject, "s.devices", "", 1), "DEVICES_MASTER_KEY_TOKEN is not set: follow the guide Encrypt a Compose install with OpenBao"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

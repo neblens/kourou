@@ -14,7 +14,7 @@ import (
 
 const (
 	migrateTokenKey = "MIGRATE_MASTER_KEY_TOKEN"
-	fromATerminal   = "run kouadm compose up from a terminal"
+	fromATerminal   = "run this command from a terminal"
 	lockedNotice    = "OpenBao is locked: paste its unseal key, nothing shows as you paste.\n"
 	rootTokenAsk    = "The migration needs new rights on the master key: paste the OpenBao root token, nothing shows as you paste: "
 	migratePolicy   = `path "<namespace>sys/policies/acl/<key>-api" { capabilities = ["create", "read", "update"] }
@@ -23,12 +23,40 @@ path "<namespace>sys/policies/acl/<key>-rewrap" { capabilities = ["create", "rea
 path "<mount>/keys/<key>" { capabilities = ["read"] }
 path "<mount>/encrypt/<key>" { capabilities = ["update"] }
 `
+	openBaoService     = "bao"
+	openBaoOrigin      = "http://" + openBaoService + ":8200"
+	openBaoMount       = "transit"
+	openBaoKey         = "kourou"
+	openBaoProfile     = "openbao"
+	profilesKey        = "COMPOSE_PROFILES"
 	openBaoGuide       = "the guide Encrypt a Compose install with OpenBao"
 	readBaoToken       = `read -r BAO_TOKEN && export BAO_TOKEN && `
 	createMigrateToken = readBaoToken + `bao policy write "$0" - >/dev/null && bao token create -policy="$0" -ttl=15m -field=token`
 )
 
+var openBaoSettings = []string{
+	"API_MASTER_KEY_DRIVER=transit",
+	"API_MASTER_KEY_URL=" + openBaoOrigin + "/v1/" + openBaoMount,
+	"API_MASTER_KEY_NAME=" + openBaoKey,
+	"DEVICES_MASTER_KEY_DRIVER=transit",
+	"DEVICES_MASTER_KEY_URL=" + openBaoOrigin + "/v1/" + openBaoMount,
+	"DEVICES_MASTER_KEY_NAME=" + openBaoKey,
+}
+
+type openBaoState struct{ Initialized, Sealed bool }
+
 type openBao struct{ service, origin, namespace, mount, key string }
+
+func envProfiles(env []byte) []string {
+	return strings.FieldsFunc(strings.ReplaceAll(envValue(env, profilesKey), " ", ""), func(r rune) bool { return r == ',' })
+}
+
+func (b openBao) setUp(dir string) string {
+	if b.service == openBaoService {
+		return "run kouadm compose bao configure " + dir
+	}
+	return "follow " + openBaoGuide
+}
 
 func (p project) openBao() (openBao, bool) {
 	env := p.Services["api"].Environment
@@ -46,49 +74,89 @@ func (p project) openBao() (openBao, bool) {
 }
 
 func (s session) startOpenBao(ctx context.Context, dir string, bao openBao) error {
-	if err := s.dockerCompose(ctx, dir, nil, s.stderr, "up", "-d", "postgres", bao.service); err != nil {
-		return fmt.Errorf("start OpenBao: %w", err)
+	state, err := s.runOpenBao(ctx, dir, bao)
+	if err != nil {
+		return err
 	}
-	for {
-		reply, err := s.waitForAnswer(ctx, dir, bao.service, bao.origin+"/v1/sys/seal-status")
-		if err != nil {
-			return err
-		}
-		var status struct{ Initialized, Sealed bool }
-		if err := json.Unmarshal([]byte(reply), &status); err != nil {
-			return fmt.Errorf("read the state of OpenBao: %w", err)
-		}
-		if !status.Initialized {
-			return fmt.Errorf("OpenBao in the %s service is not initialized: finish %s first", bao.service, openBaoGuide)
-		}
-		if !status.Sealed {
-			break
-		}
+	if !state.Initialized {
+		return fmt.Errorf("OpenBao in the %s service is not initialized: %s", bao.service, bao.setUp(dir))
+	}
+	return s.unlockOpenBao(ctx, dir, bao, state)
+}
+
+func (s session) runOpenBao(ctx context.Context, dir string, bao openBao) (openBaoState, error) {
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, "up", "-d", "postgres", bao.service); err != nil {
+		return openBaoState{}, fmt.Errorf("start OpenBao: %w", err)
+	}
+	return s.readOpenBao(ctx, dir, bao)
+}
+
+func (s session) readOpenBao(ctx context.Context, dir string, bao openBao) (openBaoState, error) {
+	reply, err := s.waitForAnswer(ctx, dir, bao.service, bao.origin+"/v1/sys/seal-status")
+	if err != nil {
+		return openBaoState{}, err
+	}
+	var state openBaoState
+	if err := json.Unmarshal([]byte(reply), &state); err != nil {
+		return openBaoState{}, fmt.Errorf("read the state of OpenBao: %w", err)
+	}
+	return state, nil
+}
+
+func (s session) unlockOpenBao(ctx context.Context, dir string, bao openBao, state openBaoState) error {
+	for state.Sealed {
 		if _, err := io.WriteString(s.stderr, lockedNotice); err != nil {
 			return err
 		}
 		if err := s.dockerCompose(ctx, dir, s.stdin, s.stderr, "exec", bao.service, "bao", "operator", "unseal"); err != nil {
 			return fmt.Errorf("unlock OpenBao: %w: %s, with the unseal key OpenBao printed when it was set up", err, fromATerminal)
 		}
+		var err error
+		if state, err = s.readOpenBao(ctx, dir, bao); err != nil {
+			return err
+		}
 	}
 	_, err := s.waitForAnswer(ctx, dir, bao.service, bao.origin+"/v1/sys/health")
 	return err
 }
 
-func (s session) migrateToken(ctx context.Context, dir string, bao openBao) (string, error) {
-	rootToken, err := s.readHidden(ctx, rootTokenAsk)
+func (s session) readRootToken(ctx context.Context, ask string) (string, error) {
+	rootToken, err := s.readHidden(ctx, ask)
+	if err == nil && rootToken == "" {
+		err = errors.New("empty")
+	}
 	if err != nil {
 		return "", fmt.Errorf("read the root token: %w", err)
 	}
+	return rootToken, nil
+}
+
+func (s session) migrateToken(ctx context.Context, dir string, bao openBao, rootToken string) (string, error) {
 	if rootToken == "" {
-		return "", errors.New("read the root token: empty")
+		var err error
+		if rootToken, err = s.readRootToken(ctx, rootTokenAsk); err != nil {
+			return "", err
+		}
 	}
 	policy := strings.NewReplacer("<namespace>", bao.namespace, "<mount>", bao.mount, "<key>", bao.key).Replace(migratePolicy)
-	var token strings.Builder
-	if err := s.dockerCompose(ctx, dir, strings.NewReader(rootToken+"\n"+policy), &token, "exec", "-T", bao.service, "sh", "-c", createMigrateToken, bao.key+"-migrate"); err != nil {
+	token, err := s.runInOpenBao(ctx, dir, bao, rootToken+"\n"+policy, createMigrateToken, bao.key+"-migrate")
+	if err != nil {
 		return "", fmt.Errorf("create the migration's token with the root token: %w", err)
 	}
-	return strings.TrimSpace(token.String()), nil
+	return token, nil
+}
+
+func (s session) runInOpenBao(ctx context.Context, dir string, bao openBao, input, script string, args ...string) (string, error) {
+	var out, log strings.Builder
+	command := composeArgs(dir, append([]string{"exec", "-T", bao.service, "sh", "-c", script}, args...)...)
+	if err := s.run(ctx, nil, "docker", command, strings.NewReader(input), &out, &log); err != nil {
+		if strings.Contains(log.String(), tokenRefused) {
+			err = errTokenRefused
+		}
+		_, writeErr := io.WriteString(s.stderr, log.String())
+		return "", errors.Join(err, writeErr)
+	}
+	return strings.TrimSpace(out.String()), nil
 }
 
 func (s session) readHidden(ctx context.Context, ask string) (secret string, err error) {
