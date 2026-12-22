@@ -83,7 +83,7 @@ The key name must be unique per namespace, since two installs with the same key 
    ```
 
    Without that token, `migrate up` applies only the database migrations that come before the policies, then stops and prints each policy to apply, with its name, its namespace if you set one, and its full text.
-   Apply them yourself, then run it again with `--grants-applied` to record the step without calling your key service and apply the remaining migrations.
+   To write them yourself instead of giving Kourou that token, see [Apply the policies by hand](#apply-the-policies-by-hand).
 
 3. Issue one token for each of `<key>-api` and `<key>-devices`, as a periodic token or one with no expiry, and keep both in your secret store.
 
@@ -97,6 +97,34 @@ A routine `migrate up` with nothing to grant and no plaintext secret never conta
 
 The services API and the devices API refuse to start with a master key while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`.
 A process with no master key is not affected, so an install without encryption leaves the step pending, and you apply it through `migrate up` when you turn encryption on.
+
+### Apply the policies by hand
+
+If you manage your key service's policies yourself, `migrate up` never needs a token that can write them.
+
+<Steps>
+
+1. Run `migrate up` without a token, and apply each policy it prints to your key service.
+
+2. Run it again with `MIGRATE_MASTER_KEY_GRANTS_APPLIED=true`, which records the step without calling your key service, prints the policies again and applies the remaining migrations.
+
+   On a Compose install:
+
+   ```sh
+   MIGRATE_MASTER_KEY_GRANTS_APPLIED=true docker compose run --rm migrate
+   ```
+
+   On a custom install, add `-e MIGRATE_MASTER_KEY_GRANTS_APPLIED=true` to the command above.
+
+</Steps>
+
+:::caution
+Kourou does not check that the policies are in place: a missing one shows up later, as a process that refuses to start or as failed uploads, downloads or notifications.
+Set the variable for one run.
+If you keep it in `.env`, no upgrade stops for a new policy, so on each release run `migrate up` on its own first, and apply the policies it prints before you start the processes.
+:::
+
+`migrate up` still needs a token that can encrypt with the master key while [subscription secrets stored before](#subscription-secrets-stored-before) remain in plaintext.
 
 ## Set the variables
 
@@ -149,7 +177,7 @@ Have a team calling Kourou upload a build, download it from a device, and compar
 
 ## Upgrade an install that already uses a master key
 
-Run `migrate up` once with an admin token before you start the new release, or apply the printed policies by hand and pass `--grants-applied`, see [Grant the token policies](#grant-the-token-policies).
+Run `migrate up` once with an admin token before you start the new release, see [Grant the token policies](#grant-the-token-policies), or [apply the policies by hand](#apply-the-policies-by-hand).
 If your tokens carry other policy names, reissue them with `<key>-api` and `<key>-devices`, or keep managing your policies by hand.
 
 Upgrade every services API replica in one rollout.
