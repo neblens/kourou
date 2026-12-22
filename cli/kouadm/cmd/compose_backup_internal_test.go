@@ -21,11 +21,16 @@ type fakeDocker struct {
 	stopError    error
 	dumpError    error
 	startError   error
+	config       string
+	sealed       bool
+	pending      string
+	silent       string
+	tokens       []string
 }
 
-func (d *fakeDocker) run(_ context.Context, name string, args []string, stdin io.Reader, stdout, _ io.Writer) error {
+func (d *fakeDocker) run(_ context.Context, env []string, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var input []byte
-	if stdin != nil {
+	if stdin != nil && name != "stty" {
 		var err error
 		if input, err = io.ReadAll(stdin); err != nil {
 			return err
@@ -36,6 +41,24 @@ func (d *fakeDocker) run(_ context.Context, name string, args []string, stdin io
 	case slices.Contains(args, "volume") && d.volumeExists:
 		_, err := io.WriteString(stdout, "kourou_postgres\n")
 		return err
+	case slices.Contains(args, "config"):
+		_, err := io.WriteString(stdout, d.config)
+		return err
+	case slices.Contains(args, "unseal"):
+		d.sealed = false
+		_, err := io.WriteString(stdout, "Unseal Key (will be hidden): ")
+		return err
+	case slices.Contains(args, createMigrateToken):
+		_, err := io.WriteString(stdout, "s.minted\n")
+		return err
+	case slices.Contains(args, "timeout"):
+		return d.answer(args[len(args)-1], stdout)
+	case args[len(args)-1] == "migrate" && d.pending != "":
+		d.tokens = append(d.tokens, env...)
+		if len(env) == 0 {
+			_, _ = io.WriteString(stderr, d.pending)
+			return errors.New("exit status 1")
+		}
 	case slices.Contains(args, "roles"):
 		return d.rolesError
 	case slices.Contains(args, "stop"):

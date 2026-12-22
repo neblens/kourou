@@ -141,3 +141,19 @@ jobs:
           node-version: 24
       - name: Run the Node SDK suite on the oldest Node it supports
         run: go test -count=1 -run TestNodeSDKPassesItsSuiteAgainstTheAPI ./server/e2e/...
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.work
+          cache: false
+      - name: Build the images the Compose file runs
+        run: |
+          for service in api devices admin; do
+            docker build -f server/Dockerfile --target "$service" --build-arg SERVICE="$service" -t "ghcr.io/neblens/kourou-$service:ci" .
+          done
+      - name: Start and stop a Compose install, with and without OpenBao
+        run: .github/scripts/compose-test.sh ci

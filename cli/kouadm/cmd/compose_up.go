@@ -1,0 +1,121 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/neblens/kourou/cli/internal/cmdline"
+)
+
+const (
+	answerSeconds = "120"
+	untilAnswers  = `until wget -q -Y off -T 5 -O - "$0" 2>/dev/null; do sleep 1; done`
+	needsToken    = "rerun with " + migrateTokenKey
+)
+
+type project struct {
+	Services map[string]struct{ Environment map[string]string }
+}
+
+func upCommand(s *session) *cobra.Command {
+	return leaf(s, "up <dir>", "Start a project from compose init and check that both APIs answer, asking for the OpenBao unseal key when it is locked, and for its root token when a release needs new rights on the master key", upCompose, cmdline.ExactArgs("dir"))
+}
+
+func downCommand(s *session) *cobra.Command {
+	return leaf(s, "down <dir>", "Stop a project from compose init and keep its data, leaving its OpenBao running, so the next up asks for no key", downCompose, cmdline.ExactArgs("dir"))
+}
+
+func upCompose(ctx context.Context, s session, args []string) error {
+	dir := args[0]
+	p, err := s.readProject(ctx, dir)
+	if err != nil {
+		return err
+	}
+	bao, encrypted := p.openBao()
+	if encrypted {
+		if err := s.startOpenBao(ctx, dir, bao); err != nil {
+			return err
+		}
+	}
+	log, err := s.migrate(ctx, dir)
+	if err != nil && encrypted && strings.Contains(log, needsToken) {
+		token, tokenErr := s.migrateToken(ctx, dir, bao)
+		if tokenErr != nil {
+			return tokenErr
+		}
+		_, err = s.migrate(ctx, dir, migrateTokenKey+"="+token)
+	}
+	if err != nil {
+		return fmt.Errorf("apply the migrations: %w", err)
+	}
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, "up", "-d"); err != nil {
+		return fmt.Errorf("start the install: %w", err)
+	}
+	if _, err := s.waitForAnswer(ctx, dir, "api", "http://api:3100/healthz"); err != nil {
+		return err
+	}
+	if _, err := s.waitForAnswer(ctx, dir, "devices", "http://devices:3101/healthz"); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(s.stdout, "Compose project %s started: the services API and the devices API answer.\n", dir)
+	return err
+}
+
+func downCompose(ctx context.Context, s session, args []string) error {
+	dir := args[0]
+	p, err := s.readProject(ctx, dir)
+	if err != nil {
+		return err
+	}
+	down, kept := []string{"down"}, ""
+	if bao, encrypted := p.openBao(); encrypted {
+		delete(p.Services, bao.service)
+		down = append(down, slices.Sorted(maps.Keys(p.Services))...)
+		kept = fmt.Sprintf("OpenBao keeps running in the %s service, so the next kouadm compose up asks for no key unless it restarts.\n", bao.service)
+	}
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, down...); err != nil {
+		return fmt.Errorf("stop the install: %w", err)
+	}
+	_, err = fmt.Fprintf(s.stdout, "Compose project %s stopped, its data kept.\n%s", dir, kept)
+	return err
+}
+
+func (s session) readProject(ctx context.Context, dir string) (project, error) {
+	if err := checkInstall(dir); err != nil {
+		return project{}, err
+	}
+	var config strings.Builder
+	if err := s.dockerCompose(ctx, dir, nil, &config, "config", "--format", "json"); err != nil {
+		return project{}, fmt.Errorf("read the Compose project: %w", err)
+	}
+	var p project
+	if err := json.Unmarshal([]byte(config.String()), &p); err != nil {
+		return project{}, fmt.Errorf("read the Compose project: %w", err)
+	}
+	if len(p.Services) == 0 {
+		return project{}, errors.New("read the Compose project: it holds no service")
+	}
+	return p, nil
+}
+
+func (s session) migrate(ctx context.Context, dir string, env ...string) (string, error) {
+	var log strings.Builder
+	err := s.run(ctx, env, "docker", composeArgs(dir, "run", "--rm", "migrate"), nil, io.Discard, io.MultiWriter(s.stderr, &log))
+	return log.String(), err
+}
+
+func (s session) waitForAnswer(ctx context.Context, dir, service, url string) (string, error) {
+	var body strings.Builder
+	if err := s.dockerCompose(ctx, dir, nil, &body, "exec", "-T", "postgres", "timeout", answerSeconds, "sh", "-c", untilAnswers, url); err != nil {
+		return "", fmt.Errorf("%s does not answer: run docker compose logs %s in %s to see why: %w", url, service, dir, err)
+	}
+	return body.String(), nil
+}

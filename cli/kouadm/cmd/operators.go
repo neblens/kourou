@@ -18,7 +18,7 @@ import (
 	"github.com/neblens/kourou/core/pqtls"
 )
 
-type runner func(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error
+type runner func(ctx context.Context, env []string, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error
 
 type operatorFlags struct {
 	output  string
@@ -136,8 +136,9 @@ func quote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
 }
 
-func runCommand(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+func runCommand(ctx context.Context, env []string, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	command := exec.CommandContext(ctx, name, args...)
+	command.Env = append(os.Environ(), env...)
 	command.Stdin, command.Stdout, command.Stderr = stdin, stdout, stderr
 	return command.Run()
 }

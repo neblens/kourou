@@ -32,7 +32,7 @@ func restoreCommand(s *session) *cobra.Command {
 func restoreCompose(ctx context.Context, s session, args []string) error {
 	dir, source := args[0], args[1]
 	var volumes strings.Builder
-	if err := s.run(ctx, "docker", []string{"volume", "ls", "-q", "--filter", "name=^" + postgresVolume + "$"}, nil, &volumes, s.stderr); err != nil {
+	if err := s.run(ctx, nil, "docker", []string{"volume", "ls", "-q", "--filter", "name=^" + postgresVolume + "$"}, nil, &volumes, s.stderr); err != nil {
 		return fmt.Errorf("list the host's docker volumes: %w", err)
 	}
 	if strings.TrimSpace(volumes.String()) != "" {

@@ -21,8 +21,8 @@ const (
 	updatedSteps = `Compose project %[1]s updated to Kourou %[2]s.
 Next:
   cd %[1]s
-  docker compose down
-  docker compose up -d
+  kouadm compose down .
+  kouadm compose up .
 `
 )
 

@@ -41,7 +41,7 @@ func newComposeInstall(t *testing.T) *composeInstall {
 func (c *composeInstall) run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	var stdout bytes.Buffer
-	docker := func(_ context.Context, name string, args []string, stdin io.Reader, stdout, _ io.Writer) error {
+	docker := func(_ context.Context, _ []string, name string, args []string, stdin io.Reader, stdout, _ io.Writer) error {
 		input, err := io.ReadAll(stdin)
 		if err != nil {
 			return err
