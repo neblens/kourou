@@ -272,6 +272,27 @@ func TestBuildDataKeysLowersAFileSizeCapAboveTheNewMaximumAndKeepsTheInstallDefa
 	}
 }
 
+func TestTheUpgradeForgetsTheKeyOfAnUploadCanceledBeforeItAndKeepsTheOneOfAnUploadInProgress(t *testing.T) {
+	ctx := context.Background()
+	db, repo, orgID, modelID := modelSchema(t)
+	revertAfter(t, db, "20270103120000")
+	canceled, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+	uploading, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+	if _, err := db.pool.Exec(ctx, "UPDATE api.builds SET data_key = 'wrapped', canceled_at = CASE WHEN id = $1 THEN now() END", canceled.BuildID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Up(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	var keyed []string
+	err := db.pool.QueryRow(ctx, "SELECT array_agg(id::text) FROM api.builds WHERE data_key IS NOT NULL").Scan(&keyed)
+	if want := []string{uploading.BuildID}; err != nil || !slices.Equal(keyed, want) {
+		t.Fatalf("builds with a key = %v, %v, want only the upload in progress %v", keyed, err, want)
+	}
+}
+
 func TestPendingRefusesADatabaseNewerThanTheBinary(t *testing.T) {
 	ctx := context.Background()
 	db, _ := migratedDatabase(t)

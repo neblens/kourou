@@ -1,0 +1,1 @@
+-- Nothing to restore: no process reads the key of a canceled upload.

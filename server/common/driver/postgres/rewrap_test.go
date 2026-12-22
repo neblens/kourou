@@ -44,3 +44,20 @@ func TestAnInstallHoldsWrappedKeysOnceABuildOrASubscriptionSecretIsEncrypted(t *
 		})
 	}
 }
+
+func TestAnEncryptedUploadCanceledOrExpiredLeavesNoWrappedKey(t *testing.T) {
+	ctx := context.Background()
+	db, repo, orgID, modelID := modelSchema(t)
+	canceled, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+	pendingBuild(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
+	if _, err := db.pool.Exec(ctx, "UPDATE api.builds SET data_key = 'wrapped'"); err != nil {
+		t.Fatal(err)
+	}
+
+	cancelErr := repo.CancelUpload(ctx, canceled)
+	sweepErr := repo.CancelExpired(ctx, time.Now())
+
+	if found, err := db.HasWrappedKeys(ctx); cancelErr != nil || sweepErr != nil || err != nil || found {
+		t.Fatalf("cancel = %v, sweep = %v, then HasWrappedKeys = %v, %v, want no error and false", cancelErr, sweepErr, found, err)
+	}
+}
