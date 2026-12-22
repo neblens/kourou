@@ -71,7 +71,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 	if testOwner, err = postgres.Open(ctx, url, ""); err != nil {
 		return err
 	}
-	if _, err := testOwner.Up(ctx); err != nil {
+	if _, err := testOwner.Up(ctx, nil); err != nil {
 		return err
 	}
 	apiDB, err := postgres.Open(ctx, url, postgres.APIRole)
@@ -79,7 +79,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		return err
 	}
 	testModels = apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications)
-	db, err := postgres.OpenMigrated(ctx, url, postgres.DevicesRole)
+	db, err := postgres.OpenMigrated(ctx, url, postgres.DevicesRole, false)
 	if err != nil {
 		return err
 	}

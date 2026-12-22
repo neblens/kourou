@@ -137,6 +137,15 @@ func TestMasterKeyRewrapReportsAValueTheKeyServiceCannotReadAndStillRewrapsTheOt
 
 func migratedTestDB(t *testing.T) *postgres.DB {
 	t.Helper()
+	db := emptyTestDB(t)
+	if _, err := db.Up(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func emptyTestDB(t *testing.T) *postgres.DB {
+	t.Helper()
 	ctx := context.Background()
 	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
@@ -152,9 +161,6 @@ func migratedTestDB(t *testing.T) *postgres.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if _, err := db.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
 	return db
 }
 

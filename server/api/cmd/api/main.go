@@ -67,7 +67,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	if err != nil {
 		return fmt.Errorf("API_DEFAULT_MAX_PENDING_NOTIFICATIONS: %w", err)
 	}
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("API_DATABASE_URL"), postgres.APIRole)
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("API_DATABASE_URL"), postgres.APIRole, os.Getenv("API_MASTER_KEY_DRIVER") != "")
 	if err != nil {
 		return err
 	}

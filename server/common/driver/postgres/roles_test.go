@@ -134,12 +134,12 @@ func TestOpenMigratedAcceptsALoginOfEachRoleEvenWhenPublicGrantsNothing(t *testi
 	if _, err := owner.pool.Exec(ctx, "REVOKE ALL ON SCHEMA public FROM PUBLIC"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Up(ctx); err != nil {
+	if _, err := owner.Up(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, role := range processRoles {
 		t.Run(role, func(t *testing.T) {
-			db, err := OpenMigrated(ctx, loginURL(t, owner, url, role), role)
+			db, err := OpenMigrated(ctx, loginURL(t, owner, url, role), role, false)
 
 			if err != nil {
 				t.Fatal(err)
@@ -157,7 +157,7 @@ func TestOpenMigratedAsksEveryRoleForAdminMigrateOnceTheHistoryIsReverted(t *tes
 	}
 	for _, role := range processRoles {
 		t.Run(role, func(t *testing.T) {
-			_, err := OpenMigrated(ctx, url, role)
+			_, err := OpenMigrated(ctx, url, role, false)
 
 			if err == nil || !strings.Contains(err.Error(), "admin migrate up") {
 				t.Fatalf("error = %v, want one asking for admin migrate up", err)

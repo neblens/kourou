@@ -57,7 +57,7 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("DEVICES_DATABASE_URL"), postgres.DevicesRole)
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("DEVICES_DATABASE_URL"), postgres.DevicesRole, os.Getenv("DEVICES_MASTER_KEY_DRIVER") != "")
 	if err != nil {
 		return err
 	}

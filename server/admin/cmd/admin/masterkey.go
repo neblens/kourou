@@ -21,10 +21,7 @@ func masterKeyCommand() *cobra.Command {
 		Short: "Rewrap every build key and subscription secret on MIGRATE_DATABASE_URL with the latest version of the MIGRATE_MASTER_KEY_* master key",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			masterKey, err := keys.Open(cmd.Context(), keys.Config{
-				Driver:  os.Getenv("MIGRATE_MASTER_KEY_DRIVER"),
-				Transit: transit.Config{URL: os.Getenv("MIGRATE_MASTER_KEY_URL"), Name: os.Getenv("MIGRATE_MASTER_KEY_NAME"), Token: os.Getenv("MIGRATE_MASTER_KEY_TOKEN")},
-			})
+			masterKey, err := keys.Open(cmd.Context(), masterKeyConfig())
 			if err != nil {
 				return err
 			}
@@ -35,6 +32,18 @@ func masterKeyCommand() *cobra.Command {
 		},
 	})
 	return group
+}
+
+func masterKeyConfig() keys.Config {
+	return keys.Config{
+		Driver: os.Getenv("MIGRATE_MASTER_KEY_DRIVER"),
+		Transit: transit.Config{
+			URL:       os.Getenv("MIGRATE_MASTER_KEY_URL"),
+			Name:      os.Getenv("MIGRATE_MASTER_KEY_NAME"),
+			Token:     os.Getenv("MIGRATE_MASTER_KEY_TOKEN"),
+			Namespace: os.Getenv("MIGRATE_MASTER_KEY_NAMESPACE"),
+		},
+	}
 }
 
 func rewrap(masterKey model.Keys) func(context.Context, func(string, ...any), *postgres.DB) error {
