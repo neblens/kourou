@@ -29,6 +29,7 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api adds download usage", APIRole, "INSERT INTO api.download_usage VALUES (gen_random_uuid(), '2026-01-01', 1)"},
 		{"api rewrites download usage", APIRole, "UPDATE api.download_usage SET bytes = 0"},
 		{"api deletes download usage", APIRole, "DELETE FROM api.download_usage"},
+		{"api rewrites a subscription secret", APIRole, "UPDATE api.subscriptions SET secret = 'x', wrapped_secret = NULL"},
 		{"api adds tag download usage", APIRole, "INSERT INTO api.tag_download_usage VALUES (gen_random_uuid(), 'org', 'a', '2026-01-01', 1)"},
 		{"api counts the install", APIRole, "SELECT * FROM api.install_counts()"},
 		{"api counts what is late in the install", APIRole, "SELECT * FROM api.install_lateness(now(), now())"},
