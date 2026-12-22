@@ -19,6 +19,8 @@ const (
 	pendingGrants    = "kourou-admin stopped: key service grants are pending: rerun with MIGRATE_MASTER_KEY_TOKEN set to an admin token\n"
 )
 
+var namespacedProject = strings.NewReplacer("/v1/transit", "/v1/team/transit", `"migrate":{}`, `"migrate":{"environment":{"MIGRATE_MASTER_KEY_NAMESPACE":"team/"}}`).Replace(encryptedProject)
+
 func (d *fakeDocker) answer(url string, stdout io.Writer) error {
 	if d.silent != "" && strings.Contains(url, d.silent) {
 		return errors.New("exit status 143")
@@ -72,7 +74,6 @@ func TestComposeUpStartsTheInstallAndAsksOnlyForTheKeyOfALockedOpenBao(t *testin
 }
 
 func TestComposeUpGivesAMigrationNeedingNewRightsAShortLivedTokenAndKeepsTheRootTokenOutOfEveryArgument(t *testing.T) {
-	namespaced := strings.NewReplacer("/v1/transit", "/v1/team/transit", `"migrate":{}`, `"migrate":{"environment":{"MIGRATE_MASTER_KEY_NAMESPACE":"team/"}}`).Replace(encryptedProject)
 	tests := []struct {
 		name, config, policy string
 	}{
@@ -82,7 +83,7 @@ path "sys/policies/acl/kourou-rewrap" { capabilities = ["create", "read", "updat
 path "transit/keys/kourou" { capabilities = ["read"] }
 path "transit/encrypt/kourou" { capabilities = ["update"] }
 `},
-		{"policies in a namespace", namespaced, `path "team/sys/policies/acl/kourou-api" { capabilities = ["create", "read", "update"] }
+		{"policies in a namespace", namespacedProject, `path "team/sys/policies/acl/kourou-api" { capabilities = ["create", "read", "update"] }
 path "team/sys/policies/acl/kourou-devices" { capabilities = ["create", "read", "update"] }
 path "team/sys/policies/acl/kourou-rewrap" { capabilities = ["create", "read", "update"] }
 path "team/transit/keys/kourou" { capabilities = ["read"] }

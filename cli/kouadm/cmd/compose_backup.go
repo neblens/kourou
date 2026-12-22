@@ -98,7 +98,7 @@ func (s session) checkRestorable(ctx context.Context, dir string) (project, erro
 		if _, err := s.renewOrExplain(ctx, dir, bao, p.backupToken); err != nil {
 			return project{}, err
 		}
-		if err := s.copyOpenBao(ctx, dir, bao, p.backupToken, io.Discard); err != nil {
+		if err := s.copyOpenBao(ctx, dir, bao, p.backupToken.value, io.Discard); err != nil {
 			return project{}, err
 		}
 	}
@@ -170,7 +170,7 @@ func writeArchive(ctx context.Context, s session, dir string, p project, out io.
 		return err
 	}
 	if bao, encrypted := p.openBao(); encrypted {
-		if err := s.archiveOpenBao(ctx, dir, bao, p.backupToken, archive); err != nil {
+		if err := s.archiveOpenBao(ctx, dir, bao, p.backupToken.value, archive); err != nil {
 			return err
 		}
 	}
@@ -180,7 +180,7 @@ func writeArchive(ctx context.Context, s session, dir string, p project, out io.
 	return archive.Close()
 }
 
-func (s session) archiveOpenBao(ctx context.Context, dir string, bao openBao, token masterKeyToken, archive *tar.Writer) (err error) {
+func (s session) archiveOpenBao(ctx context.Context, dir string, bao openBao, token string, archive *tar.Writer) (err error) {
 	saved, err := os.CreateTemp(dir, openBaoCopyTemp)
 	if err != nil {
 		return err
@@ -192,8 +192,8 @@ func (s session) archiveOpenBao(ctx context.Context, dir string, bao openBao, to
 	return writeTempEntry(archive, openBaoCopyName, saved)
 }
 
-func (s session) copyOpenBao(ctx context.Context, dir string, bao openBao, token masterKeyToken, out io.Writer) error {
-	if err := s.dockerCompose(ctx, dir, strings.NewReader(token.value+"\n"), out, "exec", "-T", bao.service, "sh", "-c", saveOpenBao); err != nil {
+func (s session) copyOpenBao(ctx context.Context, dir string, bao openBao, token string, out io.Writer) error {
+	if err := s.dockerCompose(ctx, dir, strings.NewReader(token+"\n"), out, "exec", "-T", bao.service, "sh", "-c", saveOpenBao); err != nil {
 		return fmt.Errorf("copy OpenBao: %w", err)
 	}
 	return nil

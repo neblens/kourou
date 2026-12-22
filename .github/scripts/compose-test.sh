@@ -72,7 +72,18 @@ restore_answering() {
 	: >"$work/restore.log"
 	once_asked restore "paste its unseal key" "$unseal_key" | restore "$1"
 }
-one_master_key() { [[ $(bao read -field=latest_version transit/keys/kourou) == 1 ]] || fail "the master key is missing or was replaced"; }
+master_key_at() { [[ $(bao read -field=latest_version transit/keys/kourou) == "$1" ]] || fail "the master key is missing, was replaced or is not at version $1"; }
+rotate() {
+	: >"$work/rotate.log"
+	once_asked rotate "Paste the OpenBao root token" "$root_token" | script -qefc "kouadm compose bao rotate '$dir'" "$work/rotate.log"
+}
+rotate_answering() {
+	rotate
+	grep -q "rewrapped: $1 build keys, $2 subscription secrets" "$work/rotate.log" || fail "rotate did not rewrap $1 build keys and $2 subscription secrets"
+	[[ -s $dir/kourou-openbao.snap ]] || fail "rotate left no copy of OpenBao"
+}
+stored_files() { sudo find "$dir/storage" -type f -exec sha256sum {} + | sort; }
+running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q api devices); }
 build_link() { kourou --json builds link "$model" "$version" "$1" | jq -r .url; }
 upload() { kourou --json builds upload "$model" "$version" onnxruntime "$1" --quantization "$2" | jq -r .id; }
 downloads() { curl -fsS "$(build_link "$1")" | cmp - "$2" || fail "build $1 does not download identical to $2"; }
@@ -181,6 +192,18 @@ echo "== With OpenBao unlocked, up asks nothing"
 up_without_terminal
 answers
 
+echo "== Without the policy of the rewrap, the master key is not rotated"
+rewrap_policy=$(bao policy read kourou-rewrap)
+bao policy delete kourou-rewrap
+! rotate || fail "rotate went on without the policy of the rewrap"
+master_key_at 1
+bao policy write kourou-rewrap - <<<"$rewrap_policy"
+
+echo "== Rotating the master key of an OpenBao set up with the guide needs no backup token"
+rotate_answering 0 0
+master_key_at 2
+answers
+
 echo "== Backing up asks for the token the guide creates, then a destroyed install comes back with its unseal key alone"
 backup_refused "BACKUP_MASTER_KEY_TOKEN is not set: follow the guide"
 answers
@@ -190,7 +213,7 @@ backup_from_cron by-hand
 destroy_install
 restore_answering by-hand
 answers
-one_master_key
+master_key_at 2
 
 echo "== A refused token is named and the other one is still renewed"
 bao token revoke "$(token API)"
@@ -232,7 +255,7 @@ echo "== Rerun, configure finishes with one master key, and only new builds are 
 configure_answering unseal
 grep -q "subscription secrets encrypted: 1" "$work/configure.log" || fail "the subscription secret was not encrypted"
 answers
-one_master_key
+master_key_at 1
 new=$(upload "$work/new.onnx" int8)
 downloads "$old" "$work/old.onnx"
 downloads "$new" "$work/new.onnx"
@@ -243,7 +266,7 @@ no_leak
 echo "== Run again on a finished setup, configure asks nothing, and the tokens renew"
 configure </dev/null
 ! grep -q "paste its unseal key\|Paste the OpenBao root token" "$work/configure.log" || fail "configure asked for a secret"
-one_master_key
+master_key_at 1
 renew_from_cron
 
 echo "== With OpenBao locked, a backup is refused before Kourou stops"
@@ -252,13 +275,25 @@ backup_refused "run kouadm compose up"
 answers
 bao operator unseal "$unseal_key" >/dev/null
 
-echo "== Backed up by a scheduled task and destroyed, the install comes back with its unseal key alone"
+echo "== Rotating the master key rewraps what is stored, without rewriting a file or restarting Kourou"
+files=$(stored_files) since=$(running_since)
+rotate_answering 1 1
+master_key_at 2
+[[ $(stored_files) == "$files" ]] || fail "rotate changed the storage"
+[[ $(running_since) == "$since" ]] || fail "rotate restarted Kourou"
+still_old=$(project exec -T postgres psql -U kourou -d kourou -Atc "SELECT (SELECT count(*) FROM api.builds WHERE data_key LIKE 'vault:v1:%') + (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret LIKE 'vault:v1:%')")
+[[ $still_old == 0 ]] || fail "$still_old values stay under the old version of the master key"
+downloads "$old" "$work/old.onnx"
+downloads "$new" "$work/new.onnx"
+no_leak
+
+echo "== Backed up by a scheduled task after the rotation and destroyed, the install comes back with its unseal key alone"
 backup_from_cron serving
 destroy_install
 restore_answering serving
 ! grep -q "root token" "$work/restore.log" || fail "restore spoke of the root token"
 answers
-one_master_key
+master_key_at 2
 downloads "$old" "$work/old.onnx"
 downloads "$new" "$work/new.onnx"
 ! sudo test -e "$dir/kourou-openbao.snap" || fail "restore left the copy of OpenBao in the folder"
@@ -282,7 +317,7 @@ grep -q "DEVICES_MASTER_KEY_TOKEN expired or was revoked" "$work/restore.log" ||
 ! curl -fsS http://localhost:3100/healthz 2>/dev/null || fail "Kourou runs with an expired token"
 configure_answering
 answers
-one_master_key
+master_key_at 2
 downloads "$new" "$work/new.onnx"
 
 echo "== With the OpenBao volume lost, configure refuses to create another master key"
@@ -305,4 +340,4 @@ grep -q "run kouadm compose bao configure" "$work/up.log" || fail "up did not na
 configure_cut_off
 configure_answering unseal
 answers
-one_master_key
+master_key_at 1
