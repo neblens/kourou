@@ -67,6 +67,7 @@ Tests exercise behavior through the real stack: HTTP endpoints are tested agains
 - Each test removes the files it wrote when it ends, through its organization fixture, so the storage stays empty between runs.
 - Tests write to their own bucket, set in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) and created by the tests themselves, and fail rather than fall back to the development bucket, so a test that crashes before cleaning up never leaves files among development data.
 - CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
+- The Compose file `kouadm` ships runs only in CI, on a real Docker the dev container lacks: the `compose` job starts and stops an install with and without OpenBao, through [compose-test.sh](../../.github/scripts/compose-test.sh).
 
 The Node SDK has its own suites in `client/kourou-node/test/`: one against a local HTTP server for the client rules, one against the real API. `server/e2e` runs both with `node --test` against the in-process API, so `make test` and CI need Node, and CI runs them again on Node 24, the oldest the package supports.
 
