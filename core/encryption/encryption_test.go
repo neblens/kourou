@@ -13,12 +13,9 @@ import (
 func encrypted(t *testing.T, key, plain []byte) []byte {
 	t.Helper()
 	var out bytes.Buffer
-	chunks := []struct {
-		from, to int
-		final    bool
-	}{{0, SegmentSize, false}, {SegmentSize, len(plain), true}}
+	chunks := []struct{ from, to int }{{0, SegmentSize}, {SegmentSize, len(plain)}}
 	for _, c := range chunks {
-		r, err := Encrypt(bytes.NewReader(plain[c.from:c.to]), key, int64(c.from/SegmentSize), int64(c.to-c.from), c.final)
+		r, err := Encrypt(bytes.NewReader(plain[c.from:c.to]), key, int64(c.from), int64(c.to-c.from), int64(len(plain)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,7 +70,7 @@ func TestDecryptingFromAnyOffsetGivesBackThePlaintextFromThatByte(t *testing.T) 
 
 func TestAFileFailingMidSegmentFailsToEncryptWithItsError(t *testing.T) {
 	cut := fmt.Errorf("body cut: %w", io.ErrUnexpectedEOF)
-	r, err := Encrypt(io.MultiReader(bytes.NewReader(make([]byte, 100)), iotest.ErrReader(cut)), newKey(), 0, 2*SegmentSize, true)
+	r, err := Encrypt(io.MultiReader(bytes.NewReader(make([]byte, 100)), iotest.ErrReader(cut)), newKey(), 0, 2*SegmentSize, 2*SegmentSize)
 	if err != nil {
 		t.Fatal(err)
 	}

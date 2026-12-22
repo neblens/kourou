@@ -29,12 +29,12 @@ func Unwrap(ctx context.Context, keys Keys, wrapped string) ([]byte, error) {
 	return keys.Unwrap(ctx, wrapped)
 }
 
-func sealed(plain io.Reader, size int64, dataKey []byte, firstSegment int64, final bool) (io.Reader, int64, error) {
+func sealed(plain io.Reader, chunk Range, dataKey []byte) (io.Reader, int64, error) {
 	if dataKey == nil {
-		return plain, size, nil
+		return plain, chunk.Len(), nil
 	}
-	r, err := encryption.Encrypt(plain, dataKey, firstSegment, size, final)
-	return r, encryption.EncryptedLen(size), err
+	r, err := encryption.Encrypt(plain, dataKey, chunk.Start, chunk.Len(), chunk.Total)
+	return r, encryption.EncryptedLen(chunk.Len()), err
 }
 
 func opened(ctx context.Context, storage FileReader, key string, dataKey []byte, offset, size int64) (io.ReadCloser, error) {

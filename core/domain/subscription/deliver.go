@@ -52,8 +52,12 @@ func notify(ctx context.Context, repo Repository, keys model.Keys, client *http.
 	if err != nil {
 		return err
 	}
-	if s, err = unwrapSecret(ctx, keys, s); err != nil {
-		return err
+	if s.WrappedSecret != "" {
+		secret, err := model.Unwrap(ctx, keys, s.WrappedSecret)
+		if err != nil {
+			return fmt.Errorf("unwrap subscription secret: %w", err)
+		}
+		s.Secret = string(secret)
 	}
 	if event.Storage, err = repo.Storage(ctx, organizationID, event.Model.ID, n.DeletedTags); err != nil {
 		return err

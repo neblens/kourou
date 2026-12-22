@@ -35,11 +35,23 @@ func throwawayLogin(t *testing.T) string {
 	return login
 }
 
-func migrateUp(db *postgres.DB, cfg transit.Config, grantsApplied bool) (string, error) {
+func output(db *postgres.DB, step func(context.Context, func(string, ...any), *postgres.DB) error) (string, error) {
 	var out strings.Builder
-	printf := func(format string, args ...any) { fmt.Fprintf(&out, format, args...) }
-	err := up(nil, keys.Config{Driver: "transit", Transit: cfg}, grantsApplied)(context.Background(), printf, db)
+	err := step(context.Background(), func(format string, args ...any) { fmt.Fprintf(&out, format, args...) }, db)
 	return out.String(), err
+}
+
+func migrateUp(db *postgres.DB, cfg transit.Config) (string, error) {
+	return output(db, up(nil, keys.Config{Driver: "transit", Transit: cfg}))
+}
+
+func newOrganization(t *testing.T, db *postgres.DB) string {
+	t.Helper()
+	org, err := db.Organizations().Create(context.Background(), "org-"+strings.ToLower(rand.Text()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return org.ID
 }
 
 func removePoliciesAfter(t *testing.T, cfg transit.Config) {
@@ -64,33 +76,26 @@ func grantsPending(t *testing.T, db *postgres.DB) bool {
 
 func plaintextSubscriptions(t *testing.T, db *postgres.DB, secrets ...string) (string, []string) {
 	t.Helper()
-	ctx := context.Background()
-	org, err := db.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
-	if err != nil {
-		t.Fatal(err)
-	}
+	org := newOrganization(t, db)
 	var ids []string
 	for i, secret := range secrets {
-		s, err := db.Subscriptions(organization.MinPendingNotifications).Create(ctx, org.ID, fmt.Sprintf("https://%d.example.com/hook", i), secret, "", organization.MinPendingNotifications)
+		s, err := db.Subscriptions(organization.MinPendingNotifications).Create(context.Background(), org, fmt.Sprintf("https://%d.example.com/hook", i), secret, "", organization.MinPendingNotifications)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, s.ID)
 	}
-	return org.ID, ids
+	return org, ids
 }
 
 func TestMigrateUpSetsOnlyTheLoginsWithAPasswordAndPrintsThemWithoutThePassword(t *testing.T) {
-	ctx := context.Background()
 	db := migratedTestDB(t)
 	set, unset := throwawayLogin(t), throwawayLogin(t)
-	var out strings.Builder
-	printf := func(format string, args ...any) { fmt.Fprintf(&out, format, args...) }
 
-	err := up([]login{{set, postgres.APIRole, "api-secret"}, {unset, postgres.DevicesRole, ""}}, keys.Config{}, false)(ctx, printf, db)
+	out, err := output(db, up([]login{{set, postgres.APIRole, "api-secret"}, {unset, postgres.DevicesRole, ""}}, keys.Config{}))
 
-	if want := "no pending migration\nlogin set: " + set + "\n"; err != nil || out.String() != want {
-		t.Fatalf("output = %q, %v, want %q", out.String(), err, want)
+	if want := "no pending migration\nlogin set: " + set + "\n"; err != nil || out != want {
+		t.Fatalf("output = %q, %v, want %q", out, err, want)
 	}
 }
 
@@ -111,7 +116,7 @@ func TestMigrateUpWithAnAdminTokenAddsAMissingGrantAndKeepsTheMasterKey(t *testi
 		t.Fatal(err)
 	}
 
-	out, err := migrateUp(db, cfg, false)
+	out, err := migrateUp(db, cfg)
 
 	api, readErr := transittest.ReadPolicy(cfg, cfg.Name+"-api")
 	plain, unwrapErr := masterKey.Unwrap(ctx, wrapped)
@@ -126,7 +131,7 @@ func TestMigrateUpWithAnAdminTokenAddsAMissingGrantAndKeepsTheMasterKey(t *testi
 func TestMigrateUpWithoutATokenStopsNamingEachPolicyAndKeepsTheSQLMigrationsBeforeIt(t *testing.T) {
 	db := emptyTestDB(t)
 
-	_, err := migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou"}, false)
+	_, err := migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou"})
 
 	latest, versionErr := db.Install().SchemaVersion(context.Background())
 	if versionErr != nil || latest != "20270101120000" {
@@ -172,7 +177,7 @@ func TestMigrateUpWritesThePoliciesInTheChosenNamespaceWithPathsRelativeToIt(t *
 			}))
 			t.Cleanup(service.Close)
 
-			_, err := migrateUp(emptyTestDB(t), transit.Config{URL: service.URL + "/v1/team/kourou/transit", Name: "kourou", Token: "admin-token", Namespace: tt.namespace}, false)
+			_, err := migrateUp(emptyTestDB(t), transit.Config{URL: service.URL + "/v1/team/kourou/transit", Name: "kourou", Token: "admin-token", Namespace: tt.namespace})
 
 			readKey := `path "` + tt.wantMount + `/keys/kourou" { capabilities = ["read"] }`
 			want := map[string]string{
@@ -192,7 +197,7 @@ func TestMigrateUpWritesThePoliciesInTheChosenNamespaceWithPathsRelativeToIt(t *
 func TestMigrateUpRefusesANamespaceThatDoesNotHoldTheMasterKeyAndRecordsNothing(t *testing.T) {
 	db := emptyTestDB(t)
 
-	_, err := migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou", Token: "admin-token", Namespace: "kour"}, false)
+	_, err := migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou", Token: "admin-token", Namespace: "kour"})
 
 	if want := `master key namespace "kour" does not hold the Transit mount "kourou/transit"`; err == nil || !strings.Contains(err.Error(), want) || !grantsPending(t, db) {
 		t.Fatalf("migrate up = %v with grants pending = %v, want %q and the step pending", err, grantsPending(t, db), want)
@@ -200,7 +205,7 @@ func TestMigrateUpRefusesANamespaceThatDoesNotHoldTheMasterKeyAndRecordsNothing(
 }
 
 func TestMigrateUpWithoutATokenNamesTheNamespaceOfEachPolicyToApply(t *testing.T) {
-	_, err := migrateUp(emptyTestDB(t), transit.Config{URL: unreachableTransit, Name: "kourou", Namespace: "kourou"}, false)
+	_, err := migrateUp(emptyTestDB(t), transit.Config{URL: unreachableTransit, Name: "kourou", Namespace: "kourou"})
 
 	if want := "policy kourou-api in namespace kourou:\npath \"transit/keys/kourou\""; err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("migrate up = %v, want an error holding %q", err, want)
@@ -208,12 +213,13 @@ func TestMigrateUpWithoutATokenNamesTheNamespaceOfEachPolicyToApply(t *testing.T
 }
 
 func TestMigrateUpWithGrantsAppliedRecordsThePendingGrantStepWithoutCallingTheKeyService(t *testing.T) {
+	t.Setenv("MIGRATE_MASTER_KEY_GRANTS_APPLIED", "true")
 	var calls atomic.Int32
 	service := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	t.Cleanup(service.Close)
 	db := emptyTestDB(t)
 
-	out, err := migrateUp(db, transit.Config{URL: service.URL + "/v1/kourou/transit", Name: "kourou", Token: "admin-token"}, true)
+	out, err := migrateUp(db, transit.Config{URL: service.URL + "/v1/kourou/transit", Name: "kourou", Token: "admin-token"})
 
 	if err != nil || calls.Load() != 0 || grantsPending(t, db) {
 		t.Fatalf("migrate up = %v with %d key service calls and grants pending = %v, want none and none", err, calls.Load(), grantsPending(t, db))
@@ -253,7 +259,7 @@ func TestMigrateUpStopsWithTheKeyServiceReasonWhenItRefusesAPolicyAndRecordsNoth
 	db := emptyTestDB(t)
 	cfg := transit.Config{URL: os.Getenv("TEST_MASTER_KEY_URL"), Name: "denied-" + uuid.NewV7().String(), Token: os.Getenv("TEST_MASTER_KEY_TOKEN")}
 
-	_, err := migrateUp(db, cfg, false)
+	_, err := migrateUp(db, cfg)
 
 	if err == nil || !strings.Contains(err.Error(), "permission denied") || !grantsPending(t, db) {
 		t.Fatalf("migrate up = %v with grants pending = %v, want permission denied and the step pending", err, grantsPending(t, db))
@@ -270,7 +276,7 @@ func TestMigrateUpWithATokenEncryptsPlaintextSecretsEvenWithTwoRunsAtOnceAndThey
 	var runs sync.WaitGroup
 	errs := make([]error, 2)
 	for i := range errs {
-		runs.Go(func() { _, errs[i] = migrateUp(db, cfg, false) })
+		runs.Go(func() { _, errs[i] = migrateUp(db, cfg) })
 	}
 	runs.Wait()
 
@@ -286,12 +292,13 @@ func TestMigrateUpWithATokenEncryptsPlaintextSecretsEvenWithTwoRunsAtOnceAndThey
 
 func TestMigrateUpWithPlaintextSecretsAndNoTokenStopsNamingTheCount(t *testing.T) {
 	db := emptyTestDB(t)
-	if _, err := migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou"}, true); err != nil {
+	t.Setenv("MIGRATE_MASTER_KEY_GRANTS_APPLIED", "true")
+	if _, err := migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou"}); err != nil {
 		t.Fatal(err)
 	}
 	plaintextSubscriptions(t, db, "first-secret", "second-secret")
 
-	_, err := migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou"}, false)
+	_, err := migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou"})
 
 	if want := "2 subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN"; err == nil || err.Error() != want {
 		t.Fatalf("migrate up = %v, want %q", err, want)

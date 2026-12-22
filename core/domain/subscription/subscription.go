@@ -46,8 +46,6 @@ type Settings struct {
 
 type Repository interface {
 	Create(ctx context.Context, organizationID, url, secret, wrappedSecret string, max int) (Subscription, error)
-	PlaintextSecrets(ctx context.Context) ([]Subscription, error)
-	SetWrappedSecret(ctx context.Context, id, secret, wrappedSecret string) error
 	List(ctx context.Context, organizationID string) ([]Subscription, error)
 	Delete(ctx context.Context, organizationID, id string) error
 	Get(ctx context.Context, organizationID, id string) (Subscription, error)
@@ -91,7 +89,7 @@ func Create(ctx context.Context, repo Repository, keys model.Keys, organizationI
 	if err != nil {
 		return Subscription{}, err
 	}
-	created.Secret, created.WrappedSecret = secret, ""
+	created.Secret = secret
 	return created, nil
 }
 

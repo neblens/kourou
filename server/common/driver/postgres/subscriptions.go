@@ -165,8 +165,8 @@ func (r subscriptions) Get(ctx context.Context, organizationID, id string) (subs
 	return one[subscription.Subscription](rows, subscription.ErrNotFound)
 }
 
-func (r subscriptions) PlaintextSecrets(ctx context.Context) ([]subscription.Subscription, error) {
-	rows, err := r.pool.Query(ctx, "SELECT id::text, url, secret, '', created_at FROM subscriptions WHERE secret IS NOT NULL")
+func (db *DB) PlaintextSecrets(ctx context.Context) ([]subscription.Subscription, error) {
+	rows, err := db.pool.Query(ctx, "SELECT id::text, url, secret, '', created_at FROM subscriptions WHERE secret IS NOT NULL")
 	if err != nil {
 		return nil, fmt.Errorf("list plaintext subscription secrets: %w", err)
 	}
@@ -177,9 +177,15 @@ func (r subscriptions) PlaintextSecrets(ctx context.Context) ([]subscription.Sub
 	return list, nil
 }
 
-func (r subscriptions) SetWrappedSecret(ctx context.Context, id, secret, wrappedSecret string) error {
-	if _, err := r.pool.Exec(ctx, "UPDATE subscriptions SET wrapped_secret = $3, secret = NULL WHERE id = $1 AND secret = $2", id, secret, wrappedSecret); err != nil {
-		return fmt.Errorf("wrap subscription secret: %w", err)
+func (db *DB) WrapSecrets(ctx context.Context, plaintext []subscription.Subscription, wrap func(context.Context, []byte) (string, error)) error {
+	for _, s := range plaintext {
+		wrapped, err := wrap(ctx, []byte(s.Secret))
+		if err != nil {
+			return fmt.Errorf("subscription %s: %w", s.ID, err)
+		}
+		if _, err := db.pool.Exec(ctx, "UPDATE subscriptions SET wrapped_secret = $3, secret = NULL WHERE id = $1 AND secret = $2", s.ID, s.Secret, wrapped); err != nil {
+			return fmt.Errorf("wrap subscription secret: %w", err)
+		}
 	}
 	return nil
 }

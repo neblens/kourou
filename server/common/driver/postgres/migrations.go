@@ -63,31 +63,21 @@ func migrationSteps() ([]step, error) {
 	}
 	var steps []step
 	for _, e := range entries {
-		if base, up := strings.CutSuffix(e.Name(), ".up.sql"); up {
+		base, ext, _ := strings.Cut(e.Name(), ".")
+		suffix, policy := strings.CutSuffix(ext, ".hcl")
+		switch {
+		case ext == "up.sql":
 			steps = append(steps, step{base: base})
-			continue
-		}
-		if strings.HasSuffix(e.Name(), ".down.sql") {
-			continue
-		}
-		base, ok := grantBase(e.Name())
-		if !ok {
+		case ext == "down.sql":
+		case policy && slices.Contains(policySuffixes, suffix):
+			if len(steps) == 0 || steps[len(steps)-1].base != base {
+				steps = append(steps, step{base: base, grants: true})
+			}
+		default:
 			return nil, fmt.Errorf("migration %s: name is not <version>_<name>.up|down.sql or <version>_<name>.api|devices|rewrap.hcl", e.Name())
-		}
-		if len(steps) == 0 || steps[len(steps)-1].base != base {
-			steps = append(steps, step{base: base, grants: true})
 		}
 	}
 	return steps, nil
-}
-
-func grantBase(name string) (string, bool) {
-	for _, suffix := range policySuffixes {
-		if base, ok := strings.CutSuffix(name, "."+suffix+".hcl"); ok {
-			return base, true
-		}
-	}
-	return "", false
 }
 
 func versionOf(base string) string {

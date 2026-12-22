@@ -30,21 +30,16 @@ type Config struct {
 	Namespace string
 }
 
-type Keys struct {
-	cfg    Config
-	client *http.Client
-}
+type Keys struct{ cfg Config }
 
-func newClient() *http.Client {
-	return &http.Client{
-		Timeout:       timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+var client = &http.Client{
+	Timeout:       timeout,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
 func Open(ctx context.Context, cfg Config) (model.Keys, error) {
 	cfg.URL = strings.TrimSuffix(cfg.URL, "/")
-	k := &Keys{cfg: cfg, client: newClient()}
+	k := &Keys{cfg}
 	if err := k.call(ctx, http.MethodGet, "keys", nil, nil); err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
 	}
@@ -90,10 +85,9 @@ func WritePolicies(ctx context.Context, cfg Config, policies map[string]string) 
 	if err != nil {
 		return err
 	}
-	client := newClient()
 	for _, name := range slices.Sorted(maps.Keys(policies)) {
 		path := "sys/policies/acl/" + url.PathEscape(name)
-		if err := send(ctx, client, cfg.Token, http.MethodPost, base, path, map[string]string{"policy": policies[name]}, nil); err != nil {
+		if err := send(ctx, cfg.Token, http.MethodPost, base, path, map[string]string{"policy": policies[name]}, nil); err != nil {
 			return err
 		}
 	}
@@ -101,25 +95,11 @@ func WritePolicies(ctx context.Context, cfg Config, policies map[string]string) 
 }
 
 func (k *Keys) NewDataKey(ctx context.Context) (string, error) {
-	var out struct{ Ciphertext string }
-	if err := k.call(ctx, http.MethodPost, "datakey/wrapped", struct{}{}, &out); err != nil {
-		return "", err
-	}
-	if out.Ciphertext == "" {
-		return "", errors.New("read data key: no wrapped key in the reply")
-	}
-	return out.Ciphertext, nil
+	return k.ciphertext(ctx, "datakey/wrapped", struct{}{})
 }
 
 func (k *Keys) Wrap(ctx context.Context, plain []byte) (string, error) {
-	var out struct{ Ciphertext string }
-	if err := k.call(ctx, http.MethodPost, "encrypt", map[string]string{"plaintext": base64.StdEncoding.EncodeToString(plain)}, &out); err != nil {
-		return "", err
-	}
-	if out.Ciphertext == "" {
-		return "", errors.New("wrap secret: no ciphertext in the reply")
-	}
-	return out.Ciphertext, nil
+	return k.ciphertext(ctx, "encrypt", map[string]string{"plaintext": base64.StdEncoding.EncodeToString(plain)})
 }
 
 func (k *Keys) Unwrap(ctx context.Context, wrapped string) ([]byte, error) {
@@ -138,22 +118,26 @@ func (k *Keys) Unwrap(ctx context.Context, wrapped string) ([]byte, error) {
 }
 
 func (k *Keys) Rewrap(ctx context.Context, wrapped string) (string, error) {
+	return k.ciphertext(ctx, "rewrap", map[string]string{"ciphertext": wrapped})
+}
+
+func (k *Keys) ciphertext(ctx context.Context, action string, in any) (string, error) {
 	var out struct{ Ciphertext string }
-	if err := k.call(ctx, http.MethodPost, "rewrap", map[string]string{"ciphertext": wrapped}, &out); err != nil {
+	if err := k.call(ctx, http.MethodPost, action, in, &out); err != nil {
 		return "", err
 	}
 	if out.Ciphertext == "" {
-		return "", errors.New("rewrap: no ciphertext in the reply")
+		return "", fmt.Errorf("transit %s: no ciphertext in the reply", action)
 	}
 	return out.Ciphertext, nil
 }
 
 func (k *Keys) call(ctx context.Context, method, action string, in, out any) error {
 	path := action + "/" + url.PathEscape(k.cfg.Name)
-	return send(ctx, k.client, k.cfg.Token, method, k.cfg.URL, path, in, out)
+	return send(ctx, k.cfg.Token, method, k.cfg.URL, path, in, out)
 }
 
-func send(ctx context.Context, client *http.Client, token, method, base, path string, in, out any) error {
+func send(ctx context.Context, token, method, base, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		payload, err := json.Marshal(in)
