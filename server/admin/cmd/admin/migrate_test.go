@@ -9,12 +9,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"uuid"
 
+	"github.com/neblens/kourou/core/domain/location"
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/server/common/driver/keys"
 	"github.com/neblens/kourou/server/common/driver/keys/transit"
@@ -57,7 +60,7 @@ func newOrganization(t *testing.T, db *postgres.DB) string {
 func removePoliciesAfter(t *testing.T, cfg transit.Config) {
 	t.Helper()
 	t.Cleanup(func() {
-		for _, suffix := range []string{"api", "devices", "rewrap"} {
+		for _, suffix := range []string{"admin", "api", "devices", "rewrap"} {
 			if err := transittest.DeletePolicy(cfg, cfg.Name+"-"+suffix); err != nil {
 				t.Error(err)
 			}
@@ -86,6 +89,19 @@ func plaintextSubscriptions(t *testing.T, db *postgres.DB, secrets ...string) (s
 		ids = append(ids, s.ID)
 	}
 	return org, ids
+}
+
+var (
+	apiPair     = location.Credentials{AccessKeyID: "api-id", SecretAccessKey: "api-secret"}
+	devicesPair = location.Credentials{AccessKeyID: "devices-id", SecretAccessKey: "devices-secret"}
+)
+
+func declareLocation(t *testing.T, db *postgres.DB, keys model.Keys, name string) {
+	t.Helper()
+	d := location.Declaration{Name: name, Bucket: "acme-models", CredentialPairs: location.CredentialPairs{API: &apiPair, Devices: &devicesPair}}
+	if _, err := location.Create(context.Background(), db.Locations(), keys, db.Install(), d); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestMigrateUpSetsOnlyTheLoginsWithAPasswordAndPrintsThemWithoutThePassword(t *testing.T) {
@@ -181,6 +197,7 @@ func TestMigrateUpWritesThePoliciesInTheChosenNamespaceWithPathsRelativeToIt(t *
 
 			readKey := `path "` + tt.wantMount + `/keys/kourou" { capabilities = ["read"] }`
 			want := map[string]string{
+				tt.wantBase + "sys/policies/acl/kourou-admin":   readKey,
 				tt.wantBase + "sys/policies/acl/kourou-api":     readKey,
 				tt.wantBase + "sys/policies/acl/kourou-devices": readKey,
 				tt.wantBase + "sys/policies/acl/kourou-rewrap":  readKey,
@@ -224,7 +241,7 @@ func TestMigrateUpWithGrantsAppliedRecordsThePendingGrantStepWithoutCallingTheKe
 	if err != nil || calls.Load() != 0 || grantsPending(t, db) {
 		t.Fatalf("migrate up = %v with %d key service calls and grants pending = %v, want none and none", err, calls.Load(), grantsPending(t, db))
 	}
-	for _, name := range []string{"kourou-api", "kourou-devices", "kourou-rewrap"} {
+	for _, name := range []string{"kourou-admin", "kourou-api", "kourou-devices", "kourou-rewrap"} {
 		if !strings.Contains(out, "policy "+name+":\npath \"kourou/transit/keys/kourou\"") {
 			t.Fatalf("output = %q, want the full text of %s, recorded without being written", out, name)
 		}
@@ -364,5 +381,60 @@ func TestMigrateUpWithPlaintextSecretsAndNoTokenStopsNamingTheCount(t *testing.T
 
 	if want := "2 subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN"; err == nil || err.Error() != want {
 		t.Fatalf("migrate up = %v, want %q", err, want)
+	}
+	declareLocation(t, db, nil, "acme-eu")
+
+	_, err = migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou"})
+
+	if want := "2 subscription secrets and the credentials of 1 storage locations are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN"; err == nil || err.Error() != want {
+		t.Fatalf("migrate up = %v, want %q", err, want)
+	}
+}
+
+func TestMigrateUpGrantsTheAdminProcessEncryptionAndNothingThatDecrypts(t *testing.T) {
+	_, cfg := transittest.NewKeys(t)
+	removePoliciesAfter(t, cfg)
+
+	_, err := migrateUp(emptyTestDB(t), cfg)
+
+	policy, readErr := transittest.ReadPolicy(cfg, cfg.Name+"-admin")
+	want := fmt.Sprintf("path \"kourou/transit/keys/%[1]s\" { capabilities = [\"read\"] }\npath \"kourou/transit/encrypt/%[1]s\" { capabilities = [\"update\"] }", cfg.Name)
+	if err != nil || readErr != nil || strings.TrimSpace(policy) != want {
+		t.Fatalf("migrate up = %v, then admin policy = %q, %v, want %q", err, policy, readErr, want)
+	}
+}
+
+func TestMigrateUpWithATokenEncryptsTheLocationsDeclaredBeforeItEvenWithTwoRunsAtOnce(t *testing.T) {
+	ctx := context.Background()
+	db := migratedTestDB(t)
+	masterKey, cfg := transittest.NewKeys(t)
+	removePoliciesAfter(t, cfg)
+	declareLocation(t, db, nil, "acme-eu")
+
+	var runs sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		runs.Go(func() { _, errs[i] = migrateUp(db, cfg) })
+	}
+	runs.Wait()
+
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatalf("migrate up = %v and %v, want both to succeed", errs[0], errs[1])
+	}
+	plaintext, err := db.PlaintextLocations(ctx)
+	if err != nil || len(plaintext) != 0 {
+		t.Fatalf("locations left in plaintext = %d, %v, want none", len(plaintext), err)
+	}
+	var got []location.Credentials
+	_, err = db.RewrapKeys(ctx, func(ctx context.Context, wrapped string) (string, error) {
+		plain, err := masterKey.Unwrap(ctx, wrapped)
+		if err != nil {
+			return "", err
+		}
+		got = append(got, location.Credentials{})
+		return wrapped, json.Unmarshal(plain, &got[len(got)-1])
+	})
+	if want := []location.Credentials{apiPair, devicesPair}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("credentials unwrap to %+v, %v, want what was declared", got, err)
 	}
 }

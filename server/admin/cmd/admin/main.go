@@ -13,6 +13,8 @@ import (
 
 	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/server/admin"
+	"github.com/neblens/kourou/server/common/driver/keys"
+	"github.com/neblens/kourou/server/common/driver/keys/transit"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -61,16 +63,23 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("ADMIN_DATABASE_URL"), postgres.AdminRole, false)
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("ADMIN_DATABASE_URL"), postgres.AdminRole, os.Getenv("ADMIN_MASTER_KEY_DRIVER") != "")
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	masterKey, err := keys.New(keys.Config{
+		Driver:  os.Getenv("ADMIN_MASTER_KEY_DRIVER"),
+		Transit: transit.Config{URL: os.Getenv("ADMIN_MASTER_KEY_URL"), Name: os.Getenv("ADMIN_MASTER_KEY_NAME"), Token: os.Getenv("ADMIN_MASTER_KEY_TOKEN")},
+	})
+	if err != nil {
+		return err
+	}
 	host, err := os.Hostname()
 	if err != nil {
 		return fmt.Errorf("name the instance: %w", err)
 	}
-	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "admin", Instance: host, Version: version, Config: install.Config("ADMIN_", os.Environ())}, nil)
+	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "admin", Instance: host, Version: version, Config: install.Config("ADMIN_", os.Environ())}, masterKey)
 	defer stopHeartbeat()
 	server, err := admin.New(admin.Config{
 		Addr:            ":" + cmp.Or(os.Getenv("ADMIN_PORT"), defaultPort),
@@ -81,6 +90,8 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		ServiceAccounts: db.ServiceAccounts(),
 		Operators:       db.Operators(),
 		Install:         db.Install(),
+		Locations:       db.Locations(),
+		Keys:            masterKey,
 		Storage:         storageCheck(providers.Logs),
 		Version:         version,
 		RateLimits: admin.RateLimits{

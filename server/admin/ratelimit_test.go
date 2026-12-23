@@ -66,6 +66,10 @@ func TestEachAdminRouteCountsAgainstItsTier(t *testing.T) {
 		{"list operators", RateLimits{Read: "1/h"}, http.MethodGet, "/admin/operators"},
 		{"register an operator", RateLimits{Write: "1/h"}, http.MethodPost, "/admin/operators"},
 		{"revoke an operator", RateLimits{Write: "1/h"}, http.MethodDelete, "/admin/operators/ghost"},
+		{"list locations", RateLimits{Read: "1/h"}, http.MethodGet, locationsPath},
+		{"declare a location", RateLimits{Write: "1/h"}, http.MethodPost, locationsPath},
+		{"replace a location's credentials", RateLimits{Write: "1/h"}, http.MethodPatch, locationsPath + "/ghost"},
+		{"delete a location", RateLimits{Write: "1/h"}, http.MethodDelete, locationsPath + "/ghost"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

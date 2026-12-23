@@ -53,7 +53,7 @@ func TestAnEncryptedBuildDownloadsIdenticalAfterTheMasterKeyIsRotatedAndItsOldVe
 		}
 		return cfg.Keys.Rewrap(ctx, wrapped)
 	}
-	if _, _, err := testOwner.RewrapKeys(ctx, rewrapOwn); err != nil {
+	if _, err := testOwner.RewrapKeys(ctx, rewrapOwn); err != nil {
 		t.Fatal(err)
 	}
 	if err := transittest.RetireOldVersions(key); err != nil {

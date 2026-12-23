@@ -8,6 +8,7 @@ import (
 
 	"github.com/neblens/kourou/client/internal/rest"
 	"github.com/neblens/kourou/core/domain/install"
+	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -161,6 +162,26 @@ func (c *Client) RenewOperator(ctx context.Context, name string, certificatePEM 
 
 func (c *Client) RevokeOperator(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, []string{"admin", "operators", name}, nil, nil)
+}
+
+func (c *Client) StorageLocations(ctx context.Context) ([]location.Location, error) {
+	return rest.All[location.Location](ctx, c.rest, []string{"admin", "storage-locations"}, nil)
+}
+
+func (c *Client) CreateStorageLocation(ctx context.Context, d location.Declaration) (location.Location, error) {
+	var l location.Location
+	err := c.do(ctx, http.MethodPost, []string{"admin", "storage-locations"}, d, &l)
+	return l, err
+}
+
+func (c *Client) SetStorageLocationCredentials(ctx context.Context, name string, pairs location.CredentialPairs) (location.Location, error) {
+	var l location.Location
+	err := c.do(ctx, http.MethodPatch, []string{"admin", "storage-locations", name}, pairs, &l)
+	return l, err
+}
+
+func (c *Client) DeleteStorageLocation(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, []string{"admin", "storage-locations", name}, nil, nil)
 }
 
 func (c *Client) Diagnostic(ctx context.Context) (install.Diagnostic, error) {

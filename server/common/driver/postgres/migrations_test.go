@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -302,6 +303,27 @@ func TestPendingRefusesADatabaseNewerThanTheBinary(t *testing.T) {
 
 	if _, _, err := db.Pending(ctx); err == nil {
 		t.Fatal("Pending = nil error, want an error")
+	}
+}
+
+func TestAGrantStepHoldsOnlyThePoliciesItChangesAndOneWithoutAnyIsRefused(t *testing.T) {
+	tests := []struct {
+		name string
+		base string
+		want []string
+	}{
+		{"the first grants", "20270102120000_key_service_grants", []string{"api", "devices", "rewrap"}},
+		{"the admin process's", "20270107120000_admin_key_service_grant", []string{"admin"}},
+		{"none", "20270101120000_subscription_secrets", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			templates, err := policyTemplates(tt.base)
+
+			if got := slices.Sorted(maps.Keys(templates)); !slices.Equal(got, tt.want) || (err != nil) != (tt.want == nil) {
+				t.Fatalf("policies = %v, %v, want %v", got, err, tt.want)
+			}
+		})
 	}
 }
 

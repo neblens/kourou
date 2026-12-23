@@ -39,9 +39,28 @@ var client = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func Open(ctx context.Context, cfg Config) (model.Keys, error) {
+func New(cfg Config) (model.Keys, error) {
+	k, err := newKeys(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return k, nil
+}
+
+func newKeys(cfg Config) (*Keys, error) {
+	u, err := url.Parse(cfg.URL)
+	if err != nil || u.Host == "" || cfg.Name == "" || cfg.Token == "" {
+		return nil, errors.New("master key: set its URL, such as http://openbao:8200/v1/kourou/transit, its name and its token")
+	}
 	cfg.URL = strings.TrimSuffix(cfg.URL, "/")
-	k := &Keys{cfg}
+	return &Keys{cfg}, nil
+}
+
+func Open(ctx context.Context, cfg Config) (model.Keys, error) {
+	k, err := newKeys(cfg)
+	if err != nil {
+		return nil, err
+	}
 	if err := k.readKey(ctx); err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
 	}

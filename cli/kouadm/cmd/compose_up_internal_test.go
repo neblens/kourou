@@ -14,12 +14,20 @@ import (
 
 const (
 	plainProject     = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"","API_MASTER_KEY_URL":""}},"devices":{},"migrate":{},"postgres":{}}}`
-	encryptedProject = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"transit","API_MASTER_KEY_URL":"http://bao:8200/v1/transit","API_MASTER_KEY_NAME":"kourou","API_MASTER_KEY_TOKEN":"s.api"}},"devices":{"environment":{"DEVICES_MASTER_KEY_DRIVER":"transit","DEVICES_MASTER_KEY_URL":"http://bao:8200/v1/transit","DEVICES_MASTER_KEY_NAME":"kourou","DEVICES_MASTER_KEY_TOKEN":"s.devices"}},"migrate":{},"bao":{"environment":null},"postgres":{}}}`
+	encryptedProject = `{"services":{"admin":{"environment":{"ADMIN_MASTER_KEY_DRIVER":"transit","ADMIN_MASTER_KEY_URL":"http://bao:8200/v1/transit","ADMIN_MASTER_KEY_NAME":"kourou","ADMIN_MASTER_KEY_TOKEN":"s.admin"}},"api":{"environment":{"API_MASTER_KEY_DRIVER":"transit","API_MASTER_KEY_URL":"http://bao:8200/v1/transit","API_MASTER_KEY_NAME":"kourou","API_MASTER_KEY_TOKEN":"s.api"}},"devices":{"environment":{"DEVICES_MASTER_KEY_DRIVER":"transit","DEVICES_MASTER_KEY_URL":"http://bao:8200/v1/transit","DEVICES_MASTER_KEY_NAME":"kourou","DEVICES_MASTER_KEY_TOKEN":"s.devices"}},"migrate":{},"bao":{"environment":null},"postgres":{}}}`
 	externalProject  = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"transit","API_MASTER_KEY_URL":"https://bao.example.com/v1/transit","API_MASTER_KEY_NAME":"kourou"}},"devices":{},"migrate":{},"postgres":{}}}`
 	pendingGrants    = "kourou-admin stopped: key service grants are pending: rerun with MIGRATE_MASTER_KEY_TOKEN set to an admin token\n"
 )
 
-var otherOpenBaoProject = strings.NewReplacer("http://bao:", "http://openbao:", `"bao":{`, `"openbao":{`).Replace(encryptedProject)
+var (
+	otherOpenBaoProject = strings.NewReplacer("http://bao:", "http://openbao:", `"bao":{`, `"openbao":{`).Replace(encryptedProject)
+	setUpBeforeAdminKey = strings.NewReplacer(
+		`"ADMIN_MASTER_KEY_DRIVER":"transit"`, `"ADMIN_MASTER_KEY_DRIVER":""`,
+		`"ADMIN_MASTER_KEY_URL":"http://bao:8200/v1/transit"`, `"ADMIN_MASTER_KEY_URL":""`,
+		`"ADMIN_MASTER_KEY_NAME":"kourou"`, `"ADMIN_MASTER_KEY_NAME":""`,
+		`"ADMIN_MASTER_KEY_TOKEN":"s.admin"`, `"ADMIN_MASTER_KEY_TOKEN":""`,
+	).Replace(encryptedProject)
+)
 
 func (d *fakeDocker) answer(url string, stdout io.Writer) error {
 	if d.silent != "" && strings.Contains(url, d.silent) {
@@ -77,27 +85,36 @@ func TestComposeUpGivesAMigrationNeedingNewRightsAShortLivedTokenAndKeepsTheRoot
 	const policy = `path "sys/policies/acl/kourou-api" { capabilities = ["create", "read", "update"] }
 path "sys/policies/acl/kourou-devices" { capabilities = ["create", "read", "update"] }
 path "sys/policies/acl/kourou-rewrap" { capabilities = ["create", "read", "update"] }
+path "sys/policies/acl/kourou-admin" { capabilities = ["create", "read", "update"] }
 path "transit/keys/kourou" { capabilities = ["read"] }
 path "transit/encrypt/kourou" { capabilities = ["update"] }
 `
-	dir, _ := newBackupProject(t)
-	docker := &fakeDocker{config: encryptedProject, pending: pendingGrants}
+	tests := []struct{ name, config string }{
+		{"every process set up", encryptedProject},
+		{"set up before the admin process used the master key", setUpBeforeAdminKey},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, _ := newBackupProject(t)
+			docker := &fakeDocker{config: tt.config, pending: pendingGrants}
 
-	if _, err := runCompose(t, docker, strings.NewReader("s.root\n"), "up", dir); err != nil {
-		t.Fatal(err)
-	}
+			if _, err := runCompose(t, docker, strings.NewReader("s.root\n"), "up", dir); err != nil {
+				t.Fatal(err)
+			}
 
-	if want := []string{"MIGRATE_MASTER_KEY_TOKEN=s.minted"}; !slices.Equal(docker.tokens, want) {
-		t.Fatalf("migration environment = %q, want %q", docker.tokens, want)
-	}
-	mint := slices.IndexFunc(docker.calls, func(c dockerCall) bool { return slices.Contains(c.args, createMigrateToken) })
-	if want := "s.root\n" + policy; mint < 0 || docker.calls[mint].stdin != want {
-		t.Fatalf("docker calls = %q, want one minting a token with input %q", docker.calls, want)
-	}
-	for _, call := range docker.calls {
-		if args := strings.Join(call.args, " "); strings.Contains(args, "s.root") || strings.Contains(args, "s.minted") {
-			t.Fatalf("%s %s holds a token", call.name, args)
-		}
+			if want := []string{"MIGRATE_MASTER_KEY_TOKEN=s.minted"}; !slices.Equal(docker.tokens, want) {
+				t.Fatalf("migration environment = %q, want %q", docker.tokens, want)
+			}
+			mint := slices.IndexFunc(docker.calls, func(c dockerCall) bool { return slices.Contains(c.args, createMigrateToken) })
+			if want := "s.root\n" + policy; mint < 0 || docker.calls[mint].stdin != want {
+				t.Fatalf("docker calls = %q, want one minting a token with input %q", docker.calls, want)
+			}
+			for _, call := range docker.calls {
+				if args := strings.Join(call.args, " "); strings.Contains(args, "s.root") || strings.Contains(args, "s.minted") {
+					t.Fatalf("%s %s holds a token", call.name, args)
+				}
+			}
+		})
 	}
 }
 

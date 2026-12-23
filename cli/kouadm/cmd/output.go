@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
+	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -80,6 +82,14 @@ func writeServiceAccounts(w io.Writer, list ...serviceaccount.ServiceAccount) er
 	rows := []string{"ID\tNAME\tCREATED\tWITHDRAWN\tOLD KEY UNTIL"}
 	for _, s := range list {
 		rows = append(rows, strings.Join([]string{s.ID, s.Name, cmdline.Timestamp(s.CreatedAt), optionalTimestamp(s.WithdrawnAt), optionalTimestamp(s.PreviousKeyExpiresAt)}, "\t"))
+	}
+	return cmdline.WriteTable(w, rows)
+}
+
+func writeLocations(w io.Writer, list ...location.Location) error {
+	rows := []string{"ID\tNAME\tBUCKET\tREGION\tENDPOINT\tCREATED"}
+	for _, l := range list {
+		rows = append(rows, strings.Join([]string{l.ID, l.Name, l.Bucket, l.Region, cmp.Or(l.Endpoint, "-"), cmdline.Timestamp(l.CreatedAt)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

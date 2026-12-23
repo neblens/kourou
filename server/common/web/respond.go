@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
@@ -55,6 +56,10 @@ var statuses = []struct {
 	{subscription.ErrInvalidSubscription, http.StatusBadRequest},
 	{subscription.ErrInvalidRetries, http.StatusBadRequest},
 	{subscription.ErrInvalidReplay, http.StatusBadRequest},
+	{location.ErrInvalid, http.StatusBadRequest},
+	{location.ErrNotFound, http.StatusNotFound},
+	{location.ErrNameTaken, http.StatusConflict},
+	{location.ErrUnprotected, http.StatusConflict},
 	{operator.ErrInvalidName, http.StatusBadRequest},
 	{operator.ErrInvalidCertificate, http.StatusBadRequest},
 	{operator.ErrUnknownAfter, http.StatusBadRequest},

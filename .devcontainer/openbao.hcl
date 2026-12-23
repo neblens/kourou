@@ -39,14 +39,15 @@ initialize "transit" {
 }
 
 initialize "policies" {
-  request "admin" {
+  request "migrate" {
     operation = "update"
-    path      = "sys/policies/acl/kourou-admin"
+    path      = "sys/policies/acl/kourou-migrate"
     data = {
       policy = <<-EOT
         path "sys/policies/acl/kourou-api" { capabilities = ["create", "read", "update"] }
         path "sys/policies/acl/kourou-devices" { capabilities = ["create", "read", "update"] }
         path "sys/policies/acl/kourou-rewrap" { capabilities = ["create", "read", "update"] }
+        path "sys/policies/acl/kourou-admin" { capabilities = ["create", "read", "update"] }
         path "kourou/transit/keys/kourou" { capabilities = ["read"] }
         path "kourou/transit/encrypt/kourou" { capabilities = ["update"] }
         path "kourou/transit/rewrap/kourou" { capabilities = ["update"] }
@@ -106,6 +107,16 @@ initialize "tokens" {
     data = {
       id        = "kourou-admin"
       policies  = ["kourou-admin"]
+      no_parent = true
+      ttl       = "87600h"
+    }
+  }
+  request "migrate" {
+    operation = "update"
+    path      = "auth/token/create"
+    data = {
+      id        = "kourou-migrate"
+      policies  = ["kourou-migrate"]
       no_parent = true
       ttl       = "87600h"
     }

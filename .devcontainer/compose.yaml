@@ -8,7 +8,7 @@ services:
       MIGRATE_MASTER_KEY_DRIVER: transit
       MIGRATE_MASTER_KEY_URL: http://openbao:8200/v1/kourou/transit
       MIGRATE_MASTER_KEY_NAME: kourou
-      MIGRATE_MASTER_KEY_TOKEN: kourou-admin
+      MIGRATE_MASTER_KEY_TOKEN: kourou-migrate
       MIGRATE_MASTER_KEY_NAMESPACE: ""
       MIGRATE_MASTER_KEY_GRANTS_APPLIED: ""
       API_DATABASE_URL: postgres://kourou_api_login:kourou@postgres:5432/kourou
@@ -54,6 +54,10 @@ services:
       ADMIN_S3_BUCKET: kourou
       ADMIN_S3_ACCESS_KEY_ID: kourou
       ADMIN_S3_SECRET_ACCESS_KEY: kourou
+      ADMIN_MASTER_KEY_DRIVER: transit
+      ADMIN_MASTER_KEY_URL: http://openbao:8200/v1/kourou/transit
+      ADMIN_MASTER_KEY_NAME: kourou
+      ADMIN_MASTER_KEY_TOKEN: kourou-admin
       KOUADM_HOME: /workspaces/kourou/.certs/kouadm
     command: sleep infinity
     depends_on:

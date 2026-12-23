@@ -17,17 +17,26 @@ type wrappedKey struct {
 	Wrapped string
 }
 
+type Rewrapped struct{ Builds, Secrets, LocationPairs int }
+
 // shortcut: one Transit call and one UPDATE per value, batch both (Transit batch_input, one UPDATE per page) when an install holds enough builds for the run to take minutes
 // A value the key service cannot read is skipped and reported, so it never blocks the rest of the rotation.
-func (db *DB) RewrapKeys(ctx context.Context, rewrap func(context.Context, string) (string, error)) (builds, secrets int, err error) {
+func (db *DB) RewrapKeys(ctx context.Context, rewrap func(context.Context, string) (string, error)) (done Rewrapped, err error) {
 	var unreadable []error
-	if builds, err = db.rewrapColumn(ctx, "build", "builds", "data_key", rewrap, &unreadable); err != nil {
-		return builds, 0, err
+	if done.Builds, err = db.rewrapColumn(ctx, "build", "builds", "data_key", rewrap, &unreadable); err != nil {
+		return done, err
 	}
-	if secrets, err = db.rewrapColumn(ctx, "subscription", "subscriptions", "wrapped_secret", rewrap, &unreadable); err != nil {
-		return builds, secrets, err
+	if done.Secrets, err = db.rewrapColumn(ctx, "subscription", "subscriptions", "wrapped_secret", rewrap, &unreadable); err != nil {
+		return done, err
 	}
-	return builds, secrets, errors.Join(unreadable...)
+	for _, process := range []string{"api", "devices"} {
+		pairs, err := db.rewrapColumn(ctx, process+" credentials of storage location", "admin.storage_locations", process+"_wrapped_credentials", rewrap, &unreadable)
+		done.LocationPairs += pairs
+		if err != nil {
+			return done, err
+		}
+	}
+	return done, errors.Join(unreadable...)
 }
 
 func (db *DB) rewrapColumn(ctx context.Context, kind, table, column string, rewrap func(context.Context, string) (string, error), unreadable *[]error) (int, error) {
