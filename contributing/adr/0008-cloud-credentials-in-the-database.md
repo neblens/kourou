@@ -12,7 +12,7 @@ Accepted.
 
 ## Decision
 
-- An operator declares each [storage location](../product/concepts.md#storage-locations) through the admin API, and it is kept in `admin.storage_locations`, see [database.md](../architecture/database.md#storage-locations).
+- An operator declares each [storage location](../product/concepts.md#storage-locations) through the admin API, and it is kept in `admin.storage_locations`, see [database.md](../architecture/database.md#encrypted-values-and-storage-locations).
 - With a master key, its key pairs are encrypted by the same key as builds, see [ADR 0007](0007-build-encryption-at-rest.md). Without one, they are stored in plaintext.
 - The admin process's key service token reads the key and encrypts, never decrypts, and its database role cannot select the credentials, see [security.md](../architecture/security.md#storage-location-credentials).
 - Rejected: environment variables, since each new client would need a configuration change and a restart, and Compose passes variables one name at a time.

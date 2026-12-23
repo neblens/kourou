@@ -4,7 +4,7 @@ This page gets a working Kourou running on your machine and explains how the dev
 
 ## Start the dev container
 
-The dev container is Kourou's development environment: it brings the toolchain, Postgres, S3 storage and an OpenBao key service, so your machine needs only Docker and VS Code. Its definition in [.devcontainer/](../../.devcontainer/) is the reference for what it contains.
+The dev container is Kourou's development environment: it brings the toolchain, Postgres, S3 storage and an OpenBao key service, so your machine needs only Docker and VS Code. [.devcontainer/](../../.devcontainer/) defines what it contains.
 
 1. Install Docker and the VS Code [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension.
 2. Open the repository in VS Code and run **Dev Containers: Reopen in Container**.
@@ -26,11 +26,7 @@ The dev container is Kourou's development environment: it brings the toolchain, 
 
 After a change to `.devcontainer/`, run **Dev Containers: Rebuild Container** to pick it up.
 
-In a container created before the docs site existed, run `pnpm install` once after pulling, so the `docs` workspace gets its packages.
-
-If you use Claude Code, export `CONTEXT7_API_KEY` in your host shell profile before opening the container: `.mcp.json` sends it to the Context7 documentation server, whose lookups fail without it.
-
-[`.mcp.json`](../../.mcp.json) also gives Claude Code a headless browser through the Playwright server, so it can check the docs site as a reader sees it. Its list of allowed sites keeps the agent on task but is no security boundary.
+If you use Claude Code, export `CONTEXT7_API_KEY` in your host shell profile before opening the container: `.mcp.json` sends it to the Context7 documentation server, whose lookups fail without it. The list of sites its headless browser may open keeps the agent on task but is no security boundary.
 
 ### When a process refuses to start
 
@@ -40,7 +36,7 @@ Each process checks its environment at startup and stops rather than run half-co
 
 `make dev` already started the admin process beside the API. The first run issues development ML-DSA certificates and the development link key pair into `.certs/` with `kouadm certs`, and writes a `dev` profile for the `kouadm` CLI into `.certs/kouadm/`, which the container's `KOUADM_HOME` points to and which becomes the default profile. The admin process serves only registered operators, so `make migrate-up` and `make migrate-reset` also register the `dev` operator in the database, again harmlessly if it is already there.
 
-You cannot call the admin API with curl: it accepts only post-quantum mutual TLS, and curl and other OpenSSL clients never present an ML-DSA certificate, see [security.md](../architecture/security.md#the-admin-api). Use `kouadm` instead:
+You cannot call the admin API with curl, see [security.md](../architecture/security.md#the-admin-api). Use `kouadm` instead:
 
 ```bash
 go run ./cli/kouadm organizations create acme
@@ -57,7 +53,7 @@ The [developer docs](https://kourou.neblens.com/use/overview/) take it from ther
 
 ## How the dev container is laid out
 
-Only the services, devices and docs site ports are forwarded to your host. The admin port, both Postgres servers, SeaweedFS and OpenBao stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set as environment variables in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
+Only the services, devices and docs site ports are forwarded to your host. The admin port, both Postgres servers, SeaweedFS and OpenBao stay on the container's network, as they would on a private network in a real install. Their addresses and credentials are development values set in [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml).
 
 The dev database mirrors the four database users recommended for a real install, see [database.md](../architecture/database.md#roles): `make migrate-*` connects as the owner, while `make dev` connects with each process's own login, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
 
