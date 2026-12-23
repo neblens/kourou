@@ -35,7 +35,6 @@ These are planned but not built yet:
 
 - **Export**: inspecting an uploaded model, turning it into builds for ONNX Runtime, LiteRT and ExecuTorch, quantized builds with or without calibration, reusable export profiles, and comparing each build with its source version.
 - **Sample sets**: one set of example inputs per model, calibrating quantization and comparing each build, which records the set it used.
-- **Rate limits shared across replicas**: account and organization budgets held across every API replica, rather than counted by each.
 - **Deployment packaging**: a Helm chart for Kubernetes.
 
 The docs site's [roadmap](https://kourou.neblens.com/roadmap/) publishes this list without dates, so update it in the same change.

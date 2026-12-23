@@ -33,7 +33,7 @@ A webhook URL is chosen by a client, so it could point at an internal service or
 
 The limits are published in [rate limits](https://kourou.neblens.com/operate/security/rate-limits/). The admin process's per-certificate limit runs before the operator lookup, so an unregistered certificate never costs a database query.
 
-A services API request must fit both its service account's budget and, when the operator set one for the request's family, its organization's budget. The limiter commits every budget or none, so a refusal by one never spends another, and it tells the client to wait for the slowest refusing one. Each request reads the organization's budgets from the database, so a change applies from the next request, and the chunk route pays one extra query for it.
+A services API request must fit both its service account's budget and, when the operator set one for the request's family, its organization's budget. Both are counted in Postgres and shared by every replica, see [rate budgets](database.md#rate-budgets), while the per-address and per-certificate limits stay in memory, counted by each process. One count spends every budget or none, so a refusal by one never spends another, and it tells the client to wait for the slowest refusing one. A request whose budgets cannot be counted is refused with a generic 500 rather than let through. Each request reads the organization's budgets from the database, so a change applies from the next request, and the chunk route pays two extra queries, that read and the count.
 
 ## Chunks
 

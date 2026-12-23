@@ -67,6 +67,7 @@ What it does beyond serving routes, and why:
 - **Streaming.** It streams every upload to the storage, never holding a whole file in memory, so the storage stays private and a multi-gigabyte build costs no more memory than a small one.
 - **Sweeping.** It periodically cancels unfinished uploads past their lifetime, each instance skipping the uploads another one is canceling, so several instances can run side by side.
 - **Purging kept notifications.** A second sweep loop deletes the notifications kept for replay once they pass 30 days, every 10 minutes in batches of 10,000.
+- **Forgetting refilled rate budgets.** A third sweep loop deletes, every 10 minutes, the [rate budgets](database.md#rate-budgets) that are full again.
 - **Background jobs.** It drains the job queue, see [Job queue](#job-queue).
 - **Rate limits and webhook safety**, see [security.md](security.md#rate-limits).
 
