@@ -18,6 +18,8 @@ With no setting, each process writes its logs as JSON records on standard output
 
 ## Probe each process
 
+The [Helm chart](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/) already sets these as readiness probes, so on Kubernetes you have nothing to add.
+
 <Steps>
 
 1. Probe the services API and the devices API with `GET /healthz`, which needs no key:
@@ -36,7 +38,7 @@ With no setting, each process writes its logs as JSON records on standard output
 
 </Steps>
 
-A process that cannot reach Postgres, or finds the database's migrations behind or ahead of its version, refuses to start rather than answering probes, see [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/) or [Upgrade a custom install](/operate/guides/custom-deployment/upgrade-a-custom-install/).
+A process that cannot reach Postgres, or finds the database's migrations behind or ahead of its version, refuses to start rather than answering probes, see [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/), [Upgrade a Kubernetes install](/operate/guides/kubernetes/upgrade-a-kubernetes-install/) or [Upgrade a custom install](/operate/guides/custom-deployment/upgrade-a-custom-install/).
 
 ## Send logs and traces to your collector
 
@@ -64,6 +66,8 @@ A process that cannot reach Postgres, or finds the database's migrations behind 
    Each one reports as `kourou-api`, `kourou-devices` or `kourou-admin`, whatever `OTEL_SERVICE_NAME` says.
 
 </Steps>
+
+On Kubernetes, set these variables under each of `api.env`, `devices.env` and `admin.env` in the [chart's values](/operate/guides/custom-deployment/configuration/#helm-chart), put `OTEL_EXPORTER_OTLP_HEADERS` in each process's Secret, then [upgrade and restart](/operate/guides/kubernetes/upgrade-a-kubernetes-install/#apply-a-changed-secret).
 
 Kourou exports OTLP over HTTP only: a process given `grpc` as its protocol stops at startup.
 

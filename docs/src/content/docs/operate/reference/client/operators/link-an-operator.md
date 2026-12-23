@@ -31,7 +31,7 @@ On a Compose install, from its folder:
 kouadm operators link admin
 ```
 
-On a custom deployment, print the statement and run it as the database owner:
+On Kubernetes or a custom deployment, print the statement and run it as the database owner:
 
 ```sh
 kouadm operators link admin --output sql --ca ./admin-ca/ca.pem | psql "$MIGRATE_DATABASE_URL"

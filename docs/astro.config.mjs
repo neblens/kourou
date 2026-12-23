@@ -27,9 +27,10 @@ const clientGroups = [
 	["Install", "install"],
 ];
 
-// The operator guides follow a Compose install, then a custom one, then the organizations it serves, then its day-to-day running.
+// The operator guides follow a Compose install, then a Kubernetes one, then a custom one, then the organizations it serves, then its day-to-day running.
 const operateGuideGroups = [
 	["Deploy with Docker Compose", "install"],
+	["Deploy on Kubernetes", "kubernetes"],
 	["Custom deployment", "custom-deployment"],
 	["Organizations", "organizations"],
 	["Limits", "limits"],

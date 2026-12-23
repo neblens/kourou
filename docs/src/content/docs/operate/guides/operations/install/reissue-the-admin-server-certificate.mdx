@@ -32,6 +32,7 @@ It reads its certificates only at startup and has no CRL, so reissuing means a r
 3. On a Compose install, copy the new `admin-server.pem` and `admin-server.key` over the ones in the install's `secrets/` folder.
 
 4. Restart the admin process, so it serves the new certificate.
+   On Kubernetes, replace the Secret `admin.tlsSecret` names with the three files, then restart, as in [Apply a changed Secret](/operate/guides/kubernetes/upgrade-a-kubernetes-install/#apply-a-changed-secret).
 
    `kouadm organizations list` answers, and the admin process logs no expiry warning.
 

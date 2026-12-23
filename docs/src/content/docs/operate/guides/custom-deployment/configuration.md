@@ -223,6 +223,46 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 - `POSTGRES_PASSWORD` applies only when the database is first created, so keep it once set.
 - Each `docker compose up` runs `migrate up`, which sets the three logins' passwords to the values in `.env`, so a changed one applies on the next.
 
+## Helm chart
+
+The chart of [Deploy Kourou on Kubernetes](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/) is `oci://ghcr.io/neblens/charts/kourou`, for Kubernetes 1.30 or later.
+Its version is the release tag without the `v`: chart `1.2.0` runs the `v1.2.0` images, and no value changes the image tag.
+
+| Value                    | Meaning                                                                                                                        | Default              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| `devicesUrl`             | Becomes `API_DEVICES_URL`, the public devices root that minted links point at                                                  | required             |
+| `s3.endpoint`            | S3-compatible endpoint of the three processes, empty for AWS                                                                   | empty                |
+| `s3.region`              | Bucket region                                                                                                                  | `us-east-1`          |
+| `s3.bucket`              | Existing bucket, the only storage a cluster install supports                                                                   | required             |
+| `masterKey.url`          | Transit mount of your key service, turns on encryption with `masterKey.name`                                                   | empty: no encryption |
+| `masterKey.name`         | Name of the Transit key, set with `masterKey.url`                                                                              | empty: no encryption |
+| `migrate.existingSecret` | Secret holding `MIGRATE_DATABASE_URL` and the three `MIGRATE_*_PASSWORD`                                                       | required             |
+| `migrate.env`            | Other `MIGRATE_*` variables that are not secret                                                                                | `{}`                 |
+| `api.existingSecret`     | Secret holding `API_DATABASE_URL`, `API_S3_ACCESS_KEY_ID` and `API_S3_SECRET_ACCESS_KEY`                                       | required             |
+| `api.linkKeySecret`      | Secret holding the file `link-signing.key`                                                                                     | required             |
+| `api.env`                | Other `API_*` and `OTEL_*` variables that are not secret                                                                       | `{}`                 |
+| `api.replicas`           | Services API pods                                                                                                              | `2`                  |
+| `api.resources`          | Kubernetes resource requests and limits of each pod                                                                            | `{}`                 |
+| `devices.existingSecret` | Secret holding `DEVICES_DATABASE_URL`, `DEVICES_S3_ACCESS_KEY_ID` and `DEVICES_S3_SECRET_ACCESS_KEY`                           | required             |
+| `devices.linkKeySecret`  | Secret holding the file `link-signing.pub`                                                                                     | required             |
+| `devices.env`            | Other `DEVICES_*` and `OTEL_*` variables that are not secret                                                                   | `{}`                 |
+| `devices.replicas`       | Devices API pods                                                                                                               | `2`                  |
+| `devices.resources`      | Kubernetes resource requests and limits of each pod                                                                            | `{}`                 |
+| `admin.existingSecret`   | Secret holding `ADMIN_DATABASE_URL`, `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY`                                 | required             |
+| `admin.tlsSecret`        | Secret holding the files `admin-server.pem`, `admin-server.key` and `ca.pem`                                                   | required             |
+| `admin.env`              | Other `ADMIN_*` and `OTEL_*` variables that are not secret                                                                     | `{}`                 |
+| `admin.replicas`         | Admin process pods                                                                                                             | `1`                  |
+| `admin.resources`        | Kubernetes resource requests and limits of each pod                                                                            | `{}`                 |
+| `admin.allowedFrom`      | [NetworkPolicy peers](https://kubernetes.io/docs/concepts/services-networking/network-policies/) that may reach the admin port | `[]`: none           |
+
+- Each Secret named by an `existingSecret` value holds its process's secret variables under the names on this page, such as `API_MASTER_KEY_TOKEN` with encryption or `OTEL_EXPORTER_OTLP_HEADERS`.
+- The chart sets the ports, the key and certificate file paths, the storage driver, the `*_S3_ENDPOINT`, `*_S3_REGION`, `*_S3_BUCKET` and `*_MASTER_KEY_DRIVER`, `_URL` and `_NAME` variables and `API_DEVICES_URL`, and refuses them in an `env` value.
+- It also refuses, in an `env` value, a secret variable, a value that is not a string, so quote numbers and `true`, and any `*_STORAGE_DRIVER`, since pods share no folder.
+- For a Helm release named `kourou`, the chart creates the Deployments, ClusterIP Services and NetworkPolicies `kourou-api` (port 3100), `kourou-devices` (3101) and `kourou-admin` (3102), and the Job `kourou-migrate`, which runs `migrate up` before each install and upgrade changes any pod.
+- The NetworkPolicies let any source reach the two API ports, and only `admin.allowedFrom` reach the admin port.
+- The pods meet the `restricted` Pod Security Standard.
+- The chart creates no Secret, Ingress, database or bucket.
+
 ## Rate limits
 
 - A rate is `<count>/[<n>]<s|m|h>`, such as `600/m` or `600/5m`, or `off` to disable it.

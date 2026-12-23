@@ -48,7 +48,7 @@ You cannot revoke the certificate you call with, so ask another operator to do i
 Registering needs the admin API, so with no working profile, register one operator straight in the database with `kouadm operators link`:
 
 - On a Compose install, run `kouadm operators link <name>` from the install's folder.
-- On a custom deployment, print the statement and run it as the database owner, as in [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#register-the-first-operator).
+- On Kubernetes or a custom deployment, print the statement and run it as the database owner, as in [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/#register-the-first-operator).
 
 The profile must exist in your `kouadm` home: issue it first with `kouadm operators add ... --new-key --no-link --url <admin_url>` if it does not.
 

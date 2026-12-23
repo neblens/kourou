@@ -11,6 +11,7 @@ The teams calling it get a service account key from you, and you manage organiza
 You run three Kourou processes next to one Postgres database and one bucket or directory, see the [requirements](/operate/guides/custom-deployment/requirements/).
 The diagram shows each caller reaching only its own process, all three processes using Postgres, and the two APIs reaching the storage, the dotted line marking the devices API's read-only access.
 The admin process reaches the storage too, only to check it for the [diagnostic](/operate/reference/client/install/write-a-diagnostic/), once you set its storage variables.
+You install them [with Docker Compose on one host](/operate/guides/install/deploy-kourou-in-production/), [on Kubernetes with the Helm chart](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/), which takes a bucket and no directory, or your own way from the [images](/operate/guides/custom-deployment/get-the-images/).
 
 ```mermaid
 flowchart LR
@@ -51,7 +52,6 @@ The files stay in your own bucket or directory, and in the buckets of your [stor
 
 ## What is not built yet
 
-- There is no Helm chart for Kubernetes yet: today, [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) covers a single host.
 - Kourou does not convert models into builds: the teams calling it upload each build file.
 
 The [roadmap](/roadmap/) lists what is planned.

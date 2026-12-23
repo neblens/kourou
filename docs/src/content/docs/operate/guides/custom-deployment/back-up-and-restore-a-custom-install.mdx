@@ -12,6 +12,9 @@ By the end, you hold a backup of your database and your storage, and you can res
 Kourou takes no backup itself, so you run these steps with your own Postgres and storage tools, or schedule them.
 A Compose install from `kouadm compose init` backs up as in [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/), which also lists what each item holds.
 
+A [Kubernetes install](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/) backs up and restores with these steps, except that you [stop and start the processes](/operate/guides/kubernetes/upgrade-a-kubernetes-install/#stop-and-start-the-processes) with `helm`.
+To end a restore, run `helm upgrade` with the chart version of the backup's release and its hooks on: the migration Job creates the process logins, then the processes start.
+
 ## Before you start
 
 - The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
