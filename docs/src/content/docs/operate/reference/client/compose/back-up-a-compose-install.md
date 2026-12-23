@@ -36,11 +36,13 @@ With `fs`, before it stops the services API, it prints `The services API stops w
 ## Example
 
 ```sh
-sudo kouadm compose backup kourou - | ssh <backup_host> 'cat > kourou-<date>.tar'
+sudo kouadm compose backup kourou - | ssh <backup_host> 'umask 077 && cat > kourou-<date>.tar'
 ```
 
 - `<backup_host>` is the machine that keeps your archives.
 - `<date>` tells your archives apart, such as `2026-12-14`.
+
+`umask 077` makes the archive readable by your account only on the backup host, since it holds `.env`, the link signing key and the database.
 
 ## Output
 

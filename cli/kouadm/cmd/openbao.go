@@ -36,7 +36,7 @@ path "` + openBaoMount + `/encrypt/` + openBaoKey + `" { capabilities = ["update
 	externalKeyGuide   = "follow the guide Encrypt builds and subscription secrets at rest"
 	readBaoToken       = `read -r BAO_TOKEN && export BAO_TOKEN && `
 	writeBaoPolicy     = `bao policy write "$0" - >/dev/null && `
-	createMigrateToken = readBaoToken + writeBaoPolicy + `bao token create -policy="$0" -ttl=15m -field=token`
+	createMigrateToken = readBaoToken + writeBaoPolicy + `bao token create -policy="$0" -ttl=15m -explicit-max-ttl=15m -field=token`
 )
 
 var openBaoSettings = slices.Concat(masterKeySettings("API"), masterKeySettings("DEVICES"), masterKeySettings("ADMIN"))
