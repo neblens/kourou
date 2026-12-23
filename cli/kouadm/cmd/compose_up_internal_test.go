@@ -13,15 +13,12 @@ import (
 )
 
 const (
-	plainProject     = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"","API_MASTER_KEY_URL":""}},"devices":{},"migrate":{},"postgres":{}}}`
-	encryptedProject = `{"services":{"admin":{"environment":{"ADMIN_MASTER_KEY_DRIVER":"transit","ADMIN_MASTER_KEY_URL":"http://bao:8200/v1/transit","ADMIN_MASTER_KEY_NAME":"kourou","ADMIN_MASTER_KEY_TOKEN":"s.admin"}},"api":{"environment":{"API_MASTER_KEY_DRIVER":"transit","API_MASTER_KEY_URL":"http://bao:8200/v1/transit","API_MASTER_KEY_NAME":"kourou","API_MASTER_KEY_TOKEN":"s.api"}},"devices":{"environment":{"DEVICES_MASTER_KEY_DRIVER":"transit","DEVICES_MASTER_KEY_URL":"http://bao:8200/v1/transit","DEVICES_MASTER_KEY_NAME":"kourou","DEVICES_MASTER_KEY_TOKEN":"s.devices"}},"migrate":{},"bao":{"environment":null},"postgres":{}}}`
-	externalProject  = `{"services":{"admin":{},"api":{"environment":{"API_MASTER_KEY_DRIVER":"transit","API_MASTER_KEY_URL":"https://bao.example.com/v1/transit","API_MASTER_KEY_NAME":"kourou"}},"devices":{},"migrate":{},"postgres":{}}}`
+	plainProject     = `{"services":{"admin":{},"api":{},"devices":{},"migrate":{},"postgres":{}}}`
+	encryptedProject = `{"services":{"admin":{"environment":{"ADMIN_MASTER_KEY_URL":"http://bao:8200/v1/transit","ADMIN_MASTER_KEY_NAME":"kourou","ADMIN_MASTER_KEY_TOKEN":"s.admin"}},"api":{"environment":{"API_MASTER_KEY_URL":"http://bao:8200/v1/transit","API_MASTER_KEY_NAME":"kourou","API_MASTER_KEY_TOKEN":"s.api"}},"devices":{"environment":{"DEVICES_MASTER_KEY_URL":"http://bao:8200/v1/transit","DEVICES_MASTER_KEY_NAME":"kourou","DEVICES_MASTER_KEY_TOKEN":"s.devices"}},"migrate":{},"bao":{"environment":null},"postgres":{}}}`
 	pendingGrants    = "kourou-admin stopped: key service grants are pending: rerun with MIGRATE_MASTER_KEY_TOKEN set to an admin token\n"
 )
 
-var (
-	otherOpenBaoProject = strings.NewReplacer("http://bao:", "http://openbao:", `"bao":{`, `"bao":{},"openbao":{`).Replace(encryptedProject)
-)
+var externalProject = strings.ReplaceAll(encryptedProject, "http://bao:8200", "https://bao.example.com")
 
 func (d *fakeDocker) answer(url string, stdout io.Writer) error {
 	if d.silent != "" && strings.Contains(url, d.silent) {
@@ -38,6 +35,10 @@ func answerCall(dir, url string) dockerCall {
 	return composeCall(dir, "", "exec", "-T", "postgres", "timeout", "120", "sh", "-c", untilAnswers, url)
 }
 
+func ownCall(dir string) dockerCall {
+	return composeCall(dir, "", "run", "--rm", "--no-deps", "--user", "root", "--entrypoint", "find", "--volume", dir+"/secrets:/secrets", "--volume", dir+"/storage:/storage", "postgres", "/secrets", "/storage", "-depth", "-exec", "chown", "-h", "65532:65532", "{}", "+")
+}
+
 func TestComposeUpStartsTheInstallAndAsksOnlyForTheKeyOfALockedOpenBao(t *testing.T) {
 	dir := newFakeInstall(t, backupReadyEnv).dir
 	config := composeCall(dir, "", "config", "--format", "json")
@@ -46,27 +47,31 @@ func TestComposeUpStartsTheInstallAndAsksOnlyForTheKeyOfALockedOpenBao(t *testin
 	unseal := composeCall(dir, "unseal-key\n", "exec", "bao", "bao", "operator", "unseal")
 	active := answerCall(dir, "http://bao:8200/v1/sys/health")
 	renewed := []dockerCall{renewCall(dir, "s.api"), renewCall(dir, "s.devices"), renewCall(dir, "s.admin"), renewCall(dir, "s.backup")}
-	start := []dockerCall{
-		composeCall(dir, "", "run", "--rm", "migrate"),
-		composeCall(dir, "", "up", "-d"),
-		answerCall(dir, "http://api:3100/healthz"),
-		answerCall(dir, "http://devices:3101/healthz"),
+	started := func(flags ...string) []dockerCall {
+		return []dockerCall{
+			ownCall(dir),
+			composeCall(dir, "", "run", "--rm", "migrate"),
+			composeCall(dir, "", append([]string{"up", "-d"}, flags...)...),
+			answerCall(dir, "http://api:3100/healthz"),
+			answerCall(dir, "http://devices:3101/healthz"),
+		}
 	}
 	tests := []struct {
 		name   string
 		docker *fakeDocker
-		before []dockerCall
+		want   []dockerCall
 	}{
-		{"another OpenBao in the project", &fakeDocker{config: otherOpenBaoProject, sealed: true}, []dockerCall{config}},
-		{"OpenBao unlocked", &fakeDocker{config: encryptedProject}, slices.Concat([]dockerCall{config, startBao, state, active}, renewed)},
-		{"OpenBao locked", &fakeDocker{config: encryptedProject, sealed: true}, slices.Concat([]dockerCall{config, startBao, state, unseal, state, active}, renewed)},
+		{"key service outside the project", &fakeDocker{config: externalProject, sealed: true}, slices.Concat([]dockerCall{config}, started("--scale", "bao=0"))},
+		{"services running as another user", &fakeDocker{config: strings.Replace(externalProject, `"api":{`, `"api":{"user":"1000:1000",`, 1)}, slices.Concat([]dockerCall{config}, started("--scale", "bao=0")[1:])},
+		{"OpenBao unlocked", &fakeDocker{config: encryptedProject}, slices.Concat([]dockerCall{config, startBao, state, active}, renewed, started())},
+		{"OpenBao locked", &fakeDocker{config: encryptedProject, sealed: true}, slices.Concat([]dockerCall{config, startBao, state, unseal, state, active}, renewed, started())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			out, err := runCompose(t, tt.docker, strings.NewReader("unseal-key\n"), "up", dir)
 
-			if want := slices.Concat(tt.before, start); err != nil || !reflect.DeepEqual(tt.docker.calls, want) {
-				t.Fatalf("up = %v, docker calls = %q, want %q", err, tt.docker.calls, want)
+			if err != nil || !reflect.DeepEqual(tt.docker.calls, tt.want) {
+				t.Fatalf("up = %v, docker calls = %q, want %q", err, tt.docker.calls, tt.want)
 			}
 			if want := "Compose project " + dir + " started: the services API and the devices API answer.\n"; out != want {
 				t.Fatalf("output = %q, want %q", out, want)
@@ -104,23 +109,66 @@ path "transit/encrypt/kourou" { capabilities = ["update"] }
 	}
 }
 
-func TestComposeUpNeverAsksForTheRootTokenOfAMasterKeyItDoesNotManage(t *testing.T) {
-	tests := []struct{ name, config, want string }{
-		{"key service outside the project", externalProject, "apply the migrations"},
-		{"another key in the same OpenBao", strings.ReplaceAll(encryptedProject, "/v1/transit", "/v1/team/transit"), "another master key than the one kouadm manages: follow the guide"},
+func TestComposeUpNeverAsksForTheRootTokenOfAKeyServiceOutsideTheProject(t *testing.T) {
+	dir, _ := newBackupProject(t)
+	docker := &fakeDocker{config: externalProject, pending: pendingGrants}
+
+	_, err := runCompose(t, docker, strings.NewReader("s.root\n"), "up", dir)
+
+	if err == nil || !strings.Contains(err.Error(), "apply the migrations") {
+		t.Fatalf("error = %v, want the pending grants to stop it", err)
+	}
+	if last := docker.calls[len(docker.calls)-1]; !reflect.DeepEqual(last, composeCall(dir, "", "run", "--rm", "migrate")) {
+		t.Fatalf("last docker call = %q, want nothing after the migrations", last)
+	}
+}
+
+func TestComposeUpGivesAwayOnlyTheFoldersTheImagesUserDoesNotOwn(t *testing.T) {
+	dir, _ := newBackupProject(t)
+	for _, tt := range []struct {
+		name string
+		user uint32
+		want []string
+	}{
+		{"owned", uint32(os.Getuid()), nil},
+		{"owned by another user", uint32(os.Getuid()) + 1, []string{secretsDir, storageDir}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, err := foldersNotOwnedBy(dir, tt.user); err != nil || !slices.Equal(got, tt.want) {
+				t.Fatalf("folders = %q, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestComposeUpRegistersTheProfileOfComposeInitOnlyAsTheFirstOperator(t *testing.T) {
+	c := newComposeInstall(t)
+	statement := "SELECT admin.register_operator('admin', '" + c.fingerprint(t) + "');\n"
+	tests := []struct {
+		name, home      string
+		operators, want []string
+		says            string
+	}{
+		{"no operator yet", c.home, nil, []string{statement}, "Operator profile admin registered.\n"},
+		{"an operator already", c.home, []string{"other"}, []string{"other"}, ""},
+		{"the profile kept on another machine", t.TempDir(), nil, nil, "kouadm operators link admin --output sql"},
+		{"a profile of the same name for another install", newComposeInstall(t).home, nil, nil, "kouadm operators link admin --output sql"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dir, _ := newBackupProject(t)
-			docker := &fakeDocker{config: tt.config, pending: pendingGrants}
-
-			_, err := runCompose(t, docker, strings.NewReader("s.root\n"), "up", dir)
-
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("error = %v, want it to hold %q", err, tt.want)
+			f := &fakeInstall{dir: c.project, initialized: true, masterKeys: 1, valid: []string{"s.api", "s.devices", "s.admin", "s.backup"}, granted: true, operators: tt.operators}
+			if err := writeSettings(c.project, "API_MASTER_KEY_TOKEN=s.api", "DEVICES_MASTER_KEY_TOKEN=s.devices", "ADMIN_MASTER_KEY_TOKEN=s.admin", "BACKUP_MASTER_KEY_TOKEN=s.backup"); err != nil {
+				t.Fatal(err)
 			}
-			if last := docker.calls[len(docker.calls)-1]; !reflect.DeepEqual(last, composeCall(dir, "", "run", "--rm", "migrate")) {
-				t.Fatalf("last docker call = %q, want nothing after the migrations", last)
+			var stdout strings.Builder
+
+			err := execute(t.Context(), &session{home: tt.home, stdout: &stdout, stderr: io.Discard, run: f.run}, []string{"compose", "up", c.project})
+
+			if err != nil || !slices.Equal(f.operators, tt.want) {
+				t.Fatalf("up = %v, operators = %q, want %q", err, f.operators, tt.want)
+			}
+			if said := strings.TrimPrefix(stdout.String(), "Compose project "+c.project+" started: the services API and the devices API answer.\n"); !strings.Contains(said, tt.says) || (said == "") != (tt.says == "") {
+				t.Fatalf("output = %q, want it to say %q", said, tt.says)
 			}
 		})
 	}
@@ -129,9 +177,9 @@ func TestComposeUpNeverAsksForTheRootTokenOfAMasterKeyItDoesNotManage(t *testing
 func TestComposeUpFailsNamingTheAPIThatDoesNotAnswer(t *testing.T) {
 	for _, service := range []string{"api", "devices"} {
 		t.Run(service, func(t *testing.T) {
-			dir, _ := newBackupProject(t)
+			dir := newFakeInstall(t, backupReadyEnv).dir
 
-			_, err := runCompose(t, &fakeDocker{config: plainProject, silent: "//" + service + ":"}, nil, "up", dir)
+			_, err := runCompose(t, &fakeDocker{config: encryptedProject, silent: "//" + service + ":"}, nil, "up", dir)
 
 			if want := "docker compose logs " + service; err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("error = %v, want it to name %q", err, want)
@@ -171,8 +219,8 @@ func TestComposeDownStopsEverythingButOpenBao(t *testing.T) {
 		want   []string
 		kept   string
 	}{
-		{"no encryption", plainProject, []string{"down"}, ""},
-		{"OpenBao in the project", encryptedProject, []string{"down", "admin", "api", "devices", "migrate", "postgres"}, "OpenBao keeps running, so the next kouadm compose up asks for no key unless it restarts.\n"},
+		{"a release without OpenBao", plainProject, []string{"down"}, ""},
+		{"OpenBao in the project", encryptedProject, []string{"down", "admin", "api", "devices", "migrate", "postgres"}, "OpenBao is left as it was, so the next kouadm compose up asks for its unseal key only if it is locked.\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

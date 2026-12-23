@@ -32,14 +32,11 @@ const (
 	passwordBytes = 32
 	nextSteps     = `Compose project for Kourou %[1]s written to %[2]s, operator profile %[3]s added.
 Next:
-  cd %[2]s
-  sudo chown -R 65532:65532 secrets storage
-%[5]s  kouadm compose up .
+%[5]s  kouadm %[4]scompose up %[2]s
     from a terminal, since it sets OpenBao up and shows its two keys once
-  kouadm %[4]soperators link %[3]s
   kouadm %[4]s--profile %[3]s organizations list
 `
-	fillBucket = "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
+	fillBucket = "  edit %s/.env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n"
 )
 
 var (
@@ -65,7 +62,7 @@ func composeCommand(s *session) *cobra.Command {
 	flags.BoolVar(&s.compose.withCA, "with-ca", false, "Issue a new CA into the --ca directory first, as certs ca does")
 	flags.StringVar(&s.compose.devicesURL, "devices-url", "http://localhost:3101", "The public URL devices download from")
 	flags.StringArrayVar(&s.compose.adminHosts, "admin-host", []string{"localhost"}, "A DNS name or IP address on the admin server certificate, repeatable, the first one in the profile URL")
-	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to the home, registered later by operators link")
+	flags.StringVar(&s.compose.operator, "operator", "admin", "The operator profile to add to the home, registered by compose up when it runs with the same home, or later by operators link")
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	flags.StringVar(&s.compose.storage, "storage", "fs", "Where builds are stored: fs for the project's storage folder, s3 for a bucket set in .env")
 	_ = command.MarkFlagRequired("ca")
@@ -120,7 +117,7 @@ func initCompose(_ context.Context, s session, args []string) error {
 	}
 	bucketStep := ""
 	if f.storage == "s3" {
-		bucketStep = fillBucket
+		bucketStep = fmt.Sprintf(fillBucket, dir)
 	}
 	_, err = fmt.Fprintf(s.stdout, nextSteps, tag, dir, f.operator, homeFlag(s.home), bucketStep)
 	return err
@@ -251,7 +248,7 @@ func projectFiles(dir string, ca issuer, tag string, f composeFlags) ([]cmdline.
 
 func envFile(tag string, f composeFlags) []byte {
 	var env strings.Builder
-	fmt.Fprintf(&env, "KOUROU_VERSION=%s\nDEVICES_URL=%s\n", tag, f.devicesURL)
+	fmt.Fprintf(&env, "KOUROU_VERSION=%s\nDEVICES_URL=%s\n%s=%s\n", tag, f.devicesURL, operatorKey, f.operator)
 	for _, name := range databasePasswords {
 		password := make([]byte, passwordBytes)
 		_, _ = rand.Read(password)

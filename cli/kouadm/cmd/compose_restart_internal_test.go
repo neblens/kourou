@@ -17,6 +17,7 @@ func TestComposeRestartRecreatesOnlyKourou(t *testing.T) {
 		renewCall(dir, "s.api"), renewCall(dir, "s.devices"), renewCall(dir, "s.admin"), renewCall(dir, "s.backup"),
 	}
 	restarted := []dockerCall{
+		ownCall(dir),
 		composeCall(dir, "", "run", "--rm", "migrate"),
 		composeCall(dir, "", "up", "-d", "--force-recreate", "api", "devices", "admin"),
 		answerCall(dir, "http://api:3100/healthz"),
@@ -27,7 +28,7 @@ func TestComposeRestartRecreatesOnlyKourou(t *testing.T) {
 		before       []dockerCall
 	}{
 		{"OpenBao shipped with the install", encryptedProject, prepared},
-		{"the operator's own OpenBao in the project", otherOpenBaoProject, nil},
+		{"key service outside the project", externalProject, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,7 +53,6 @@ func TestComposeRestartThatCouldNotStartAgainLeavesKourouRunning(t *testing.T) {
 		typist    *typist
 		want      string
 	}{
-		{"no key service", plainEnv, true, &typist{}, "run kouadm compose up "},
 		{"OpenBao locked and no unseal key", backupReadyEnv, true, &typist{gone: "unseal key"}, "unlock OpenBao"},
 		{"a release that needs new rights and no root token", backupReadyEnv, false, &typist{gone: "root token"}, "read the root token"},
 		{"a token refused and no root token", strings.Replace(backupReadyEnv, "s.devices", "s.revoked", 1), true, &typist{gone: "root token"}, "read the root token"},

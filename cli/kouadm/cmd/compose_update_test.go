@@ -83,14 +83,14 @@ func TestComposeUpdateWritesTheEmbeddedComposeFileAndSetsOnlyTheVersionInEnv(t *
 }
 
 func TestComposeUpdatePrintsTheNextStepsAndSaysWhenTheNextUpSetsOpenBaoUp(t *testing.T) {
-	tests := []struct{ name, keyService, step string }{
-		{"no key service", "", "    from a terminal, since it sets OpenBao up and shows its two keys once\n"},
-		{"a key service", "API_MASTER_KEY_DRIVER=transit\n", ""},
+	tests := []struct{ name, token, step string }{
+		{"no token yet", "", "    from a terminal, since it sets OpenBao up and shows its two keys once\n"},
+		{"a token", "API_MASTER_KEY_TOKEN=s.api\n", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "kourou")
-			oldInstall(t, dir, "KOUROU_VERSION=v1.2.0\n"+requiredVars+tt.keyService)
+			oldInstall(t, dir, "KOUROU_VERSION=v1.2.0\n"+requiredVars+tt.token)
 
 			out, err := update(t, dir, "--version", nextRelease)
 

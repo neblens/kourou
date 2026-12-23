@@ -136,6 +136,7 @@ func TestBaoRotateRefusesAnInstallThatUsesAnotherMasterKey(t *testing.T) {
 	tests := []struct{ name, config, want string }{
 		{"key service outside the project", externalProject, "runs no OpenBao, so it has no master key to rotate"},
 		{"another key in the same OpenBao", strings.ReplaceAll(encryptedProject, "/v1/transit", "/v1/team/transit"), "another master key than the one kouadm manages"},
+		{"another key for the devices API alone", strings.Replace(encryptedProject, `DEVICES_MASTER_KEY_NAME":"kourou"`, `DEVICES_MASTER_KEY_NAME":"other"`, 1), "points its devices service at another master key"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

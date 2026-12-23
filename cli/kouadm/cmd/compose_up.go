@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -21,20 +22,22 @@ const (
 	answerSeconds = "120"
 	untilAnswers  = `until wget -q -Y off -T 5 -O - "$0" 2>/dev/null; do sleep 1; done`
 	needsToken    = "rerun with " + migrateTokenKey
-	olderNotice   = "%s has a Compose file from an older release, so Kourou starts as it is: run kouadm compose update %[1]s to change it.\n"
+	imagesUser    = 65532
 )
 
 type service struct {
+	User        string
 	Environment map[string]string
 }
 
 type project struct {
 	Services    map[string]service
 	backupToken masterKeyToken
+	operator    string
 }
 
 func upCommand(s *session) *cobra.Command {
-	return leaf(s, "up <dir>", "Start a project from compose init and check that both APIs answer, setting up its OpenBao when it has no key service, asking for the unseal key when OpenBao is locked, and for its root token to replace a missing or refused token or give a release new rights on the master key", upCompose, cmdline.ExactArgs("dir"))
+	return leaf(s, "up <dir>", "Start a project from compose init, giving its folders to the images' user, and check that both APIs answer, then register its first operator, setting up its OpenBao the first time, asking for the unseal key when OpenBao is locked, and for its root token to replace a missing or refused token or give a release new rights on the master key", upCompose, cmdline.ExactArgs("dir"))
 }
 
 func downCommand(s *session) *cobra.Command {
@@ -47,20 +50,70 @@ func upCompose(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	ready, rootToken, err := s.prepareOpenBao(ctx, dir, p)
+	rootToken, err := s.prepareOpenBao(ctx, dir, p)
 	if err != nil {
 		return err
 	}
-	if err := s.startProject(ctx, dir, ready, rootToken); err != nil || p.hasKeyService() == ready.hasKeyService() {
+	if err := s.startProject(ctx, dir, p, rootToken); err != nil {
 		return err
+	}
+	if err := s.registerFirstOperator(ctx, dir, p.operator); err != nil {
+		return fmt.Errorf("the install is started, but its first operator is not registered: %w", err)
+	}
+	if p.hasToken() {
+		return nil
 	}
 	_, err = fmt.Fprintf(s.stdout, encryptedSteps, dir)
 	return err
 }
 
+func (s session) ownFolders(ctx context.Context, dir string) error {
+	folders, err := foldersNotOwnedBy(dir, imagesUser)
+	if err != nil || len(folders) == 0 {
+		return err
+	}
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	args := []string{"run", "--rm", "--no-deps", "--user", "root", "--entrypoint", "find"}
+	targets := []string{"postgres"}
+	for _, name := range folders {
+		args = append(args, "--volume", filepath.Join(root, name)+":/"+name)
+		targets = append(targets, "/"+name)
+	}
+	targets = append(targets, "-depth", "-exec", "chown", "-h", fmt.Sprintf("%d:%[1]d", imagesUser), "{}", "+")
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, append(args, targets...)...); err != nil {
+		return fmt.Errorf("give %s to the images' user: %w", strings.Join(folders, " and "), err)
+	}
+	return nil
+}
+
+func foldersNotOwnedBy(dir string, user uint32) ([]string, error) {
+	var folders []string
+	for _, name := range []string{secretsDir, storageDir} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if info.Sys().(*syscall.Stat_t).Uid != user {
+			folders = append(folders, name)
+		}
+	}
+	return folders, nil
+}
+
 func (s session) startProject(ctx context.Context, dir string, p project, rootToken string, recreate ...string) error {
-	if unset := p.unsetKeySettings(); p.hasKeyService() && p.checkMasterKey(dir) != nil && len(unset) > 0 {
-		return fmt.Errorf("%s uses a master key of your own but leaves %s empty: set each in .env, then %s", dir, strings.Join(unset, ", "), setUpOpenBao(dir))
+	if unset := p.unsetTokens(); p.usesOwnKeyService() && len(unset) > 0 {
+		return fmt.Errorf("%s uses a key service of your own but leaves %s empty: set each in .env, then %s", dir, strings.Join(unset, ", "), setUpOpenBao(dir))
+	}
+	if p.Services["api"].User == "" {
+		if err := s.ownFolders(ctx, dir); err != nil {
+			return err
+		}
 	}
 	var log string
 	var err error
@@ -68,9 +121,6 @@ func (s session) startProject(ctx context.Context, dir string, p project, rootTo
 		log, err = s.migrate(ctx, dir)
 	}
 	if rootToken != "" || err != nil && p.runsOpenBao() && strings.Contains(log, needsToken) {
-		if err := p.checkMasterKey(dir); err != nil {
-			return err
-		}
 		token, tokenErr := s.migrateToken(ctx, dir, rootToken)
 		if tokenErr != nil {
 			return tokenErr
@@ -80,7 +130,11 @@ func (s session) startProject(ctx context.Context, dir string, p project, rootTo
 	if err != nil {
 		return fmt.Errorf("apply the migrations: %w", err)
 	}
-	if err := s.dockerCompose(ctx, dir, nil, s.stderr, append([]string{"up", "-d"}, recreate...)...); err != nil {
+	start := append([]string{"up", "-d"}, recreate...)
+	if _, shipped := p.Services[openBaoService]; shipped && p.usesOwnKeyService() && len(recreate) == 0 {
+		start = append(start, "--scale", openBaoService+"=0")
+	}
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, start...); err != nil {
 		return fmt.Errorf("start the install: %w", err)
 	}
 	if _, err := s.waitForAnswer(ctx, dir, "api", "http://api:3100/healthz"); err != nil {
@@ -103,7 +157,7 @@ func downCompose(ctx context.Context, s session, args []string) error {
 	if p.runsOpenBao() {
 		delete(p.Services, openBaoService)
 		down = append(down, slices.Sorted(maps.Keys(p.Services))...)
-		kept = "OpenBao keeps running, so the next kouadm compose up asks for no key unless it restarts.\n"
+		kept = "OpenBao is left as it was, so the next kouadm compose up asks for its unseal key only if it is locked.\n"
 	}
 	if err := s.dockerCompose(ctx, dir, nil, s.stderr, down...); err != nil {
 		return fmt.Errorf("stop the install: %w", err)
@@ -112,12 +166,12 @@ func downCompose(ctx context.Context, s session, args []string) error {
 	return err
 }
 
-func (s session) readProject(ctx context.Context, dir string, flags ...string) (project, error) {
+func (s session) readProject(ctx context.Context, dir string) (project, error) {
 	if err := checkInstall(dir); err != nil {
 		return project{}, err
 	}
 	var config strings.Builder
-	if err := s.dockerCompose(ctx, dir, nil, &config, append(flags, "config", "--format", "json")...); err != nil {
+	if err := s.dockerCompose(ctx, dir, nil, &config, "config", "--format", "json"); err != nil {
 		return project{}, fmt.Errorf("read the Compose project: %w", err)
 	}
 	var p project
@@ -131,10 +185,8 @@ func (s session) readProject(ctx context.Context, dir string, flags ...string) (
 	if err != nil {
 		return project{}, err
 	}
-	if _, present := p.Services[openBaoService]; len(flags) == 0 && !present && slices.Contains(envProfiles(env), openBaoProfile) {
-		return project{}, fmt.Errorf("%s turns OpenBao on in .env, but Compose leaves it out: remove COMPOSE_PROFILES from your shell, or run kouadm compose update %[1]s if its Compose file has no bao service", dir)
-	}
 	p.backupToken = masterKeyToken{backupTokenKey, "-backup", envValue(env, backupTokenKey)}
+	p.operator = envValue(env, operatorKey)
 	return p, nil
 }
 

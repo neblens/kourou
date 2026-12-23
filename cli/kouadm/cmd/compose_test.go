@@ -86,7 +86,7 @@ func TestComposeInitWritesTheEmbeddedComposeFileAndAnEnvWithFreshPasswords(t *te
 		passwords[env[key]] = true
 		delete(env, key)
 	}
-	if want := map[string]string{"KOUROU_VERSION": release, "DEVICES_URL": "http://localhost:3101"}; len(passwords) != 4 || !reflect.DeepEqual(env, want) {
+	if want := map[string]string{"KOUROU_VERSION": release, "DEVICES_URL": "http://localhost:3101", "OPERATOR_PROFILE": "admin"}; len(passwords) != 4 || !reflect.DeepEqual(env, want) {
 		t.Fatalf(".env = %d distinct passwords and %v, want 4 and %v", len(passwords), env, want)
 	}
 }
@@ -185,7 +185,7 @@ func TestComposeInitPrintsTheNextStepsAndNoSecret(t *testing.T) {
 		flag string
 	}{
 		{"default home", "", ""},
-		{"relative home, made absolute for after cd", "kouadm", "--home " + filepath.Join(relative, "kouadm") + " "},
+		{"relative home, made absolute", "kouadm", "--home " + filepath.Join(relative, "kouadm") + " "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -196,7 +196,7 @@ func TestComposeInitPrintsTheNextStepsAndNoSecret(t *testing.T) {
 
 			dir, out := in.project(t, "--with-ca")
 
-			want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  cd %[2]s\n  sudo chown -R 65532:65532 secrets storage\n  kouadm compose up .\n    from a terminal, since it sets OpenBao up and shows its two keys once\n  kouadm %[3]soperators link admin\n  kouadm %[3]s--profile admin organizations list\n", release, dir, tt.flag)
+			want := fmt.Sprintf("Compose project for Kourou %s written to %s, operator profile admin added.\nNext:\n  kouadm %[3]scompose up %[2]s\n    from a terminal, since it sets OpenBao up and shows its two keys once\n  kouadm %[3]s--profile admin organizations list\n", release, dir, tt.flag)
 			if out != want {
 				t.Fatalf("output = %q, want %q", out, want)
 			}
@@ -216,7 +216,7 @@ func TestComposeInitOnS3LeavesTheBucketSettingsForTheOperatorToFill(t *testing.T
 			t.Fatalf(".env %s = %q (set %v), want %q", key, got, ok, value)
 		}
 	}
-	if step := "  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  kouadm compose up .\n    from a terminal, since it sets OpenBao up and shows its two keys once\n"; !strings.Contains(out, step) {
+	if step := "  edit " + dir + "/.env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys\n  kouadm --home " + in.home + " compose up " + dir + "\n    from a terminal, since it sets OpenBao up and shows its two keys once\n"; !strings.Contains(out, step) {
 		t.Fatalf("output = %q, want the step %q", out, step)
 	}
 }
