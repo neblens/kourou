@@ -22,7 +22,7 @@ Kourou has no user interface. Its clients are software: a fleet management platf
 
 - **Storage**: model storage (safetensors, TensorFlow and PyTorch files), model deletion, model tags, resumable uploads.
 - **Delivery**: device downloads over signed links.
-- **Notifications**: webhooks when a build is stored.
+- **Notifications**: webhooks when a build is stored, or when storage is freed.
 - **Access**: organizations, their usage and limits.
 
 Today a build is a file the team uploads, which Kourou never opens, see [hostile uploads](https://kourou.neblens.com/operate/security/hostile-uploads/). [concepts.md](concepts.md) defines the vocabulary.

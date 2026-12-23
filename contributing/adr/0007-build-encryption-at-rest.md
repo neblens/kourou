@@ -16,7 +16,7 @@ Accepted.
 - Each build gets its own AES-256 data key, and the file is encrypted in 64 KiB segments with AES-GCM, in `core/encryption`.
 - Each segment has a random nonce, so a retried chunk never reuses a nonce with a different plaintext.
 - The additional authenticated data is the segment's index and a final flag, so segments cannot be reordered, dropped or truncated unnoticed.
-- The data key is wrapped by the operator's master key in an OpenBao or Vault Transit engine, and only the wrapped key is stored, in `api.builds.data_key`, see [database.md](../architecture/database.md#builds-and-their-data-keys).
+- The data key is wrapped by the operator's master key in an OpenBao or Vault Transit engine, and only the wrapped key is stored, in `api.builds.data_key`, see [database.md](../architecture/database.md#encrypted-values-and-storage-locations).
 - The Transit client is a small HTTP driver in `server/common/driver/keys/transit`, with no Vault SDK.
 - The key service sits behind the `model.Keys` interface, picked by `*_MASTER_KEY_DRIVER` as the storage is by `*_STORAGE_DRIVER`, so a cloud KMS driver can be added without touching the services.
 - A new build asks the key service for a wrapped data key only, so a plaintext key exists only while a chunk is encrypted or a download decrypted.
