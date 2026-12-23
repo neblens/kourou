@@ -108,6 +108,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 	testConfig = Config{
 		LinkSigningKeyFile:    signingKey,
 		DevicesURL:            testDevicesURL,
+		Budgets:               db.RateBudgets(),
 		ServiceAccounts:       db.Authenticator(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Models:                db.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),

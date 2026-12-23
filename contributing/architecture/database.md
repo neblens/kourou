@@ -14,7 +14,7 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
-- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, the monthly download bytes per tag, which it can only read, the monthly stored bytes per tag, which it can read, insert and update but never delete, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and `admin.max_replay_notifications` and `admin.record_api_instance` and `admin.forget_api_instance` and `admin.api_storage_location` and `admin.has_wrapped_locations` and `admin.organization_location` and `admin.storage_location_names` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps.
+- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, the monthly download bytes per tag, which it can only read, the monthly stored bytes per tag, which it can read, insert and update but never delete, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and `admin.max_replay_notifications` and `admin.record_api_instance` and `admin.forget_api_instance` and `admin.api_storage_location` and `admin.has_wrapped_locations` and `admin.organization_location` and `admin.storage_location_names` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps. It also reads and writes `api.rate_budgets` and may run `api.spend_rate_budgets`, see [rate budgets](#rate-budgets).
 - `kourou_admin` reads and writes the `admin` tables, including the install instances (the registered operators it can only add and revoke, never delete, and the [storage locations](#storage-locations), whose credentials it can write but never read), and may run `api.used_storage`, `api.downloaded_bytes`, `api.notification_retries`, `api.install_counts`, `api.install_lateness` and `api.storage_location_organizations` and `api.organization_builds` and nothing else in `api`, plus `admin.has_wrapped_locations`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.add_tag_downloaded_bytes`, `api.tag_download_limits`, `api.downloaded_bytes`, `admin.service_account_active`, `admin.download_limit`, `admin.record_devices_instance`, `admin.forget_devices_instance` and `admin.devices_storage_location` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
@@ -49,7 +49,7 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 - **`api.add_tag_downloaded_bytes`**: the devices API records the bytes it served for an organization, tag key, tag value and month, into `api.tag_download_usage`, which the API reads for the tag routes. The devices API saves it in the same transaction as the organization's bytes, so a refused save writes neither.
 - **`api.tag_download_limits`**: the devices API reads, for an organization, a month and the tags it names, the download limit and the month's saved bytes of those that carry a limit, only `kourou_devices` may run it. A tag's limits live in `api.tag_limits`, where `-1` means unlimited for `storage_limit` and `download_limit`, a row exists only while one of the two is limited and is deleted when both are lifted, and the storage check ignores `-1`. The postgres driver sets a tag and its limits in one transaction, so a refused limit leaves the tag unset.
 
-`admin.register_operator` is the one function that is not `SECURITY DEFINER`: it runs with the caller's rights, so only a database login that can insert into the operators table can register an operator, see [the admin API](security.md#the-admin-api). The API and devices roles have no access to operators at all.
+`admin.register_operator` is not `SECURITY DEFINER`: it runs with the caller's rights, so only a database login that can insert into the operators table can register an operator, see [the admin API](security.md#the-admin-api). The API and devices roles have no access to operators at all. `api.spend_rate_budgets` is not `SECURITY DEFINER` either: it stays inside the `api` schema, so the caller's rights are enough, see [rate budgets](#rate-budgets).
 
 ## Migrations
 
@@ -138,6 +138,18 @@ Two races are settled in Postgres:
 An upload therefore never starts in a location being deleted: it starts only where its organization is attached, and that cannot change under its lock.
 
 Rolling back the attachment's migration is refused while any organization is attached, since the previous release would send its next builds to the default location.
+
+## Rate budgets
+
+`api.rate_budgets` holds the service account and organization [rate budgets](security.md#rate-limits), so every services API replica spends the same ones. A row is a budget's name and `full_at`, the time it is full again, and `api.spend_rate_budgets` counts one request against all the budgets named, or against none when one refuses.
+
+The table is unlogged because each counted request writes it, so it must not wait for a disk flush. A crash loses the counts, which only makes budgets start full.
+
+Only the database clock counts, so replicas whose clocks differ still agree. The function reads it after it holds the row locks, so a budget that refilled while a request waited its turn lets it pass. It inserts and locks the rows in name order in one statement: two requests naming the same budgets never deadlock, and simultaneous first requests all count.
+
+- The rate is part of a row's name, so a changed rate starts full.
+- The function always uses the cached plan (`plan_cache_mode`), since Postgres would otherwise plan its statements again on most calls, on the path of every request.
+- Every 10 minutes the services API deletes the rows that are full again, skipping locked ones, so the cleanup never waits for a request being counted.
 
 ## Rewrapping after a master key rotation
 

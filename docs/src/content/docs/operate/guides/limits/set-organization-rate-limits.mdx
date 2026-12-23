@@ -51,7 +51,6 @@ A tier with no organization budget has only the account budgets, so an upgrade c
 
 ## Keep these in mind
 
-- Each services API replica counts the organization budget on its own, like the account budgets, so with several replicas the real rate is the budget times the number of replicas.
 - The services API limits the client IP address before it checks the key, so an organization with a raised budget behind one address hits `API_RATE_LIMIT_IP` first: raise it, or [declare your proxy as trusted](/operate/guides/install/run-behind-a-proxy/).
 - A service account stuck in a loop can use up its organization's budget and block the others, so keep the account budgets lower and set the organization's above them.
 

@@ -33,6 +33,7 @@ type Config struct {
 	TrustedProxies        string
 	UploadOrigins         string
 	RateLimits            RateLimits
+	Budgets               organization.Budgets
 	ServiceAccounts       serviceaccount.Authenticator
 	ActiveServiceAccounts serviceaccount.ActiveChecker
 	Models                model.Repository
@@ -112,6 +113,9 @@ func (s *Server) Run(ctx context.Context) error {
 		job.Every(sweepCtx, s.cfg.Logs, job.SweepInterval, "purge notifications kept over 30 days", func(ctx context.Context) error {
 			return s.cfg.Subscriptions.Purge(ctx, time.Now().Add(-subscription.KeptFor))
 		})
+	})
+	sweeper.Go(func() {
+		job.Every(sweepCtx, s.cfg.Logs, job.SweepInterval, "forget refilled rate budgets", s.cfg.Budgets.ForgetRefilled)
 	})
 	handlers := jobHandlers(s.cfg, s.webhooks, time.Now)
 	sweeper.Go(func() { runJobs(sweepCtx, s.cfg.Logs, s.cfg.Jobs, jobInterval, handlers) })

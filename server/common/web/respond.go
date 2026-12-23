@@ -97,7 +97,7 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if waiting, ok := errors.AsType[retryable](err); ok {
-		SetRetryAfter(w, waiting.RetryAfter())
+		setRetryAfter(w, waiting.RetryAfter())
 	}
 	for _, s := range statuses {
 		if errors.Is(err, s.err) {

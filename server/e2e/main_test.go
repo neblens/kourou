@@ -120,6 +120,7 @@ func setup(ctx context.Context) (func() error, error) {
 		LinkSigningKeyFile:    filepath.Join(testKeys, "link-signing.key"),
 		DevicesURL:            devicesURL,
 		RateLimits:            api.RateLimits{IP: "off"},
+		Budgets:               apiDB.RateBudgets(),
 		ServiceAccounts:       apiDB.Authenticator(),
 		ActiveServiceAccounts: apiDB.ActiveServiceAccounts(),
 		Models:                apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),

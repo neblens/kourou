@@ -227,7 +227,10 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 
 - A rate is `<count>/[<n>]<s|m|h>`, such as `600/m` or `600/5m`, or `off` to disable it.
 - A rate `N/P` allows a burst of `N` requests, then one more every `P/N`, so `600/5m` allows the pace of `120/m` with a larger burst.
-- Limits live in memory per instance, so `N` instances of a process allow up to `N` times the budget.
+- The address limits and the operator certificate limit live in memory per instance, so `N` instances of a process allow up to `N` times the budget.
+- Service account and organization budgets are counted in the database and shared by every services API replica.
+- Give every services API replica the same `API_RATE_LIMIT_*` values, since each distinct rate has its own count.
+- A changed rate starts full.
 - Behind a proxy, list it in `API_TRUSTED_PROXIES` and `DEVICES_TRUSTED_PROXIES`, or every client shares the proxy's address and its budget.
 - From a listed proxy, the client IP is the rightmost `X-Forwarded-For` hop not in the list, and the header is ignored from any other peer.
 - Clients of one IPv6 /64 share a budget.

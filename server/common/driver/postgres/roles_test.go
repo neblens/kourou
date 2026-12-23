@@ -49,6 +49,8 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api counts the builds of an organization", APIRole, "SELECT * FROM api.organization_builds(gen_random_uuid())"},
 		{"admin reads an organization's location as the API does", AdminRole, "SELECT * FROM admin.organization_location(gen_random_uuid())"},
 		{"admin lists the location names as the API does", AdminRole, "SELECT * FROM admin.storage_location_names()"},
+		{"admin reads the rate budgets", AdminRole, "SELECT 1 FROM api.rate_budgets"},
+		{"admin spends a rate budget", AdminRole, "SELECT api.spend_rate_budgets('{x}', '{1}', '{1s}')"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,6 +135,8 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"count the builds of an organization", "SELECT * FROM api.organization_builds(" + id + ")"},
 		{"read an organization's location", "SELECT * FROM admin.organization_location(" + id + ")"},
 		{"list the location names", "SELECT * FROM admin.storage_location_names()"},
+		{"read the rate budgets", "SELECT 1 FROM api.rate_budgets"},
+		{"spend a rate budget", "SELECT api.spend_rate_budgets('{x}', '{1}', '{1s}')"},
 	}
 	for _, tt := range denied {
 		t.Run(tt.name, func(t *testing.T) {
