@@ -118,7 +118,7 @@ func (s *Server) Run(ctx context.Context) error {
 		job.Every(sweepCtx, s.cfg.Logs, job.SweepInterval, "forget refilled rate budgets", s.cfg.Budgets.ForgetRefilled)
 	})
 	handlers := jobHandlers(s.cfg, s.webhooks, time.Now)
-	sweeper.Go(func() { runJobs(sweepCtx, s.cfg.Logs, s.cfg.Jobs, jobInterval, handlers) })
+	sweeper.Go(func() { runJobs(sweepCtx, s.cfg.Logs, s.cfg.Jobs, jobInterval, jobLease, handlers) })
 
 	server := &http.Server{Addr: s.cfg.Addr, Handler: s.handler}
 	logger := s.cfg.Logs.Logger(scope)
@@ -128,13 +128,13 @@ func (s *Server) Run(ctx context.Context) error {
 	return err
 }
 
-func runJobs(ctx context.Context, logs log.LoggerProvider, queue job.Queue, interval time.Duration, handlers map[string]job.Handler) {
+func runJobs(ctx context.Context, logs log.LoggerProvider, queue job.Queue, interval, lease time.Duration, handlers map[string]job.Handler) {
 	var loops sync.WaitGroup
 	defer loops.Wait()
 	for kind, handle := range handlers {
 		only := map[string]job.Handler{kind: handle}
 		for range jobLoops {
-			loops.Go(func() { job.Run(ctx, logs, queue, interval, jobLease, only) })
+			loops.Go(func() { job.Run(ctx, logs, queue, interval, lease, only) })
 		}
 	}
 }
