@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	createRewrapToken = readBaoToken + `bao policy read "$0" >/dev/null && bao token create -policy="$0" -ttl=1h -field=token`
+	createRewrapToken = readBaoToken + `bao policy read "$0" >/dev/null && bao token create -policy="$0" -ttl=1h -explicit-max-ttl=1h -field=token`
 	rotateMasterKey   = readBaoToken + `bao write -f ` + openBaoMount + `/keys/` + openBaoKey + `/rotate`
 	rotatedSteps      = `The master key of %[1]s is rotated, and %[2]s holds a copy of OpenBao that opens everything stored.
 Next:
