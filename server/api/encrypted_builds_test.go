@@ -5,6 +5,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"testing"
 )
 
@@ -35,5 +37,38 @@ func TestAStoredBuildsObjectInTheBucketDoesNotContainThePlaintext(t *testing.T) 
 		if bytes.Contains(stored, archive[at:at+64]) {
 			t.Fatalf("the stored object holds the plaintext's bytes %d to %d", at, at+63)
 		}
+	}
+}
+
+func TestAVersionShowsWhetherEachBuildIsEncryptedAndNeverItsKey(t *testing.T) {
+	plain, org := newServer(t), newTenant(t)
+	tg := newTarget(t, plain, org)
+	var want []any
+	for _, tt := range []struct {
+		server       *httptest.Server
+		quantization string
+		encrypted    bool
+	}{
+		{plain, "fp32", false},
+		{newServerWith(t, withMasterKey(t)), "int8", true},
+	} {
+		res, content := startPair(t, buildTarget(tt.server, org, tg.modelID, tg.versionID), org.key, "onnxruntime", tt.quantization)
+		wantStatus(t, res, http.StatusCreated)
+		links := decode[pendingUpload](t, res)
+		res = put(t, tt.server, links.URL, content)
+		wantStatus(t, res, http.StatusCreated)
+		stored := decode[map[string]any](t, res)
+		build := map[string]any{"id": links.ID, "runtime": "onnxruntime", "quantization": tt.quantization, "size": float64(len(content)), "sha256": checksum(content), "created_at": stored["created_at"], "location": "default", "encrypted": tt.encrypted}
+		if !reflect.DeepEqual(stored, build) {
+			t.Errorf("stored build = %v, want %v", stored, build)
+		}
+		want = append(want, build)
+	}
+
+	res := call(t, http.MethodGet, versionURL(plain, tg.modelID, tg.versionID), org.key, nil)
+
+	wantStatus(t, res, http.StatusOK)
+	if got := decode[map[string]any](t, res)["builds"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("builds = %v, want %v", got, want)
 	}
 }

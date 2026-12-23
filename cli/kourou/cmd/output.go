@@ -34,19 +34,15 @@ func writeModels(w io.Writer, list ...model.Model) error {
 func writeVersions(w io.Writer, list ...model.Version) error {
 	rows := []string{"ID\tNAME\tCREATED\tPROTECTED"}
 	for _, v := range list {
-		protected := "no"
-		if v.Protected {
-			protected = "yes"
-		}
-		rows = append(rows, strings.Join([]string{v.ID, v.Name, cmdline.Timestamp(v.CreatedAt), protected}, "\t"))
+		rows = append(rows, strings.Join([]string{v.ID, v.Name, cmdline.Timestamp(v.CreatedAt), yesNo(v.Protected)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }
 
 func writeBuilds(w io.Writer, list ...model.Build) error {
-	rows := []string{"ID\tRUNTIME\tQUANTIZATION\tSIZE\tSHA256\tCREATED\tLOCATION"}
+	rows := []string{"ID\tRUNTIME\tQUANTIZATION\tSIZE\tSHA256\tCREATED\tLOCATION\tENCRYPTED"}
 	for _, b := range list {
-		rows = append(rows, strings.Join([]string{b.ID, b.Runtime, b.Quantization, cmdline.FormatSize(b.Size), b.SHA256, cmdline.Timestamp(b.CreatedAt), b.Location}, "\t"))
+		rows = append(rows, strings.Join([]string{b.ID, b.Runtime, b.Quantization, cmdline.FormatSize(b.Size), b.SHA256, cmdline.Timestamp(b.CreatedAt), b.Location, yesNo(b.Encrypted)}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }
@@ -115,6 +111,13 @@ func writeFormats(w io.Writer, f model.Formats) error {
 		rows = append(rows, runtime+"\t"+strings.Join(f.Uploads[runtime], ","))
 	}
 	return cmdline.WriteTable(w, rows)
+}
+
+func yesNo(value bool) string {
+	if value {
+		return "yes"
+	}
+	return "no"
 }
 
 func orDash(value string) string {

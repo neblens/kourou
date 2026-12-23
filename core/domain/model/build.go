@@ -41,6 +41,7 @@ type Build struct {
 	SHA256       string    `json:"sha256"`
 	CreatedAt    time.Time `json:"created_at"`
 	Location     string    `json:"location"`
+	Encrypted    bool      `json:"encrypted"`
 	Object       string    `json:"-"`
 	DataKey      string    `json:"-"`
 }

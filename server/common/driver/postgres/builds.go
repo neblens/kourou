@@ -13,7 +13,7 @@ import (
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
-const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sha256, f.created_at, f.location, coalesce(f.object::text, ''), coalesce(f.data_key, '')"
+const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sha256, f.created_at, f.location, f.data_key IS NOT NULL, coalesce(f.object::text, ''), coalesce(f.data_key, '')"
 
 func (r models) CreateBuild(ctx context.Context, organizationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload, storageLimit int64, key model.Idempotency) error {
 	return r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
