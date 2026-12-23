@@ -12,6 +12,7 @@ import (
 	"github.com/neblens/kourou/cli/internal/cmdline"
 	"github.com/neblens/kourou/client/admin"
 	"github.com/neblens/kourou/core/domain/location"
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
@@ -69,12 +70,15 @@ func newRoot(s *session) *cobra.Command {
 	}
 	rotate := leaf(s, "rotate <org_id> <service_account_id> [--grace <duration>]", "Rotate a service account's key and print the new one, shown once; the old key works for the grace", rotateServiceAccountKey, cmdline.ExactArgs("org_id", "service_account_id"))
 	rotate.Flags().DurationVar(&s.grace, "grace", time.Duration(serviceaccount.DefaultGrace)*time.Second, "How long the old key keeps working, from 0 to "+maxGrace)
+	create := leaf(s, "create <name> [--location <name>]", "Create an organization", createOrganization, cmdline.ExactArgs("name"))
+	create.Flags().StringVar(&s.location.Name, "location", model.DefaultLocation, "The storage location that keeps its builds")
 	usage := leaf(s, "usage [<org_id>]", "Show the bytes downloaded in a month and the download limit, for one organization or every one", showUsage, cobra.MatchAll(cobra.MaximumNArgs(1), cmdline.NonEmpty("org_id")))
 	usage.Flags().StringVar(&s.month, "month", "", "The UTC month to show, as YYYY-MM, the current one if unset")
 	return cmdline.Root(app, "Manage a Kourou install's organizations, service accounts, storage locations and operators through its admin API", profilesHelp, &s.profile, &s.home, &s.json,
-		online(s, cmdline.Group("organizations", "List and create organizations, and show their monthly usage",
+		online(s, cmdline.Group("organizations", "List and create organizations, set their storage location, and show their monthly usage",
 			leaf(s, "list", "List every organization", listOrganizations, cmdline.ExactArgs()),
-			leaf(s, "create <name>", "Create an organization", createOrganization, cmdline.ExactArgs("name")),
+			create,
+			leaf(s, "set-location <org_id> <name>", "Attach an organization without a build to a storage location, or to default for the install's own storage", setOrganizationLocation, cmdline.ExactArgs("org_id", "name")),
 			usage,
 		)),
 		online(s, cmdline.Group("limits", "Show and set an organization's build file size cap, storage limit, monthly download limit and request rates",

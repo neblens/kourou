@@ -45,7 +45,7 @@ func (i installs) Lateness(ctx context.Context, before time.Time) (install.Laten
 }
 
 var recordInstance = map[string]string{
-	"api":     "SELECT admin.record_api_instance($1, $2, $3, $4)",
+	"api":     "SELECT admin.record_api_instance($1, $2, $3, $4, $5)",
 	"devices": "SELECT admin.record_devices_instance($1, $2, $3, $4)",
 	"admin": `WITH purged AS (DELETE FROM admin.install_instances WHERE seen_at < now() - interval '1 day' AND NOT (process = 'admin' AND instance = $1))
 		INSERT INTO admin.install_instances (process, instance, version, config, master_key) VALUES ('admin', $1, $2, $3, $4)
@@ -63,7 +63,11 @@ func (i installs) Record(ctx context.Context, me install.Instance) error {
 	if !ok {
 		return fmt.Errorf("record the instance: unknown process %q", me.Process)
 	}
-	if _, err := i.pool.Exec(ctx, query, me.Instance, me.Version, me.Config, me.MasterKey); err != nil {
+	args := []any{me.Instance, me.Version, me.Config, me.MasterKey}
+	if me.Process == "api" {
+		args = append(args, me.Locations)
+	}
+	if _, err := i.pool.Exec(ctx, query, args...); err != nil {
 		return fmt.Errorf("record the instance: %w", err)
 	}
 	return nil
@@ -81,7 +85,7 @@ func (i installs) Forget(ctx context.Context, me install.Instance) error {
 }
 
 func (i installs) Instances(ctx context.Context, seenAfter time.Time) ([]install.Instance, error) {
-	rows, err := i.pool.Query(ctx, "SELECT process, instance, version, started_at, seen_at, config, master_key FROM admin.install_instances WHERE seen_at >= $1 ORDER BY process, instance", seenAfter)
+	rows, err := i.pool.Query(ctx, "SELECT process, instance, version, started_at, seen_at, config, master_key, locations FROM admin.install_instances WHERE seen_at >= $1 ORDER BY process, instance", seenAfter)
 	if err != nil {
 		return nil, fmt.Errorf("list the instances: %w", err)
 	}

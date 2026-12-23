@@ -15,14 +15,15 @@ import (
 const LateAfter = 3 * job.SweepInterval
 
 type Diagnostic struct {
-	Version    string      `json:"version"`
-	Schema     string      `json:"schema"`
-	Database   Check       `json:"database"`
-	Storage    Check       `json:"storage"`
-	MasterKey  *Check      `json:"master_key,omitempty"`
-	Counts     *Counts     `json:"counts,omitempty"`
-	Background *Background `json:"background,omitempty"`
-	Instances  []Instance  `json:"instances,omitzero"`
+	Version          string      `json:"version"`
+	Schema           string      `json:"schema"`
+	Database         Check       `json:"database"`
+	Storage          Check       `json:"storage"`
+	StorageLocations *Check      `json:"storage_locations,omitempty"`
+	MasterKey        *Check      `json:"master_key,omitempty"`
+	Counts           *Counts     `json:"counts,omitempty"`
+	Background       *Background `json:"background,omitempty"`
+	Instances        []Instance  `json:"instances,omitzero"`
 }
 
 type Check struct {

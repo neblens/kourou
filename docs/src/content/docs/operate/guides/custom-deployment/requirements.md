@@ -14,6 +14,17 @@ A Kourou install needs four things, and nothing else to run.
 
 One install serves one or many organizations, starting with a `default` one.
 
+## S3 time limits
+
+Kourou gives up on an S3 service that is too slow, the install's own bucket and every [storage location](/operate/guides/storage-locations/declare-a-storage-location/) alike:
+
+| Operation                                                                  | Limit                                                       |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Connecting                                                                 | 5 seconds                                                   |
+| Starting, canceling or deleting an upload or a file, and checking a bucket | 20 seconds                                                  |
+| The first response of a download                                           | 10 seconds per try                                          |
+| A chunk the bucket stops reading or answering                              | 60 seconds, never counted while the client is still sending |
+
 ## Network
 
 - Only the devices API needs to face the public network, for the devices that download with a link.

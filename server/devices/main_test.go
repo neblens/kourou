@@ -198,7 +198,7 @@ type tenant struct {
 func newTenant(t *testing.T) tenant {
 	t.Helper()
 	ctx := context.Background()
-	org, err := testOwner.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
+	org, err := testOwner.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()), model.DefaultLocation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,6 +269,7 @@ func storedBuildWith(t *testing.T, keys model.Keys, org tenant, content []byte, 
 func storedBuildAt(t *testing.T, location string, keys model.Keys, org tenant, content []byte, tags ...model.Tag) stored {
 	t.Helper()
 	ctx, logs := context.Background(), lognoop.NewLoggerProvider()
+	patchOrganization(t, org, organization.Patch{StorageLocation: &location})
 	m, err := model.CreateModel(ctx, testModels, org.id, uuid.NewV7().String(), []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}, tags, "")
 	if err != nil {
 		t.Fatal(err)
@@ -277,7 +278,7 @@ func storedBuildAt(t *testing.T, location string, keys model.Keys, org tenant, c
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := model.Build{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(content), Size: sizeOf(content), Location: location}
+	b := model.Build{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(content), Size: sizeOf(content)}
 	started, err := model.StartBuildUpload(ctx, logs, testModels, testStorage, keys, org.id, model.FileRef{ModelID: m.ID, VersionID: v.ID}, b, sizeOf(content), organization.Unlimited, model.DefaultUploadLifetime, "")
 	if err != nil {
 		t.Fatal(err)

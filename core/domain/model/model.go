@@ -20,6 +20,9 @@ var (
 	ErrChunkInProgress  = errors.New("another chunk of this build is in progress")
 	ErrUploadGone       = errors.New("storage upload gone")
 	ErrBucketGone       = errors.New("storage bucket gone")
+	ErrNoAnswer         = errors.New("storage did not answer")
+	ErrLocationGone     = errors.New("no storage location has this name")
+	ErrLocationChanged  = errors.New("the organization's storage location changed during this request: retry it")
 	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
 	ErrModelNameTaken   = errors.New("a model with this name already exists, ignoring case, spaces, '_' and '-' at either end, and counting each run of them inside as one separator")
 	ErrVersionNameTaken = errors.New("a version with this name, ignoring case, already exists in this model")
@@ -78,6 +81,7 @@ type Repository interface {
 	SetTagLimits(ctx context.Context, organizationID string, t Tag, limits TagLimits, maxLimits int) error
 	CheckTagLimits(ctx context.Context, organizationID, modelID string, size int64) error
 	UsedStorage(ctx context.Context, organizationID string) (int64, error)
+	StorageLocation(ctx context.Context, organizationID string) (StorageLocation, error)
 	ListVersions(ctx context.Context, organizationID, modelID, after string, limit int) ([]Version, error)
 	Version(ctx context.Context, organizationID, modelID, versionID string) (VersionDetail, error)
 	CreateVersion(ctx context.Context, organizationID, modelID string, v Version, key Idempotency) (Version, error)

@@ -23,6 +23,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	kouadm "github.com/neblens/kourou/cli/kouadm/cmd"
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -123,6 +124,7 @@ func setup(ctx context.Context) (func() error, error) {
 		ActiveServiceAccounts: apiDB.ActiveServiceAccounts(),
 		Models:                apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
 		Storage:               storage.NewResolver(bucket, apiDB.APIPlaces(), nil),
+		DefaultRegion:         "us-east-1",
 		Jobs:                  apiDB.Jobs(),
 		Subscriptions:         apiDB.Subscriptions(organization.MinPendingNotifications),
 		Logs:                  lognoop.NewLoggerProvider(),
@@ -270,7 +272,7 @@ type tenant struct {
 
 func newTenant(t *testing.T) tenant {
 	t.Helper()
-	org, err := testOwner.Organizations().Create(t.Context(), "org-"+strings.ToLower(rand.Text()))
+	org, err := testOwner.Organizations().Create(t.Context(), "org-"+strings.ToLower(rand.Text()), model.DefaultLocation)
 	if err != nil {
 		t.Fatal(err)
 	}

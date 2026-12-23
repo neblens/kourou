@@ -80,6 +80,6 @@ func TestALocationRefusingItsKeysFailsTheDownloadUntilItsPairIsReplacedWithoutAR
 	setDevicesPair(t, name, working)
 	replaced := get(t, downloadLink(server, org, s))
 
-	wantRefusal(t, refused, http.StatusInternalServerError, "internal error")
+	wantRefusal(t, refused, http.StatusServiceUnavailable, "storage location unavailable, retry later")
 	wantBuild(t, replaced, archive)
 }

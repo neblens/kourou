@@ -103,9 +103,11 @@ See [the events](https://kourou.neblens.com/use/reference/api/subscriptions/even
 
 ## Storage locations
 
-A storage location is a named S3 bucket, with its region, its endpoint and two key pairs: a read-write one for the services API and a read-only one for the devices API. It exists so that an install can later keep some models in a given region or in a client's own cloud account. Each build records the location holding its file, but today an operator can only declare locations: no organization is attached to one, so nothing puts a build in a named location.
+A storage location is a named S3 bucket, with its region, its endpoint and two key pairs: a read-write one for the services API and a read-only one for the devices API. It exists so that an install can keep some organizations' models in a given region or in a client's own cloud account.
 
-The **default location** is the bucket or directory set by the `*_STORAGE_*` and `*_S3_*` settings of each process, where every build is still stored. It is not declared, and no storage location can take the name `default`.
+An operator attaches an organization to one location, and its new builds are stored there. Only the files follow: models, versions, tags and everything else stay in the install's database. The attachment is fixed once the organization has a stored build or an unfinished upload, because Kourou never copies files between buckets, and one organization's builds are meant to stay in one place.
+
+The **default location** is the bucket or directory set by the `*_STORAGE_*` and `*_S3_*` settings of each process, where the builds of an organization attached to no named location are stored. It is not declared, and no storage location can take the name `default`, which an operator gives to detach an organization.
 
 See [security](../architecture/security.md#storage-location-credentials) for how the credentials are kept.
 

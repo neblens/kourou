@@ -78,6 +78,34 @@ func TestAnInstanceIsListedWithTheVerdictOfItsLastMasterKeyCheck(t *testing.T) {
 	}
 }
 
+func TestAServicesAPIInstanceIsListedWithTheVerdictOfItsLastLocationCheck(t *testing.T) {
+	ctx := context.Background()
+	_, url := migratedDatabase(t)
+	recorder, admin := open(t, url, APIRole).Recorder(), open(t, url, AdminRole).Install()
+	for _, verdict := range []*install.Check{{Reason: "unreachable"}, {Healthy: true}, nil} {
+		if err := recorder.Record(ctx, install.Instance{Process: "api", Instance: "api", Config: map[string]string{}, Locations: verdict}); err != nil {
+			t.Fatal(err)
+		}
+
+		instances, err := admin.Instances(ctx, time.Time{})
+
+		if err != nil || len(instances) != 1 || !reflect.DeepEqual(instances[0].Locations, verdict) {
+			t.Fatalf("instances = %+v (%v), want one with the verdict %+v", instances, err, verdict)
+		}
+	}
+}
+
+func TestAnInstanceOfThePreviousReleaseStillRecordsItselfAcrossTheLocationMigration(t *testing.T) {
+	ctx := context.Background()
+	_, url := migratedDatabase(t)
+
+	_, err := open(t, url, APIRole).pool.Exec(ctx, "SELECT admin.record_api_instance($1, $2, $3, $4)", "previous", "1.4.0", map[string]string{}, &install.Check{Healthy: true})
+
+	if err != nil {
+		t.Fatalf("record = %v, want none", err)
+	}
+}
+
 func TestAnInstanceOfThePreviousReleaseStillRecordsItselfAcrossTheMasterKeyMigration(t *testing.T) {
 	ctx := context.Background()
 	owner, url := migratedDatabase(t)

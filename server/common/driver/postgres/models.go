@@ -13,21 +13,23 @@ import (
 	"go.opentelemetry.io/otel/log"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
 const (
-	deadlockDetected  = "40P01"
-	uniqueViolation   = "23505"
-	maxDeleteAttempts = 3
-	firstID           = "00000000-0000-0000-0000-000000000000"
-	lastID            = "ffffffff-ffff-ffff-ffff-ffffffffffff"
-	purgeBatchSize    = 100
-	versionColumns    = "v.id, v.name, v.created_at, v.protected, " + versionUsedStorage
-	fileStored        = "f.size IS NOT NULL"
-	fileUnfinished    = "f.canceled_at IS NULL AND f.size IS NULL"
-	fileCanceled      = "(f.canceled_at IS NOT NULL OR (f.upload_expires_at <= now() AND f.size IS NULL))"
-	versionFiles      = `SELECT organization_id, version_id, object, storage_upload_id, location FROM (
+	deadlockDetected    = "40P01"
+	uniqueViolation     = "23505"
+	foreignKeyViolation = "23503"
+	maxDeleteAttempts   = 3
+	firstID             = "00000000-0000-0000-0000-000000000000"
+	lastID              = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+	purgeBatchSize      = 100
+	versionColumns      = "v.id, v.name, v.created_at, v.protected, " + versionUsedStorage
+	fileStored          = "f.size IS NOT NULL"
+	fileUnfinished      = "f.canceled_at IS NULL AND f.size IS NULL"
+	fileCanceled        = "(f.canceled_at IS NOT NULL OR (f.upload_expires_at <= now() AND f.size IS NULL))"
+	versionFiles        = `SELECT organization_id, version_id, object, storage_upload_id, location FROM (
 			SELECT m.organization_id, m.id AS model_id, v.id AS version_id, b.id AS file_id, coalesce(u.object, b.object)::text AS object, coalesce(u.storage_upload_id, '') AS storage_upload_id, b.location
 			FROM builds b JOIN versions v ON v.id = b.version_id JOIN models m ON m.id = v.model_id
 			LEFT JOIN uploads u ON u.id = b.id
@@ -304,9 +306,27 @@ func startAfter(after, start string) string {
 	return after
 }
 
+func (r models) StorageLocation(ctx context.Context, organizationID string) (model.StorageLocation, error) {
+	return organizationLocation(ctx, r.pool, organizationID)
+}
+
+func organizationLocation(ctx context.Context, db interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, organizationID string) (model.StorageLocation, error) {
+	rows, err := db.Query(ctx, "SELECT coalesce(name, $2), coalesce(region, '') FROM admin.organization_location($1)", organizationID, model.DefaultLocation)
+	if err != nil {
+		return model.StorageLocation{}, fmt.Errorf("find the location of organization %s: %w", organizationID, err)
+	}
+	return one[model.StorageLocation](rows, organization.ErrNotFound)
+}
+
 func isUniqueViolation(err error) bool {
+	return violates(err, uniqueViolation)
+}
+
+func violates(err error, code string) bool {
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	return ok && pgErr.Code == uniqueViolation
+	return ok && pgErr.Code == code
 }
 
 func one[T any](rows pgx.Rows, missing error) (T, error) {

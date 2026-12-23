@@ -106,7 +106,7 @@ func writeMonths(w io.Writer, rows []string) error {
 }
 
 func writeStorage(w io.Writer, s model.OrganizationStorage) error {
-	return cmdline.WriteTable(w, []string{"USED\tLIMIT\tREMAINING", strings.Join([]string{cmdline.FormatSize(s.UsedStorage), cmdline.FormatLimit(s.StorageLimit), cmdline.FormatLimit(s.RemainingStorage)}, "\t")})
+	return cmdline.WriteTable(w, []string{"USED\tLIMIT\tREMAINING\tLOCATION\tREGION", strings.Join([]string{cmdline.FormatSize(s.UsedStorage), cmdline.FormatLimit(s.StorageLimit), cmdline.FormatLimit(s.RemainingStorage), orDash(s.Location), orDash(s.Region)}, "\t")})
 }
 
 func writeFormats(w io.Writer, f model.Formats) error {

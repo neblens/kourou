@@ -14,7 +14,7 @@ func NewResolver(defaultStorage model.Storage, places location.Places, keys mode
 		if name == model.DefaultLocation {
 			return defaultStorage, nil
 		}
-		return openPlace(ctx, places, keys, name)
+		return openNamed(ctx, places, keys, name)
 	}
 }
 
@@ -23,8 +23,16 @@ func NewReaderResolver(defaultStorage model.FileReader, places location.Places, 
 		if name == model.DefaultLocation {
 			return defaultStorage, nil
 		}
-		return openPlace(ctx, places, keys, name)
+		return openNamed(ctx, places, keys, name)
 	}
+}
+
+func openNamed(ctx context.Context, places location.Places, keys model.Keys, name string) (model.Storage, error) {
+	bucket, err := openPlace(ctx, places, keys, name)
+	if err != nil {
+		return nil, err
+	}
+	return named{Storage: bucket, location: name}, nil
 }
 
 func openPlace(ctx context.Context, places location.Places, keys model.Keys, name string) (*s3.Bucket, error) {

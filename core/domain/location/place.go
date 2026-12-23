@@ -3,6 +3,7 @@ package location
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/neblens/kourou/core/domain/model"
@@ -14,6 +15,10 @@ type Place struct {
 	Endpoint string
 	Stored
 }
+
+var ErrUnavailable = errors.New("unavailable")
+
+type Named struct{ ID, Name string }
 
 type Places interface {
 	Place(ctx context.Context, name string) (Place, error)

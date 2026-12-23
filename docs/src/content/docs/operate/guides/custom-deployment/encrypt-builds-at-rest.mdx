@@ -226,13 +226,21 @@ Kourou stops rather than store anything in plaintext by mistake:
 - A process with a master key refuses to start while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`.
 - A process with no master key is not affected, so an install without encryption leaves the step pending, and you apply it through `migrate up` when you turn encryption on.
 
-To turn encryption off, delete every encrypted build, subscription and storage location first, and wait until no encrypted upload is left:
+To turn encryption off, delete every encrypted build and subscription first, and wait until no encrypted upload is left:
 
 - A canceled upload loses its key at once.
 - An expired upload loses it within 10 minutes, while the services API still runs with its master key.
 
-Then remove the `MASTER_KEY` variables of the three processes and restart them.
-While an encrypted storage location remains, the services API refuses to start, but the devices API and the admin process still start, and its key pairs are unreadable to them.
+Then, keeping your [storage locations](/operate/guides/storage-locations/declare-a-storage-location/) and the organizations attached to them:
+
+1. Stop every services API.
+2. Remove the `MASTER_KEY` variables of the three processes, and restart the devices API and the admin process.
+3. [Type both key pairs of each storage location again](/operate/reference/client/locations/set-storage-location-credentials/), with the pairs you hold or new ones from your storage provider.
+4. Start the services API, which refuses to start while a location's key pair is still encrypted.
+
+- Downloads from a storage location answer `500` from the restart of the devices API until you type its devices API key pair again.
+- Typing a key pair is refused with `409` for up to 30 minutes while the database lists another instance that used a master key, as after a crash or a restore.
+
 For the OpenBao that `kouadm` set up, follow [Turn encryption off](/operate/guides/install/turn-encryption-off/) instead.
 
 ## Use a namespace

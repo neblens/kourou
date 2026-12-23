@@ -37,6 +37,9 @@ func (r models) CreateBuild(ctx context.Context, organizationID string, f model.
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("find unfinished build: %w", err)
 		}
+		if err := holdLocation(ctx, tx, organizationID, b.Location); err != nil {
+			return nil, err
+		}
 		if err := reserveStorage(ctx, tx, organizationID, u.Size, storageLimit); err != nil {
 			return nil, err
 		}
@@ -56,6 +59,20 @@ func (r models) CreateBuild(ctx context.Context, organizationID string, f model.
 		}
 		return notices, insertIdempotencyKey(ctx, tx, organizationID, key, f)
 	})
+}
+
+func holdLocation(ctx context.Context, tx pgx.Tx, organizationID, location string) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared("+organizationLocationKey+")", organizationID); err != nil {
+		return fmt.Errorf("lock the location of organization %s: %w", organizationID, err)
+	}
+	current, err := organizationLocation(ctx, tx, organizationID)
+	if err != nil {
+		return err
+	}
+	if current.Name != location {
+		return model.ErrLocationChanged
+	}
+	return nil
 }
 
 func reserveStorage(ctx context.Context, tx pgx.Tx, organizationID string, size, limit int64) error {

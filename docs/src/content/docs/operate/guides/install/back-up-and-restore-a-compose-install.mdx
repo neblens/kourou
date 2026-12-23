@@ -23,8 +23,9 @@ An install deployed without `kouadm compose init` backs up as in [Back up and re
 
 | Item | Where | Lost without it |
 | --- | --- | --- |
-| Database | the `kourou_postgres` volume | everything: organizations, service accounts, operators, models, versions, builds, subscriptions, storage locations and usage |
+| Database | the `kourou_postgres` volume | everything: organizations, service accounts, operators, models, versions, builds, subscriptions, storage locations, which organization uses which one, and usage |
 | Storage | `storage/`, or your S3 bucket when `.env` sets `STORAGE_DRIVER=s3` | the build files: builds stay listed, and their downloads answer `404` |
+| Storage locations' buckets | at your storage provider, never in the archive | the build files of the organizations attached to them |
 | Link key pair | `secrets/link-signing.key` and `secrets/link-signing.pub` | every link already issued, see [the link key pair](/operate/security/signed-links/#the-link-key-pair) |
 | Admin server certificate | `secrets/admin-server.pem`, `secrets/admin-server.key` and `secrets/ca.pem` | nothing you cannot [reissue from the CA](/operate/guides/operations/install/reissue-the-admin-server-certificate/) |
 | Settings | `.env` and `compose.override.yaml` | the database passwords, the release tag and your settings |
@@ -66,6 +67,8 @@ Restore only an archive you made and kept that way: restoring runs its Compose f
    If `kouadm` prints an error, the archive on the backup host is incomplete: delete it and run the command again.
 
 2. With the builds in a bucket, back the bucket up with your storage provider's tools, such as versioning or replication, since the archive does not hold its files.
+   Back up the bucket of every storage location the same way, even with the builds in the `storage` folder.
+   These copies are not consistent with the archive: a file deleted or uploaded in between is missing from one of the two.
 
 </Steps>
 
@@ -160,6 +163,7 @@ If a proxy ran in front of the install, start it again, see [Run Kourou behind a
 - Webhook deliveries still queued when you backed up are sent again, under the same event ID, which receivers already use to drop duplicates.
 - Everything done after the backup is lost: uploads, deletions, new service accounts and usage.
 - With a bucket, the restored `.env` points the install at the same bucket, so its build files are as your provider kept them.
+- Every declared storage location and each organization's attachment to one, pointing at the same buckets, whose files are as your provider kept them.
 - A backup taken while the services API runs, as with a bucket, can restore a build whose file Kourou has since deleted from the storage, which then downloads as `404`.
 
 ## Next steps

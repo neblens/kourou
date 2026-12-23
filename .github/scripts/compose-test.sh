@@ -94,7 +94,17 @@ diagnosed_healthy_tokens() {
 stored_files() { sudo find "$dir/storage" -type f -exec sha256sum {} + | sort; }
 running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q api devices); }
 declare_location() { printf '%s\n' api-key-id api-secret devices-key-id devices-secret | script -qec "kouadm --profile serving locations create '$1' --bucket models" "$work/location.log"; }
+retype_credentials() { printf '%s\n' "$2-key-id" "$2-secret" | script -qec "kouadm --profile serving locations set-credentials '$1' '$2'" "$work/location.log"; }
+attached() {
+	kouadm --json --profile serving locations list | jq -e --arg name "$1" 'any(.[]; .name == $name and .bucket == "models")' >/dev/null || fail "the storage location $1 is not declared"
+	kouadm --json --profile serving organizations list | jq -e --arg name "$1" 'any(.[]; .name == "attached" and .storage_location == $name)' >/dev/null || fail "no organization is attached to $1"
+}
 sql() { project exec -T postgres psql -U kourou -d kourou -Atc "$1"; }
+forget_instances_from_the_backup() {
+	local running
+	running=$(project ps -q | cut -c1-12 | sed "s/.*/'&'/" | paste -sd, -)
+	sql "DELETE FROM admin.install_instances WHERE instance NOT IN ($running)" >/dev/null
+}
 locations_encrypted() {
 	local encrypted
 	encrypted=$(sql "SELECT count(*) FROM admin.storage_locations WHERE api_credentials IS NULL AND devices_credentials IS NULL AND api_wrapped_credentials IS NOT NULL AND devices_wrapped_credentials IS NOT NULL")
@@ -231,12 +241,16 @@ downloads "$old" "$work/old.onnx"
 downloads "$new" "$work/new.onnx"
 no_leak
 
-echo "== Backed up by a scheduled task after the rotation and destroyed, the install comes back with its unseal key alone"
+echo "== Backed up by a scheduled task after the rotation and destroyed, the install comes back with its unseal key alone, its storage locations and the organization attached to one"
+kouadm --profile serving organizations create attached --location before-encryption
 backup_from_cron serving
 destroy_install
 restore_answering serving
 ! grep -q "root token" "$work/restore.log" || fail "restore spoke of the root token"
 answers
+retry kouadm --profile serving organizations list >/dev/null
+attached before-encryption
+locations_encrypted 2
 master_key_at 2
 downloads "$old" "$work/old.onnx"
 downloads "$new" "$work/new.onnx"
@@ -264,23 +278,27 @@ grep -q "DEVICES_MASTER_KEY_TOKEN expired or was revoked" "$work/restore.log" ||
 ! curl -fsS http://localhost:3100/healthz 2>/dev/null || fail "Kourou runs with a refused token"
 configure_answering
 answers
+forget_instances_from_the_backup
 master_key_at 2
 downloads "$new" "$work/new.onnx"
 
-echo "== Once what is encrypted is deleted, turning encryption off by hand as the guide says leaves Kourou storing new builds in plaintext"
+echo "== Once what is encrypted is deleted and the key pairs of the location in use are typed again, turning encryption off by hand as the guide says leaves Kourou storing new builds in plaintext"
 kourou builds delete "$model" "$version" "$new"
 kourou subscriptions delete "$(kourou --json subscriptions list | jq -r '.[0].id')"
-for location in before-encryption after-encryption; do retry kouadm --profile serving locations delete "$location"; done
+retry kouadm --profile serving locations delete after-encryption
 echo "VAULTWARDEN_MASTER_KEY_SECRET=mine" >>"$dir/.env"
 project stop api
-still_encrypted=$(sql "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL), (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL), (SELECT count(*) FROM admin.storage_locations WHERE api_wrapped_credentials IS NOT NULL OR devices_wrapped_credentials IS NOT NULL)")
-[[ $still_encrypted == "0|0|0" ]] || fail "encrypted builds|subscriptions|storage locations left: $still_encrypted"
 bao operator seal
 sed -E -i -e '/^[[:space:]]*(export[[:space:]]+)?(API|DEVICES|ADMIN|MIGRATE|BACKUP)_MASTER_KEY_/d' -e '/^COMPOSE_PROFILES=openbao$/d' "$dir/.env"
 grep -q "^VAULTWARDEN_MASTER_KEY_SECRET=" "$dir/.env" || fail "a setting that is not Kourou's was removed"
+project up -d --no-deps devices admin
+for api in api devices; do retry retype_credentials before-encryption "$api"; done
+still_encrypted=$(sql "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL), (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL), (SELECT count(*) FROM admin.storage_locations WHERE api_wrapped_credentials IS NOT NULL OR devices_wrapped_credentials IS NOT NULL)")
+[[ $still_encrypted == "0|0|0" ]] || fail "encrypted builds|subscriptions|storage locations left: $still_encrypted"
 up_without_terminal
 project --profile openbao rm -sf bao
 answers
+attached before-encryption
 [[ -z $(docker ps -aq --filter label=com.docker.compose.project=kourou --filter label=com.docker.compose.service=bao) ]] || fail "the OpenBao container is still there"
 docker volume inspect kourou_bao >/dev/null || fail "the volume of OpenBao is gone"
 downloads "$old" "$work/old.onnx"

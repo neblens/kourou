@@ -1,0 +1,59 @@
+---
+title: Set an organization's storage location
+description: Attach an organization without a build to a storage location, or back to the install's own storage.
+sidebar:
+  order: 3
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Attaches an [organization](/operate/guides/organizations/organizations-and-service-accounts/) to a [storage location](/operate/guides/storage-locations/attach-a-storage-location/), which then keeps its build files, or with `default` puts it back on the install's own bucket or directory.
+The location changes only while the organization has no stored build and no upload in progress, and setting the one it already has always succeeds.
+An expired upload counts until the services API cancels it, within 10 minutes.
+Canceled uploads and files still waiting for removal do not count.
+
+```sh
+kouadm organizations set-location <org_id> <name>
+```
+
+## Arguments
+
+| Argument   | Required | Description                                                                                    |
+| ---------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `<org_id>` | yes      | The organization's ID.                                                                         |
+| `<name>`   | yes      | The name of a [declared storage location](/operate/reference/client/locations/list-storage-locations/), or `default`. |
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm organizations set-location 01a265dd-36b0-79af-bd8d-f7a44fbad72f acme-eu
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+org, err := client.SetOrganizationLocation(ctx, orgID, "acme-eu")
+```
+
+</TabItem>
+</Tabs>
+
+## Output
+
+The organization, in the columns of [list organizations](/operate/reference/client/organizations/list-organizations/#output), or a JSON object with `--json`.
+
+## Errors
+
+| Message | When |
+| ------- | ---- |
+| `the organization has 3 builds and 1 upload in progress: its storage location can no longer change`, with its own two counts | The organization has a stored build or an upload in progress. Nothing is changed. |
+| `storage location not found` | No location has this name. An organization with a build gets the message above instead for a well-formed name. |
+| `organization not found` | No organization has this ID. |
+| `invalid request: storage_location must be the name of a storage location, or default` | The Go client sent an empty name. |
+| `<org_id>: empty`, `<name>: empty` | An argument is empty. |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

@@ -11,6 +11,7 @@ It runs on the Docker host, through `docker compose`, and with `sudo`, since [th
 It reads `STORAGE_DRIVER` from the install's `.env`.
 With `fs`, the default, it stops the services API meanwhile and starts it again after, once you confirm.
 With `s3`, it leaves the services API running and the bucket's files out of the archive.
+With either, the database dump holds the declared [storage locations](/operate/guides/storage-locations/declare-a-storage-location/) and which organization uses which one, and the archive never holds the files of their buckets: back those up separately.
 
 With [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#with-openbao-in-the-project), it renews `BACKUP_MASTER_KEY_TOKEN` and checks that it can copy OpenBao before it stops anything, then adds a copy taken after the database dump.
 It needs no terminal, unseal key or root token, and the archive never holds the unseal key.

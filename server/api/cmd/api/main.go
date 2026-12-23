@@ -73,7 +73,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		return err
 	}
 	defer db.Close()
-	store, err := storage.Open(ctx, storage.Config{
+	storageConfig := storage.Config{
 		Driver: os.Getenv("API_STORAGE_DRIVER"),
 		S3: s3.Config{
 			Endpoint:        os.Getenv("API_S3_ENDPOINT"),
@@ -84,7 +84,8 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		},
 		Dir:  os.Getenv("API_STORAGE_DIR"),
 		Logs: providers.Logs,
-	})
+	}
+	store, err := storage.Open(ctx, storageConfig)
 	if err != nil {
 		return err
 	}
@@ -108,7 +109,8 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	if err != nil {
 		return fmt.Errorf("name the instance: %w", err)
 	}
-	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "api", Instance: host, Version: version, Config: install.Config("API_", os.Environ())}, masterKey)
+	checkLocations := storage.NewLocationCheck(db.StorageLocationNames, db.APIPlaces(), masterKey)
+	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "api", Instance: host, Version: version, Config: install.Config("API_", os.Environ())}, masterKey, checkLocations)
 	defer stopHeartbeat()
 	server, err := api.New(api.Config{
 		Addr:                ":" + cmp.Or(os.Getenv("API_PORT"), defaultPort),
@@ -131,6 +133,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Models:                db.Models(providers.Logs, maxPendingNotifications),
 		Storage:               storage.NewResolver(store, db.APIPlaces(), masterKey),
+		DefaultRegion:         storageConfig.Region(),
 		Keys:                  masterKey,
 		Jobs:                  db.Jobs(),
 		Subscriptions:         db.Subscriptions(maxPendingNotifications),

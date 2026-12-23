@@ -36,6 +36,9 @@ func PurgeFiles(storageAt Resolver[Storage]) job.Handler {
 				return job.GiveUp(err)
 			}
 			failed = append(failed, err)
+			if errors.Is(err, ErrNoAnswer) {
+				break
+			}
 		}
 		return errors.Join(failed...)
 	}

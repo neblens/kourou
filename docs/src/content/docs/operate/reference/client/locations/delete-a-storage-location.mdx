@@ -11,11 +11,12 @@ Deletes the storage location `<name>` and its key pairs from the database at onc
 The bucket, its files and the key pairs at your storage provider stay as they are, and the name is free again.
 
 A location in use is not deleted.
-It is in use while it has a stored build, an unfinished upload or a file waiting for removal.
+It is in use while it has a stored build, an unfinished upload, a file waiting for removal or an attached organization.
 To free it:
 
-- Have each organization the error names delete its builds there and cancel its uploads.
-- Wait until their files are removed, then run the command again.
+- Have each organization the error names for its files delete its builds there and cancel its uploads.
+- [Attach each attached organization](/operate/reference/client/organizations/set-the-storage-location/) to another location or to `default`, which works once it has no build and no upload in progress.
+- Wait until the files are removed, then run the command again.
 - If a removal keeps failing with the services API's `job failed` error, because the storage refuses the keys, times out or is unreachable, [replace the key pair](/operate/reference/client/locations/set-storage-location-credentials/) of the services API or restore access: Kourou retries it until it succeeds.
 - If the bucket no longer exists, Kourou drops the removal at its next try, up to 24 hours later, with the warning `job dropped`.
 
@@ -56,11 +57,13 @@ Nothing on success.
 
 | Message | When |
 | ------- | ---- |
-| `storage location in use: it holds files of <organization> (<id>): have them delete their builds and cancel their uploads, then retry once their files are removed` | The location is in use. Nothing is deleted. |
+| `storage location in use: it holds files of <organization> (<id>): have them delete their builds and cancel their uploads, then retry once their files are removed` | The location holds files. Nothing is deleted. |
+| `storage location in use: it is attached to <organization> (<id>): attach them to another storage location or to default, then retry` | Organizations are attached to it, and it holds no file. Nothing is deleted. |
+| `storage location in use: it holds files of <organization> (<id>): have them delete their builds and cancel their uploads, then retry once their files are removed; it is attached to <organization> (<id>): attach them to another storage location or to default, then retry` | Both. Nothing is deleted. |
 | `storage location not found` | No location has this name. |
 | `<name>: empty` | The name is empty. |
 
-The first message lists up to 10 organizations as `<organization> (<id>)`, its name and ID, separated by commas and sorted by name then ID.
-With more, it ends the list with `and 1 more organization` or `and <count> more organizations`.
+Each list names up to 10 organizations as `<organization> (<id>)`, its name and ID, separated by commas and sorted by name then ID.
+With more, the list ends with `and 1 more organization` or `and <count> more organizations`.
 
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

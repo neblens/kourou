@@ -18,7 +18,7 @@ func TestInstallCountsTheOrganizationsModelsUploadsAndPendingNotifyUploadJobs(t 
 	ctx := context.Background()
 	owner, url := migratedDatabase(t)
 	orgID := defaultOrganization(t, owner)
-	if _, err := owner.Organizations().Create(ctx, "second"); err != nil {
+	if _, err := owner.Organizations().Create(ctx, "second", model.DefaultLocation); err != nil {
 		t.Fatal(err)
 	}
 	repo := owner.Models(noop.NewLoggerProvider(), organization.MinPendingNotifications)

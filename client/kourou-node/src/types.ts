@@ -70,6 +70,8 @@ export type OrganizationStorage = {
 	used_storage: number;
 	storage_limit: number;
 	remaining_storage: number;
+	location: string;
+	region: string;
 };
 
 export type MonthRange = Options & { from?: string; to?: string };

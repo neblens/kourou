@@ -29,12 +29,14 @@ var statuses = []struct {
 	{organization.ErrInvalidCap, http.StatusBadRequest},
 	{organization.ErrInvalidLimit, http.StatusBadRequest},
 	{organization.ErrInvalidMonth, http.StatusBadRequest},
+	{organization.ErrHasBuilds, http.StatusConflict},
 	{serviceaccount.ErrNotFound, http.StatusNotFound},
 	{serviceaccount.ErrInvalidGrace, http.StatusBadRequest},
 	{model.ErrNotFound, http.StatusNotFound},
 	{model.ErrAlreadyStored, http.StatusConflict},
 	{model.ErrWrongOffset, http.StatusConflict},
 	{model.ErrChunkInProgress, http.StatusConflict},
+	{model.ErrLocationChanged, http.StatusConflict},
 	{model.ErrBuildExists, http.StatusConflict},
 	{model.ErrModelNameTaken, http.StatusConflict},
 	{model.ErrVersionNameTaken, http.StatusConflict},
@@ -89,6 +91,11 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 		WriteJSON(w, r, http.StatusConflict, map[string]string{"error": err.Error(), "build_id": unfinished.BuildID})
 		return
 	}
+	if errors.Is(err, location.ErrUnavailable) {
+		recordFailure(r, err)
+		WriteJSON(w, r, http.StatusServiceUnavailable, map[string]string{"error": "storage location unavailable, retry later"})
+		return
+	}
 	if waiting, ok := errors.AsType[retryable](err); ok {
 		SetRetryAfter(w, waiting.RetryAfter())
 	}
@@ -98,10 +105,14 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 			return
 		}
 	}
+	recordFailure(r, err)
+	WriteJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+}
+
+func recordFailure(r *http.Request, err error) {
 	if x, ok := r.Context().Value(exchangeKey{}).(*exchange); ok {
 		x.failure = err
 	}
-	WriteJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 }
 
 func NotFound(w http.ResponseWriter, r *http.Request) {

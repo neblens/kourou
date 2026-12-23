@@ -38,10 +38,11 @@ type Organization struct {
 	NotificationRetries     int             `json:"notification_retries"`
 	MaxPendingNotifications *int            `json:"max_pending_notifications"`
 	MaxReplayNotifications  *int            `json:"max_replay_notifications"`
+	StorageLocation         string          `json:"storage_location"`
 }
 
 type Repository interface {
-	Create(ctx context.Context, name string) (Organization, error)
+	Create(ctx context.Context, name, storageLocation string) (Organization, error)
 	List(ctx context.Context, after string, limit int) ([]Organization, error)
 	ByID(ctx context.Context, id string) (Organization, error)
 	Update(ctx context.Context, id string, p Patch) (Organization, error)
@@ -59,6 +60,7 @@ type Patch struct {
 	MaxPendingNotifications     *int
 	SetsMaxReplayNotifications  bool
 	MaxReplayNotifications      *int
+	StorageLocation             *string
 }
 
 func Find(ctx context.Context, repo Repository, id string) (Organization, error) {

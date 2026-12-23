@@ -350,10 +350,10 @@ func TestCLIStorageShowsUsedLimitAndRemainingAsATableOrJSON(t *testing.T) {
 	rows := tableRows(u.succeed(t, "storage").stdout)
 	asJSON := stdoutAs[map[string]any](t, u.succeed(t, "--json", "storage"))
 
-	if want := [][]string{{"USED", "LIMIT", "REMAINING"}, {"30", "MiB", "100", "MiB", "70", "MiB"}}; !reflect.DeepEqual(rows, want) {
+	if want := [][]string{{"USED", "LIMIT", "REMAINING", "LOCATION", "REGION"}, {"30", "MiB", "100", "MiB", "70", "MiB", "default", testRegion}}; !reflect.DeepEqual(rows, want) {
 		t.Fatalf("table = %v, want %v", rows, want)
 	}
-	if want := map[string]any{"used_storage": float64(30 << 20), "storage_limit": float64(100 << 20), "remaining_storage": float64(70 << 20)}; !reflect.DeepEqual(asJSON, want) {
+	if want := map[string]any{"used_storage": float64(30 << 20), "storage_limit": float64(100 << 20), "remaining_storage": float64(70 << 20), "location": "default", "region": testRegion}; !reflect.DeepEqual(asJSON, want) {
 		t.Fatalf("json = %v, want %v", asJSON, want)
 	}
 }

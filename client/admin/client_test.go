@@ -28,6 +28,10 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 			_, err := client.SetLimits(ctx, id, organization.Patch{SetsMaxFileSize: true})
 			return err
 		}},
+		{"set the location", func(ctx context.Context, id string) error {
+			_, err := client.SetOrganizationLocation(ctx, id, "acme-eu")
+			return err
+		}},
 		{"usage", func(ctx context.Context, id string) error { _, err := client.Usage(ctx, id, ""); return err }},
 		{"list service accounts", func(ctx context.Context, id string) error { _, err := client.ServiceAccounts(ctx, id); return err }},
 		{"create service account", func(ctx context.Context, id string) error {

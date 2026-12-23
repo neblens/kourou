@@ -10,17 +10,13 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
+	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/model"
 )
-
-const defaultRegion = "us-east-1"
-
-var httpClient = awshttp.NewBuildableClient().Freeze()
 
 type Config struct {
 	Endpoint        string
@@ -33,16 +29,17 @@ type Config struct {
 type Bucket struct {
 	name   string
 	client *awss3.Client
+	limits limits
 }
 
 func New(cfg Config) *Bucket {
-	return &Bucket{name: cfg.Bucket, client: NewClient(cfg)}
+	return &Bucket{name: cfg.Bucket, client: NewClient(cfg), limits: defaultLimits}
 }
 
 func NewClient(cfg Config) *awss3.Client {
 	options := awss3.Options{
 		HTTPClient: httpClient,
-		Region:     cmp.Or(cfg.Region, defaultRegion),
+		Region:     cmp.Or(cfg.Region, location.DefaultRegion),
 		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 			return aws.Credentials{AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey}, nil
 		}),
@@ -54,8 +51,15 @@ func NewClient(cfg Config) *awss3.Client {
 	return awss3.New(options)
 }
 
-func (b *Bucket) CheckBucket(ctx context.Context) error {
+func (b *Bucket) Reach(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, b.limits.call)
+	defer cancel()
 	_, err := b.client.HeadBucket(ctx, &awss3.HeadBucketInput{Bucket: aws.String(b.name)})
+	return err
+}
+
+func (b *Bucket) CheckBucket(ctx context.Context) error {
+	err := b.Reach(ctx)
 	if _, ok := errors.AsType[*types.NotFound](err); ok {
 		return fmt.Errorf("bucket %q does not exist: create it before starting the services API", b.name)
 	}
@@ -66,6 +70,8 @@ func (b *Bucket) CheckBucket(ctx context.Context) error {
 }
 
 func (b *Bucket) CreateUpload(ctx context.Context, key string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, b.limits.call)
+	defer cancel()
 	out, err := b.client.CreateMultipartUpload(ctx, &awss3.CreateMultipartUploadInput{Bucket: aws.String(b.name), Key: aws.String(key)})
 	if err != nil {
 		return "", fmt.Errorf("create multipart upload: %w", err)
@@ -74,6 +80,8 @@ func (b *Bucket) CreateUpload(ctx context.Context, key string) (string, error) {
 }
 
 func (b *Bucket) PutPart(ctx context.Context, key, uploadID string, part int, r io.Reader, size int64) (string, error) {
+	ctx, r, stop := guardStall(ctx, r, b.limits.stall)
+	defer stop()
 	out, err := b.client.UploadPart(ctx, &awss3.UploadPartInput{
 		Bucket:        aws.String(b.name),
 		Key:           aws.String(key),
@@ -84,6 +92,9 @@ func (b *Bucket) PutPart(ctx context.Context, key, uploadID string, part int, r 
 	}, awss3.WithAPIOptions(v4.SwapComputePayloadSHA256ForUnsignedPayloadMiddleware))
 	if errorCode(err) == "NoSuchUpload" {
 		return "", fmt.Errorf("upload part %d: %w", part, model.ErrUploadGone)
+	}
+	if err != nil && errors.Is(context.Cause(ctx), errStalled) {
+		err = errStalled
 	}
 	if err != nil {
 		return "", fmt.Errorf("upload part %d: %w", part, err)
@@ -115,6 +126,8 @@ func (b *Bucket) CompleteUpload(ctx context.Context, key, uploadID string, etags
 }
 
 func (b *Bucket) AbortUpload(ctx context.Context, key, uploadID string) error {
+	ctx, cancel := context.WithTimeout(ctx, b.limits.call)
+	defer cancel()
 	_, err := b.client.AbortMultipartUpload(ctx, &awss3.AbortMultipartUploadInput{Bucket: aws.String(b.name), Key: aws.String(key), UploadId: aws.String(uploadID)})
 	if errorCode(err) == "NoSuchUpload" {
 		return nil
@@ -128,6 +141,8 @@ func (b *Bucket) removalError(step string, err error) error {
 		return nil
 	case errorCode(err) == "NoSuchBucket":
 		return fmt.Errorf("%s: %w: %s", step, model.ErrBucketGone, b.name)
+	case errorCode(err) == "":
+		return fmt.Errorf("%s: %w: %w", step, model.ErrNoAnswer, err)
 	default:
 		return fmt.Errorf("%s: %w", step, err)
 	}
@@ -138,7 +153,7 @@ func (b *Bucket) Get(ctx context.Context, key string, offset int64) (io.ReadClos
 	if offset > 0 {
 		input.Range = aws.String("bytes=" + strconv.FormatInt(offset, 10) + "-")
 	}
-	out, err := b.client.GetObject(ctx, input)
+	out, err := b.client.GetObject(ctx, input, func(o *awss3.Options) { o.HTTPClient = b.limits.download })
 	if _, ok := errors.AsType[*types.NoSuchKey](err); ok {
 		return nil, model.ErrNotFound
 	}
@@ -149,6 +164,8 @@ func (b *Bucket) Get(ctx context.Context, key string, offset int64) (io.ReadClos
 }
 
 func (b *Bucket) Delete(ctx context.Context, keys ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, b.limits.call)
+	defer cancel()
 	objects := make([]types.ObjectIdentifier, len(keys))
 	for i, key := range keys {
 		objects[i] = types.ObjectIdentifier{Key: aws.String(key)}

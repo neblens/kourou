@@ -29,22 +29,22 @@ flowchart LR
 | Services API  | Client software, with a service account key | Stores models, versions and builds, and mints upload and download links |
 | Devices API   | Devices, with a signed link and no key      | Sends the one file a link opens, by byte range                          |
 
-The files stay in your own bucket or directory, which no caller ever reaches directly.
+The files stay in your own bucket or directory, and in the buckets of your [storage locations](/operate/guides/storage-locations/attach-a-storage-location/), which no caller ever reaches directly.
 [Requirements](/operate/guides/custom-deployment/requirements/#network) says which process faces which network, and [process separation](/operate/security/process-separation/) what each one holds.
 
 ## Concepts
 
-| Concept          | What it is                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| Install          | One deployment of the three processes, with its own database and its own bucket or directory.           |
-| Organization     | A company or team using the install, and the unit of isolation: it never sees another one's data.       |
-| Service account  | The identity one piece of software calls the services API with, holding a key you create and show once. |
-| Limit            | A cap you set per organization on build file size, storage or monthly downloads.                        |
-| Storage location | An S3 bucket you declare under a name, with a key pair for each API. No build is stored in one yet.     |
-| Link key pair    | The pair that signs links in the services API and checks them in the devices API.                       |
-| Admin CA         | Your own certificate authority, which issues the admin server's certificate and every operator's.       |
-| Operator         | A person running the install, holding a `kouadm` profile with their own registered client certificate.  |
-| Migration        | A change to the database's tables, applied by the admin image before the processes start on a version.  |
+| Concept          | What it is                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Install          | One deployment of the three processes, with its own database and its own bucket or directory.                                      |
+| Organization     | A company or team using the install, and the unit of isolation: it never sees another one's data.                                  |
+| Service account  | The identity one piece of software calls the services API with, holding a key you create and show once.                            |
+| Limit            | A cap you set per organization on build file size, storage or monthly downloads.                                                   |
+| Storage location | An S3 bucket you declare under a name, with a key pair for each API. It keeps the build files of the organizations attached to it. |
+| Link key pair    | The pair that signs links in the services API and checks them in the devices API.                                                  |
+| Admin CA         | Your own certificate authority, which issues the admin server's certificate and every operator's.                                  |
+| Operator         | A person running the install, holding a `kouadm` profile with their own registered client certificate.                             |
+| Migration        | A change to the database's tables, applied by the admin image before the processes start on a version.                             |
 
 [Organizations and service accounts](/operate/guides/organizations/organizations-and-service-accounts/) and [storage and download limits](/operate/guides/limits/storage-and-download-limits/) explain why these exist, and [the security model](/operate/security/) why the keys and certificates are split this way.
 

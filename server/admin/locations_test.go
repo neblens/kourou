@@ -90,8 +90,7 @@ func TestAnInvalidLocationIsRefusedWithoutQuotingACredential(t *testing.T) {
 
 func TestReplacingCredentialsNeedsAKeyPairAndChangesNothingElse(t *testing.T) {
 	a := newAdmin(t)
-	name := newLocationName()
-	wantStatus(t, a.call(t, http.MethodPost, locationsPath, declaration(name)), http.StatusCreated)
+	name := declareLocation(t, a)
 	tests := []struct {
 		name  string
 		patch map[string]any
@@ -142,11 +141,11 @@ func TestAnUnknownLocationIsNotFound(t *testing.T) {
 
 func TestDeletingALocationHoldingFilesIsRefusedNamingTenOrganizationsAndCountingTheRest(t *testing.T) {
 	a := newAdmin(t)
-	name := newLocationName()
-	wantStatus(t, a.call(t, http.MethodPost, locationsPath, declaration(name)), http.StatusCreated)
+	name := declareLocation(t, a)
 	named := make([]string, 11)
 	for i := range named {
 		org := a.newTenant(t)
+		wantStatus(t, a.call(t, http.MethodPatch, "/admin/organizations/"+org.id, map[string]string{"storage_location": name}), http.StatusOK)
 		declareUploadAt(t, name, org.id, 1)
 		named[i] = org.name + " (" + org.id + ")"
 	}
@@ -155,8 +154,9 @@ func TestDeletingALocationHoldingFilesIsRefusedNamingTenOrganizationsAndCounting
 	res := a.call(t, http.MethodDelete, locationsPath+"/"+name, nil)
 
 	wantStatus(t, res, http.StatusConflict)
-	want := "storage location in use: it holds files of " + strings.Join(named[:10], ", ") + " and 1 more organization: have them delete their builds and cancel their uploads, then retry once their files are removed"
-	if got := decode[struct{ Error string }](t, res).Error; got != want {
+	list := strings.Join(named[:10], ", ") + " and 1 more organization"
+	want := "storage location in use: it holds files of " + list + ": have them delete their builds and cancel their uploads, then retry once their files are removed; it is attached to " + list + ": attach them to another storage location or to default, then retry"
+	if got := reasonOf(t, res); got != want {
 		t.Fatalf("reason = %q, want %q", got, want)
 	}
 	if !listedLocation(t, a, name) {

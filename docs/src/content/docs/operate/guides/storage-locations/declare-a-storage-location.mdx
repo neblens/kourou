@@ -9,8 +9,8 @@ import { Steps } from '@astrojs/starlight/components';
 
 By the end, your install knows an S3 bucket by a name, with one key pair for the services API and one for the devices API.
 
-A declared storage location holds no build yet: every build still goes to the install's own bucket or directory, see [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
-The name, bucket, region, endpoint and key pairs of a location stay in your install's own database.
+A location holds the build files of the organizations you [attach to it](/operate/guides/storage-locations/attach-a-storage-location/), and every other organization keeps its files in the install's own bucket or directory, see [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
+Only files go to a location: its declaration, key pairs included, and the metadata of the builds stay in your install's own database.
 
 ## Before you start
 
@@ -59,7 +59,8 @@ Turning it on later encrypts the stored key pairs, but a backup taken before sti
 </Steps>
 
 Kourou does not contact the bucket when you create a location, so a wrong key, bucket, region or endpoint is not detected.
-Check them with your storage provider's tools.
+Check them right after you [attach an organization](/operate/guides/storage-locations/attach-a-storage-location/#check-the-location), by uploading and downloading one build.
+The services API also checks its own key pair against each bucket when it starts and every 10 minutes, and [logs what fails](/operate/guides/operations/install/monitor-an-install/#what-the-logs-hold), never the devices API's pair.
 
 ## List the locations
 
@@ -100,14 +101,16 @@ kouadm locations delete <name>
 
 It removes the location and its key pairs from the database, and leaves the bucket, its files and the key pairs at your storage provider as they are.
 
-Kourou refuses to delete a location in use: one with a stored build, an unfinished upload or a file waiting for removal.
-The error names the organizations holding those files:
+Kourou refuses to delete a location in use: one with a stored build, an unfinished upload, a file waiting for removal or an attached organization.
+The error names the organizations concerned:
 
 <Steps>
 
-1. Have each of them delete its builds there and cancel its uploads.
+1. Have each organization holding files there delete its builds and cancel its uploads.
 
-2. Wait until their files are removed, then delete the location again.
+2. [Attach each attached organization](/operate/reference/client/organizations/set-the-storage-location/) to another location, or to `default`.
+
+3. Wait until the files are removed, then delete the location again.
 
    If it is still refused, [free a location in use](/operate/reference/client/locations/delete-a-storage-location/) covers removals that fail.
 
@@ -115,5 +118,6 @@ The error names the organizations holding those files:
 
 ## Next steps
 
+- [Attach a storage location](/operate/guides/storage-locations/attach-a-storage-location/) to an organization, and check it.
 - [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/), to store the key pairs encrypted.
 - [Keys and secrets](/operate/security/keys-and-secrets/): what Kourou stores and what it protects.

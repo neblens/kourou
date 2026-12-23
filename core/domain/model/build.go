@@ -1,8 +1,8 @@
 package model
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -88,11 +88,11 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 	if err := checkRoom(ctx, repo, organizationID, f, b, maxSize, storageLimit); err != nil {
 		return replay(ctx, repo, organizationID, id, UploadStatus{}, err, existing)
 	}
-	b.Location = cmp.Or(b.Location, DefaultLocation)
-	storage, err := storageAt(ctx, b.Location)
+	storage, at, err := organizationStorage(ctx, repo, storageAt, organizationID)
 	if err != nil {
 		return UploadStatus{}, err
 	}
+	b.Location = at
 	if keys != nil {
 		if b.DataKey, err = keys.NewDataKey(ctx); err != nil {
 			return UploadStatus{}, err
@@ -112,6 +112,18 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 		return replay(ctx, repo, organizationID, id, UploadStatus{}, err, existing)
 	}
 	return UploadStatus{ID: f.BuildID, State: StateUploading, UploadExpiresAt: expiresAt, Size: b.Size, File: f}, nil
+}
+
+func organizationStorage(ctx context.Context, repo Repository, storageAt Resolver[Storage], organizationID string) (Storage, string, error) {
+	at, err := repo.StorageLocation(ctx, organizationID)
+	if err != nil {
+		return nil, "", err
+	}
+	storage, err := storageAt(ctx, at.Name)
+	if errors.Is(err, ErrLocationGone) {
+		return nil, "", ErrLocationChanged
+	}
+	return storage, at.Name, err
 }
 
 func (b Build) parseStart(lifetimeSeconds int64) (Build, error) {

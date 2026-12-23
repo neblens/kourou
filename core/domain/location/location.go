@@ -68,6 +68,8 @@ type Repository interface {
 	HasWrapped(ctx context.Context) (bool, error)
 }
 
+func ValidName(name string) bool { return validName.MatchString(name) }
+
 func Create(ctx context.Context, repo Repository, keys model.Keys, installs install.Repository, d Declaration) (Location, error) {
 	if err := d.ValidatePlace(); err != nil {
 		return Location{}, err
@@ -93,7 +95,7 @@ func Create(ctx context.Context, repo Repository, keys model.Keys, installs inst
 }
 
 func SetCredentials(ctx context.Context, repo Repository, keys model.Keys, installs install.Repository, name string, pairs CredentialPairs) (Location, error) {
-	if !validName.MatchString(name) {
+	if !ValidName(name) {
 		return Location{}, ErrNotFound
 	}
 	if pairs == (CredentialPairs{}) {
@@ -107,14 +109,14 @@ func SetCredentials(ctx context.Context, repo Repository, keys model.Keys, insta
 }
 
 func Delete(ctx context.Context, repo Repository, name string) error {
-	if !validName.MatchString(name) {
+	if !ValidName(name) {
 		return ErrNotFound
 	}
 	return repo.Delete(ctx, name)
 }
 
 func (d Declaration) ValidatePlace() error {
-	if !validName.MatchString(d.Name) || d.Name == model.DefaultLocation {
+	if !ValidName(d.Name) || d.Name == model.DefaultLocation {
 		return errInvalidName
 	}
 	if !oneWord(d.Bucket) {

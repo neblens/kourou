@@ -28,7 +28,7 @@ const (
 )
 
 func backupCommand(s *session) *cobra.Command {
-	command := leaf(s, "backup <dir> <archive|-> [--yes]", "Archive the database, the folder and the OpenBao of a project from compose init into a tar file, or stdout for -, with the services API stopped meanwhile unless the builds sit in a bucket, which the archive leaves out, as it does the OpenBao unseal key", backupCompose, cmdline.ExactArgs("dir", "archive"))
+	command := leaf(s, "backup <dir> <archive|-> [--yes]", "Archive the database, the folder and the OpenBao of a project from compose init into a tar file, or stdout for -, with the services API stopped meanwhile unless the builds sit in a bucket, which the archive leaves out, as it does the bucket of every storage location and the OpenBao unseal key", backupCompose, cmdline.ExactArgs("dir", "archive"))
 	command.Flags().BoolVar(&s.compose.yes, "yes", false, "Stop the services API without asking")
 	return command
 }

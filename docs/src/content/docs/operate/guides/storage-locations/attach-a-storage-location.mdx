@@ -1,0 +1,108 @@
+---
+title: Attach a storage location
+description: Keep an organization's build files in a declared storage location, and check it by uploading and downloading one build.
+sidebar:
+  order: 2
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, an organization keeps its build files in a storage location, and one upload and one download have shown that both of its key pairs work.
+
+Only the files follow the location: models, versions, builds, limits, usage and every other piece of metadata stay in your install's own database.
+Choose the location before the first upload, since it is fixed once the organization has a build or an upload in progress.
+
+## Before you start
+
+- A [declared storage location](/operate/guides/storage-locations/declare-a-storage-location/), whose two key pairs reach its bucket and no other.
+- A bucket that both the services API and the devices API can reach.
+- A `kouadm` profile that reaches the admin process, see [Set up a client](/operate/reference/client/set-up-a-client/).
+- An organization with no build and no upload in progress, such as a new one.
+- The `kourou` CLI, from a release archive or with `go install github.com/neblens/kourou/cli/kourou@latest`, and a small build file.
+
+## Attach the location
+
+<Steps>
+
+1. [Set the organization's location](/operate/reference/client/organizations/set-the-storage-location/):
+
+   ```sh
+   kouadm organizations set-location <org_id> <name>
+   ```
+
+   - `<org_id>` is the organization's ID, from `kouadm organizations list`.
+   - `<name>` is the storage location's name.
+
+   The command prints the organization, with `<name>` in its `LOCATION` column.
+   To create an organization already attached, run `kouadm organizations create <organization_name> --location <name>` instead.
+
+</Steps>
+
+## Check the location
+
+Kourou checks neither the keys nor the bucket when you declare a location.
+Check them right after attaching, before the organization's software uploads anything: the upload proves the services API's key pair, and only the download proves the devices API's.
+
+<Steps>
+
+1. Create a service account for the check, and a profile that holds its key:
+
+   ```sh
+   kouadm service-accounts create <org_id> storage-check | tail -n 1 > check.key
+   kourou --home storage-check profiles add check <services_url> < check.key
+   ```
+
+   `<services_url>` is the URL of your services API.
+
+2. Create a model and a version:
+
+   ```sh
+   kourou --home storage-check --profile check models create "Storage check" --build onnxruntime:fp32
+   kourou --home storage-check --profile check versions create <model_id> 1.0.0
+   ```
+
+   `<model_id>` is the ID the first command prints.
+
+3. Upload the file:
+
+   ```sh
+   kourou --home storage-check --profile check builds upload <model_id> <version_id> onnxruntime <file>
+   ```
+
+   `<version_id>` is the ID of the version, and `<file>` your build file.
+   The command prints the build, with `<name>` in its `LOCATION` column.
+
+4. Download it:
+
+   ```sh
+   kourou --home storage-check --profile check builds download <model_id> <version_id> <build_id> downloaded.onnx
+   ```
+
+   `<build_id>` is the ID of the build.
+   The command writes `downloaded.onnx` only once its size and SHA-256 match.
+
+5. Delete the test model with its build, then the key and the profile:
+
+   ```sh
+   kourou --home storage-check --profile check models delete <model_id>
+   rm -r check.key storage-check downloaded.onnx
+   ```
+
+6. [Withdraw the service account](/operate/guides/organizations/hand-out-service-accounts/#withdraw-a-service-account) `storage-check`.
+
+</Steps>
+
+## When the check fails
+
+An upload or a download that answers `storage location unavailable, retry later` means Kourou cannot use the location.
+The log of the services API, for an upload, or of the devices API, for a download, holds the cause in a `request failed` record, as `storage location "<name>" unavailable: <cause>`.
+
+- For a wrong key or missing right, [replace the key pair](/operate/guides/storage-locations/declare-a-storage-location/#replace-a-key-pair) of the API that failed, then run the command again.
+  If the upload had started, delete the test model and create it again first.
+- For a wrong bucket, region or endpoint, which never change, delete the test model, detach the organization with `kouadm organizations set-location <org_id> default`, [delete the location](/operate/reference/client/locations/delete-a-storage-location/), and declare it again.
+
+## Next steps
+
+- [Set the organization's limits](/operate/guides/limits/set-organization-limits/) on what it stores and downloads.
+- [Hand out service accounts](/operate/guides/organizations/hand-out-service-accounts/) to the organization's software.
+- [Monitor an install](/operate/guides/operations/install/monitor-an-install/#what-the-logs-hold) to see when a location stops answering.

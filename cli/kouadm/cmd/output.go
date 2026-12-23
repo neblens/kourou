@@ -35,9 +35,9 @@ func (s session) showKey(r serviceaccount.Registered, notes ...string) error {
 }
 
 func writeOrganizations(w io.Writer, list ...organization.Organization) error {
-	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED\tNOTIFICATION RETRIES\tPENDING NOTIFICATIONS\tREPLAY NOTIFICATIONS"}
+	rows := []string{"ID\tNAME\tCREATED\tMAX FILE SIZE\tSTORAGE LIMIT\tDOWNLOAD LIMIT\tUSED\tNOTIFICATION RETRIES\tPENDING NOTIFICATIONS\tREPLAY NOTIFICATIONS\tLOCATION"}
 	for _, o := range list {
-		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatOrDefault(o.MaxFileSize, cmdline.FormatSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage), strconv.Itoa(o.NotificationRetries), formatOrDefault(o.MaxPendingNotifications, strconv.Itoa), formatOrDefault(o.MaxReplayNotifications, strconv.Itoa)}, "\t"))
+		rows = append(rows, strings.Join([]string{o.ID, o.Name, cmdline.Timestamp(o.CreatedAt), formatOrDefault(o.MaxFileSize, cmdline.FormatSize), cmdline.FormatLimit(o.StorageLimit), cmdline.FormatLimit(o.DownloadLimit), cmdline.FormatSize(o.UsedStorage), strconv.Itoa(o.NotificationRetries), formatOrDefault(o.MaxPendingNotifications, strconv.Itoa), formatOrDefault(o.MaxReplayNotifications, strconv.Itoa), o.StorageLocation}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

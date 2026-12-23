@@ -50,7 +50,7 @@ func migrateUp(db *postgres.DB, cfg transit.Config) (string, error) {
 
 func newOrganization(t *testing.T, db *postgres.DB) string {
 	t.Helper()
-	org, err := db.Organizations().Create(context.Background(), "org-"+strings.ToLower(rand.Text()))
+	org, err := db.Organizations().Create(context.Background(), "org-"+strings.ToLower(rand.Text()), model.DefaultLocation)
 	if err != nil {
 		t.Fatal(err)
 	}

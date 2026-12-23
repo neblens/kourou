@@ -8,17 +8,28 @@ import (
 )
 
 type OrganizationStorage struct {
-	UsedStorage      int64 `json:"used_storage"`
-	StorageLimit     int64 `json:"storage_limit"`
-	RemainingStorage int64 `json:"remaining_storage"`
+	UsedStorage      int64  `json:"used_storage"`
+	StorageLimit     int64  `json:"storage_limit"`
+	RemainingStorage int64  `json:"remaining_storage"`
+	Location         string `json:"location"`
+	Region           string `json:"region"`
 }
 
-func ReadStorage(ctx context.Context, repo Repository, organizationID string, limit int64) (OrganizationStorage, error) {
+type StorageLocation struct{ Name, Region string }
+
+func ReadStorage(ctx context.Context, repo Repository, organizationID string, limit int64, defaultRegion string) (OrganizationStorage, error) {
 	used, err := repo.UsedStorage(ctx, organizationID)
 	if err != nil {
 		return OrganizationStorage{}, err
 	}
-	return OrganizationStorage{UsedStorage: used, StorageLimit: limit, RemainingStorage: remaining(limit, used)}, nil
+	l, err := repo.StorageLocation(ctx, organizationID)
+	if err != nil {
+		return OrganizationStorage{}, err
+	}
+	if l.Name == DefaultLocation {
+		l.Region = defaultRegion
+	}
+	return OrganizationStorage{UsedStorage: used, StorageLimit: limit, RemainingStorage: remaining(limit, used), Location: l.Name, Region: l.Region}, nil
 }
 
 func checkFreeStorage(ctx context.Context, repo Repository, organizationID string, limit, size int64) error {

@@ -41,6 +41,10 @@ func (r *recordedCreations) DeclaredBuilds(context.Context, string, string) ([]D
 	return []DeclaredBuild{{Runtime: "onnxruntime", Quantizations: quantizations}}, nil
 }
 
+func (r *recordedCreations) StorageLocation(context.Context, string) (StorageLocation, error) {
+	return StorageLocation{Name: DefaultLocation}, nil
+}
+
 func (r *recordedCreations) CheckTagLimits(context.Context, string, string, int64) error {
 	return nil
 }

@@ -5,11 +5,13 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/neblens/kourou/core/domain/model"
 )
 
 func TestTheTableRefusesAHalfSetOrNonPositiveRate(t *testing.T) {
 	db, _ := migratedDatabase(t)
-	o, err := db.Organizations().Create(t.Context(), "acme")
+	o, err := db.Organizations().Create(t.Context(), "acme", model.DefaultLocation)
 	if err != nil {
 		t.Fatal(err)
 	}

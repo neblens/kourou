@@ -43,22 +43,24 @@ import (
 
 const (
 	testDevicesURL  = "https://apis.example.com/kourou/devices"
+	testRegion      = "eu-default"
 	testMaxFileSize = 32 << 20
 	mib             = 1 << 20
 )
 
 var (
-	testAPI          *Server
-	testConfig       Config
-	testOwner        *postgres.DB
-	testWebhookRoots *x509.CertPool
-	testWebhooks     *http.Client
-	testLoopback     = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
-	testSigner       links.Signer
-	testS3           s3.Config
-	testBucket       model.Storage
-	testPlaces       location.Places
-	testDatabaseURL  string
+	testAPI           *Server
+	testConfig        Config
+	testOwner         *postgres.DB
+	testWebhookRoots  *x509.CertPool
+	testWebhooks      *http.Client
+	testLoopback      = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	testSigner        links.Signer
+	testS3            s3.Config
+	testBucket        model.Storage
+	testPlaces        location.Places
+	testLocationNames storage.LocationNames
+	testDatabaseURL   string
 )
 
 func TestMain(m *testing.M) {
@@ -98,7 +100,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 	if testS3, err = s3test.Config(); err != nil {
 		return err
 	}
-	testBucket, testPlaces = s3.New(testS3), db.APIPlaces()
+	testBucket, testPlaces, testLocationNames = s3.New(testS3), db.APIPlaces(), db.StorageLocationNames
 	signingKey, err := newSigningKey(keyDir)
 	if err != nil {
 		return err
@@ -110,6 +112,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Models:                db.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
 		Storage:               storage.NewResolver(testBucket, testPlaces, nil),
+		DefaultRegion:         testRegion,
 		Jobs:                  db.Jobs(),
 		Subscriptions:         db.Subscriptions(organization.MinPendingNotifications),
 		MaxFileSize:           strconv.Itoa(testMaxFileSize),
@@ -238,7 +241,7 @@ func uniqueName() string {
 func newTenant(t *testing.T) tenant {
 	t.Helper()
 	ctx := context.Background()
-	org, err := testOwner.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()))
+	org, err := testOwner.Organizations().Create(ctx, "org-"+strings.ToLower(rand.Text()), model.DefaultLocation)
 	if err != nil {
 		t.Fatal(err)
 	}
