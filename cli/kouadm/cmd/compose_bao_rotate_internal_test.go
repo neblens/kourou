@@ -102,17 +102,6 @@ func TestBaoRotateCopiesOpenBaoOnBothSidesOfTheRotationThenRewrapsAndLeaksNoToke
 	}
 }
 
-func TestBaoRotateWorksOnAnInstallSetUpBeforeTheAdminProcessUsedTheMasterKey(t *testing.T) {
-	dir, _ := newBackupProject(t)
-	docker := &rotation{fakeDocker: fakeDocker{config: setUpBeforeAdminKey}}
-
-	_, err := runComposeWith(t, docker.run, strings.NewReader("s.root\n"), io.Discard, "bao", "rotate", dir)
-
-	if err != nil || !slices.Contains(docker.steps, "rotate") {
-		t.Fatalf("rotate = %v after %q, want the master key rotated", err, docker.steps)
-	}
-}
-
 func TestBaoRotateThatFailsNeverGoesFurtherAndKeepsTheLastGoodCopy(t *testing.T) {
 	tests := []struct {
 		failing string

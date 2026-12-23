@@ -34,8 +34,8 @@ const (
 Next:
   cd %[2]s
   sudo chown -R 65532:65532 secrets storage
-%[5]s  kouadm compose bao configure .
-    or, to store builds unencrypted: kouadm compose up .
+%[5]s  kouadm compose up .
+    from a terminal, since it sets OpenBao up and shows its two keys once
   kouadm %[4]soperators link %[3]s
   kouadm %[4]s--profile %[3]s organizations list
 `

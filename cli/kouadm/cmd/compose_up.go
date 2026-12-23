@@ -21,6 +21,7 @@ const (
 	answerSeconds = "120"
 	untilAnswers  = `until wget -q -Y off -T 5 -O - "$0" 2>/dev/null; do sleep 1; done`
 	needsToken    = "rerun with " + migrateTokenKey
+	olderNotice   = "%s has a Compose file from an older release, so Kourou starts as it is: run kouadm compose update %[1]s to change it.\n"
 )
 
 type service struct {
@@ -33,7 +34,7 @@ type project struct {
 }
 
 func upCommand(s *session) *cobra.Command {
-	return leaf(s, "up <dir>", "Start a project from compose init and check that both APIs answer, asking for the OpenBao unseal key when it is locked, and for its root token when a release needs new rights on the master key", upCompose, cmdline.ExactArgs("dir"))
+	return leaf(s, "up <dir>", "Start a project from compose init and check that both APIs answer, setting up its OpenBao when it has no key service, asking for the unseal key when OpenBao is locked, and for its root token to replace a missing or refused token or give a release new rights on the master key", upCompose, cmdline.ExactArgs("dir"))
 }
 
 func downCommand(s *session) *cobra.Command {
@@ -46,18 +47,27 @@ func upCompose(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	return s.startProject(ctx, dir, p, "")
+	ready, rootToken, err := s.prepareOpenBao(ctx, dir, p)
+	if err != nil {
+		return err
+	}
+	if err := s.startProject(ctx, dir, ready, rootToken); err != nil || p.hasKeyService() == ready.hasKeyService() {
+		return err
+	}
+	_, err = fmt.Fprintf(s.stdout, encryptedSteps, dir)
+	return err
 }
 
 func (s session) startProject(ctx context.Context, dir string, p project, rootToken string) error {
-	encrypted := p.runsOpenBao()
-	if encrypted {
-		if err := s.startOpenBao(ctx, dir); err != nil {
-			return err
-		}
+	if unset := p.unsetKeySettings(); p.hasKeyService() && p.checkMasterKey(dir) != nil && len(unset) > 0 {
+		return fmt.Errorf("%s uses a master key of your own but leaves %s empty: set each in .env, then %s", dir, strings.Join(unset, ", "), setUpOpenBao(dir))
 	}
-	log, err := s.migrate(ctx, dir)
-	if err != nil && encrypted && strings.Contains(log, needsToken) {
+	var log string
+	var err error
+	if rootToken == "" {
+		log, err = s.migrate(ctx, dir)
+	}
+	if rootToken != "" || err != nil && p.runsOpenBao() && strings.Contains(log, needsToken) {
 		if err := p.checkMasterKey(dir); err != nil {
 			return err
 		}

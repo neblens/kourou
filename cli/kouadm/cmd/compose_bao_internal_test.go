@@ -36,7 +36,7 @@ func TestBaoRenewRenewsEveryTokenAskingNothingAndKeepsThemOutOfArgumentsAndOutpu
 }
 
 func TestBaoRenewThatFailsSaysWhatToDo(t *testing.T) {
-	const newToken = " expired or was revoked: to replace it, run kouadm compose bao configure "
+	const newToken = " expired or was revoked: to replace it, run kouadm compose up "
 	tests := []struct {
 		name     string
 		unset    string
@@ -44,7 +44,7 @@ func TestBaoRenewThatFailsSaysWhatToDo(t *testing.T) {
 		out      string
 		want     []string
 	}{
-		{"a token that is not set leaves the others renewed", "s.admin", nil, apiRenewed + devicesRenewed + backupRenewed, []string{"ADMIN_MASTER_KEY_TOKEN is not set: run kouadm compose bao configure "}},
+		{"a token that is not set leaves the others renewed", "s.admin", nil, apiRenewed + devicesRenewed + backupRenewed, []string{"ADMIN_MASTER_KEY_TOKEN is not set: run kouadm compose up "}},
 		{"a refused token leaves the others renewed", "", map[string]string{"s.api": refusedToken}, devicesRenewed + adminRenewed + backupRenewed, []string{"API_MASTER_KEY_TOKEN" + newToken}},
 		{"two tokens refused", "", map[string]string{"s.api": refusedToken, "s.devices": refusedToken}, adminRenewed + backupRenewed, []string{"API_MASTER_KEY_TOKEN" + newToken, "DEVICES_MASTER_KEY_TOKEN" + newToken}},
 		{"a token that cannot be renewed leaves the others renewed", "", map[string]string{"s.api": fixedToken}, devicesRenewed + adminRenewed + backupRenewed, []string{"renew API_MASTER_KEY_TOKEN: "}},

@@ -24,6 +24,7 @@ Next:
   kouadm compose down .
   kouadm compose up .
 `
+	setUpNext = "    from a terminal, since it sets OpenBao up and shows its two keys once\n"
 )
 
 var requiredVariable = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*):\?`)
@@ -69,7 +70,11 @@ func updateCompose(_ context.Context, s session, args []string) error {
 	if err := rewritePair(rewrite{composePath, composeInfo, composeFile}, rewrite{envPath, envInfo, withSetting(env, versionKey+tag)}, oldCompose); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(s.stdout, updatedSteps, dir, tag)
+	steps := updatedSteps
+	if !setsKeyService(func(_, variable string) string { return envValue(env, variable) }) {
+		steps += setUpNext
+	}
+	_, err = fmt.Fprintf(s.stdout, steps, dir, tag)
 	return err
 }
 

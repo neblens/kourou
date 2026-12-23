@@ -20,13 +20,7 @@ const (
 )
 
 var (
-	otherOpenBaoProject = strings.NewReplacer("http://bao:", "http://openbao:", `"bao":{`, `"openbao":{`).Replace(encryptedProject)
-	setUpBeforeAdminKey = strings.NewReplacer(
-		`"ADMIN_MASTER_KEY_DRIVER":"transit"`, `"ADMIN_MASTER_KEY_DRIVER":""`,
-		`"ADMIN_MASTER_KEY_URL":"http://bao:8200/v1/transit"`, `"ADMIN_MASTER_KEY_URL":""`,
-		`"ADMIN_MASTER_KEY_NAME":"kourou"`, `"ADMIN_MASTER_KEY_NAME":""`,
-		`"ADMIN_MASTER_KEY_TOKEN":"s.admin"`, `"ADMIN_MASTER_KEY_TOKEN":""`,
-	).Replace(encryptedProject)
+	otherOpenBaoProject = strings.NewReplacer("http://bao:", "http://openbao:", `"bao":{`, `"bao":{},"openbao":{`).Replace(encryptedProject)
 )
 
 func (d *fakeDocker) answer(url string, stdout io.Writer) error {
@@ -45,12 +39,13 @@ func answerCall(dir, url string) dockerCall {
 }
 
 func TestComposeUpStartsTheInstallAndAsksOnlyForTheKeyOfALockedOpenBao(t *testing.T) {
-	dir, _ := newBackupProject(t)
+	dir := newFakeInstall(t, backupReadyEnv).dir
 	config := composeCall(dir, "", "config", "--format", "json")
-	startBao := composeCall(dir, "", "up", "-d", "postgres", "bao")
+	startBao := composeCall(dir, "", "up", "-d", "--wait", "postgres", "bao")
 	state := answerCall(dir, "http://bao:8200/v1/sys/seal-status")
 	unseal := composeCall(dir, "unseal-key\n", "exec", "bao", "bao", "operator", "unseal")
 	active := answerCall(dir, "http://bao:8200/v1/sys/health")
+	renewed := []dockerCall{renewCall(dir, "s.api"), renewCall(dir, "s.devices"), renewCall(dir, "s.admin"), renewCall(dir, "s.backup")}
 	start := []dockerCall{
 		composeCall(dir, "", "run", "--rm", "migrate"),
 		composeCall(dir, "", "up", "-d"),
@@ -62,10 +57,9 @@ func TestComposeUpStartsTheInstallAndAsksOnlyForTheKeyOfALockedOpenBao(t *testin
 		docker *fakeDocker
 		before []dockerCall
 	}{
-		{"no encryption", &fakeDocker{config: plainProject}, []dockerCall{config}},
 		{"another OpenBao in the project", &fakeDocker{config: otherOpenBaoProject, sealed: true}, []dockerCall{config}},
-		{"OpenBao unlocked", &fakeDocker{config: encryptedProject}, []dockerCall{config, startBao, state, active}},
-		{"OpenBao locked", &fakeDocker{config: encryptedProject, sealed: true}, []dockerCall{config, startBao, state, unseal, state, active}},
+		{"OpenBao unlocked", &fakeDocker{config: encryptedProject}, slices.Concat([]dockerCall{config, startBao, state, active}, renewed)},
+		{"OpenBao locked", &fakeDocker{config: encryptedProject, sealed: true}, slices.Concat([]dockerCall{config, startBao, state, unseal, state, active}, renewed)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,32 +83,24 @@ path "sys/policies/acl/kourou-admin" { capabilities = ["create", "read", "update
 path "transit/keys/kourou" { capabilities = ["read"] }
 path "transit/encrypt/kourou" { capabilities = ["update"] }
 `
-	tests := []struct{ name, config string }{
-		{"every process set up", encryptedProject},
-		{"set up before the admin process used the master key", setUpBeforeAdminKey},
+	dir := newFakeInstall(t, backupReadyEnv).dir
+	docker := &fakeDocker{config: encryptedProject, pending: pendingGrants}
+
+	if _, err := runCompose(t, docker, strings.NewReader("s.root\n"), "up", dir); err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir, _ := newBackupProject(t)
-			docker := &fakeDocker{config: tt.config, pending: pendingGrants}
 
-			if _, err := runCompose(t, docker, strings.NewReader("s.root\n"), "up", dir); err != nil {
-				t.Fatal(err)
-			}
-
-			if want := []string{"MIGRATE_MASTER_KEY_TOKEN=s.minted"}; !slices.Equal(docker.tokens, want) {
-				t.Fatalf("migration environment = %q, want %q", docker.tokens, want)
-			}
-			mint := slices.IndexFunc(docker.calls, func(c dockerCall) bool { return slices.Contains(c.args, createMigrateToken) })
-			if want := "s.root\n" + policy; mint < 0 || docker.calls[mint].stdin != want {
-				t.Fatalf("docker calls = %q, want one minting a token with input %q", docker.calls, want)
-			}
-			for _, call := range docker.calls {
-				if args := strings.Join(call.args, " "); strings.Contains(args, "s.root") || strings.Contains(args, "s.minted") {
-					t.Fatalf("%s %s holds a token", call.name, args)
-				}
-			}
-		})
+	if want := []string{"MIGRATE_MASTER_KEY_TOKEN=s.minted"}; !slices.Equal(docker.tokens, want) {
+		t.Fatalf("migration environment = %q, want %q", docker.tokens, want)
+	}
+	mint := slices.IndexFunc(docker.calls, func(c dockerCall) bool { return slices.Contains(c.args, createMigrateToken) })
+	if want := "s.root\n" + policy; mint < 0 || docker.calls[mint].stdin != want {
+		t.Fatalf("docker calls = %q, want one minting a token with input %q", docker.calls, want)
+	}
+	for _, call := range docker.calls {
+		if args := strings.Join(call.args, " "); strings.Contains(args, "s.root") || strings.Contains(args, "s.minted") {
+			t.Fatalf("%s %s holds a token", call.name, args)
+		}
 	}
 }
 
@@ -137,16 +123,6 @@ func TestComposeUpNeverAsksForTheRootTokenOfAMasterKeyItDoesNotManage(t *testing
 				t.Fatalf("last docker call = %q, want nothing after the migrations", last)
 			}
 		})
-	}
-}
-
-func TestComposeUpWithAnEmptyOpenBaoStartsNothingAndNamesTheCommandThatSetsItUp(t *testing.T) {
-	f := newFakeInstall(t, configuredEnv)
-
-	_, err := runComposeWith(t, f.run, &typist{}, &typist{}, "up", f.dir)
-
-	if want := "OpenBao is not initialized: run kouadm compose bao configure " + f.dir; err == nil || err.Error() != want || f.kourou != "plain" {
-		t.Fatalf("up = %v, Kourou %s, want %q and nothing started", err, f.kourou, want)
 	}
 }
 

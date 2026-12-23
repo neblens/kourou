@@ -25,6 +25,7 @@ const (
 	stdStream       = "-"
 	sudoHint        = "run kouadm with sudo, since the images' user owns secrets and storage"
 	stopAsk         = "The services API stops while the backup runs, so clients get no answer from it. Continue? [y/N] "
+	plaintextNotice = "This install has no key service yet, so the archive holds its builds and subscription secrets in plaintext: keep it private.\n"
 )
 
 func backupCommand(s *session) *cobra.Command {
@@ -90,6 +91,11 @@ func (s session) checkRestorable(ctx context.Context, dir string) (project, erro
 	p, err := s.readProject(ctx, dir)
 	if err != nil {
 		return project{}, err
+	}
+	if !p.hasKeyService() {
+		if _, err := io.WriteString(s.stderr, plaintextNotice); err != nil {
+			return project{}, err
+		}
 	}
 	if p.runsOpenBao() {
 		if _, err := s.renewOrExplain(ctx, dir, p.backupToken); err != nil {

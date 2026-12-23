@@ -179,7 +179,7 @@ jobs:
           for service in api devices admin; do
             docker build -f server/Dockerfile --target "$service" --build-arg SERVICE="$service" -t "ghcr.io/neblens/kourou-$service:ci" .
           done
-      - name: Start and stop a Compose install, with and without OpenBao
+      - name: Install, upgrade, back up and restore a Compose install with its OpenBao
         run: .github/scripts/compose-test.sh ci
 
   kubernetes:
