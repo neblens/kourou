@@ -15,7 +15,7 @@ jobs:
     outputs:
       docs: ${{ steps.areas.outputs.docs }}
       code: ${{ steps.areas.outputs.code }}
-      compose: ${{ steps.areas.outputs.compose }}
+      install: ${{ steps.areas.outputs.install }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -166,7 +166,7 @@ jobs:
 
   compose:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.compose != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.install != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -181,3 +181,18 @@ jobs:
           done
       - name: Start and stop a Compose install, with and without OpenBao
         run: .github/scripts/compose-test.sh ci
+
+  kubernetes:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.install != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.work
+          cache: false
+      - name: Render the chart and check what it refuses
+        run: .github/scripts/chart-test.sh
+      - name: Install and upgrade the chart on a throwaway cluster
+        run: .github/scripts/kubernetes-test.sh

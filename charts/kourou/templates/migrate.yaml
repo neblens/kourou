@@ -1,0 +1,24 @@
+{{- $context := dict "root" . "component" "migrate" "image" "admin" }}
+{{- $_ := set $context "env" (include "kourou.masterKey" $context | fromJson) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate
+  labels:
+    {{- include "kourou.labels" $context | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-output-log-policy: hook-failed
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "kourou.selector" $context | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "kourou.podSecurity" . | nindent 6 }}
+      containers:
+        - {{- include "kourou.container" $context | nindent 10 }}
+          args: [migrate, up]

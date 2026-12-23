@@ -17,9 +17,10 @@ You will apply the new version's migrations and restart all three processes on i
 - A backup taken just before, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/).
 
 The three processes upgrade together, never one at a time.
-Each one refuses to start while the database holds a migration it does not know, or lacks one it needs, so a rolling upgrade would leave old replicas unable to restart.
+Each one refuses to start while the database holds a migration it does not know, or lacks one it needs, so during a rolling upgrade old replicas cannot restart once the migrations have run.
 
 A Compose install from `kouadm compose init` upgrades with one command instead, see [Upgrade a Compose install](/operate/guides/install/upgrade-a-compose-install/).
+A Helm chart install upgrades in a rolling way, within that limit, see [Upgrade a Kubernetes install](/operate/guides/kubernetes/upgrade-a-kubernetes-install/).
 
 ## Upgrade
 

@@ -1,0 +1,441 @@
+---
+title: Deploy Kourou on Kubernetes
+description: Install Kourou on your cluster with its Helm chart, register the first operator, and publish the devices API.
+sidebar:
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, the three processes run on your Kubernetes cluster, your `kouadm` profile reaches the admin process, and devices reach the devices API over TLS.
+
+The chart installs Kourou's own processes only: you bring Postgres, the bucket and, for encryption, the key service.
+
+## Before you start
+
+- A cluster running Kubernetes 1.30 or later, with a network plugin that enforces NetworkPolicies, the rules saying which pods accept which connections.
+- `kubectl` and `helm`, the Kubernetes package manager, on a machine you trust, with rights to create a namespace and install into it.
+- `kouadm` on that machine, see [Install kouadm](/operate/install-kouadm/), and `psql`.
+- A Postgres database, version 18 or later, on a private network, with its owner's URL, the owner holding the `CREATEROLE` attribute. Run one Kourou install per Postgres cluster.
+- An existing S3-compatible bucket on a private network. A cluster install cannot use a storage folder, since its pods, spread over several machines, share none.
+- Three sets of credentials for the bucket, with the rights listed in [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/#give-each-api-its-access): write access for the services API, read-only for the devices API, list-only for the admin process.
+- A host name for the devices API, such as `devices.example.com`, its TLS certificate, and an Ingress controller, the cluster component that routes outside HTTPS requests to your Services.
+
+The chart mounts no certificate authority of yours, so an S3 service or key service reached over `https` needs a certificate the [release images](/operate/guides/custom-deployment/get-the-images/#images) already trust.
+
+## Create the keys and certificates
+
+<Steps>
+
+1. Generate the link key pair, which signs and checks the upload and download links:
+
+   ```sh
+   kouadm certs link-keys ./link-keys
+   ```
+
+   The folder holds `link-signing.key` and `link-signing.pub`.
+
+2. Issue the admin CA, your own certificate authority for operator access, and the admin server certificate:
+
+   ```sh
+   kouadm certs ca ./admin-ca
+   kouadm certs server ./admin-ca localhost
+   ```
+
+   `localhost` is the name you reach the admin process at through `kubectl`, so add any other name your operators use after it.
+   The folder holds `ca.pem`, `ca.key`, `admin-server.pem` and `admin-server.key`, and `ca.key` never goes to the cluster.
+
+3. Issue your operator profile, which holds your client certificate and the admin URL, and make it your default:
+
+   ```sh
+   kouadm operators add ./admin-ca alice --new-key --url https://localhost:3102 --no-link
+   kouadm profiles use alice
+   ```
+
+   `alice` is the operator's name, and `--no-link` leaves the registration for [after the install](#register-the-first-operator).
+
+</Steps>
+
+[Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/) explains each of them.
+
+## Create the namespace and the Secrets
+
+A Secret is the Kubernetes object that holds passwords and keys.
+The chart creates none, and the database migrations run before anything else, so create them all before you install.
+
+<Steps>
+
+1. Create the namespace:
+
+   ```sh
+   kubectl create namespace kourou
+   ```
+
+2. Run `umask 077`, so only you can read the files you create next, then write these four files with an editor in your current folder, one `NAME=value` per line, with no quotes, since they would become part of the value.
+
+   `migrate.env`, for the database migrations:
+
+   ```sh
+   MIGRATE_DATABASE_URL=postgres://<owner>:<password>@<host>:5432/<database>
+   MIGRATE_API_PASSWORD=<api_password>
+   MIGRATE_DEVICES_PASSWORD=<devices_password>
+   MIGRATE_ADMIN_PASSWORD=<admin_password>
+   ```
+
+   `api.env`, for the services API:
+
+   ```sh
+   API_DATABASE_URL=postgres://kourou_api_login:<api_password>@<host>:5432/<database>
+   API_S3_ACCESS_KEY_ID=<api_access_key_id>
+   API_S3_SECRET_ACCESS_KEY=<api_secret_access_key>
+   ```
+
+   `devices.env`, for the devices API:
+
+   ```sh
+   DEVICES_DATABASE_URL=postgres://kourou_devices_login:<devices_password>@<host>:5432/<database>
+   DEVICES_S3_ACCESS_KEY_ID=<devices_access_key_id>
+   DEVICES_S3_SECRET_ACCESS_KEY=<devices_secret_access_key>
+   ```
+
+   `admin.env`, for the admin process:
+
+   ```sh
+   ADMIN_DATABASE_URL=postgres://kourou_admin_login:<admin_password>@<host>:5432/<database>
+   ADMIN_S3_ACCESS_KEY_ID=<admin_access_key_id>
+   ADMIN_S3_SECRET_ACCESS_KEY=<admin_secret_access_key>
+   ```
+
+   - `<owner>` and `<password>` are the database owner's credentials, `<host>` and `<database>` locate the database from inside the cluster.
+   - `<api_password>`, `<devices_password>` and `<admin_password>` are new passwords you choose, in letters and digits only, such as the output of `openssl rand -hex 32`. The migrations create each login with its password.
+   - The `*_access_key_id` and `*_secret_access_key` values are the three sets of bucket credentials.
+
+3. To encrypt builds and subscription secrets, [add the key service tokens](#turn-on-encryption) to these files now.
+
+4. Create one Secret per file:
+
+   ```sh
+   kubectl -n kourou create secret generic migrate-variables --from-env-file=migrate.env
+   kubectl -n kourou create secret generic api-variables --from-env-file=api.env
+   kubectl -n kourou create secret generic devices-variables --from-env-file=devices.env
+   kubectl -n kourou create secret generic admin-variables --from-env-file=admin.env
+   ```
+
+5. Create the Secrets holding the keys and certificates, keeping their file names:
+
+   ```sh
+   kubectl -n kourou create secret generic link-private --from-file=./link-keys/link-signing.key
+   kubectl -n kourou create secret generic link-public --from-file=./link-keys/link-signing.pub
+   kubectl -n kourou create secret generic admin-certificate \
+     --from-file=./admin-ca/admin-server.pem \
+     --from-file=./admin-ca/admin-server.key \
+     --from-file=./admin-ca/ca.pem
+   ```
+
+6. Store the four files in your secret store, then delete them from this machine.
+
+</Steps>
+
+## Install the chart
+
+<Steps>
+
+1. Write `values.yaml`, the chart's settings, which hold no secret:
+
+   ```yaml
+   devicesUrl: https://devices.example.com
+   s3:
+     endpoint: <endpoint>
+     region: <region>
+     bucket: <bucket>
+   migrate:
+     existingSecret: migrate-variables
+   api:
+     existingSecret: api-variables
+     linkKeySecret: link-private
+   devices:
+     existingSecret: devices-variables
+     linkKeySecret: link-public
+   admin:
+     existingSecret: admin-variables
+     tlsSecret: admin-certificate
+   ```
+
+   - `devicesUrl` is the public address of the devices API, which every link points at.
+   - `<endpoint>` is your S3-compatible endpoint, `""` for AWS, and `<region>` and `<bucket>` locate the bucket.
+
+   [Configuration](/operate/guides/custom-deployment/configuration/#helm-chart) lists every value, including how to set any other environment variable.
+
+2. Install the chart:
+
+   ```sh
+   helm upgrade --install kourou oci://ghcr.io/neblens/charts/kourou --version <version> \
+     --namespace kourou -f values.yaml --wait
+   ```
+
+   `<version>` is the [Kourou release](https://github.com/neblens/kourou/releases) without its `v`: `1.2.0` installs release `v1.2.0`.
+
+   Helm first runs the migrations, in a Job named `kourou-migrate`, then starts the processes, and returns once they are ready.
+   If the migrations fail, Helm stops there: fix the cause and run the same command again.
+
+3. Check the pods:
+
+   ```sh
+   kubectl -n kourou get pods
+   ```
+
+   Two `kourou-api` pods, two `kourou-devices` pods and one `kourou-admin` pod are running and ready, and the `kourou-migrate` pod is completed.
+
+</Steps>
+
+If the command waits until it times out, a Secret may be missing or misnamed: only `kubectl -n kourou describe pod <pod>` says so.
+For a failed migration, read `kubectl -n kourou logs job/kourou-migrate`.
+
+## Register the first operator
+
+The admin process refuses every certificate not registered as an operator, so register the first one straight in the database.
+
+<Steps>
+
+1. Run the registration as the database owner:
+
+   ```sh
+   kouadm operators link alice --output sql --ca ./admin-ca/ca.pem | psql "$MIGRATE_DATABASE_URL"
+   ```
+
+   `MIGRATE_DATABASE_URL` is the database owner's URL, from your secret store, as your machine reaches the database.
+   If only the cluster reaches it, pipe the statement into `psql` run there, such as with `kubectl exec -i`.
+
+2. In another terminal, forward the admin port to your machine, and leave the command running:
+
+   ```sh
+   kubectl -n kourou port-forward service/kourou-admin 3102
+   ```
+
+3. Check that your profile reaches the admin process:
+
+   ```sh
+   kouadm organizations list
+   ```
+
+   The table lists the `default` organization.
+
+</Steps>
+
+This forward is the simplest way to reach the admin process, which no other pod or outside client reaches by default.
+To open it to a network of yours instead, list the allowed sources in [`admin.allowedFrom`](/operate/guides/custom-deployment/configuration/#helm-chart), publish the port your own way without terminating TLS, and [reissue the server certificate](/operate/guides/operations/install/reissue-the-admin-server-certificate/) with the name operators use.
+
+## Publish the devices API
+
+The chart creates no route from outside the cluster.
+
+<Steps>
+
+1. Create a Secret with the TLS certificate of your devices host name:
+
+   ```sh
+   kubectl -n kourou create secret tls devices-certificate --cert=fullchain.pem --key=privkey.pem
+   ```
+
+2. Save this Ingress as `devices-ingress.yaml`:
+
+   ```yaml
+   apiVersion: networking.k8s.io/v1
+   kind: Ingress
+   metadata:
+     name: kourou-devices
+     namespace: kourou
+   spec:
+     ingressClassName: <ingress_class>
+     tls:
+       - hosts: [devices.example.com]
+         secretName: devices-certificate
+     rules:
+       - host: devices.example.com
+         http:
+           paths:
+             - path: /
+               pathType: Prefix
+               backend:
+                 service:
+                   name: kourou-devices
+                   port:
+                     number: 3101
+   ```
+
+   `<ingress_class>` is the class of your Ingress controller.
+   The devices API has its own host name, so the controller strips no path.
+   Check that your controller accepts [the long request lines of download links](/operate/guides/install/run-behind-a-proxy/#publish-the-two-apis).
+
+3. Apply it:
+
+   ```sh
+   kubectl apply -f devices-ingress.yaml
+   ```
+
+4. Tell both APIs to trust your Ingress controller, so [each client keeps its own rate-limit budget](/operate/guides/install/run-behind-a-proxy/#keep-rate-limits-per-client), by adding `env` under `api` and `devices` in `values.yaml`:
+
+   ```yaml
+   api:
+     existingSecret: api-variables
+     linkKeySecret: link-private
+     env:
+       API_TRUSTED_PROXIES: "<proxy_cidr>"
+   devices:
+     existingSecret: devices-variables
+     linkKeySecret: link-public
+     env:
+       DEVICES_TRUSTED_PROXIES: "<proxy_cidr>"
+   ```
+
+   `<proxy_cidr>` is the address range your Ingress controller connects from, as narrow as your cluster allows, since anything in it can forge a client's address.
+
+5. Apply the change:
+
+   ```sh
+   helm upgrade kourou oci://ghcr.io/neblens/charts/kourou --version <version> \
+     --namespace kourou -f values.yaml --wait
+   ```
+
+6. Probe the devices API from outside the cluster:
+
+   ```sh
+   curl -i https://devices.example.com/healthz
+   ```
+
+   The status line reads `204`.
+
+</Steps>
+
+The teams calling Kourou need a route to the services API too, the `kourou-api` Service on port 3100: keep it on a [private network or behind an address allow-list](/operate/guides/custom-deployment/requirements/#network), and let through upload chunks of up to 256 MiB.
+
+Each replica counts the per-address [rate limits](/operate/guides/custom-deployment/configuration/#rate-limits) on its own, so the two replicas of an API allow up to twice the budget.
+
+## Isolate the database and the bucket
+
+The chart's NetworkPolicies cover only Kourou's pods: any source reaches the two API ports, and none reaches the admin port unless you list it.
+Keeping Postgres and the bucket private is your job.
+
+For a database that runs in the same cluster, this policy admits Kourou's pods alone, the migration Job included:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-kourou
+  namespace: <database_namespace>
+spec:
+  podSelector:
+    matchLabels:
+      <label>: <value>
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kourou
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kourou
+```
+
+`<database_namespace>` is the database's namespace, and `<label>: <value>` a label only its pods carry.
+Add a source for every other client the database needs, such as your backup job or the database's own replicas, which this policy cuts off.
+
+## Check that your cluster enforces policies
+
+Some network plugins accept NetworkPolicies and ignore them.
+
+<Steps>
+
+1. From a pod outside the `kourou` namespace, try the devices port and the admin port:
+
+   ```sh
+   kubectl -n default run kourou-probe --rm -i --restart=Never \
+     --image=curlimages/curl:8.17.0 --command -- sh -c '
+     for target in kourou-devices:3101 kourou-admin:3102; do
+       nc -z -w 3 "${target%:*}.kourou" "${target#*:}" && echo "$target open" || echo "$target closed"
+     done'
+   ```
+
+   The devices port is open and the admin port closed.
+   If both are open, your cluster ignores NetworkPolicies, and every pod reaches the admin port: change the network plugin before you go on.
+
+</Steps>
+
+## Turn on encryption
+
+Encryption is optional, and uses a Transit key in your OpenBao or HashiCorp Vault, see [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/).
+On a new install, do these steps along the way, 2 and 3 before you create the Secrets.
+On an install that already runs, follow [the next section](#turn-on-encryption-on-a-running-install) instead.
+
+<Steps>
+
+1. Name the key in the `values.yaml` of [Install the chart](#install-the-chart):
+
+   ```yaml
+   masterKey:
+     url: https://openbao.example.com:8200/v1/transit
+     name: <key>
+   ```
+
+   `url` is your key service's address followed by `/v1/` and the Transit mount, and `<key>` the Transit key's name.
+   The chart sets the driver, URL and name on the three processes and the migrations.
+
+2. [Create the three process tokens](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens), and add each to its file as `API_MASTER_KEY_TOKEN` in `api.env`, `DEVICES_MASTER_KEY_TOKEN` in `devices.env` and `ADMIN_MASTER_KEY_TOKEN` in `admin.env`.
+
+3. Right before you install, [create the 15-minute migration token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies), and add it to `migrate.env` as `MIGRATE_MASTER_KEY_TOKEN`.
+
+4. Once the install runs, remove that token from the Secret, and revoke it:
+
+   ```sh
+   kubectl -n kourou patch secret migrate-variables --type=json \
+     -p '[{"op":"remove","path":"/data/MIGRATE_MASTER_KEY_TOKEN"}]'
+   ```
+
+</Steps>
+
+With a [key service namespace](/operate/guides/custom-deployment/encrypt-builds-at-rest/#use-a-namespace), set `MIGRATE_MASTER_KEY_NAMESPACE` under `migrate.env` in `values.yaml`.
+
+### Turn on encryption on a running install
+
+<Steps>
+
+1. Add `masterKey` to `values.yaml` and create the four tokens, as in steps 1 to 3 above.
+
+2. Add each token to its Secret, from a file only you can read, such as `token.yaml` for the services API:
+
+   ```yaml
+   stringData:
+     API_MASTER_KEY_TOKEN: <api_token>
+   ```
+
+   ```sh
+   kubectl -n kourou patch secret api-variables --patch-file token.yaml
+   rm token.yaml
+   ```
+
+   Do the same for `DEVICES_MASTER_KEY_TOKEN` in `devices-variables`, `ADMIN_MASTER_KEY_TOKEN` in `admin-variables` and `MIGRATE_MASTER_KEY_TOKEN` in `migrate-variables`.
+
+3. [Stop the processes](/operate/guides/kubernetes/upgrade-a-kubernetes-install/#stop-and-start-the-processes), since a devices API pod without the key cannot serve an encrypted build.
+
+4. Start them with the migrations, which also encrypt the stored subscription secrets:
+
+   ```sh
+   helm upgrade kourou oci://ghcr.io/neblens/charts/kourou --version <version> \
+     --namespace kourou -f values.yaml --wait
+   ```
+
+5. Remove the migration token from its Secret and revoke it, as in step 4 above.
+
+</Steps>
+
+## Uninstall
+
+`helm uninstall kourou -n kourou` removes the processes, and leaves your database, your bucket, your Secrets and the finished migration Job.
+
+## Next steps
+
+- [Upgrade a Kubernetes install](/operate/guides/kubernetes/upgrade-a-kubernetes-install/) when a new version ships.
+- [Add an organization](/operate/guides/organizations/add-an-organization/) for each company or team using the install.
+- [Monitor an install](/operate/guides/operations/install/monitor-an-install/) to send its logs and traces to your collector.

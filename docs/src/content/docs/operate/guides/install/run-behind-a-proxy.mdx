@@ -74,6 +74,10 @@ Behind a proxy, every request seems to come from the proxy, so all clients would
 From a listed proxy, Kourou takes the client's address as the rightmost `X-Forwarded-For` hop that is not itself a listed proxy, and it ignores the header from any other peer.
 A hop the API cannot read falls back to the proxy's address.
 
+## With Kubernetes
+
+The Helm chart ships no Ingress: [Publish the devices API](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/#publish-the-devices-api) gives one, on its own host name, and sets the trusted proxies in the chart's values.
+
 ## With Docker Compose
 
 A Compose install from `kouadm compose init` already sets `API_DEVICES_URL` from its `--devices-url`.

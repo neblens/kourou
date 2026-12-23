@@ -1,0 +1,144 @@
+---
+title: Upgrade a Kubernetes install
+description: Move a Helm chart install to a new version, apply a changed Secret, and recover from a failed upgrade.
+sidebar:
+  order: 2
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, your cluster runs the new version, its database migrated.
+
+One `helm upgrade` runs the migrations, then replaces the pods, each new pod ready before an old one stops.
+An upgrade is not guaranteed to be free of downtime:
+
+- Once the migrations have run, an old pod keeps serving but cannot restart, since it refuses the newer database schema.
+- An upload or download still running 10 seconds after its pod is told to stop is cut, and the client resumes it.
+
+## Before you start
+
+- The new chart version, the [release](https://github.com/neblens/kourou/releases) without its `v`, such as `1.3.0`.
+- The `values.yaml` of your install, see [Deploy Kourou on Kubernetes](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/).
+- A backup taken just before, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/).
+
+## Upgrade
+
+<Steps>
+
+1. With encryption on, if the release adds a key service policy step, [create the 15-minute migration token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies) and save it in a file only you can read, `token.yaml`:
+
+   ```yaml
+   stringData:
+     MIGRATE_MASTER_KEY_TOKEN: <migrate_token>
+   ```
+
+   Then add it to the migration Secret and delete the file:
+
+   ```sh
+   kubectl -n kourou patch secret migrate-variables --patch-file token.yaml
+   rm token.yaml
+   ```
+
+   Never pass the token with `--set`, which Helm stores with the release.
+
+2. Upgrade:
+
+   ```sh
+   helm upgrade kourou oci://ghcr.io/neblens/charts/kourou --version <version> \
+     --namespace kourou -f values.yaml --wait --timeout 15m
+   ```
+
+   `<version>` is the new chart version.
+   Helm waits 5 minutes by default, so give a long migration more time.
+   The command returns once the new pods are ready.
+
+3. If you added a migration token, remove it, and revoke it in your key service:
+
+   ```sh
+   kubectl -n kourou patch secret migrate-variables --type=json \
+     -p '[{"op":"remove","path":"/data/MIGRATE_MASTER_KEY_TOKEN"}]'
+   ```
+
+</Steps>
+
+## When an upgrade fails
+
+The old pods keep serving in each of these cases:
+
+- **A migration failed:** read `kubectl -n kourou logs job/kourou-migrate`, fix the cause and upgrade again soon. The migrations applied before the failure stay, so an old pod may be unable to restart.
+- **The new pods do not start:** read `kubectl -n kourou get pods`, then the logs or the description of a new pod. Helm reports this failure only with `--wait`.
+- **Helm timed out during a migration:** the Job may still run, so check it before you upgrade again, and raise `--timeout`.
+
+The Job is never retried on its own, and stays with its log until the next install or upgrade.
+`key service grants are pending` in that log means the upgrade needs the migration token of step 1.
+
+## Go back to the previous release
+
+`helm rollback` alone does not go back past a migration: the earlier release's pods refuse the newer database schema.
+
+<Steps>
+
+1. [Stop every process](#stop-and-start-the-processes).
+
+2. Take the database back, either by [restoring the backup](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/#restore), which loses everything done since, or with [`migrate down --to`](/operate/guides/custom-deployment/roll-back-the-migrations/#roll-back-to-a-release), which destroys the data of each migration it reverts.
+   Run `migrate down` with the admin image of the release you tried to upgrade to, even if its pods never started: only that image holds the migrations to revert.
+
+3. Install the previous version, which starts the processes again:
+
+   ```sh
+   helm upgrade kourou oci://ghcr.io/neblens/charts/kourou --version <previous_version> \
+     --namespace kourou -f values.yaml --wait
+   ```
+
+   `<previous_version>` is the chart version you upgraded from.
+
+</Steps>
+
+## Stop and start the processes
+
+Stop the three processes with the chart version you run now:
+
+```sh
+helm upgrade kourou oci://ghcr.io/neblens/charts/kourou --version <version> \
+  --namespace kourou -f values.yaml --no-hooks \
+  --set api.replicas=0,devices.replicas=0,admin.replicas=0
+```
+
+- `--no-hooks` skips the migrations.
+- To stop one process only, keep its `replicas` alone, such as `--set api.replicas=0`.
+- They are stopped once `kubectl -n kourou get pods` no longer lists their pods.
+
+Start them again with the same command without its `--set` line.
+
+Never use `kubectl scale`: Helm then refuses a later change of the replica count, since `kubectl` owns it.
+
+## Apply a changed Secret
+
+A changed Secret reaches the pods only once they restart.
+
+<Steps>
+
+1. Replace the Secret from its complete file, such as `api.env`:
+
+   ```sh
+   kubectl -n kourou create secret generic api-variables --from-env-file=api.env \
+     --dry-run=client -o yaml | kubectl replace -f -
+   ```
+
+2. For a changed login password, change it in both `migrate.env` and that process's database URL, replace both Secrets, then run `helm upgrade` with the version you run, so the migration Job sets the password.
+
+3. Restart the processes:
+
+   ```sh
+   kubectl -n kourou rollout restart deployment
+   ```
+
+   `kubectl -n kourou get pods` shows new pods, running and ready.
+
+</Steps>
+
+## Next steps
+
+- [Configuration](/operate/guides/custom-deployment/configuration/#helm-chart) lists every value of the chart.
+- [Roll back the migrations](/operate/guides/custom-deployment/roll-back-the-migrations/) says what each rollback destroys.
+- [Monitor an install](/operate/guides/operations/install/monitor-an-install/) to watch the new version.

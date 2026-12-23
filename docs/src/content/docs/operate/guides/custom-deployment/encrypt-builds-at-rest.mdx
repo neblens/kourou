@@ -35,6 +35,7 @@ If your key service has several namespaces, read [Use a namespace](#use-a-namesp
 ## Name the master key
 
 Set these nine variables, on every instance of each process.
+On Kubernetes, set `masterKey.url` and `masterKey.name` instead and follow [Turn on encryption](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/#turn-on-encryption).
 On a Compose install, add them to `.env`:
 
 ```sh

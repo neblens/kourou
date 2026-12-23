@@ -1,0 +1,131 @@
+{{- $processes := dict
+  "api" (dict
+    "port" 3100
+    "secret" (required "api.linkKeySecret is required: the name of a Secret holding link-signing.key" .Values.api.linkKeySecret)
+    "files" (dict "API_LINK_SIGNING_KEY" "link-signing.key")
+    "env" (dict "API_DEVICES_URL" (required "devicesUrl is required: the public root of the devices API" .Values.devicesUrl))
+  )
+  "devices" (dict
+    "port" 3101
+    "secret" (required "devices.linkKeySecret is required: the name of a Secret holding link-signing.pub" .Values.devices.linkKeySecret)
+    "files" (dict "DEVICES_LINK_PUBLIC_KEY" "link-signing.pub")
+    "env" dict
+  )
+  "admin" (dict
+    "port" 3102
+    "secret" (required "admin.tlsSecret is required: the name of a Secret holding admin-server.pem, admin-server.key and ca.pem" .Values.admin.tlsSecret)
+    "files" (dict "ADMIN_TLS_CERT" "admin-server.pem" "ADMIN_TLS_KEY" "admin-server.key" "ADMIN_CLIENT_CA" "ca.pem")
+    "env" dict
+  )
+}}
+{{- $bucket := required "s3.bucket is required: a cluster install stores builds in an S3 bucket" .Values.s3.bucket }}
+{{- range $name, $process := $processes }}
+{{- $values := index $.Values $name }}
+{{- $prefix := upper $name }}
+{{- $context := dict "root" $ "component" $name "image" $name }}
+{{- $env := merge $process.env (include "kourou.masterKey" $context | fromJson) (dict
+  (print $prefix "_PORT") (toString $process.port)
+  (print $prefix "_STORAGE_DRIVER") "s3"
+  (print $prefix "_S3_ENDPOINT") $.Values.s3.endpoint
+  (print $prefix "_S3_REGION") $.Values.s3.region
+  (print $prefix "_S3_BUCKET") $bucket
+) }}
+{{- range $variable, $file := $process.files }}
+{{- $_ := set $env $variable (print "/etc/kourou/" $file) }}
+{{- end }}
+{{- $_ := set $context "env" $env }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  labels:
+    {{- include "kourou.labels" $context | nindent 4 }}
+spec:
+  replicas: {{ $values.replicas }}
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "kourou.selector" $context | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kourou.selector" $context | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: 60
+      {{- include "kourou.podSecurity" $ | nindent 6 }}
+      containers:
+        - {{- include "kourou.container" $context | nindent 10 }}
+          ports:
+            - containerPort: {{ $process.port }}
+          readinessProbe:
+            {{- if eq $name "admin" }}
+            tcpSocket:
+              port: {{ $process.port }}
+            {{- else }}
+            httpGet:
+              path: /healthz
+              port: {{ $process.port }}
+            {{- end }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          {{- with $values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: files
+              mountPath: /etc/kourou
+              readOnly: true
+      volumes:
+        - name: files
+          secret:
+            secretName: {{ $process.secret | quote }}
+            items:
+              {{- range $process.files }}
+              - key: {{ . }}
+                path: {{ . }}
+              {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  labels:
+    {{- include "kourou.labels" $context | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "kourou.selector" $context | nindent 4 }}
+  ports:
+    - port: {{ $process.port }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  labels:
+    {{- include "kourou.labels" $context | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kourou.selector" $context | nindent 6 }}
+  policyTypes: [Ingress]
+  {{- if ne $name "admin" }}
+  ingress:
+    - ports:
+        - port: {{ $process.port }}
+  {{- else if $values.allowedFrom }}
+  ingress:
+    - from:
+        {{- toYaml $values.allowedFrom | nindent 8 }}
+      ports:
+        - port: {{ $process.port }}
+  {{- else }}
+  ingress: []
+  {{- end }}
+{{- end }}

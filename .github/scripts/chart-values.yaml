@@ -1,0 +1,15 @@
+devicesUrl: http://localhost:3101
+s3:
+  endpoint: http://seaweedfs.data:3900
+  bucket: kourou
+migrate:
+  existingSecret: migrate-variables
+api:
+  existingSecret: api-variables
+  linkKeySecret: link-private
+devices:
+  existingSecret: devices-variables
+  linkKeySecret: link-public
+admin:
+  existingSecret: admin-variables
+  tlsSecret: admin-certificate

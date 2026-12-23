@@ -14,6 +14,7 @@ Publishing a full release, or turning a prerelease into one, moves `latest` and 
 
 - **Go modules** are tagged as `core/vX.Y.Z`, `client/vX.Y.Z` and `cli/vX.Y.Z`, on a commit off `main` whose `go.mod` files hold no `replace`, since `go install` refuses one.
 - **SDK versions** are set on that same commit, and stay `0.0.0` on `main`.
+- **Helm chart**: the tag run pushes it to `oci://ghcr.io/neblens/charts/kourou` once the vulnerability scan has passed, before the draft is published. Its version is the tag without the `v` and it runs that tag's images, so `Chart.yaml` stays at `0.0.0` on `main`.
 - **Rollback targets**: the admin image embeds each release's latest migration, read from the git tags. A release whose migrations the image does not hold unchanged and first in order is left out, since a rollback to it would leave a schema it never had: `v0.1.0-alpha`, or a patch of an older line that adds its own migration.
 - **npm `latest`** follows the newest version until the first stable release, then the highest stable full release, like the images. Every other version is staged under `next`, a new stable one included, since staging runs before publication. Publishing moves npm `latest` only if the version was already approved, so re-run the `latest` job if you approved it later.
 - **Component inventories**, listed on the [component inventory page](https://kourou.neblens.com/operate/security/component-inventory/), are scanned before the draft exists. A critical vulnerability stops the release while its images are already in GHCR, see [vulnerability scanning](../architecture/security.md#vulnerability-scanning).
@@ -44,6 +45,6 @@ The public `docs/` site is a Cloudflare Worker named `kourou`, configured in [do
 
 ## One-time setup
 
-- **GHCR**: after the first release, set each of the three packages to Public, since a new package is private and operators could not pull it.
+- **GHCR**: after the first release that pushes a package, set it to Public, since a new package is private and operators could not pull it. There are four: the three images and the chart, `charts/kourou`.
 - **npm**: add the trusted publisher to `@kourou/client` and `@kourou/browser` with the workflow `release.yml`, allowing stage publish and dist-tag but not direct publish, so only a maintainer's 2FA makes a version installable.
 - **Cloudflare**: the Worker `kourou` must exist with the custom domain connected and its previews turned on. Set the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the token scoped to that Worker with the `Editor` role and no zone permission, so CI can deploy but not create Workers or change the domain.

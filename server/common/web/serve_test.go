@@ -5,10 +5,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/log/logtest"
 	"go.opentelemetry.io/otel/log/noop"
 )
 
@@ -80,5 +83,53 @@ func TestARequestWhoseBodyWasReadKeepsItsContextPastTheReadDeadline(t *testing.T
 
 	if err != nil || string(got) != "kept" {
 		t.Fatalf("response = %q, %v, want %q", got, err, "kept")
+	}
+}
+
+func TestATCPProbeIsNotLoggedButAFailedHandshakeIs(t *testing.T) {
+	certified := httptest.NewTLSServer(nil)
+	defer certified.Close()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := logtest.NewRecorder()
+	server := &http.Server{TLSConfig: certified.TLS.Clone()}
+	ctx, cancel := context.WithCancel(t.Context())
+	errs := make(chan error, 1)
+	go func() {
+		errs <- Serve(ctx, logs.Logger(""), "test", server, func() error { return server.ServeTLS(listener, "", "") })
+	}()
+	for _, sent := range []string{"", "not a TLS handshake"} {
+		conn, err := net.Dial("tcp", listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(conn, sent); err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.(*net.TCPConn).CloseWrite(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(io.Discard, conn); err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.Close()
+	}
+	cancel()
+	if err := <-errs; err != nil {
+		t.Fatal(err)
+	}
+
+	var warnings []string
+	for _, records := range logs.Result() {
+		for _, r := range records {
+			if r.Severity == log.SeverityWarn {
+				warnings = append(warnings, r.Body.AsString())
+			}
+		}
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "does not look like a TLS handshake") {
+		t.Fatalf("warnings = %q, want only the failed handshake", warnings)
 	}
 }

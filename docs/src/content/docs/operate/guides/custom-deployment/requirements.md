@@ -12,6 +12,8 @@ A Kourou install needs four things, and nothing else to run.
 - A link key pair, which signs and checks the download and upload links.
 - The admin TLS certificates, which the `kouadm certs` command issues.
 
+A [Kubernetes install](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/) takes Kubernetes 1.30 or later and a bucket, never a directory, since its pods share no folder.
+
 One install serves one or many organizations, starting with a `default` one.
 
 ## S3 time limits
