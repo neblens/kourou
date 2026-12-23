@@ -23,6 +23,7 @@ Whoever reaches the admin API controls every client credential, so it runs in it
 - The CA says who may be an operator, and the database says who is one now: every request looks the certificate up by its fingerprint.
 - An operator cannot revoke their own certificate, so the install never loses its last working one by a slip.
 - Registering an operator needs a certificate the CA signed and either a working operator, through the admin API, or database access, so neither a leaked CA key nor a stolen operator certificate alone enrolls a new operator.
+- `kouadm compose up` uses that database access to register the profile of `compose init` only while the operators table is empty, revoked operators included, so a rerun never enrolls anyone on an install that has had an operator.
 
 ## Webhooks
 

@@ -4,7 +4,8 @@
 
 - A runtime change lands in `.devcontainer/compose.yaml`, in `cli/kouadm/cmd/compose.yaml`, which `kouadm compose init` embeds, in the Helm chart `charts/kourou/`, and in `docs/src/content/docs/operate/guides/custom-deployment/configuration.md`.
 - An optional environment variable needs no change in the chart, whose `env` maps take any, unless `chart-test.sh` finds it is a secret the maps accept.
-- OpenBao ships in `cli/kouadm/cmd/compose.yaml` as the service `bao`, off until `COMPOSE_PROFILES` holds `openbao`, and it is the only key service in a Compose project that `kouadm` starts, unlocks or backs up.
+- OpenBao ships in `cli/kouadm/cmd/compose.yaml` as the service `bao`, the default key service unless `MASTER_KEY_URL` names another host.
+- `bao` is the only key service in a Compose project that `kouadm` starts, unlocks or backs up.
 - `.devcontainer/compose.yaml` holds only development values, never a production secret.
 - A change to a service's runtime requirements (env var, volume, port, healthcheck, new service) lands in the same change in the Helm chart and in the compose file.
 - Declare host-specific values as Helm values and as `${VAR}` in compose, and take a secret from a Kubernetes `Secret` the operator creates, never from a Helm value.
