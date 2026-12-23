@@ -9,7 +9,8 @@ The teams calling it get a service account key from you, and you manage organiza
 ## What you deploy
 
 You run three Kourou processes next to one Postgres database and one bucket or directory, see the [requirements](/operate/guides/custom-deployment/requirements/).
-The diagram shows each caller reaching only its own process, all three processes using Postgres, and only the two APIs reaching the storage, the dotted line marking the devices API's read-only access.
+The diagram shows each caller reaching only its own process, all three processes using Postgres, and the two APIs reaching the storage, the dotted line marking the devices API's read-only access.
+The admin process reaches the storage too, only to check it for the [diagnostic](/operate/reference/client/install/write-a-diagnostic/), once you set its storage variables.
 
 ```mermaid
 flowchart LR

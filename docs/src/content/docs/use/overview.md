@@ -41,7 +41,7 @@ sequenceDiagram
 | Tag             | A `key=value` pair on a model, such as `project=acme`, grouping models and optionally capping their storage.                                           |
 | Upload          | The resumable sending of one build file in ordered chunks, to an upload link, until Kourou stores it.                                                  |
 | Signed link     | A short-lived signed URL that opens one file with no key: a download link for a build, or an upload link for an upload.                                |
-| Subscription    | An `https` URL Kourou calls each time a build is stored.                                                                                               |
+| Subscription    | A URL Kourou calls when a build is stored or deleted, a version or model is deleted, or an upload is canceled.                                         |
 
 [Models, versions and builds](/use/concepts/models-versions-and-builds/), [signed links](/use/concepts/signed-links/) and [storage and download limits](/use/concepts/storage-and-download-limits/) explain why these exist and how they behave.
 Kourou does not convert models into builds yet: you upload each build file yourself, and export is on the [roadmap](/roadmap/).
