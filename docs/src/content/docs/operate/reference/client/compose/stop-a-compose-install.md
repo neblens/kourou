@@ -18,8 +18,8 @@ kouadm compose down <dir>
 | -------- | -------- | -------------------------------------------------------- |
 | `<dir>`  | yes      | The install's folder, holding `compose.yaml` and `.env`. |
 
-With [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first), it stops everything but OpenBao, so the next [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) asks for no unseal key.
-It removes the `kourou` network, with or without OpenBao.
+With the [bundled OpenBao](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first), it stops everything but OpenBao, so the next [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) asks for its unseal key only if it is locked.
+It removes the `kourou` network, with either key service.
 
 ## Example
 
@@ -34,10 +34,10 @@ Compose project kourou stopped, its data kept.
 ## Output
 
 The line above on standard output.
-With OpenBao in the project, a second line follows:
+With the bundled OpenBao, a second line follows:
 
 ```txt
-OpenBao keeps running, so the next kouadm compose up asks for no key unless it restarts.
+OpenBao is left as it was, so the next kouadm compose up asks for its unseal key only if it is locked.
 ```
 
 ## Errors

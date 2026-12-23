@@ -28,11 +28,11 @@ kouadm compose restore <dir> <archive|->
 5. Applies the migrations, starts the install, and checks that the services API and the devices API answer.
 
 It never creates an OpenBao.
-An archive whose Compose file predates OpenBao starts as archived.
+An archive of a v0.1 Compose file starts as archived, which is the way back to v0.1.
 
 Pass an archive that holds a copy as a file, not `-`, since the unseal key prompt needs the terminal.
 The root token is not needed, unless the tokens have expired or a migration needs it.
-An archive without a copy uses the OpenBao already on the host, if the install runs one.
+`compose backup` copies only the bundled OpenBao: an install with its own key service restores against that same service, with no unseal prompt, so back the service up on its own.
 
 ## Example
 
@@ -66,7 +66,7 @@ The lines above on standard output, without the `renewed` ones for an archive wi
 | `this host already holds an OpenBao, the kourou_bao volume, and the archive would replace it: if no install needs its keys, remove its container, run docker volume rm kourou_bao, then restore again` | The archive holds a copy of OpenBao. `<dir>` is removed, nothing else is changed.                                                                                                                    |
 | `the archive holds a copy of OpenBao, and restoring it asks for its unseal key: ...: run this command from a terminal, with the archive as a file`                                                     | There is no terminal, as with `-`. `<dir>` is removed, nothing else is changed.                                                                                                                      |
 | `the archive holds a copy of OpenBao, but its .env and Compose files name no OpenBao to load it into`                                                                                                  | `<dir>` is removed.                                                                                                                                                                                  |
-| `read the Compose project: ...`, `<dir> turns OpenBao on in .env, but Compose leaves it out: ...`                                                                                                      | The extracted project cannot be read. `<dir>` is removed.                                                                                                                                            |
+| `read the Compose project: ...`                                                                                                                                                                        | The extracted project cannot be read. `<dir>` is removed.                                                                                                                                            |
 | `OpenBao already holds keys, so the archive's copy is not loaded and Kourou is not started: if no install needs those keys, run docker compose down -v in <dir>, delete <dir>, then restore again`     | The database is restored and `<dir>` stays.                                                                                                                                                          |
 | `load the archive's copy of OpenBao: ...: Kourou is not started: to start over, run docker compose down -v in <dir>, delete <dir>, then restore again`                                                 | The database is restored and `<dir>` stays.                                                                                                                                                          |
 | `<dir> restored, but OpenBao is still locked: ...: to finish, run kouadm compose up <dir>`                                                                                                             | The unseal key was wrong.                                                                                                                                                                            |

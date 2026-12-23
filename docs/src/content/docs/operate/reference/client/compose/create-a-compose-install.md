@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Writes a Docker Compose install for one host into a new folder, with its settings, keys and certificates, and adds an operator profile that reaches it, to register once the install runs. It works offline, and writes nothing until every check passes.
+Writes a Docker Compose install for one host into a new folder, with its settings, keys and certificates, and adds an operator profile that reaches it. It works offline, and writes nothing until every check passes.
 
 ```sh
 kouadm compose init <dir> --ca <ca_dir> [--with-ca] [--devices-url <url>] [--admin-host <host>]... [--operator <name>] [--version <tag>] [--storage fs|s3]
@@ -33,32 +33,29 @@ kouadm compose init kourou --with-ca --ca ./kourou-ca
 ```txt
 Compose project for Kourou v1.2.0 written to kourou, operator profile admin added.
 Next:
-  cd kourou
-  sudo chown -R 65532:65532 secrets storage
-  kouadm compose up .
+  kouadm compose up kourou
     from a terminal, since it sets OpenBao up and shows its two keys once
-  kouadm operators link admin
   kouadm --profile admin organizations list
 ```
 
-The next step is [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/), which sets OpenBao up and starts the install.
-To use [your own key service](/operate/guides/custom-deployment/encrypt-builds-at-rest/) instead, set its `*_MASTER_KEY_*` variables in `.env` first.
+The next step is [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/), which sets OpenBao up, starts the install and registers the profile.
+To use [your own key service](/operate/guides/custom-deployment/encrypt-builds-at-rest/) instead, set it up in `.env` first.
 
-When a home was set with `--home` or the `KOUADM_HOME` variable, the last two lines carry `--home <absolute path>`.
-With `--storage s3`, the line `  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys` comes right before `  kouadm compose up .`.
+When a home was set with `--home` or the `KOUADM_HOME` variable, both `kouadm` commands carry `--home <absolute path>`.
+With `--storage s3`, the line `  edit <dir>/.env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys` comes right before the `compose up` one.
 
 ## Output
 
 The next steps on standard output, and these files in `<dir>`:
 
-| File           | Mode | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `compose.yaml` | 0644 | The Compose file of the release, as [print the Compose file](/operate/reference/client/compose/print-the-compose-file/) prints it.                                                                                                                                                                                                                                                                                                                                                     |
-| `.env`         | 0600 | `KOUROU_VERSION`, `DEVICES_URL`, and a random 64-character hex password for the database owner and for each process, see [configuration](/operate/guides/custom-deployment/configuration/#docker-compose). With `--storage s3`, also `STORAGE_DRIVER=s3` and empty `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `API_S3_ACCESS_KEY_ID`, `API_S3_SECRET_ACCESS_KEY`, `DEVICES_S3_ACCESS_KEY_ID`, `DEVICES_S3_SECRET_ACCESS_KEY`, `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY`. |
-| `secrets/`     | 0700 | The link key pair, the admin server certificate and key, and `ca.pem`, never the CA key.                                                                                                                                                                                                                                                                                                                                                                                               |
-| `storage/`     | 0700 | Empty, for the builds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| File           | Mode | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compose.yaml` | 0644 | The Compose file of the release, as [print the Compose file](/operate/reference/client/compose/print-the-compose-file/) prints it.                                                                                                                                                                                                                                                                                                                                                                         |
+| `.env`         | 0600 | `KOUROU_VERSION`, `DEVICES_URL`, `OPERATOR_PROFILE`, and a random 64-character hex password for the database owner and for each process, see [configuration](/operate/guides/custom-deployment/configuration/#docker-compose). With `--storage s3`, also `STORAGE_DRIVER=s3` and empty `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `API_S3_ACCESS_KEY_ID`, `API_S3_SECRET_ACCESS_KEY`, `DEVICES_S3_ACCESS_KEY_ID`, `DEVICES_S3_SECRET_ACCESS_KEY`, `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY`. |
+| `secrets/`     | 0700 | The link key pair, the admin server certificate and key, and `ca.pem`, never the CA key.                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `storage/`     | 0700 | Empty, for the builds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
-The profile is written as [issue an operator profile](/operate/reference/client/operators/add-an-operator/) does, with the URL `https://<first admin host>:3102`, but not registered: the admin process refuses it until you run [`kouadm operators link`](/operate/reference/client/operators/link-an-operator/) from `<dir>`, after the install has started.
+The profile is written as [issue an operator profile](/operate/reference/client/operators/add-an-operator/) does, with the URL `https://<first admin host>:3102`, but not registered: the admin process refuses it until [`compose up` registers it](/operate/reference/client/compose/start-a-compose-install/#first-operator).
 If a step fails after writing started, the folder is removed, and a CA created by `--with-ca` stays.
 
 ## Errors

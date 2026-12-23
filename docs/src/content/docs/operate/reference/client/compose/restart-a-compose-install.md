@@ -18,7 +18,7 @@ kouadm compose restart <dir>
 | -------- | -------- | -------------------------------------------------------- |
 | `<dir>`  | yes      | The install's folder, holding `compose.yaml` and `.env`. |
 
-[OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first) keeps running, so an unlocked one asks for no unseal key and no terminal is needed.
+The [bundled OpenBao](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first) keeps running, so an unlocked one asks for no unseal key and no terminal is needed.
 When it is locked, or a token is missing or refused, it asks for the same keys as [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/#prompts), before it stops anything: a wrong key leaves Kourou running.
 
 Transfers in progress are cut, and clients resume them.
@@ -44,8 +44,4 @@ Standard error first says `Restarting Kourou: transfers in progress are cut, and
 
 ## Errors
 
-| Message                                                                             | When                                                                              |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `<dir> has no key service yet, so it is not restarted: run kouadm compose up <dir>` | The install has no key service, as after an update from v0.1. Nothing is stopped. |
-
-The other errors are those of [start a Compose install](/operate/reference/client/compose/start-a-compose-install/#errors).
+The errors are those of [start a Compose install](/operate/reference/client/compose/start-a-compose-install/#errors).

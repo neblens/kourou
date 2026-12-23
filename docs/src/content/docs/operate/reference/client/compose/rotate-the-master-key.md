@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-Rotates the master key and rewraps what Kourou stores, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first).
+Rotates the master key and rewraps what Kourou stores, on a Compose install with the [bundled OpenBao](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first).
 Kourou keeps running, no build file is read or rewritten, and existing builds download identical.
 It runs on the Docker host, through `docker compose`, from a terminal, and needs the OpenBao root token, so you cannot schedule it.
 
@@ -78,7 +78,7 @@ Every error exits with status 1.
 
 | Message                                                                                                                                            | When                                                                                                                                                                                                  |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<dir> runs no OpenBao, so it has no master key to rotate`                                                                                         | OpenBao is not set up yet, or the key service is external: [rotate its key yourself](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).                                |
+| `<dir> runs no OpenBao, so it has no master key to rotate`                                                                                         | The key service is your own, or the Compose file is v0.1: [rotate its key yourself](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).                                 |
 | `create the rewrap's token with the root token: ...`                                                                                               | OpenBao refused the root token, does not hold the `kourou-rewrap` policy, or could not create the token. Nothing is changed. For `No policy named`, run `kouadm compose up <dir>`, then rotate again. |
 | `...: the master key is not rotated`                                                                                                               | The first copy of OpenBao failed: fix what is printed above the message, then run the command again.                                                                                                  |
 | `rotate the master key: ...: it may be rotated already, and then <dir>/kourou-openbao.snap opens nothing stored from now on: rerun this command`   | OpenBao did not confirm the rotation, so the key may be rotated or not.                                                                                                                               |

@@ -11,7 +11,7 @@ Production changes three things from the [quickstart](/operate/quickstart/): the
 
 ## Before you start
 
-- A Docker host with Docker Compose, on a private network.
+- A Docker host with Docker Compose, on a private network, and a user there who can use Docker.
 - `kouadm` on the machine that keeps the admin CA and on the Docker host, see [Install kouadm](/operate/install-kouadm/).
 - The DNS name or address operators will use to reach the admin process.
 - The public `https` address devices will download from, see [Run Kourou behind a proxy](/operate/guides/install/run-behind-a-proxy/).
@@ -146,59 +146,76 @@ Keep your changes there, so the Compose file of a new release replaces the old o
 
 <Steps>
 
-1. On the Docker host, in the install's folder, give `secrets` and `storage` to the images' user:
-
-   ```sh
-   sudo chown -R 65532:65532 secrets storage
-   ```
-
-2. From a terminal, set up OpenBao and start the install:
+1. On the Docker host, in the install's folder, start the install from a terminal, without redirecting its standard error:
 
    ```sh
    kouadm compose up .
    ```
 
-   It starts [OpenBao](https://openbao.org) beside Kourou and shows its unseal key and root token once: save both in your password manager, then paste them back when it asks.
-   It then applies the migrations, starts the install and checks that the services API and the devices API answer, see [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/#set-up-openbao) for each step.
-   To use a key service you already run instead, [set its variables in `.env`](/operate/guides/custom-deployment/encrypt-builds-at-rest/) first.
+   It starts the bundled [OpenBao](https://openbao.org), a server that keeps the master key, which encrypts what Kourou stores.
+   To use a key service you already run instead, [set it up in `.env`](/operate/guides/custom-deployment/encrypt-builds-at-rest/) first.
 
-3. [Back up the install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up) right away, since nothing else copies OpenBao.
+2. Save the unseal key and the root token that OpenBao prints in your password manager:
+
+   ```txt
+   Unseal Key 1: <unseal_key>
+
+   Initial Root Token: <root_token>
+   ```
+
+   OpenBao never shows them again.
+   Do not keep them on this host, since the unseal key opens the master key.
+
+3. Paste the unseal key back when the terminal shows this, and press Enter:
+
+   ```txt
+   OpenBao is locked: paste its unseal key, nothing shows as you paste.
+   ```
+
+4. Paste the root token back when the terminal shows this, and press Enter:
+
+   ```txt
+   Paste the OpenBao root token, nothing shows as you paste:
+   ```
+
+5. Wait while the command gives Kourou its tokens, gives `secrets` and `storage` to the images' user, applies the migrations, starts the install and checks that both APIs answer.
+
+   It ends with:
+
+   ```txt
+   Compose project . started: the services API and the devices API answer.
+   No operator is registered yet, and <home> holds no profile <name> issued by the CA of this install.
+   On the machine that holds it, run kouadm operators link <name> --output sql --ca <ca.pem>, then run the statement it prints in the install's database.
+   OpenBao is set up: Kourou stores every new build encrypted.
+   Next:
+     back up with sudo kouadm compose backup . <archive> at least every 32 days, or its token expires: the archive copies OpenBao but not its unseal key, so keep that key apart from it
+   ```
+
+   `<home>` is the [`kouadm` home](/operate/reference/client/conventions/#profiles) on the Docker host.
+
+6. [Back up the install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up) right away, since nothing else copies OpenBao.
 
 </Steps>
 
-OpenBao asks three things of you:
+If `up` stops before the end, fix what it reports and run it again: it resumes where it stopped, and never creates a second master key.
+It asks only for what it still needs, and does not show the unseal key or the root token again: if you did not save them, see [Start over after lost keys](/operate/guides/install/recover-openbao/#start-over-after-lost-keys).
+When it stops after it has stopped Kourou, Kourou stays stopped until a rerun finishes.
 
-- **Paste the unseal key after each restart of the host.** Kourou stays stopped until you run `kouadm compose up .` from a terminal, see [Unlock OpenBao after a restart](/operate/guides/install/encrypt-a-compose-install-with-openbao/#unlock-openbao-after-a-restart).
-- **Back up at least every 32 days.** The token that copies OpenBao expires otherwise, see [How the tokens stay valid](/operate/guides/install/encrypt-a-compose-install-with-openbao/#how-the-tokens-stay-valid).
+The bundled OpenBao asks three things of you:
+
+- **Paste the unseal key after each restart of the host.** Kourou stays stopped until you run `kouadm compose up .` from a terminal, see [Unlock OpenBao after a restart](/operate/guides/install/look-after-openbao/#unlock-openbao-after-a-restart).
+- **Back up at least every 32 days.** The token that copies OpenBao expires otherwise, see [How the tokens stay valid](/operate/guides/install/look-after-openbao/#how-the-tokens-stay-valid).
 - **Keep the unseal key, away from this host and from your backups.** If you lose it, every encrypted build is lost for good.
 
 ## Register the first operator
 
-The admin process refuses every certificate not registered as an operator, so register your profile once the install runs.
-
-<Tabs>
-<TabItem label="Compose">
-
-On a machine holding both your profile and the install's folder, with Docker reaching the install, run from that folder:
-
-```sh
-kouadm operators link <name>
-```
-
-It runs the registration in the install's `postgres` service through `docker compose`.
-
-</TabItem>
-<TabItem label="SQL">
-
-When your profile stays on the machine that keeps the CA, print the registration statement there, and run it in the database on the Docker host:
+The admin process refuses every certificate not registered as an operator, and your profile stays on the machine that keeps the CA.
+There, print the registration statement and run it in the database on the Docker host:
 
 ```sh
 kouadm operators link <name> --output sql --ca <ca_dir>/ca.pem \
   | ssh <docker_host> 'cd kourou && docker compose exec -T postgres psql -U kourou -d kourou -v ON_ERROR_STOP=1'
 ```
-
-</TabItem>
-</Tabs>
 
 Each other operator is registered when you [issue their profile](/operate/guides/operations/operators/manage-operator-access/).
 

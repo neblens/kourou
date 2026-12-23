@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Registers the client certificate of the [profile](/operate/reference/client/conventions/#profiles) `<name>` as an operator straight in the database, so it works when no operator can call the admin process yet: for the first operator of an install, and for each operator of an install upgraded from an earlier release. It reads the profile's `client.pem` and a CA certificate, never a key, calls no admin API, and registering the same name and certificate twice succeeds without change.
+Registers the client certificate of the [profile](/operate/reference/client/conventions/#profiles) `<name>` as an operator straight in the database, so it works when no operator can call the admin process yet: for the first operator of an install that [`compose up` did not register](/operate/reference/client/compose/start-a-compose-install/#first-operator), and for each operator of an install upgraded from an earlier release. It reads the profile's `client.pem` and a CA certificate, never a key, calls no admin API, and registering the same name and certificate twice succeeds without change.
 
 ```sh
 kouadm operators link <name> [--output compose|sql] [--project <dir>] [--ca <ca.pem>]
@@ -20,7 +20,7 @@ kouadm operators link <name> [--output compose|sql] [--project <dir>] [--ca <ca.
 | `--project`      | no       | For `compose` only: the folder `kouadm compose init` wrote, the current directory by default, never empty.                                                  |
 | `--ca`           | no       | For `sql` only, and then required: the admin CA certificate file the profile's certificate must chain to, such as `ca.pem`.                                 |
 
-With `compose`, the CA is the profile's own `ca.pem`, since `secrets/` belongs to the containers' user after the `chown` of the install steps, and the folder must hold the `compose.yaml` and `.env` that `kouadm compose init` wrote.
+With `compose`, the CA is the profile's own `ca.pem`, since `secrets/` belongs to the containers' user once [`compose up`](/operate/reference/client/compose/start-a-compose-install/) has run, and the folder must hold the `compose.yaml` and `.env` that `kouadm compose init` wrote.
 The statement runs through `docker compose` in the `postgres` service, as the database owner, so run the command where Docker reaches the install.
 
 ## Example

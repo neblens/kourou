@@ -13,12 +13,13 @@ With `fs`, the default, it stops the services API meanwhile and starts it again 
 With `s3`, it leaves the services API running and the bucket's files out of the archive.
 With either, the database dump holds the declared [storage locations](/operate/guides/storage-locations/declare-a-storage-location/) and which organization uses which one, and the archive never holds the files of their buckets: back those up separately.
 
-With [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first), it renews `BACKUP_MASTER_KEY_TOKEN` and checks that it can copy OpenBao before it stops anything, then adds a copy taken after the database dump.
+With the [bundled OpenBao](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first), it renews `BACKUP_MASTER_KEY_TOKEN` and checks that it can copy OpenBao before it stops anything, then adds a copy taken after the database dump.
 It needs no terminal, unseal key or root token, and the archive never holds the unseal key.
 [Setting OpenBao up](/operate/reference/client/compose/start-a-compose-install/#setting-openbao-up) creates the token.
-With an external key service, even one in the same Compose project, or before OpenBao is set up, the archive holds no copy.
+It copies only the bundled OpenBao: with your own key service, even another OpenBao in the same Compose project, it needs no `BACKUP_MASTER_KEY_TOKEN` and the archive holds no copy, so back that key service up on its own.
+Between an [update](/operate/reference/client/compose/update-a-compose-install/) from v0.1 and the first `up`, it refuses, since `BACKUP_MASTER_KEY_TOKEN` is not set.
 
-Before the install has a key service, it prints `This install has no key service yet, so the archive holds its builds and subscription secrets in plaintext: keep it private.` on standard error.
+On a v0.1 Compose file, it prints `This install has no key service yet, so the archive holds its builds and subscription secrets in plaintext: keep it private.` on standard error.
 
 ```sh
 kouadm compose backup <dir> <archive|-> [--yes]
@@ -53,7 +54,7 @@ A tar archive, uncompressed, holding:
 | Entry                 | Content                                                                                     |
 | --------------------- | ------------------------------------------------------------------------------------------- |
 | Every other           | The install's folder, `secrets` and `storage` included, with each file's owner and mode.    |
-| `kourou-openbao.snap` | The copy of OpenBao, only with OpenBao in the project, just before `kourou.dump`.           |
+| `kourou-openbao.snap` | The copy of OpenBao, only with the bundled one, just before `kourou.dump`.                  |
 | `kourou.dump`         | The database, in the `pg_dump` custom format, always last, so a truncated archive lacks it. |
 
 A file written to `<archive>` gets mode `0600`.
