@@ -13,6 +13,7 @@ import (
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 
 	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/model"
@@ -47,6 +48,7 @@ func NewClient(cfg Config) *awss3.Client {
 	if cfg.Endpoint != "" {
 		options.BaseEndpoint = aws.String(cfg.Endpoint)
 		options.UsePathStyle = true
+		options.DisableS3ExpressSessionAuth = aws.Bool(true)
 	}
 	return awss3.New(options)
 }
@@ -63,6 +65,9 @@ func (b *Bucket) CheckBucket(ctx context.Context) error {
 	if _, ok := errors.AsType[*types.NotFound](err); ok {
 		return fmt.Errorf("bucket %q does not exist: create it before starting the services API", b.name)
 	}
+	if answer, ok := errors.AsType[*smithyhttp.ResponseError](err); ok && answer.HTTPStatusCode()/100 == 3 {
+		return fmt.Errorf("check bucket %q: the storage answers with a redirect, which is never followed: set the endpoint and the region that serve the bucket: %w", b.name, err)
+	}
 	if err != nil {
 		return fmt.Errorf("check bucket %q: check the credentials and that they grant s3:ListBucket on it: %w", b.name, err)
 	}
@@ -76,7 +81,7 @@ func (b *Bucket) CreateUpload(ctx context.Context, key string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("create multipart upload: %w", err)
 	}
-	return aws.ToString(out.UploadId), nil
+	return bounded("upload ID", aws.ToString(out.UploadId), maxUploadIDBytes)
 }
 
 func (b *Bucket) PutPart(ctx context.Context, key, uploadID string, part int, r io.Reader, size int64) (string, error) {
@@ -99,7 +104,7 @@ func (b *Bucket) PutPart(ctx context.Context, key, uploadID string, part int, r 
 	if err != nil {
 		return "", fmt.Errorf("upload part %d: %w", part, err)
 	}
-	return aws.ToString(out.ETag), nil
+	return bounded(fmt.Sprintf("ETag of part %d", part), aws.ToString(out.ETag), maxETagBytes)
 }
 
 func (b *Bucket) CompleteUpload(ctx context.Context, key, uploadID string, etags []string) error {
