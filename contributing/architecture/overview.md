@@ -4,7 +4,7 @@ This page describes Kourou's components, how a request travels through them, and
 
 ## The big picture
 
-Kourou is three Go processes in front of one Postgres database and one storage bucket or directory.
+Kourou is three Go processes in front of one Postgres database and its [storage](#storage): one bucket or directory, plus any bucket the operator declares for some organizations.
 
 ```mermaid
 flowchart LR
@@ -80,9 +80,9 @@ The devices API serves a download link and nothing else, so the process facing t
 
 ### Admin process
 
-The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). What it holds is in [process separation](https://kourou.neblens.com/operate/security/process-separation/): in the database it reaches only the `admin` schema, plus each organization's used storage and downloaded bytes, the install's counts and lateness, and the organizations with files in a storage location, through functions, see [database.md](database.md). It also reaches the storage, read-only and only to check it for the install diagnostic, through a list-only S3 key, which reads no file, or a read-only mount of the filesystem directory, which can read files, and it never writes one. The install diagnostic also lists the running instances of the API, the devices API and the admin process, each with its version and its environment configuration, secrets masked: every instance records itself in the `admin` schema at startup and every `job.SweepInterval`, and forgets itself on a clean stop, and the diagnostic lists those seen within 30 minutes. Masking happens in the process before the write, so no secret reaches the database, and the admin process's own record purges the rows of any process unseen for a day. Its binary also carries `admin migrate`, which applies every migration of both schemas as the database owner, never as the admin process's own login.
+The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). What it holds is in [process separation](https://kourou.neblens.com/operate/security/process-separation/): in the database it reaches only the `admin` schema, plus each organization's used storage and downloaded bytes, the install's counts and lateness, the organizations with files in a storage location and an organization's build counts, through functions, see [database.md](database.md). It also reaches the storage, read-only and only to check it for the install diagnostic, through a list-only S3 key, which reads no file, or a read-only mount of the filesystem directory, which can read files, and it never writes one. The install diagnostic also lists the running instances of the API, the devices API and the admin process, each with its version and its environment configuration, secrets masked: every instance records itself in the `admin` schema at startup and every `job.SweepInterval`, and forgets itself on a clean stop, and the diagnostic lists those seen within 30 minutes. Masking happens in the process before the write, so no secret reaches the database, and the admin process's own record purges the rows of any process unseen for a day. Its binary also carries `admin migrate`, which applies every migration of both schemas as the database owner, never as the admin process's own login.
 
-It also declares named [storage locations](../product/concepts.md#storage-locations). Each build records its location, which the API and the devices API use to reach its file, and every build is still in the default one. With a master key, the admin process holds a key service token of its own, which encrypts their credentials and cannot decrypt, see [security.md](security.md#storage-location-credentials).
+It also declares named [storage locations](../product/concepts.md#storage-locations) and attaches organizations to them. With a master key, the admin process holds a key service token of its own, which encrypts their credentials and cannot decrypt, see [security.md](security.md#storage-location-credentials).
 
 ### Clients
 
@@ -91,6 +91,20 @@ The repository ships the clients too: a Go SDK and the `kourou` CLI for the API,
 ### Storage
 
 There are two drivers. The S3 driver works with any S3-compatible backend, so customers self-host it on whatever they already run. The filesystem driver suits small single-host installs; it confines every key to its directory and writes each file atomically. Another driver, such as Azure Blob, is built only when a customer asks for it.
+
+A new build goes to the [storage location](../product/concepts.md#storage-locations) its organization is attached to, and records it, so the API and the devices API reach its file there. Nothing falls back to the default storage: a client's files must not land outside the bucket chosen for them. A named location that fails therefore answers 503 to uploads and downloads of its own organizations only, see [what that answer says](security.md#storage-location-checks).
+
+A bucket that stops answering must not hold requests and job loops forever, so the S3 driver limits its calls on files and buckets, on the default storage too:
+
+| Call                                   | Limit                                                |
+| -------------------------------------- | ---------------------------------------------------- |
+| Connecting, then the TLS handshake     | 5 s each                                             |
+| Starting, aborting, deleting, checking | 20 s                                                 |
+| A download's first response            | 10 s per try                                         |
+| A chunk                                | 60 s without the bucket reading or answering         |
+| Assembling a file                      | The time the last chunk holds its claim on the build |
+
+A chunk's limit never runs while Kourou waits for the client's bytes, which have their [own rule](security.md#chunks). Assembly takes longer the larger the file, so the short limits would cut large builds: it is bounded by the claim, which grows with the size.
 
 ### Job queue
 
@@ -109,12 +123,12 @@ The design choices that matter when you add a job kind:
 
 - **At least once.** A claimed job holds a lease; if its consumer dies, the lease expires and another consumer retries it. Every job must therefore be idempotent, so a retry never fails on a file already removed.
 - **Fair between organizations.** A job carries its organization from enqueue to claim, and only a few jobs of one kind and organization run at once, so one organization's backlog never starves the others.
-- **Isolated loops.** Notifications run in their own loops, apart from purges, so a dead subscriber delays neither purges nor other organizations.
+- **Isolated loops.** Each kind runs in its own 8 loops, so a dead subscriber never delays purges. Several loops and a cap of 2 running jobs per kind and organization keep one dead subscriber or silent bucket from holding every loop, though many organizations sharing one silent bucket can still fill them until their retries space out.
 - **Retries without a cap.** A failed job backs off exponentially and keeps its last error, unless its handler names its own delay or gives up.
 
 The two kinds today:
 
-- **`purge-files`** removes the files of canceled uploads and deleted versions or models. The cancel or delete clears the database rows at once, so storage totals drop immediately, and only the job touches the storage. Each job holds files of one storage location, so files left in one never keep another in use. It gives up when the bucket no longer exists, since no retry could remove it, and retries every other failure, such as refused keys or an unreachable endpoint.
+- **`purge-files`** removes the files of canceled uploads and deleted versions or models. The cancel or delete clears the database rows at once, so storage totals drop immediately, and only the job touches the storage. Each job holds files of one storage location, so files left in one never keep another in use. It gives up when the bucket no longer exists, since no retry could remove it, and retries every other failure, such as refused keys or an unreachable endpoint. When the storage does not answer at all, it stops at the first file, so the job ends within its lease instead of waiting out each file.
 - **`notify-upload`** is one delivery of one event to one subscription. It is enqueued by a build's store, a build, version or model delete, an upload cancel and the expiry sweep, each in a savepoint, so a failure to enqueue is logged and never fails the change. It keeps its name from when it only announced stored builds, so jobs queued before an upgrade still run. It follows the delivery schedule in [the events reference](https://kourou.neblens.com/use/reference/api/subscriptions/events/).
   - The job carries the retry count its organization had when the event was created (11 to 16, see [concepts](../product/concepts.md#subscriptions-and-notifications)), so changing the setting never affects a queued notification. A job queued before the upgrade has no count and keeps 14.
   - The delivery reads the model's storage at each attempt, in a read-only transaction, and the job never holds it, so a retry never posts stale figures. Only `model.deleted` keeps data in the job, the deleted tags, since the model is gone by delivery time.

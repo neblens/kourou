@@ -95,6 +95,14 @@ An operator gives each [storage location](../product/concepts.md#storage-locatio
 - The admin process does not contact the key service at startup, unlike the APIs, so a locked key service or a dead token never stops an operator from withdrawing a key or running the diagnostic. Only credential writes fail, and nothing is stored in plaintext instead.
 - It still refuses to start on an incomplete master key setting, or with one while a grant step is pending.
 
+Turning encryption off keeps the locations, their attachments and their plaintext builds. Nothing unwraps a stored key pair back to plaintext, so the operator types both pairs of every location again, with no master key set, before the services API starts, see [encrypt builds at rest](https://kourou.neblens.com/operate/guides/custom-deployment/encrypt-builds-at-rest/). Until a location's devices pair is typed again, a devices API restarted without the master key answers 500 to its downloads.
+
+## Storage location checks
+
+A location that cannot be used answers `503 storage location unavailable, retry later`, and nothing more: the devices API is public and a location can belong to one client, so only the log names the location and the cause. The default storage still answers 500, as does a failed unwrap.
+
+The services API alone checks the named locations, at start and every `job.SweepInterval`, in the background so a silent bucket never delays it. The admin process cannot do it, since it cannot read the keys. Only the services API's key pair is checked, never the devices API's. Each failure is logged with the location's ID and name, while the install diagnostic shows the ID only, since a name can identify a client.
+
 ## Telemetry
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).
