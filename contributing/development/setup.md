@@ -61,11 +61,11 @@ Only the services, devices and docs site ports are forwarded to your host. The a
 
 The dev database mirrors the four database users recommended for a real install, see [database.md](../architecture/database.md#roles): `make migrate-*` connects as the owner, while `make dev` connects with each process's own login, which [postgres-init.sql](../../.devcontainer/postgres-init.sql) creates. Running with the restricted logins locally catches a missing grant before it reaches an install.
 
-OpenBao holds the development master key the same way: the key lives in a `kourou` namespace, as it would beside other tenants in an operator's OpenBao, and the API, the devices API and the tests each get their own token, allowed only what that caller needs. [openbao.hcl](../../.devcontainer/openbao.hcl) creates the tokens on the first start and unseals OpenBao on every start, so the key survives a rebuild.
+OpenBao holds the development master key the same way: the key lives in a `kourou` namespace, as it would beside other tenants in an operator's OpenBao, and the API, the devices API, the admin process, `admin migrate` and the tests each get their own token, allowed only what that caller needs. [openbao.hcl](../../.devcontainer/openbao.hcl) creates the tokens on the first start and unseals OpenBao on every start, so the key survives a rebuild.
 
 `make migrate-up` writes the policies of those tokens, as it would for an operator, see [encryption at rest](../architecture/security.md#encryption-at-rest), so run it to apply a new grant.
 
-If `make migrate-up` or the grant tests fail with 403, your `openbao` volume predates the `kourou-admin` token: remove it once. This loses the dev master key, so the encrypted builds and subscription secrets you stored cannot be read again.
+If `make migrate-up` or the grant tests fail with 403, your `openbao` volume predates the `kourou-migrate` token: remove it once. This loses the dev master key, so the encrypted builds, subscription secrets and storage location credentials you stored cannot be read again.
 
 Run `make` to list every command, and `go test ./<package>/...` to test one package.
 
