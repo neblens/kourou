@@ -52,10 +52,12 @@ The chunk route is the only one that answers CORS, and only to an origin the ope
 
 ## Encryption at rest
 
-A build, a subscription's signing secret and a [storage location's credentials](#storage-location-credentials) are stored encrypted when the operator configures a master key in an OpenBao or Vault Transit engine. [ADR 0007](../adr/0007-build-encryption-at-rest.md) has the format and why, and [encrypt builds at rest](https://kourou.neblens.com/operate/guides/custom-deployment/encrypt-builds-at-rest/) has everything an operator sees. These rules hold in the code:
+A build, a subscription's signing secret and a [storage location's credentials](#storage-location-credentials) are stored encrypted with a master key in the Transit engine of an OpenBao or Vault Enterprise, which every install has. [ADR 0007](../adr/0007-build-encryption-at-rest.md) has the format and why, and [encrypt builds at rest](https://kourou.neblens.com/operate/guides/custom-deployment/encrypt-builds-at-rest/) has everything an operator sees. These rules hold in the code:
 
-- Only wrapped keys and secrets are stored, and nothing unwrapped is cached, so revoking the master key stops downloads and notifications at once.
-- A client reads a build as `encrypted` when it has a wrapped data key, not from the current settings, so the answer stays true when those change and needs no call to the key service. The key itself is never returned.
+- No process starts without its master key settings, and each checks them before it opens the database, so an install lacking them reads what to set rather than that migrations are pending.
+- Only wrapped keys and secrets are written, and nothing unwrapped is cached, so revoking the master key stops downloads and notifications at once.
+- Builds stored before v0.2 on an install without a master key stay in plaintext and are still served, since nothing rewrites a stored file.
+- A client reads a build as `encrypted` when it has a wrapped data key, not from the current settings, so the answer is true for those older builds too and needs no call to the key service. The key itself is never returned.
 - A failed unwrap answers 500 with a generic body and logs the reason, so a client never learns about the key service.
 - Transit grants a right per key, not per value, so the devices API's token could also unwrap a subscription secret or the services API's key pair of a storage location. Only its database role, which can read neither, prevents it.
 
@@ -66,7 +68,7 @@ A process gets its rights from a grant step, a [migration](database.md#migration
 - Write each policy the step holds in full, since applying it replaces the previous one.
 - Use `<mount>` and `<key>` for the operator's Transit mount and key name, which `admin migrate up` fills in.
 
-The backup token, `BACKUP_MASTER_KEY_TOKEN`, belongs to no process, so no grant step holds its policy: `kouadm compose bao configure` writes it, and only `kouadm` reads it. When that command replaces a token on an install that already used a master key, it also removes the grant steps from the migration history, so the next migration writes every policy again: a copy of OpenBao restored from before an upgrade lacks the newer ones.
+The backup token, `BACKUP_MASTER_KEY_TOKEN`, belongs to no process, so no grant step holds its policy: `kouadm compose up` writes it when it creates that token, and only `kouadm` reads the token. When `compose up` replaces a token on an install that already used a master key, it also removes the grant steps from the migration history, so the next migration writes every policy again: a copy of OpenBao restored from before an upgrade lacks the newer ones.
 
 ### Token checks
 
@@ -78,7 +80,7 @@ A stolen token stays valid until someone revokes it, since Kourou keeps renewing
 
 ### Wrapping and rewrapping
 
-`admin migrate up` wraps what was stored in plaintext before the master key was set, since a SQL migration cannot reach the key service. Two runs at once are harmless.
+`admin migrate up` wraps the subscription secrets stored in plaintext before v0.2, since a SQL migration cannot reach the key service. Two runs at once are harmless.
 
 `admin master-key rewrap` updates the wrapped values after a rotation, see [database.md](database.md#encrypted-values-and-storage-locations). It skips a value the key service cannot read and reports it at the end, so one corrupt value never blocks a rotation, and stops at once on any other error. It makes one call per value, which is slow on an install holding very many builds.
 
@@ -88,12 +90,9 @@ On a Compose install with its own OpenBao, `kouadm compose bao rotate` copies Op
 
 An operator gives each [storage location](../product/concepts.md#storage-locations) two key pairs, which open a bucket that may belong to a client's own cloud account. The admin process only takes them in, so it is granted no way to read them back: its database role cannot select them, and its key service token encrypts but never decrypts, see [ADR 0008](../adr/0008-cloud-credentials-in-the-database.md).
 
-- With a master key, each key pair is stored wrapped, key ID included. Without one, it is stored in plaintext.
+- Each key pair is stored wrapped, key ID included.
 - The services API and the devices API each read only their own key pair and unwrap it on each use, so a replaced pair applies from the next operation without a restart.
-- The services API refuses to start without a master key while any location holds an encrypted key pair, used or not, while the devices API and the admin process still start.
 - The admin process does not contact the key service at startup, unlike the APIs, so a locked key service or a dead token never stops an operator from withdrawing a key or running the diagnostic. Only credential writes fail, and nothing is stored in plaintext instead.
-
-An admin process without a master key refuses to write credentials while an instance reported one in the last 30 minutes (`install.LateAfter`), so a forgotten setting does not store plaintext on an encrypted install. It also refuses to declare a location while another holds an encrypted key pair, but not to replace a pair, since turning encryption off means typing every pair again. With the APIs stopped or silent and no encrypted location, plaintext is accepted, and the next `admin migrate up` with a master key wraps it.
 
 ## Storage location checks
 

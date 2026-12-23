@@ -43,7 +43,7 @@ Both schemas share one migration history, kept in `admin.schema_migrations` and 
 A migration is either a pair of SQL files or a grant step, `.hcl` files holding key service policies, see [encryption at rest](security.md#encryption-at-rest). Both run in one version order:
 
 - A grant step is recorded only once the key service accepted its policies.
-- Without a master key it stays pending, which stops only a process that has one from starting.
+- A pending one stops every process from starting, so `admin migrate up` and `reset` refuse without a master key before they change anything. `down` and `roles` need none, since rollback, backup and restore use them.
 - Reverting one deletes only its history row, since the rights stay in the key service.
 
 When you write a migration:
@@ -86,9 +86,9 @@ Each of these holds across several queries, so a new one must keep it too.
 
 ## Encrypted values and storage locations
 
-With a master key, `api.builds.data_key`, `api.subscriptions.wrapped_secret` and the credentials in `admin.storage_locations` hold wrapped values, see [encryption at rest](security.md#encryption-at-rest). A NULL `data_key` means a plaintext build. For the other two, a check constraint keeps exactly one of the plaintext and the wrapped column set.
+`api.builds.data_key`, `api.subscriptions.wrapped_secret` and the credentials in `admin.storage_locations` hold wrapped values, see [encryption at rest](security.md#encryption-at-rest). A NULL `data_key` on a stored build means plaintext, from before v0.2 when an install could run without a master key. Such an install also holds its subscription secrets in plaintext until `admin migrate up` wraps them.
 
-Canceling an upload clears its `data_key`: the row stays, and its key would otherwise prevent the operator from turning encryption off.
+Canceling an upload clears its `data_key`: the row stays, and its key would otherwise block the [rollback](#migrations) of data keys and be rewrapped at every rotation.
 
 `admin master-key rewrap` rewrites the wrapped values after the operator rotates the master key. It connects as the database owner, so no process role gains an `UPDATE` on `wrapped_secret`, and updates a value only if it still equals the one it read, so it is safe while the services run.
 

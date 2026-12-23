@@ -18,12 +18,12 @@ flowchart LR
   api --> s3[(Storage)]
   devices -- read only --> s3
   api -- signed webhooks --> client
-  api -. wrap and unwrap data keys .-> kms[Key service, optional]
-  devices -. unwrap data keys .-> kms
-  admin -. encrypt location credentials .-> kms
+  api -- wrap and unwrap data keys --> kms[Key service]
+  devices -- unwrap data keys --> kms
+  admin -- encrypt location credentials --> kms
 ```
 
-What each process serves and holds is in the [operator overview](https://kourou.neblens.com/operate/overview/#what-you-deploy), and Postgres also holds the [job queue](#job-queue).
+What each process serves and holds is in the [operator overview](https://kourou.neblens.com/operate/overview/#what-you-deploy), and Postgres also holds the [job queue](#job-queue). The key service is an OpenBao or a Vault Enterprise, and no process starts without its settings, see [encryption at rest](security.md#encryption-at-rest).
 
 Two things are deliberately absent. There is no worker and no runner, because nothing in Kourou opens an uploaded file yet; export and model checks bring them back later, see the [roadmap](../product/overview.md#roadmap). And there is no user interface, since every client is software.
 
