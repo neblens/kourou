@@ -11,7 +11,8 @@
 			"!.claude/agents",
 			"!.claude/rules",
 			"!.claude/skills",
-			"!LICENSE.md"
+			"!LICENSE.md",
+			"!charts/*/templates"
 		],
 		"ignoreUnknown": true
 	},

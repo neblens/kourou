@@ -1,0 +1,54 @@
+# Required: the public root of the devices API, which every link points at.
+devicesUrl: ""
+
+s3:
+  # Empty for AWS S3.
+  endpoint: ""
+  # Empty for us-east-1.
+  region: ""
+  # Required: an existing bucket, the only storage a cluster install supports.
+  bucket: ""
+
+# Set both to encrypt what Kourou stores, with each process's own token in its Secret.
+masterKey:
+  # The Transit mount of an OpenBao or Vault.
+  url: ""
+  name: ""
+
+migrate:
+  # Required: a Secret holding MIGRATE_DATABASE_URL and the MIGRATE_*_PASSWORD of the three logins.
+  existingSecret: ""
+  # Any other MIGRATE_* variable, as a quoted string. A secret one goes in the Secret above.
+  env: {}
+
+api:
+  replicas: 2
+  # Required: a Secret holding API_DATABASE_URL, API_S3_ACCESS_KEY_ID and API_S3_SECRET_ACCESS_KEY.
+  existingSecret: ""
+  # Required: a Secret holding the file link-signing.key.
+  linkKeySecret: ""
+  # Any other API_* or OTEL_* variable, as a quoted string. A secret one goes in the Secret above.
+  env: {}
+  resources: {}
+
+devices:
+  replicas: 2
+  # Required: a Secret holding DEVICES_DATABASE_URL, DEVICES_S3_ACCESS_KEY_ID and DEVICES_S3_SECRET_ACCESS_KEY.
+  existingSecret: ""
+  # Required: a Secret holding the file link-signing.pub.
+  linkKeySecret: ""
+  # Any other DEVICES_* or OTEL_* variable, as a quoted string. A secret one goes in the Secret above.
+  env: {}
+  resources: {}
+
+admin:
+  replicas: 1
+  # Required: a Secret holding ADMIN_DATABASE_URL, ADMIN_S3_ACCESS_KEY_ID and ADMIN_S3_SECRET_ACCESS_KEY.
+  existingSecret: ""
+  # Required: a Secret holding the files admin-server.pem, admin-server.key and ca.pem.
+  tlsSecret: ""
+  # The NetworkPolicy peers that may reach the admin port, none while empty.
+  allowedFrom: []
+  # Any other ADMIN_* or OTEL_* variable, as a quoted string. A secret one goes in the Secret above.
+  env: {}
+  resources: {}

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: kourou
+description: Stores trained models and turns them into builds ready for embedded devices, in your own cloud.
+type: application
+version: 0.0.0
+appVersion: v0.0.0
+kubeVersion: ">=1.30.0-0"
+sources:
+  - https://github.com/neblens/kourou
