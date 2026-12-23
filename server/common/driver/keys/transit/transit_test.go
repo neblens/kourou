@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/log/logtest"
 
@@ -88,12 +89,30 @@ func TestTheLifetimeOfTheTokenIsReadFromTheKeyService(t *testing.T) {
 	}
 }
 
+func TestRenewingTheTokenNeverShortensItsLife(t *testing.T) {
+	ctx := context.Background()
+	keys, _ := transittest.NewKeys(t)
+	before, whole, err := keys.TokenLifetime(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	renewErr := keys.RenewToken(ctx, whole)
+
+	after, _, err := keys.TokenLifetime(ctx)
+	if renewErr != nil || err != nil || after < before-time.Minute {
+		t.Fatalf("lifetime went from %v to %v, %v, %v, want no less", before, after, renewErr, err)
+	}
+}
+
 const secretToken = "s.never-logged"
 
 type keyService struct {
-	lookupStatus int
-	lookup       string
-	keyRefused   atomic.Bool
+	lookupStatus  int
+	lookup        string
+	renewalStatus int
+	renewal       string
+	keyRefused    atomic.Bool
 }
 
 func (s *keyService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +120,9 @@ func (s *keyService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/behind/a/proxy/v1/auth/token/lookup-self":
 		w.WriteHeader(s.lookupStatus)
 		_, _ = w.Write([]byte(s.lookup))
+	case r.URL.Path == "/behind/a/proxy/v1/auth/token/renew-self":
+		w.WriteHeader(s.renewalStatus)
+		_, _ = w.Write([]byte(s.renewal))
 	case s.keyRefused.Load():
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(refusal))
@@ -167,6 +189,16 @@ func TestAKeyServiceAnsweringAnythingButALifetimeProvesNothingAboutTheToken(t *t
 	}
 }
 
+func TestATokenThatCannotBeRenewedGivesTheReasonOfTheKeyServiceAndBlamesNoValue(t *testing.T) {
+	keys := openOn(t, &keyService{renewalStatus: http.StatusBadRequest, renewal: `{"errors":["lease is not renewable"]}`}, false)
+
+	err := keys.RenewToken(context.Background(), time.Hour)
+
+	if err == nil || !strings.Contains(err.Error(), "lease is not renewable") || errors.Is(err, model.ErrUnreadable) {
+		t.Fatalf("renewal error = %v, want the reason of the key service and not %v", err, model.ErrUnreadable)
+	}
+}
+
 type recordedReasons struct{ reasons chan string }
 
 func (r recordedReasons) Record(_ context.Context, me install.Instance) error {
@@ -182,7 +214,7 @@ func TestAWarningNeverContainsTheToken(t *testing.T) {
 		service    *keyService
 		keyRefused bool
 	}{
-		{"old", &keyService{lookupStatus: http.StatusOK, lookup: `{"data":{"id":"` + secretToken + `","ttl":1,"creation_ttl":2764800}}`}, false},
+		{"old", &keyService{lookupStatus: http.StatusOK, lookup: `{"data":{"id":"` + secretToken + `","ttl":1,"creation_ttl":2764800}}`, renewalStatus: http.StatusOK, renewal: `{"auth":{"client_token":"` + secretToken + `"}}`}, false},
 		{"dead", &keyService{lookupStatus: http.StatusForbidden, lookup: refusal}, true},
 		{"unreadable", &keyService{lookupStatus: http.StatusForbidden, lookup: refusal}, false},
 	}

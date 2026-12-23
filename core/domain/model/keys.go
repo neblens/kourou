@@ -23,6 +23,7 @@ type Keys interface {
 	Unwrap(ctx context.Context, wrapped string) ([]byte, error)
 	Rewrap(ctx context.Context, wrapped string) (string, error)
 	TokenLifetime(ctx context.Context) (left, whole time.Duration, err error)
+	RenewToken(ctx context.Context, lifetime time.Duration) error
 }
 
 func Unwrap(ctx context.Context, keys Keys, wrapped string) ([]byte, error) {
