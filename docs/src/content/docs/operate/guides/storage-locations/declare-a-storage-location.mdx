@@ -44,6 +44,8 @@ Turning it on later encrypts the stored key pairs, but a backup taken before sti
    - `<region>` is its region, `us-east-1` without `--region`.
 
    For an S3 service other than AWS, add `--endpoint <url>`, where `<url>` is its `http` or `https` address.
+   Kourou reaches this address from its own network, so declare only one you trust it to reach.
+   It never follows a redirect from the storage, so give the region and address that serve the bucket directly.
 
 3. Paste each value when the terminal asks for it, and press Enter. Nothing shows as you type:
 

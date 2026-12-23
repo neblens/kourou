@@ -44,6 +44,7 @@ The `s3` driver suits any install, and the `fs` driver a small install on one ho
 
    - `<endpoint>` is your S3-compatible endpoint, left empty for AWS.
    - `<region>` and `<bucket>` locate the bucket.
+   - Kourou follows no redirect from the storage, so a wrong `<endpoint>` or `<region>` that answers with one fails the startup check below.
    - `<api_access_key_id>` and `<api_secret_access_key>` are the write credentials, from your secret store.
 
 3. Configure the devices API with the same bucket and the read-only credentials:

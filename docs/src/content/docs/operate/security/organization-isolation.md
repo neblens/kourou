@@ -12,6 +12,8 @@ Every byte passes through the services API or the devices API, so your bucket or
 - Postgres and the storage stay on a private network, see the [requirements](/operate/guides/custom-deployment/requirements/#network).
 - Organizations share one bucket or directory, each under its own prefix, derived from the authenticated organization and never from the request.
 - An organization attached to a [storage location](/operate/guides/storage-locations/attach-a-storage-location/) keeps its build files in that location's bucket instead, while its metadata stays in the install's database.
+- A location's endpoint can be a server a client runs, so Kourou treats its answers as untrusted: it follows no redirect, cuts at 64 KiB every answer but a download, and refuses an upload ID longer than 1,024 bytes or an ETag longer than 128.
+- Kourou does not check where an endpoint's host name resolves, and accepts a plain `http` endpoint, so declare only one you would let Kourou's processes reach.
 
 ## Organizations never see each other
 

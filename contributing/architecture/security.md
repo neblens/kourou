@@ -104,6 +104,15 @@ A location that cannot be used answers `503 storage location unavailable, retry 
 
 The services API alone checks the named locations, at start and every `job.SweepInterval`, in the background so a silent bucket never delays it. The admin process cannot do it, since it cannot read the keys. Only the services API's key pair is checked, never the devices API's. Each failure is logged with the location's ID and name, while the install diagnostic shows the ID only, since a name can identify a client.
 
+## Storage server answers
+
+A storage location's endpoint can be a server a client runs, so its answers are untrusted: a redirect could send the APIs to an internal address, and an endless answer could fill their memory. Unlike a [webhook](#webhooks) URL, the address an endpoint resolves to is not checked, and plain `http` is accepted. The S3 client, shared with the default storage, holds these rules:
+
+- It follows no redirect.
+- Response headers are capped, and so is every answer except a successful `GET`, which is streamed for downloads. A new `GET` whose answer is read into memory needs its own cap.
+- A value from an answer that goes into the database, such as an upload ID or an ETag, has its length checked first.
+- The SDK sends no request of its own to a custom endpoint, so S3 Express session authentication is off there.
+
 ## Telemetry
 
 Telemetry must never leak a credential: query strings can carry a signed link, and headers a key. What is never exported, and how client trace context is handled, is listed under [observability](overview.md#observability).
