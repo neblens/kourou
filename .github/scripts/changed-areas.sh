@@ -8,4 +8,7 @@ prose=(':!docs' ':!contributing' ':!.claude' ':!.vscode' ':!.github/ISSUE_TEMPLA
 
 echo "docs=$(changed docs LICENSE.md package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/ci.yml .github/scripts/changed-areas.sh)"
 echo "code=$(changed . "${prose[@]}")"
-echo "compose=$(changed . "${prose[@]}" ':!.devcontainer' ':!client/kourou-node' ':!client/kourou-browser' ':!package.json' ':!pnpm-lock.yaml' ':!pnpm-workspace.yaml')"
+secrets=$(changed docs/src/content/docs/operate/guides/custom-deployment/configuration.md)
+install=$(changed . "${prose[@]}" ':!.devcontainer' ':!client/kourou-node' ':!client/kourou-browser' ':!package.json' ':!pnpm-lock.yaml' ':!pnpm-workspace.yaml')
+[[ $secrets == false ]] || install=true
+echo "install=$install"

@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kourou
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: data
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-kourou
+  namespace: data
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kourou
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kourou
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: postgres
+  namespace: data
+  labels:
+    app: postgres
+spec:
+  containers:
+    - name: postgres
+      image: postgres:18-alpine
+      env:
+        - name: POSTGRES_USER
+          value: kourou
+        - name: POSTGRES_PASSWORD
+          value: kourou
+        - name: POSTGRES_DB
+          value: kourou
+      readinessProbe:
+        periodSeconds: 2
+        exec:
+          command: [pg_isready, -h, localhost, -U, kourou, -d, kourou]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: data
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: seaweedfs
+  namespace: data
+  labels:
+    app: seaweedfs
+spec:
+  containers:
+    - name: seaweedfs
+      image: chrislusf/seaweedfs:4.53
+      args:
+        - server
+        - -dir=/data
+        - -ip.bind=0.0.0.0
+        - -s3
+        - -s3.port=3900
+        - -master.port=3901
+        - -volume.port=3902
+        - -filer.port=3903
+      env:
+        - name: AWS_ACCESS_KEY_ID
+          value: kourou
+        - name: AWS_SECRET_ACCESS_KEY
+          value: kourou
+      readinessProbe:
+        periodSeconds: 2
+        httpGet:
+          path: /healthz
+          port: 3900
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs
+  namespace: data
+spec:
+  selector:
+    app: seaweedfs
+  ports:
+    - port: 3900
