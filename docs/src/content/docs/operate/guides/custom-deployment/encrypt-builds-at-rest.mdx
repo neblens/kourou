@@ -199,6 +199,7 @@ With HashiCorp Vault, the variable is `VAULT_TOKEN`.
 ## Check a build
 
 Have a team calling Kourou upload a build, download it from a device, and compare its SHA-256 with the one the upload answered: they match.
+Then have them run `kourou versions get` on its version: the `ENCRYPTED` column of the build reads `yes`, and [`encrypted`](/use/reference/api/versions/get-a-version/#response) is `true` in the API and SDK answers.
 
 The [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#instances) shows each driver, URL and name, and masks the token.
 
@@ -290,6 +291,7 @@ A routine `migrate up` with nothing to grant and nothing in plaintext never cont
 
 - A build stored before you turned encryption on stays in plaintext, and Kourou keeps serving it as it is.
 - Turning encryption on never re-encrypts it.
+- `kourou versions get` shows `no` in its `ENCRYPTED` column, also for a build whose upload started before you turned encryption on and finished after.
 - A process with no master key set that finds an encrypted build answers `500` and logs the cause, and never serves the encrypted bytes.
 
 ## Subscription secrets stored before
