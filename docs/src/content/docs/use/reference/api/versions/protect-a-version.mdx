@@ -22,6 +22,7 @@ PATCH /v1/models/<model_id>/versions/<version_id>
 | `protected`  | boolean | yes      | `true` to protect the version, `false` to lift its protection; `null` or absent is refused. |
 
 Sending the state the version already has changes nothing, so you can retry a call.
+Protection is a flag, not a counter: one call with `false` lifts it, however many clients protected the version, so agree on which one does.
 
 ## Example
 

@@ -53,7 +53,7 @@ Tag storage limits split an organization's storage between its projects, teams o
 The monthly download limit protects the install's bandwidth, so it counts bytes actually sent rather than files.
 
 - Downloaded bytes are counted per UTC calendar month, each in the month it is sent, and a new month starts from 0.
-- Every byte of a build sent counts, whether the download is whole (`200`) or a `Range` resume (`206`), and whether it uses a key or a signed link.
+- Every byte of a build sent counts, whether the download is whole (`200`) or a `Range` resume (`206`).
 - `HEAD` requests and error answers count nothing.
 - A `HEAD`, and a `GET` answered `304`, `412` or `416`, are never refused, since only a response that would send bytes is checked.
 - A connection cut mid-file counts the bytes Kourou sent, which can exceed what the device received.
