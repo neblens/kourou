@@ -10,6 +10,22 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs: ${{ steps.areas.outputs.docs }}
+      code: ${{ steps.areas.outputs.code }}
+      compose: ${{ steps.areas.outputs.compose }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - id: areas
+        name: List the areas the change touches
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: .github/scripts/changed-areas.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -35,6 +51,8 @@ jobs:
       - run: make lint-check fmt-check
 
   docs:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -47,6 +65,8 @@ jobs:
       - run: pnpm --filter docs build
 
   vulnerabilities:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -74,6 +94,8 @@ jobs:
         run: .github/scripts/scan-sboms.sh
 
   api-test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -143,6 +165,8 @@ jobs:
         run: go test -count=1 -run TestNodeSDKPassesItsSuiteAgainstTheAPI ./server/e2e/...
 
   compose:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.compose != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
