@@ -8,8 +8,8 @@ The teams calling it get a service account key from you, and you manage organiza
 
 ## What you deploy
 
-You run three Kourou processes next to one Postgres database and one bucket or directory, see the [requirements](/operate/guides/custom-deployment/requirements/).
-The diagram shows each caller reaching only its own process, all three processes using Postgres, and the two APIs reaching the storage, the dotted line marking the devices API's read-only access.
+You run three Kourou processes next to one Postgres database, one bucket or directory and one key service, OpenBao or Vault Enterprise, see the [requirements](/operate/guides/custom-deployment/requirements/).
+The diagram shows each caller reaching only its own process, all three processes using Postgres and the key service, and the two APIs reaching the storage, the dotted line marking the devices API's read-only access.
 The admin process reaches the storage too, only to check it for the [diagnostic](/operate/reference/client/install/write-a-diagnostic/), once you set its storage variables.
 You install them [with Docker Compose on one host](/operate/guides/install/deploy-kourou-in-production/), [on Kubernetes with the Helm chart](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/), which takes a bucket and no directory, or your own way from the [images](/operate/guides/custom-deployment/get-the-images/).
 
@@ -21,6 +21,9 @@ flowchart LR
   admin --> db[(Postgres)]
   services --> db
   download --> db
+  admin --> keys[Key service]
+  services --> keys
+  download --> keys
   services --> storage[(Bucket or directory)]
   download -.-> storage
 ```
@@ -44,6 +47,8 @@ The files stay in your own bucket or directory, and in the buckets of your [stor
 | Limit            | A cap you set per organization on build file size, storage or monthly downloads.                                                   |
 | Storage location | An S3 bucket you declare under a name, with a key pair for each API. It keeps the build files of the organizations attached to it. |
 | Link key pair    | The pair that signs links in the services API and checks them in the devices API.                                                  |
+| Key service      | An OpenBao or Vault Enterprise that keeps the master key and encrypts and decrypts for Kourou through its Transit engine.          |
+| Master key       | The key in your key service that encrypts what Kourou stores, which Kourou never sees.                                             |
 | Admin CA         | Your own certificate authority, which issues the admin server's certificate and every operator's.                                  |
 | Operator         | A person running the install, holding a `kouadm` profile with their own registered client certificate.                             |
 | Migration        | A change to the database's tables, applied by the admin image before the processes start on a version.                             |

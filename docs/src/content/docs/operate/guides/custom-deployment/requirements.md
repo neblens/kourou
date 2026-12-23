@@ -5,10 +5,11 @@ sidebar:
   order: 1
 ---
 
-A Kourou install needs four things, and nothing else to run.
+A Kourou install needs five things, and nothing else to run.
 
 - One Postgres database, version 18 or later.
 - One S3-compatible bucket, or one directory on a single host.
+- One key service, OpenBao or Vault Enterprise, with a Transit engine and a key in it: no process starts without it, see [encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/).
 - A link key pair, which signs and checks the download and upload links.
 - The admin TLS certificates, which the `kouadm certs` command issues.
 
@@ -33,5 +34,6 @@ Kourou gives up on an S3 service that is too slow, the install's own bucket and 
 - The services API serves clients with a key, and can stay on a private network or behind an address allow-list, unless you list web page origins in `API_UPLOAD_ORIGINS`: visitors' browsers then reach its chunk route.
 - The admin process should stay on a private network, and it accepts only clients with an admin certificate.
 - Postgres and the storage stay on a private network and are never reachable from outside.
+- The key service is reached by the three processes and the migrations, over `https` on any network you do not fully control.
 
 [What you deploy](/operate/overview/#what-you-deploy) shows what each process does and who calls it.

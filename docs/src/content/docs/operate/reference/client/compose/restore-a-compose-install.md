@@ -25,12 +25,14 @@ kouadm compose restore <dir> <archive|->
 2. Extracts the archive, and refuses one with a copy of OpenBao when the host already holds the volume of that OpenBao, or when there is no terminal to paste the unseal key in.
 3. Restores the database.
 4. With a copy, loads it into a new OpenBao, restarts it, asks for the original unseal key, then renews the tokens as [`kouadm compose bao renew`](/operate/reference/client/compose/renew-the-openbao-tokens/) does.
-5. Starts the install as [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) does, with its prompts, and checks that the services API and the devices API answer.
+5. Applies the migrations, starts the install, and checks that the services API and the devices API answer.
+
+It never creates an OpenBao.
+An archive whose Compose file predates OpenBao starts as archived.
 
 Pass an archive that holds a copy as a file, not `-`, since the unseal key prompt needs the terminal.
 The root token is not needed, unless the tokens have expired or a migration needs it.
 An archive without a copy uses the OpenBao already on the host, if the install runs one.
-An archive with no `ADMIN_MASTER_KEY_TOKEN`, taken before the admin process had one, still restores, with no line for that token: then [create it](/operate/guides/install/upgrade-a-compose-install/#upgrade).
 
 ## Example
 
@@ -67,8 +69,8 @@ The lines above on standard output, without the `renewed` ones for an archive wi
 | `read the Compose project: ...`, `<dir> turns OpenBao on in .env, but Compose leaves it out: ...`                                                                                                      | The extracted project cannot be read. `<dir>` is removed.                                                                                                                                            |
 | `OpenBao already holds keys, so the archive's copy is not loaded and Kourou is not started: if no install needs those keys, run docker compose down -v in <dir>, delete <dir>, then restore again`     | The database is restored and `<dir>` stays.                                                                                                                                                          |
 | `load the archive's copy of OpenBao: ...: Kourou is not started: to start over, run docker compose down -v in <dir>, delete <dir>, then restore again`                                                 | The database is restored and `<dir>` stays.                                                                                                                                                          |
-| `<dir> restored, but OpenBao is still locked: ...: to finish, run kouadm compose bao configure <dir>`                                                                                                  | The unseal key was wrong.                                                                                                                                                                            |
-| `<dir> restored, but Kourou is not started:`, then one line per token, such as `DEVICES_MASTER_KEY_TOKEN expired or was revoked: to replace it, run kouadm compose bao configure <dir>`                | A token could not be renewed, as with an archive more than 32 days old, when `configure` asks for the original root token.                                                                           |
+| `<dir> restored, but OpenBao is still locked: ...: to finish, run kouadm compose up <dir>`                                                                                                             | The unseal key was wrong.                                                                                                                                                                            |
+| `<dir> restored, but Kourou is not started:`, then one line per token, such as `DEVICES_MASTER_KEY_TOKEN expired or was revoked: to replace it, run kouadm compose up <dir>`                           | A token could not be renewed, as with an archive more than 32 days old, when `up` asks for the original root token.                                                                                  |
 | `<entry>: outside the project`                                                                                                                                                                         | An entry's path leaves `<dir>`. `<dir>` is removed.                                                                                                                                                  |
 | `<entry>: not a regular file or a directory`                                                                                                                                                           | The archive holds a link or a device. `<dir>` is removed.                                                                                                                                            |
 | `<entry>: ... operation not permitted: run kouadm with sudo, ...`                                                                                                                                      | This user cannot give a file back to its owner. `<dir>` is removed.                                                                                                                                  |

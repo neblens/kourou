@@ -17,12 +17,8 @@ Only files go to a location: its declaration, key pairs included, and the metada
 - A `kouadm` profile that reaches the admin process, see [Set up a client](/operate/reference/client/set-up-a-client/), and a terminal to type the keys in.
 - An S3 bucket, on AWS or another S3 service. A storage location is never a directory.
 - The right to create key pairs for that bucket.
-- With encryption on, the admin process [set up with the master key](/operate/guides/custom-deployment/encrypt-builds-at-rest/#name-the-master-key).
 
-:::caution
-Without [encryption](/operate/guides/install/encrypt-a-compose-install-with-openbao/), the key pairs sit in plaintext in your database and its backups, so turn encryption on first.
-Turning it on later encrypts the stored key pairs, but a backup taken before still holds them: [replace both key pairs](#replace-a-key-pair), then delete the old ones at your storage provider.
-:::
+The admin process stores both key pairs encrypted with the [master key](/operate/security/keys-and-secrets/).
 
 ## Declare the location
 

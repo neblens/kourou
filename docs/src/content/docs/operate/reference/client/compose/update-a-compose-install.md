@@ -33,6 +33,8 @@ Next:
   kouadm compose up .
 ```
 
+When `.env` sets no `*_MASTER_KEY_DRIVER` and no `*_MASTER_KEY_URL`, the line `    from a terminal, since it sets OpenBao up and shows its two keys once` follows, since the next `up` [sets OpenBao up](/operate/reference/client/compose/start-a-compose-install/#setting-openbao-up).
+
 ## Output
 
 The next steps on standard output, and two files rewritten in `<dir>`:

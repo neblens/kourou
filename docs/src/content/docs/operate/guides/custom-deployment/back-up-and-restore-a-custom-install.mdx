@@ -2,7 +2,7 @@
 title: Back up and restore a custom install
 description: Save an install deployed without kouadm compose init, its database, storage, keys and settings, and bring it back.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -21,7 +21,7 @@ To end a restore, run `helm upgrade` with the chart version of the backup's rele
 - Postgres client tools of the server's version, for `pg_dump` and `pg_restore`.
 - A tool that copies your bucket or storage directory, keeping a directory's file owner.
 - The link key pair, the admin certificates and the process settings, saved from your secret store with the rest of the backup.
-- With encryption on, a backup of your key service and its master key, kept apart from the archive: without the key, every encrypted build stays unreadable and every encrypted subscription secret and storage location key pair unusable, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key).
+- A backup of your key service and its master key, kept apart from the archive: without the key, every encrypted build stays unreadable and every encrypted subscription secret and storage location key pair unusable, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key).
 - A short window while the services API is stopped: clients get no answer from it, and devices keep downloading only with links already issued.
 
 ## Back up
@@ -77,6 +77,7 @@ The dump makes its owner own every table, so you restore as that same owner, whi
 5. Copy the files back into the bucket or the storage directory, and into the bucket of each storage location.
 
 6. Create the process logins, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/#apply-the-migrations-and-create-the-logins), with the admin image of the release the backup came from.
+   That `migrate up` needs the `MIGRATE_MASTER_KEY_DRIVER`, `_URL` and `_NAME` of the same key service.
 
 7. Start the three processes on the images of that release.
 

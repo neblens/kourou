@@ -2,26 +2,25 @@
 title: Encrypt builds and subscription secrets at rest
 description: Encrypt every new build file and every subscription secret with a master key you hold in your own key service.
 sidebar:
-  order: 10
+  order: 4
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
 By the end, every build uploaded to your install, every subscription secret and every [storage location](/operate/guides/storage-locations/declare-a-storage-location/) key pair is stored encrypted, and only a process that your key service lets use the master key can read it back.
 
-This guide connects Kourou to a key service you already run, such as OpenBao or HashiCorp Vault.
-If you have none, follow [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/) instead: one command sets up OpenBao beside a Compose install.
+This guide connects Kourou to a key service you run, OpenBao or Vault Enterprise: every install needs one, and no process starts without it.
+A Compose install from `kouadm compose init` brings its own OpenBao instead, see [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/).
 
-Encryption is optional and off until you set the variables below.
-It protects the build files in your bucket or storage folder, and the subscription secrets and storage location key pairs in your database, against someone who reads that storage without your key service, such as a copied bucket, a stolen disk or a database dump.
+Encryption protects the build files in your bucket or storage folder, and the subscription secrets and storage location key pairs in your database, against someone who reads that storage without your key service, such as a copied bucket, a stolen disk or a database dump.
 It does not protect against a process of your install that holds a valid token, nor against someone who can reach your key service with one.
 
 ## Before you start
 
-- A key service with a Transit engine that the services API, the devices API and the admin process reach over the network.
-- A Transit key in that engine, which `bao write -f <mount>/keys/<key>` creates: this is the master key, the key service never shows it, and Kourou only needs its name.
-- An administrator's access to that key service, to write a policy and create tokens.
-- A running install, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or [Get the images](/operate/guides/custom-deployment/get-the-images/).
+- An OpenBao or Vault Enterprise that the services API, the devices API, the admin process and the migrations reach over the network.
+- An administrator's access to that key service, to enable an engine, write a policy and create tokens.
+- A Transit engine, which `bao secrets enable transit` turns on, and a key in it, which `bao write -f <mount>/keys/<key>` creates: this is the master key, the key service never shows it, and Kourou only needs its name.
+- Your install: a [Compose install](/operate/guides/install/deploy-kourou-in-production/), or a database and the [images](/operate/guides/custom-deployment/get-the-images/).
 
 The commands of this guide use these placeholders:
 
@@ -29,14 +28,14 @@ The commands of this guide use these placeholders:
 - `<mount>` is the path of the Transit engine, `transit` by default.
 - `<tag>` is your release tag, such as `v1.2.0`.
 
-They use OpenBao's `bao` command: with HashiCorp Vault, type `vault` instead.
+They use OpenBao's `bao` command: with Vault Enterprise, type `vault` instead.
 If your key service has several namespaces, read [Use a namespace](#use-a-namespace) first.
 
 ## Name the master key
 
 Set these nine variables, on every instance of each process.
-On Kubernetes, set `masterKey.url` and `masterKey.name` instead and follow [Turn on encryption](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/#turn-on-encryption).
-On a Compose install, add them to `.env`:
+On Kubernetes, set `masterKey.url` and `masterKey.name` instead and follow [Set up the key service](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/#set-up-the-key-service).
+On a Compose install, set them in `.env` before its first `kouadm compose up`, which otherwise sets up the OpenBao of the Compose file:
 
 ```sh
 API_MASTER_KEY_DRIVER=transit
@@ -50,13 +49,13 @@ ADMIN_MASTER_KEY_URL=https://openbao:8200/v1/<mount>
 ADMIN_MASTER_KEY_NAME=<key>
 ```
 
-- The driver is always `transit`, for an OpenBao or Vault Transit engine.
+- The driver is always `transit`, for an OpenBao or Vault Enterprise Transit engine.
 - The URL is your key service's address, followed by `/v1/` and the Transit mount.
 - The name is the same for all three processes, and never the key itself.
 - Use `https://` on any network you do not fully control: each unwrap answer carries a build's data key, and each request carries the token.
 - To trust a key service certificate signed by your own authority, mount that authority's certificate in a directory of each container and set `SSL_CERT_DIR` to that directory, which adds it to the authorities of the image.
 
-Do not restart the processes yet: they refuse to start until they have their tokens.
+Do not start the processes yet: they refuse to start until they have their tokens.
 
 ## Grant the token policies
 
@@ -77,7 +76,7 @@ Kourou manages four policies named after the key: `<key>-api` for the services A
    ```
 
    List the four names exactly and never as a glob such as `<key>-*`, so this token cannot rewrite its own policy.
-   The last two lines let `migrate up` encrypt the [subscription secrets](#subscription-secrets-stored-before) and [storage location key pairs](#storage-locations-declared-before) stored before.
+   The last two lines let `migrate up` encrypt the [subscription secrets](#subscription-secrets-stored-before) stored before.
 
 2. Create the policy, then a token that carries it for 15 minutes:
 
@@ -96,7 +95,8 @@ Kourou manages four policies named after the key: `<key>-api` for the services A
    MIGRATE_MASTER_KEY_TOKEN=<migrate_token> docker compose run --rm migrate
    ```
 
-   On a custom install, set the variables of [Configuration](/operate/guides/custom-deployment/configuration/#migrations), then run the admin image:
+   On a new custom install, keep the token for [Set up the database](/operate/guides/custom-deployment/set-up-the-database/), which runs `migrate up` with it.
+   On a running one, set the variables of [Configuration](/operate/guides/custom-deployment/configuration/#migrations), then run the admin image:
 
    ```sh
    docker run --rm -e MIGRATE_DATABASE_URL \
@@ -113,7 +113,7 @@ Kourou manages four policies named after the key: `<key>-api` for the services A
    migration applied: 20270107120000_admin_key_service_grant
    ```
 
-   If it does not, the driver was not set: without one, `migrate up` writes no policy and reports no error.
+   Without the driver, the URL or the name, `migrate up` refuses before changing anything.
 
 </Steps>
 
@@ -155,7 +155,7 @@ Keep the `default` policy on all three tokens, which OpenBao adds unless you pas
    ADMIN_MASTER_KEY_TOKEN=s.<third_random>
    ```
 
-4. Restart the three processes, with `docker compose up -d` on a Compose install.
+4. Start or restart the three processes, with `kouadm compose up <dir>` on a Compose install.
 
    The services API and the devices API check the key as they start, and a wrong setting stops them with an error beginning `master key:`, such as this one for a wrong token:
 
@@ -196,7 +196,7 @@ Each process logs a warning once its token has less than half of its life left a
 - A stolen token stays usable as long as Kourou renews it, so revoke it to stop it.
 
 Kourou cannot renew a token without the `default` policy: [create another one](#get-the-tokens) that keeps it.
-OpenBao lets Kourou renew a token [issued in a namespace](#use-a-namespace) like any other, but this is untested with HashiCorp Vault.
+OpenBao lets Kourou renew a token [issued in a namespace](#use-a-namespace) like any other, but this is untested with Vault Enterprise.
 If a process logs that it can neither read its token's lifetime nor renew it although the token has the `default` policy, renew that token yourself every week:
 
 ```sh
@@ -229,29 +229,14 @@ The [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#i
 
 ## When Kourou refuses to start
 
-Kourou stops rather than store anything in plaintext by mistake:
+Kourou stops rather than store anything in plaintext:
 
-- A process with a URL, a name or a token but no driver refuses to start.
-- A services API with no driver refuses to start while an encrypted build, subscription secret or storage location key pair is stored, with an error beginning `master key: encrypted builds, subscription secrets or storage location credentials are stored`.
-- A process with a master key refuses to start while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`.
-- A process with no master key is not affected, so an install without encryption leaves the step pending, and you apply it through `migrate up` when you turn encryption on.
+- A process missing its driver, URL, name or token refuses to start, with an error beginning `master key: run kouadm compose up <dir>`, which names its variables.
+- The services API and the devices API refuse to start while the key service is locked or unreachable. The admin process starts, since it does not contact it at startup.
+- A process refuses to start while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`.
+- `migrate up` and `migrate reset` refuse without the master key before changing anything, while `migrate down` and `migrate roles` need none.
 
-To turn encryption off, delete every encrypted build and subscription first, and wait until no encrypted upload is left:
-
-- A canceled upload loses its key at once.
-- An expired upload loses it within 10 minutes, while the services API still runs with its master key.
-
-Then, keeping your [storage locations](/operate/guides/storage-locations/declare-a-storage-location/) and the organizations attached to them:
-
-1. Stop every services API.
-2. Remove the `MASTER_KEY` variables of the three processes, and restart the devices API and the admin process.
-3. [Type both key pairs of each storage location again](/operate/reference/client/locations/set-storage-location-credentials/), with the pairs you hold or new ones from your storage provider.
-4. Start the services API, which refuses to start while a location's key pair is still encrypted.
-
-- Downloads from a storage location answer `500` from the restart of the devices API until you type its devices API key pair again.
-- Typing a key pair is refused with `409` for up to 30 minutes while the database lists another instance that used a master key, as after a crash or a restore.
-
-For the OpenBao that `kouadm` set up, follow [Turn encryption off](/operate/guides/install/turn-encryption-off/) instead.
+Encryption cannot be turned off.
 
 ## Use a namespace
 
@@ -293,44 +278,31 @@ Set the variable for one run.
 If you keep it in `.env`, no upgrade stops for a new policy, so on each release run `migrate up` on its own first, and apply the policies it prints before you start the processes.
 :::
 
-`migrate up` still needs a token that can encrypt with the master key while [subscription secrets](#subscription-secrets-stored-before) or [storage location key pairs](#storage-locations-declared-before) stored before remain in plaintext.
+`migrate up` still needs a token that can encrypt with the master key while [subscription secrets](#subscription-secrets-stored-before) stored before remain in plaintext.
 A routine `migrate up` with nothing to grant and nothing in plaintext never contacts your key service.
 
 ## Builds stored before
 
-- A build stored before you turned encryption on stays in plaintext, and Kourou keeps serving it as it is.
-- Turning encryption on never re-encrypts it.
-- `kourou versions get` shows `no` in its `ENCRYPTED` column, also for a build whose upload started before you turned encryption on and finished after.
-- A process with no master key set that finds an encrypted build answers `500` and logs the cause, and never serves the encrypted bytes.
+- A build stored before the install had a key service stays in plaintext, and Kourou keeps serving it as it is.
+- It is never re-encrypted.
+- `kourou versions get` shows `no` in its `ENCRYPTED` column, also for a build whose upload started before the upgrade and finished after.
 
 ## Subscription secrets stored before
 
-- A subscription secret stored before you turned encryption on is encrypted by `migrate up`, on every run with a master key driver set, and the services API no longer checks it at start.
+- A subscription secret stored before the install had a key service is encrypted by `migrate up`, on every run.
 - `migrate up` needs the token of [Grant the token policies](#grant-the-token-policies) in `MIGRATE_MASTER_KEY_TOKEN` for it: without one, it stops with `N subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN`.
 - If your key service refuses, `migrate up` stops with an error beginning `master key: encrypt subscription secrets:` and the reason.
-- A services API that started with no master key and later finds an encrypted secret fails that delivery, logs the cause and retries it, and never sends it.
 - A database backup taken before that `migrate up` still holds those secrets in plaintext, so keep protecting it as before, or have the teams calling Kourou delete and recreate their subscriptions to retire the old secrets.
 - Rolling back the database migration `20270101120000_subscription_secrets` is refused while any secret is encrypted.
-
-## Storage locations declared before
-
-- The key pairs of a storage location declared before you turned encryption on are encrypted by `migrate up`, which prints `storage locations encrypted: <count>`.
-- Without a token, it stops with a message such as `the credentials of 1 storage locations are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN`, which also counts any plaintext subscription secret.
-- If your key service refuses, it stops with an error beginning `master key: encrypt storage location credentials:` and the reason.
-- A database backup taken before that `migrate up` still holds those key pairs in plaintext, so [replace them](/operate/guides/storage-locations/declare-a-storage-location/#replace-a-key-pair).
 
 ## Upgrade an install that already uses a master key
 
 Run `migrate up` once with a short-lived token before you start the new release, see [Grant the token policies](#grant-the-token-policies), or [apply the policies by hand](#apply-the-policies-by-hand).
-From a release whose admin process used no master key, add the `<key>-admin` line to `migrate.hcl` first, then set the three `ADMIN_MASTER_KEY_*` variables of [Name the master key](#name-the-master-key) and create the admin process's [token](#get-the-tokens).
 If your tokens carry other policy names, reissue them with `<key>-api` and `<key>-devices`, or keep managing your policies by hand.
-
-Upgrade every services API replica in one rollout.
-Until the last old replica stops, it retries rather than sends the notifications of a subscription created on an upgraded replica, and a subscription created on it keeps a plaintext secret until the next `migrate up`.
 
 ## Chunk sizes
 
-Every upload follows the same chunk rule, with encryption on or off: every chunk but the last is a multiple of 64 KiB, and a chunk is at most 4 GiB.
+Encryption does not change the chunk rule of uploads: every chunk but the last is a multiple of 64 KiB, and a chunk is at most 4 GiB.
 The largest file you can allow is therefore 9,999 × 4 GiB, see [Configuration](/operate/guides/custom-deployment/configuration/).
 `kourou` and the SDKs already send chunks of 32, 64, 128 or 256 MiB.
 
@@ -407,6 +379,6 @@ Back up your key service with the rest of the install, see [Back up and restore 
 
 ## Next steps
 
+- [Set up the database](/operate/guides/custom-deployment/set-up-the-database/), whose migrations write the policies.
 - [Keys and secrets](/operate/security/keys-and-secrets/): what Kourou stores and what it protects.
 - [Configuration](/operate/guides/custom-deployment/configuration/): every variable, with its default.
-- [Storage and download limits](/operate/guides/limits/storage-and-download-limits/): how limits count the original size.

@@ -9,7 +9,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 By the end, the three processes run on your Kubernetes cluster, your `kouadm` profile reaches the admin process, and devices reach the devices API over TLS.
 
-The chart installs Kourou's own processes only: you bring Postgres, the bucket and, for encryption, the key service.
+The chart installs Kourou's own processes only: you bring Postgres, the bucket and the key service.
 
 ## Before you start
 
@@ -19,6 +19,7 @@ The chart installs Kourou's own processes only: you bring Postgres, the bucket a
 - A Postgres database, version 18 or later, on a private network, with its owner's URL, the owner holding the `CREATEROLE` attribute. Run one Kourou install per Postgres cluster.
 - An existing S3-compatible bucket on a private network. A cluster install cannot use a storage folder, since its pods, spread over several machines, share none.
 - Three sets of credentials for the bucket, with the rights listed in [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/#give-each-api-its-access): write access for the services API, read-only for the devices API, list-only for the admin process.
+- An OpenBao or Vault Enterprise that the cluster's pods reach, an administrator's access to it, and its `bao` command, `vault` for Vault Enterprise.
 - A host name for the devices API, such as `devices.example.com`, its TLS certificate, and an Ingress controller, the cluster component that routes outside HTTPS requests to your Services.
 
 The chart mounts no certificate authority of yours, so an S3 service or key service reached over `https` needs a certificate the [release images](/operate/guides/custom-deployment/get-the-images/#images) already trust.
@@ -58,6 +59,53 @@ The chart mounts no certificate authority of yours, so an S3 service or key serv
 
 [Create the keys and certificates](/operate/guides/custom-deployment/create-keys-and-certificates/) explains each of them.
 
+## Set up the key service
+
+The key service keeps the master key that encrypts what Kourou stores, and no process starts without it.
+
+<Steps>
+
+1. Turn on a Transit engine, and create the master key in it:
+
+   ```sh
+   bao secrets enable transit
+   bao write -f transit/keys/<key>
+   ```
+
+   `<key>` is a name you choose, such as `kourou`.
+   Skip the first line if the engine is already on.
+
+2. Save the rights of the migrations' token as `migrate.hcl`:
+
+   ```hcl
+   path "sys/policies/acl/<key>-api" { capabilities = ["create", "read", "update"] }
+   path "sys/policies/acl/<key>-devices" { capabilities = ["create", "read", "update"] }
+   path "sys/policies/acl/<key>-rewrap" { capabilities = ["create", "read", "update"] }
+   path "sys/policies/acl/<key>-admin" { capabilities = ["create", "read", "update"] }
+   path "transit/keys/<key>" { capabilities = ["read"] }
+   path "transit/encrypt/<key>" { capabilities = ["update"] }
+   ```
+
+3. Create that policy:
+
+   ```sh
+   bao policy write <key>-migrate migrate.hcl
+   ```
+
+4. Create one token per process, and keep the three for the Secrets:
+
+   ```sh
+   bao token create -orphan -policy=<key>-api -period=768h -field=token
+   bao token create -orphan -policy=<key>-devices -period=768h -field=token
+   bao token create -orphan -policy=<key>-admin -period=768h -field=token
+   ```
+
+   The key service warns that each policy does not exist: the migrations write them when you install the chart.
+
+</Steps>
+
+[Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/) explains each policy and token, [namespaces](/operate/guides/custom-deployment/encrypt-builds-at-rest/#use-a-namespace) and how to [apply the policies by hand](/operate/guides/custom-deployment/encrypt-builds-at-rest/#apply-the-policies-by-hand).
+
 ## Create the namespace and the Secrets
 
 A Secret is the Kubernetes object that holds passwords and keys.
@@ -80,12 +128,14 @@ The chart creates none, and the database migrations run before anything else, so
    MIGRATE_API_PASSWORD=<api_password>
    MIGRATE_DEVICES_PASSWORD=<devices_password>
    MIGRATE_ADMIN_PASSWORD=<admin_password>
+   MIGRATE_MASTER_KEY_TOKEN=<migrate_token>
    ```
 
    `api.env`, for the services API:
 
    ```sh
    API_DATABASE_URL=postgres://kourou_api_login:<api_password>@<host>:5432/<database>
+   API_MASTER_KEY_TOKEN=<api_token>
    API_S3_ACCESS_KEY_ID=<api_access_key_id>
    API_S3_SECRET_ACCESS_KEY=<api_secret_access_key>
    ```
@@ -94,6 +144,7 @@ The chart creates none, and the database migrations run before anything else, so
 
    ```sh
    DEVICES_DATABASE_URL=postgres://kourou_devices_login:<devices_password>@<host>:5432/<database>
+   DEVICES_MASTER_KEY_TOKEN=<devices_token>
    DEVICES_S3_ACCESS_KEY_ID=<devices_access_key_id>
    DEVICES_S3_SECRET_ACCESS_KEY=<devices_secret_access_key>
    ```
@@ -102,6 +153,7 @@ The chart creates none, and the database migrations run before anything else, so
 
    ```sh
    ADMIN_DATABASE_URL=postgres://kourou_admin_login:<admin_password>@<host>:5432/<database>
+   ADMIN_MASTER_KEY_TOKEN=<admin_token>
    ADMIN_S3_ACCESS_KEY_ID=<admin_access_key_id>
    ADMIN_S3_SECRET_ACCESS_KEY=<admin_secret_access_key>
    ```
@@ -110,7 +162,13 @@ The chart creates none, and the database migrations run before anything else, so
    - `<api_password>`, `<devices_password>` and `<admin_password>` are new passwords you choose, in letters and digits only, such as the output of `openssl rand -hex 32`. The migrations create each login with its password.
    - The `*_access_key_id` and `*_secret_access_key` values are the three sets of bucket credentials.
 
-3. To encrypt builds and subscription secrets, [add the key service tokens](#turn-on-encryption) to these files now.
+3. Create the migrations' token, which lasts 15 minutes, set it in `migrate.env` as `<migrate_token>`, and install the chart within that time:
+
+   ```sh
+   bao token create -policy=<key>-migrate -ttl=15m -explicit-max-ttl=15m -field=token
+   ```
+
+   `<api_token>`, `<devices_token>` and `<admin_token>` are the three tokens of [Set up the key service](#set-up-the-key-service).
 
 4. Create one Secret per file:
 
@@ -148,6 +206,9 @@ The chart creates none, and the database migrations run before anything else, so
      endpoint: <endpoint>
      region: <region>
      bucket: <bucket>
+   masterKey:
+     url: https://openbao.example.com:8200/v1/transit
+     name: <key>
    migrate:
      existingSecret: migrate-variables
    api:
@@ -163,6 +224,7 @@ The chart creates none, and the database migrations run before anything else, so
 
    - `devicesUrl` is the public address of the devices API, which every link points at.
    - `<endpoint>` is your S3-compatible endpoint, `""` for AWS, and `<region>` and `<bucket>` locate the bucket.
+   - `masterKey.url` is your key service's address followed by `/v1/` and the Transit mount, and `masterKey.name` the key's name. The chart refuses to install without them.
 
    [Configuration](/operate/guides/custom-deployment/configuration/#helm-chart) lists every value, including how to set any other environment variable.
 
@@ -185,6 +247,13 @@ The chart creates none, and the database migrations run before anything else, so
    ```
 
    Two `kourou-api` pods, two `kourou-devices` pods and one `kourou-admin` pod are running and ready, and the `kourou-migrate` pod is completed.
+
+4. Remove the migrations' token from its Secret, and revoke it in your key service:
+
+   ```sh
+   kubectl -n kourou patch secret migrate-variables --type=json \
+     -p '[{"op":"remove","path":"/data/MIGRATE_MASTER_KEY_TOKEN"}]'
+   ```
 
 </Steps>
 
@@ -360,73 +429,6 @@ Some network plugins accept NetworkPolicies and ignore them.
 
    The devices port is open and the admin port closed.
    If both are open, your cluster ignores NetworkPolicies, and every pod reaches the admin port: change the network plugin before you go on.
-
-</Steps>
-
-## Turn on encryption
-
-Encryption is optional, and uses a Transit key in your OpenBao or HashiCorp Vault, see [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/).
-On a new install, do these steps along the way, 2 and 3 before you create the Secrets.
-On an install that already runs, follow [the next section](#turn-on-encryption-on-a-running-install) instead.
-
-<Steps>
-
-1. Name the key in the `values.yaml` of [Install the chart](#install-the-chart):
-
-   ```yaml
-   masterKey:
-     url: https://openbao.example.com:8200/v1/transit
-     name: <key>
-   ```
-
-   `url` is your key service's address followed by `/v1/` and the Transit mount, and `<key>` the Transit key's name.
-   The chart sets the driver, URL and name on the three processes and the migrations.
-
-2. [Create the three process tokens](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens), and add each to its file as `API_MASTER_KEY_TOKEN` in `api.env`, `DEVICES_MASTER_KEY_TOKEN` in `devices.env` and `ADMIN_MASTER_KEY_TOKEN` in `admin.env`.
-
-3. Right before you install, [create the 15-minute migration token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies), and add it to `migrate.env` as `MIGRATE_MASTER_KEY_TOKEN`.
-
-4. Once the install runs, remove that token from the Secret, and revoke it:
-
-   ```sh
-   kubectl -n kourou patch secret migrate-variables --type=json \
-     -p '[{"op":"remove","path":"/data/MIGRATE_MASTER_KEY_TOKEN"}]'
-   ```
-
-</Steps>
-
-With a [key service namespace](/operate/guides/custom-deployment/encrypt-builds-at-rest/#use-a-namespace), set `MIGRATE_MASTER_KEY_NAMESPACE` under `migrate.env` in `values.yaml`.
-
-### Turn on encryption on a running install
-
-<Steps>
-
-1. Add `masterKey` to `values.yaml` and create the four tokens, as in steps 1 to 3 above.
-
-2. Add each token to its Secret, from a file only you can read, such as `token.yaml` for the services API:
-
-   ```yaml
-   stringData:
-     API_MASTER_KEY_TOKEN: <api_token>
-   ```
-
-   ```sh
-   kubectl -n kourou patch secret api-variables --patch-file token.yaml
-   rm token.yaml
-   ```
-
-   Do the same for `DEVICES_MASTER_KEY_TOKEN` in `devices-variables`, `ADMIN_MASTER_KEY_TOKEN` in `admin-variables` and `MIGRATE_MASTER_KEY_TOKEN` in `migrate-variables`.
-
-3. [Stop the processes](/operate/guides/kubernetes/upgrade-a-kubernetes-install/#stop-and-start-the-processes), since a devices API pod without the key cannot serve an encrypted build.
-
-4. Start them with the migrations, which also encrypt the stored subscription secrets:
-
-   ```sh
-   helm upgrade kourou oci://ghcr.io/neblens/charts/kourou --version <version> \
-     --namespace kourou -f values.yaml --wait
-   ```
-
-5. Remove the migration token from its Secret and revoke it, as in step 4 above.
 
 </Steps>
 
