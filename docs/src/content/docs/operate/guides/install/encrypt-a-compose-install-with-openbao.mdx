@@ -89,6 +89,7 @@ When it stops after it has stopped Kourou, Kourou stays stopped until a rerun fi
 Encryption is on: every new build is encrypted, and so are every subscription secret and storage location key pair, old and new.
 A backup taken before still holds the key pairs of the locations declared until then in plaintext, so [replace them](/operate/guides/storage-locations/declare-a-storage-location/#replace-a-key-pair).
 Builds stored before stay unencrypted and keep downloading.
+In `kourou versions get`, their `ENCRYPTED` column reads `no`, and `yes` marks a build Kourou encrypted.
 
 Two things are left to do now: [schedule the renewal of the tokens](#renew-the-tokens-every-week), or encryption stops working after 32 days, and [back up OpenBao](#back-up-openbao).
 

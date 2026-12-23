@@ -94,8 +94,8 @@ kourou builds resume <model_id> <version_id> <build_id> defect-detector.onnx
 ```
 
 ```txt
-ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED               LOCATION
-01a264cb-9b64-7172-abbb-2e25586353c9  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T11:09:54Z  default
+ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED               LOCATION  ENCRYPTED
+01a264cb-9b64-7172-abbb-2e25586353c9  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T11:09:54Z  default   no
 ```
 
 `kourou builds upload` sends the chunks itself, and `kourou builds resume` sends the missing ones of a cut upload with the same file.
@@ -169,7 +169,8 @@ The last chunk answers `201 Created` once the SHA-256 matches, with the stored b
   "size": 12582912,
   "sha256": "19f9d68e8ed76386a51bd88918869d2f1d9e036d3237a0af7c74be106aea1cee",
   "created_at": "2026-12-11T10:54:17.659511Z",
-  "location": "default"
+  "location": "default",
+  "encrypted": false
 }
 ```
 
@@ -182,6 +183,7 @@ The last chunk answers `201 Created` once the SHA-256 matches, with the stored b
 | `sha256`       | string  | The file's SHA-256, checked against the bytes.  |
 | `created_at`   | string  | When the upload started, in RFC 3339.           |
 | `location`     | string  | Where the file is stored: `default`, the install's own storage, or the name of your organization's storage location. |
+| `encrypted`    | boolean | Whether Kourou encrypted the file, as [get a version](/use/reference/api/versions/get-a-version/#response) describes. |
 
 ## Errors
 

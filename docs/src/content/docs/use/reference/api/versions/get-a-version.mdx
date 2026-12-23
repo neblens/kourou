@@ -35,8 +35,8 @@ kourou versions get <model_id> <version_id>
 ID                                    NAME   CREATED               PROTECTED
 01a264cb-9b52-79ca-a1f6-2af3ec36c99d  1.0.0  2026-12-11T11:09:54Z  no
 
-ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED               LOCATION
-01a264cb-9b64-7172-abbb-2e25586353c9  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T11:09:54Z  default
+ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED               LOCATION  ENCRYPTED
+01a264cb-9b64-7172-abbb-2e25586353c9  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T11:09:54Z  default   no
 ```
 
 </TabItem>
@@ -83,7 +83,8 @@ curl "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
       "size": 3000000,
       "sha256": "def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d",
       "created_at": "2026-12-11T10:54:36.457013Z",
-      "location": "default"
+      "location": "default",
+      "encrypted": false
     }
   ]
 }
@@ -104,6 +105,10 @@ curl "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
 | `builds[].sha256`       | string  | The file's SHA-256, in lowercase hex.                                               |
 | `builds[].created_at`   | string  | When the upload started, in RFC 3339.                                               |
 | `builds[].location`     | string  | Where the file is stored: `default`, the install's own storage, or the name of your organization's storage location. |
+| `builds[].encrypted`    | boolean | Whether Kourou encrypted the file with the install's master key, a key your operator holds and no answer shows.       |
+
+`builds[].encrypted` does not report encryption the bucket applies by itself.
+It never changes for a build: one whose upload started before your operator turned encryption on stays `false`.
 
 ## Errors
 

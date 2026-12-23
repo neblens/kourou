@@ -233,7 +233,7 @@ func TestCLIVersionsProtectAndUnprotectShowTheVersionsProtection(t *testing.T) {
 	}
 }
 
-func TestCLIVersionsGetShowsTheLocationOfEachBuild(t *testing.T) {
+func TestCLIVersionsGetShowsTheLocationOfEachBuildAndWhetherItIsEncrypted(t *testing.T) {
 	org := newTenant(t)
 	u, server := newCLIUserOf(t, org), newServer(t)
 	tg := newTarget(t, server, org)
@@ -241,7 +241,7 @@ func TestCLIVersionsGetShowsTheLocationOfEachBuild(t *testing.T) {
 
 	rows := tableRows(u.succeed(t, "versions", "get", tg.modelID, tg.versionID).stdout)
 
-	want := [][]string{{"ID", "RUNTIME", "QUANTIZATION", "SIZE", "SHA256", "CREATED", "LOCATION"}, {b.ID, b.Runtime, b.Quantization, "52", "B", b.SHA256, b.CreatedAt.UTC().Format(time.RFC3339), "default"}}
+	want := [][]string{{"ID", "RUNTIME", "QUANTIZATION", "SIZE", "SHA256", "CREATED", "LOCATION", "ENCRYPTED"}, {b.ID, b.Runtime, b.Quantization, "52", "B", b.SHA256, b.CreatedAt.UTC().Format(time.RFC3339), "default", "no"}}
 	if got := rows[len(rows)-2:]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("builds = %q, want %q", got, want)
 	}

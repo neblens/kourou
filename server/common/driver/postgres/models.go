@@ -167,7 +167,7 @@ func (r models) modelExists(ctx context.Context, organizationID, modelID string)
 }
 
 func (r models) Version(ctx context.Context, organizationID, modelID, versionID string) (model.VersionDetail, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+`, coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'runtime', f.runtime, 'quantization', f.quantization, 'size', f.size, 'sha256', f.sha256, 'created_at', f.created_at, 'location', f.location) ORDER BY f.created_at, f.id)
+	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+`, coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'runtime', f.runtime, 'quantization', f.quantization, 'size', f.size, 'sha256', f.sha256, 'created_at', f.created_at, 'location', f.location, 'encrypted', f.data_key IS NOT NULL) ORDER BY f.created_at, f.id)
 		FROM builds f WHERE f.version_id = v.id AND `+fileStored+`), '[]')
 		FROM versions v JOIN models m ON m.id = v.model_id
 		WHERE m.organization_id = $1 AND v.model_id = $2 AND v.id = $3`, organizationID, modelID, versionID)
