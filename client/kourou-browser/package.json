@@ -1,6 +1,6 @@
 {
 	"name": "@kourou/browser",
-	"version": "0.0.0",
+	"version": "0.2.0-rc.5",
 	"description": "Browser SDK to upload a build to Kourou through a signed upload link",
 	"license": "MIT",
 	"repository": {
