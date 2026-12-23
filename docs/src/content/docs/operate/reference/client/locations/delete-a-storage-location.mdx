@@ -10,6 +10,15 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 Deletes the storage location `<name>` and its key pairs from the database at once, with no confirmation.
 The bucket, its files and the key pairs at your storage provider stay as they are, and the name is free again.
 
+A location in use is not deleted.
+It is in use while it has a stored build, an unfinished upload or a file waiting for removal.
+To free it:
+
+- Have each organization the error names delete its builds there and cancel its uploads.
+- Wait until their files are removed, then run the command again.
+- If a removal keeps failing with the services API's `job failed` error, because the storage refuses the keys, times out or is unreachable, [replace the key pair](/operate/reference/client/locations/set-storage-location-credentials/) of the services API or restore access: Kourou retries it until it succeeds.
+- If the bucket no longer exists, Kourou drops the removal at its next try, up to 24 hours later, with the warning `job dropped`.
+
 ```sh
 kouadm locations delete <name>
 ```
@@ -45,9 +54,13 @@ Nothing on success.
 
 ## Errors
 
-| Message                      | When                        |
-| ---------------------------- | --------------------------- |
-| `storage location not found` | No location has this name.  |
-| `<name>: empty`              | The name is empty.          |
+| Message | When |
+| ------- | ---- |
+| `storage location in use: it holds files of <organization> (<id>): have them delete their builds and cancel their uploads, then retry once their files are removed` | The location is in use. Nothing is deleted. |
+| `storage location not found` | No location has this name. |
+| `<name>: empty` | The name is empty. |
+
+The first message lists up to 10 organizations as `<organization> (<id>)`, its name and ID, separated by commas and sorted by name then ID.
+With more, it ends the list with `and 1 more organization` or `and <count> more organizations`.
 
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

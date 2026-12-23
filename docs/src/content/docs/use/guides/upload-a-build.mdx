@@ -138,8 +138,8 @@ A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one 
    ```
 
    ```txt
-   ID                                    RUNTIME      QUANTIZATION  SIZE    SHA256                                                            CREATED
-   01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7  onnxruntime  int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:46Z
+   ID                                    RUNTIME      QUANTIZATION  SIZE    SHA256                                                            CREATED               LOCATION
+   01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7  onnxruntime  int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:46Z  default
    ```
 
    The CLI computes the SHA-256, sends the file in chunks, and retries a failed chunk from the last byte Kourou received.
@@ -256,8 +256,8 @@ A [build](/use/concepts/models-versions-and-builds/#builds) is one file for one 
    ID                                    NAME   CREATED               PROTECTED
    01a264b6-6c24-7335-9b6e-e72acb45f312  1.1.0  2026-12-11T10:46:46Z  no
 
-   ID                                    RUNTIME      QUANTIZATION  SIZE    SHA256                                                            CREATED
-   01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7  onnxruntime  int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:46Z
+   ID                                    RUNTIME      QUANTIZATION  SIZE    SHA256                                                            CREATED               LOCATION
+   01a264b6-6c66-7e48-aa44-dbfa3cf5dfe7  onnxruntime  int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:46Z  default
    ```
 
    </TabItem>
@@ -445,8 +445,8 @@ An upload stays resumable for its whole [upload lifetime](/use/reference/api/bui
    ```
 
    ```txt
-   ID                                    RUNTIME  QUANTIZATION  SIZE    SHA256                                                            CREATED
-   01a264b6-8f60-7062-b0db-862158c5380a  litert   int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:55Z
+   ID                                    RUNTIME  QUANTIZATION  SIZE    SHA256                                                            CREATED               LOCATION
+   01a264b6-8f60-7062-b0db-862158c5380a  litert   int8          12 MiB  500cca9055d4b624daffbc3bbace8be9fabb5d91929da592b860b8a75cb84d3d  2026-12-11T10:46:55Z  default
    ```
 
    </TabItem>
