@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/server/common/driver/storage"
 )
 
 type target struct {
@@ -78,7 +79,7 @@ func (tg target) uploadURL(id string) string {
 func storedFile(t *testing.T, org tenant, tg target, buildID string) []byte {
 	t.Helper()
 	ctx := context.Background()
-	d, err := model.Open(ctx, untagged{testConfig.Models}, testConfig.Storage, testConfig.Keys, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: buildID})
+	d, err := model.Open(ctx, untagged{testConfig.Models}, storage.NewReaderResolver(testBucket, testPlaces, nil), testConfig.Keys, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: buildID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,7 @@ func wantCanceled(t *testing.T, res response) {
 
 func wantEmptyBucket(t *testing.T, prefix string) {
 	t.Helper()
-	if left := append(objectsUnder(t, prefix), unfinishedUploadsUnder(t, prefix)...); len(left) != 0 {
+	if left := filesIn(t, testS3.Bucket, prefix); len(left) != 0 {
 		t.Fatalf("left in the bucket = %v, want nothing", left)
 	}
 }

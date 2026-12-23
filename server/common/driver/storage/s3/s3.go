@@ -10,6 +10,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
@@ -18,6 +19,8 @@ import (
 )
 
 const defaultRegion = "us-east-1"
+
+var httpClient = awshttp.NewBuildableClient().Freeze()
 
 type Config struct {
 	Endpoint        string
@@ -38,7 +41,8 @@ func New(cfg Config) *Bucket {
 
 func NewClient(cfg Config) *awss3.Client {
 	options := awss3.Options{
-		Region: cmp.Or(cfg.Region, defaultRegion),
+		HTTPClient: httpClient,
+		Region:     cmp.Or(cfg.Region, defaultRegion),
 		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 			return aws.Credentials{AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey}, nil
 		}),
@@ -115,10 +119,18 @@ func (b *Bucket) AbortUpload(ctx context.Context, key, uploadID string) error {
 	if errorCode(err) == "NoSuchUpload" {
 		return nil
 	}
-	if err != nil {
-		return fmt.Errorf("abort multipart upload: %w", err)
+	return b.removalError("abort multipart upload", err)
+}
+
+func (b *Bucket) removalError(step string, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errorCode(err) == "NoSuchBucket":
+		return fmt.Errorf("%s: %w: %s", step, model.ErrBucketGone, b.name)
+	default:
+		return fmt.Errorf("%s: %w", step, err)
 	}
-	return nil
 }
 
 func (b *Bucket) Get(ctx context.Context, key string, offset int64) (io.ReadCloser, error) {
@@ -143,7 +155,7 @@ func (b *Bucket) Delete(ctx context.Context, keys ...string) error {
 	}
 	out, err := b.client.DeleteObjects(ctx, &awss3.DeleteObjectsInput{Bucket: aws.String(b.name), Delete: &types.Delete{Objects: objects, Quiet: aws.Bool(true)}})
 	if err != nil {
-		return fmt.Errorf("delete objects: %w", err)
+		return b.removalError("delete objects", err)
 	}
 	if len(out.Errors) > 0 {
 		return fmt.Errorf("delete object %s: %s", aws.ToString(out.Errors[0].Key), aws.ToString(out.Errors[0].Message))

@@ -47,6 +47,12 @@ func (db *DB) Operators() operator.Repository { return operators{db.pool} }
 
 func (db *DB) Locations() location.Repository { return locations{db.pool} }
 
+func (db *DB) APIPlaces() location.Places { return places{db.pool, "admin.api_storage_location"} }
+
+func (db *DB) DevicesPlaces() location.Places {
+	return places{db.pool, "admin.devices_storage_location"}
+}
+
 func (db *DB) Install() install.Repository { return installs{db.pool} }
 
 func (db *DB) Recorder() install.Recorder { return installs{db.pool} }

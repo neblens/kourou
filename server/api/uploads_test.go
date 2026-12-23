@@ -320,9 +320,9 @@ func (r cancelBeforeProgressIsRead) ClaimChunk(ctx context.Context, f model.File
 }
 
 func TestChunkRacingACancelAnswersGoneAndLeavesNothingInTheBucket(t *testing.T) {
-	storage := &cancelDuring{Storage: testConfig.Storage}
+	storage := &cancelDuring{Storage: testBucket}
 	cfg := testConfig
-	cfg.Storage = storage
+	cfg.Storage = everywhere(storage)
 	cfg.Models = cancelBeforeProgressIsRead{Repository: testConfig.Models, storage: storage}
 	server := newServerWith(t, cfg)
 	org := newTenant(t)
@@ -401,7 +401,7 @@ func (s *purgeBeforePublish) CompleteUpload(ctx context.Context, key, uploadID s
 	if err := s.cancel(ctx); err != nil {
 		return err
 	}
-	if err := job.Drain(ctx, testConfig.Logs, testConfig.Jobs, time.Minute, map[string]job.Handler{model.KindPurgeFiles: model.PurgeFiles(lateAbort{s.Storage})}); err != nil {
+	if err := job.Drain(ctx, testConfig.Logs, testConfig.Jobs, time.Minute, map[string]job.Handler{model.KindPurgeFiles: model.PurgeFiles(everywhere(lateAbort{s.Storage}))}); err != nil {
 		return err
 	}
 	if err := s.Storage.CompleteUpload(ctx, key, uploadID, etags); err != nil {
@@ -433,14 +433,14 @@ func TestUploadCanceledAsItsLastChunkCompletesLeavesNoObjectInStorage(t *testing
 		wantGone   func(t *testing.T, tg target, key string)
 	}{
 		{"filesystem", dir, false, noFile},
-		{"S3", testConfig.Storage, false, noObject},
-		{"S3, once its client is gone", testConfig.Storage, true, noObject},
+		{"S3", testBucket, false, noObject},
+		{"S3, once its client is gone", testBucket, true, noObject},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			storage := &purgeBeforePublish{Storage: tt.storage}
 			cfg := testConfig
-			cfg.Storage = storage
+			cfg.Storage = everywhere(storage)
 			server, watch := watchedServer(t, cfg)
 			org := newTenant(t)
 			tg := newTarget(t, server, org)

@@ -44,9 +44,9 @@ func writeVersions(w io.Writer, list ...model.Version) error {
 }
 
 func writeBuilds(w io.Writer, list ...model.Build) error {
-	rows := []string{"ID\tRUNTIME\tQUANTIZATION\tSIZE\tSHA256\tCREATED"}
+	rows := []string{"ID\tRUNTIME\tQUANTIZATION\tSIZE\tSHA256\tCREATED\tLOCATION"}
 	for _, b := range list {
-		rows = append(rows, strings.Join([]string{b.ID, b.Runtime, b.Quantization, cmdline.FormatSize(b.Size), b.SHA256, cmdline.Timestamp(b.CreatedAt)}, "\t"))
+		rows = append(rows, strings.Join([]string{b.ID, b.Runtime, b.Quantization, cmdline.FormatSize(b.Size), b.SHA256, cmdline.Timestamp(b.CreatedAt), b.Location}, "\t"))
 	}
 	return cmdline.WriteTable(w, rows)
 }

@@ -29,10 +29,12 @@ import (
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/driver/postgres"
+	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
 	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 	"github.com/neblens/kourou/server/common/links"
@@ -54,6 +56,8 @@ var (
 	testLoopback     = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
 	testSigner       links.Signer
 	testS3           s3.Config
+	testBucket       model.Storage
+	testPlaces       location.Places
 	testDatabaseURL  string
 )
 
@@ -94,7 +98,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 	if testS3, err = s3test.Config(); err != nil {
 		return err
 	}
-	bucket := s3.New(testS3)
+	testBucket, testPlaces = s3.New(testS3), db.APIPlaces()
 	signingKey, err := newSigningKey(keyDir)
 	if err != nil {
 		return err
@@ -105,7 +109,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		ServiceAccounts:       db.Authenticator(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Models:                db.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
-		Storage:               bucket,
+		Storage:               storage.NewResolver(testBucket, testPlaces, nil),
 		Jobs:                  db.Jobs(),
 		Subscriptions:         db.Subscriptions(organization.MinPendingNotifications),
 		MaxFileSize:           strconv.Itoa(testMaxFileSize),
@@ -347,9 +351,18 @@ func listVersions(t *testing.T, server *httptest.Server, key, modelID string) []
 	return decode[web.Page[model.Version]](t, res).Items
 }
 
+func everywhere(s model.Storage) model.Resolver[model.Storage] {
+	return func(context.Context, string) (model.Storage, error) { return s, nil }
+}
+
 func objectsUnder(t *testing.T, prefix string) []string {
 	t.Helper()
-	out, err := s3test.Client().ListObjectsV2(context.Background(), &awss3.ListObjectsV2Input{Bucket: aws.String(testS3.Bucket), Prefix: aws.String(prefix)})
+	return objectsIn(t, testS3.Bucket, prefix)
+}
+
+func objectsIn(t *testing.T, bucket, prefix string) []string {
+	t.Helper()
+	out, err := s3test.Client().ListObjectsV2(context.Background(), &awss3.ListObjectsV2Input{Bucket: aws.String(bucket), Prefix: aws.String(prefix)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +375,12 @@ func objectsUnder(t *testing.T, prefix string) []string {
 
 func unfinishedUploadsUnder(t *testing.T, prefix string) []string {
 	t.Helper()
-	out, err := s3test.Client().ListMultipartUploads(context.Background(), &awss3.ListMultipartUploadsInput{Bucket: aws.String(testS3.Bucket), Prefix: aws.String(prefix)})
+	return unfinishedUploadsIn(t, testS3.Bucket, prefix)
+}
+
+func unfinishedUploadsIn(t *testing.T, bucket, prefix string) []string {
+	t.Helper()
+	out, err := s3test.Client().ListMultipartUploads(context.Background(), &awss3.ListMultipartUploadsInput{Bucket: aws.String(bucket), Prefix: aws.String(prefix)})
 	if err != nil {
 		t.Fatal(err)
 	}

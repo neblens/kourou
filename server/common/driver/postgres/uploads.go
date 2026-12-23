@@ -17,7 +17,7 @@ import (
 const fileOwner = "builds f JOIN versions v ON v.id = f.version_id JOIN models m ON m.id = v.model_id AND m.id = $1 AND v.id = $2 AND f.id = $3"
 
 func (r models) PendingFile(ctx context.Context, f model.FileRef) (model.PendingFile, error) {
-	rows, err := r.pool.Query(ctx, "SELECT m.organization_id, f.sha256, coalesce(f.object::text, ''), coalesce(f.data_key, ''), "+fileCanceled+" FROM "+fileOwner, f.ModelID, f.VersionID, f.BuildID)
+	rows, err := r.pool.Query(ctx, "SELECT m.organization_id, f.sha256, coalesce(f.object::text, ''), coalesce(f.data_key, ''), f.location, "+fileCanceled+" FROM "+fileOwner, f.ModelID, f.VersionID, f.BuildID)
 	if err != nil {
 		return model.PendingFile{}, fmt.Errorf("find pending file: %w", err)
 	}
@@ -247,17 +247,19 @@ func enqueuePurges(ctx context.Context, tx pgx.Tx, filter string, args ...any) e
 	if err != nil {
 		return fmt.Errorf("list files: %w", err)
 	}
-	byOrganization := map[string][]model.Abandoned{}
+	type owner struct{ organizationID, location string }
+	byOwner := map[owner][]model.Abandoned{}
 	for _, f := range list {
-		byOrganization[f.OrganizationID] = append(byOrganization[f.OrganizationID], f)
+		o := owner{f.OrganizationID, f.Location}
+		byOwner[o] = append(byOwner[o], f)
 	}
-	for organizationID, group := range byOrganization {
+	for o, group := range byOwner {
 		for batch := range slices.Chunk(group, purgeBatchSize) {
 			payload, err := json.Marshal(batch)
 			if err != nil {
 				return fmt.Errorf("encode files to purge: %w", err)
 			}
-			if _, err := enqueue(ctx, tx, organizationID, model.KindPurgeFiles, payload); err != nil {
+			if _, err := enqueue(ctx, tx, o.organizationID, model.KindPurgeFiles, payload); err != nil {
 				return err
 			}
 		}

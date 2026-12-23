@@ -101,7 +101,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 			return err
 		}
 		if wrapped {
-			return errors.New("master key: encrypted builds or subscription secrets are stored, and without a master key new ones would be stored in plaintext: set API_MASTER_KEY_DRIVER")
+			return errors.New("master key: encrypted builds, subscription secrets or storage location credentials are stored, and without a master key new ones would be stored in plaintext: set API_MASTER_KEY_DRIVER")
 		}
 	}
 	host, err := os.Hostname()
@@ -130,7 +130,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		ServiceAccounts:       db.Authenticator(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Models:                db.Models(providers.Logs, maxPendingNotifications),
-		Storage:               store,
+		Storage:               storage.NewResolver(store, db.APIPlaces(), masterKey),
 		Keys:                  masterKey,
 		Jobs:                  db.Jobs(),
 		Subscriptions:         db.Subscriptions(maxPendingNotifications),

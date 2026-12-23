@@ -140,6 +140,30 @@ func TestAnUnknownLocationIsNotFound(t *testing.T) {
 	}
 }
 
+func TestDeletingALocationHoldingFilesIsRefusedNamingTenOrganizationsAndCountingTheRest(t *testing.T) {
+	a := newAdmin(t)
+	name := newLocationName()
+	wantStatus(t, a.call(t, http.MethodPost, locationsPath, declaration(name)), http.StatusCreated)
+	named := make([]string, 11)
+	for i := range named {
+		org := a.newTenant(t)
+		declareUploadAt(t, name, org.id, 1)
+		named[i] = org.name + " (" + org.id + ")"
+	}
+	slices.Sort(named)
+
+	res := a.call(t, http.MethodDelete, locationsPath+"/"+name, nil)
+
+	wantStatus(t, res, http.StatusConflict)
+	want := "storage location in use: it holds files of " + strings.Join(named[:10], ", ") + " and 1 more organization: have them delete their builds and cancel their uploads, then retry once their files are removed"
+	if got := decode[struct{ Error string }](t, res).Error; got != want {
+		t.Fatalf("reason = %q, want %q", got, want)
+	}
+	if !listedLocation(t, a, name) {
+		t.Fatal("the location is gone, want it kept")
+	}
+}
+
 func TestCredentialsAreRefusedWhileTheAPIsEncryptAndTheAdminProcessDoesNot(t *testing.T) {
 	a := newAdmin(t)
 	declared, refused := newLocationName(), newLocationName()

@@ -276,9 +276,9 @@ func TestBuildDataKeysLowersAFileSizeCapAboveTheNewMaximumAndKeepsTheInstallDefa
 func TestTheUpgradeForgetsTheKeyOfAnUploadCanceledBeforeItAndKeepsTheOneOfAnUploadInProgress(t *testing.T) {
 	ctx := context.Background()
 	db, repo, orgID, modelID := modelSchema(t)
-	revertAfter(t, db, "20270103120000")
 	canceled, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
 	uploading, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+	revertAfter(t, db, "20270103120000")
 	if _, err := db.pool.Exec(ctx, "UPDATE api.builds SET data_key = 'wrapped', canceled_at = CASE WHEN id = $1 THEN now() END", canceled.BuildID); err != nil {
 		t.Fatal(err)
 	}

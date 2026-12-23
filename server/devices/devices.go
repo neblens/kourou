@@ -39,7 +39,7 @@ type Config struct {
 	RateLimitIP           string
 	Downloads             downloads
 	ActiveServiceAccounts serviceaccount.ActiveChecker
-	Storage               model.FileReader
+	Storage               model.Resolver[model.FileReader]
 	Keys                  model.Keys
 	Logs                  log.LoggerProvider
 	Traces                trace.TracerProvider

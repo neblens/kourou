@@ -3,8 +3,10 @@ package s3_test
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"testing"
 
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
 	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 )
@@ -25,6 +27,32 @@ func TestCheckBucketRefusesAWrongSecret(t *testing.T) {
 
 	if err := s3.New(cfg).CheckBucket(ctx); err == nil {
 		t.Fatal("CheckBucket = nil, want an error")
+	}
+}
+
+func TestRemovingAFileFromABucketThatIsGoneSaysSoAndNoOtherFailureDoes(t *testing.T) {
+	gone, refusing := s3test.NewBucket(t), testConfig(t)
+	if err := s3test.RemoveBucket(context.Background(), gone); err != nil {
+		t.Fatal(err)
+	}
+	refusing.SecretAccessKey = "wrong-secret"
+	key := "test/" + rand.Text()
+	for _, tt := range []struct {
+		name string
+		cfg  s3.Config
+		want bool
+	}{{"bucket gone", gone, true}, {"keys refused", refusing, false}} {
+		t.Run(tt.name, func(t *testing.T) {
+			bucket := s3.New(tt.cfg)
+
+			aborted, deleted := bucket.AbortUpload(context.Background(), key, "00000000000000000000000000000000_0"), bucket.Delete(context.Background(), key)
+
+			for call, err := range map[string]error{"AbortUpload": aborted, "Delete": deleted} {
+				if err == nil || errors.Is(err, model.ErrBucketGone) != tt.want {
+					t.Errorf("%s = %v, want an error naming the bucket as gone: %v", call, err, tt.want)
+				}
+			}
+		})
 	}
 }
 

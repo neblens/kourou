@@ -23,21 +23,32 @@ type storedPair struct {
 
 type storedPairs struct{ API, Devices storedPair }
 
-func declare(t *testing.T, url string, keys model.Keys) {
+func declareAs(t *testing.T, url string, keys model.Keys, name string) error {
 	t.Helper()
 	admin := open(t, url, AdminRole)
-	d := location.Declaration{Name: "acme-eu", Bucket: "acme-models", CredentialPairs: location.CredentialPairs{API: &typedAPI, Devices: &typedDevices}}
-	if _, err := location.Create(context.Background(), admin.Locations(), keys, admin.Install(), d); err != nil {
+	d := location.Declaration{Name: name, Bucket: "acme-models", CredentialPairs: location.CredentialPairs{API: &typedAPI, Devices: &typedDevices}}
+	_, err := location.Create(context.Background(), admin.Locations(), keys, admin.Install(), d)
+	return err
+}
+
+func declare(t *testing.T, url string, keys model.Keys) {
+	t.Helper()
+	if err := declareAs(t, url, keys, "acme-eu"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func replacePairs(t *testing.T, url string, keys model.Keys, pairs location.CredentialPairs) {
+	t.Helper()
+	admin := open(t, url, AdminRole)
+	if _, err := location.SetCredentials(context.Background(), admin.Locations(), keys, admin.Install(), "acme-eu", pairs); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func replaceDevicesPair(t *testing.T, url string, keys model.Keys, c location.Credentials) {
 	t.Helper()
-	admin := open(t, url, AdminRole)
-	if _, err := location.SetCredentials(context.Background(), admin.Locations(), keys, admin.Install(), "acme-eu", location.CredentialPairs{Devices: &c}); err != nil {
-		t.Fatal(err)
-	}
+	replacePairs(t, url, keys, location.CredentialPairs{Devices: &c})
 }
 
 func storedCredentials(t *testing.T, owner *DB, keys model.Keys) storedPairs {

@@ -177,7 +177,7 @@ func openTestDB(t *testing.T, url string) *postgres.DB {
 func newBuild(t *testing.T, models model.Repository, organizationID string, f model.FileRef, quantization, dataKey string) model.FileRef {
 	t.Helper()
 	f.BuildID = uuid.NewV7().String()
-	b := model.Build{Runtime: "onnxruntime", Quantization: quantization, SHA256: strings.Repeat("0", 64), Size: 1, DataKey: dataKey}
+	b := model.Build{Runtime: "onnxruntime", Quantization: quantization, SHA256: strings.Repeat("0", 64), Size: 1, DataKey: dataKey, Location: model.DefaultLocation}
 	u := model.Upload{Size: 1, Object: uuid.NewV7().String(), StorageUploadID: "upload"}
 	if err := models.CreateBuild(context.Background(), organizationID, f, b, time.Now().Add(time.Hour), u, organization.Unlimited, model.Idempotency{}); err != nil {
 		t.Fatal(err)

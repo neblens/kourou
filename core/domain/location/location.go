@@ -16,18 +16,15 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 )
 
-const (
-	DefaultRegion = "us-east-1"
-	reservedName  = "default"
-)
+const DefaultRegion = "us-east-1"
 
 var (
 	ErrInvalid     = errors.New("invalid storage location")
 	ErrNotFound    = errors.New("storage location not found")
 	ErrNameTaken   = errors.New("a storage location already has this name")
-	ErrUnprotected = errors.New("the other processes encrypt with a master key and the admin process has none, so these credentials would be stored in plaintext: set ADMIN_MASTER_KEY_DRIVER, ADMIN_MASTER_KEY_URL, ADMIN_MASTER_KEY_NAME and ADMIN_MASTER_KEY_TOKEN")
+	ErrUnprotected = errors.New("the other processes or a declared storage location use a master key and the admin process has none, so these credentials would be stored in plaintext: set ADMIN_MASTER_KEY_DRIVER, ADMIN_MASTER_KEY_URL, ADMIN_MASTER_KEY_NAME and ADMIN_MASTER_KEY_TOKEN")
 
-	errInvalidName     = fmt.Errorf("%w: name must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit, and not %s", ErrInvalid, reservedName)
+	errInvalidName     = fmt.Errorf("%w: name must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit, and not %s", ErrInvalid, model.DefaultLocation)
 	errInvalidEndpoint = fmt.Errorf("%w: endpoint must be empty or an http or https URL with a host, and no user info, query or fragment", ErrInvalid)
 	validName          = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 )
@@ -68,6 +65,7 @@ type Repository interface {
 	List(ctx context.Context, after string, limit int) ([]Location, error)
 	SetCredentials(ctx context.Context, name string, stored StoredPairs) (Location, error)
 	Delete(ctx context.Context, name string) error
+	HasWrapped(ctx context.Context) (bool, error)
 }
 
 func Create(ctx context.Context, repo Repository, keys model.Keys, installs install.Repository, d Declaration) (Location, error) {
@@ -81,6 +79,15 @@ func Create(ctx context.Context, repo Repository, keys model.Keys, installs inst
 	stored, err := protect(ctx, keys, installs, d.CredentialPairs)
 	if err != nil {
 		return Location{}, err
+	}
+	if keys == nil {
+		wrapped, err := repo.HasWrapped(ctx)
+		if err != nil {
+			return Location{}, err
+		}
+		if wrapped {
+			return Location{}, ErrUnprotected
+		}
 	}
 	return repo.Create(ctx, d, stored)
 }
@@ -107,7 +114,7 @@ func Delete(ctx context.Context, repo Repository, name string) error {
 }
 
 func (d Declaration) ValidatePlace() error {
-	if !validName.MatchString(d.Name) || d.Name == reservedName {
+	if !validName.MatchString(d.Name) || d.Name == model.DefaultLocation {
 		return errInvalidName
 	}
 	if !oneWord(d.Bucket) {

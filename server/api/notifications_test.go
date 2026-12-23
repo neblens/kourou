@@ -283,9 +283,9 @@ func TestDeletedSubscriptionReceivesNothing(t *testing.T) {
 }
 
 func TestUploadCanceledDuringItsTransferIsPostedAsCanceledAndNeverAsStored(t *testing.T) {
-	storage := &cancelDuring{Storage: testConfig.Storage, step: "after its file is completed"}
+	storage := &cancelDuring{Storage: testBucket, step: "after its file is completed"}
 	cfg := testConfig
-	cfg.Storage = storage
+	cfg.Storage = everywhere(storage)
 	server := newServerWith(t, cfg)
 	org := newTenant(t)
 	rc := newReceiver(t)
@@ -398,9 +398,9 @@ func TestFilePurgeRunsWhileADeliveryToAHangingSubscriberIsInProgress(t *testing.
 	subscribeUntilDone(t, server, org.key, hanging.URL)
 	tg := newTarget(t, server, org)
 	tg.upload(t, server, org.key, newArchive())
-	storage := &signalPurge{Storage: testConfig.Storage, prefix: tg.prefix, purged: make(chan struct{}, 1)}
+	storage := &signalPurge{Storage: testBucket, prefix: tg.prefix, purged: make(chan struct{}, 1)}
 	cfg := testConfig
-	cfg.Storage = storage
+	cfg.Storage = everywhere(storage)
 	ctx, cancel := context.WithCancel(context.Background())
 	var loops sync.WaitGroup
 	t.Cleanup(func() { cancel(); loops.Wait() })

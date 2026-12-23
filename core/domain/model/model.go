@@ -19,6 +19,7 @@ var (
 	ErrWrongOffset      = errors.New("wrong offset")
 	ErrChunkInProgress  = errors.New("another chunk of this build is in progress")
 	ErrUploadGone       = errors.New("storage upload gone")
+	ErrBucketGone       = errors.New("storage bucket gone")
 	ErrBuildExists      = errors.New("a build with this runtime and quantization already exists")
 	ErrModelNameTaken   = errors.New("a model with this name already exists, ignoring case, spaces, '_' and '-' at either end, and counting each run of them inside as one separator")
 	ErrVersionNameTaken = errors.New("a version with this name, ignoring case, already exists in this model")
@@ -106,6 +107,8 @@ type Storage interface {
 	FileReader
 	Delete(ctx context.Context, keys ...string) error
 }
+
+type Resolver[S FileReader] func(ctx context.Context, location string) (S, error)
 
 func CreateModel(ctx context.Context, repo Repository, organizationID, name string, builds []DeclaredBuild, tags []Tag, idempotencyKey string) (Model, error) {
 	name = strings.TrimSpace(name)

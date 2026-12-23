@@ -4,16 +4,33 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/neblens/kourou/core/domain/location"
+	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 )
 
-func TestAnInstallHoldsWrappedKeysOnceABuildOrASubscriptionSecretIsEncrypted(t *testing.T) {
+func TestAnInstallHoldsWrappedKeysOnceABuildASubscriptionSecretOrALocationKeyPairIsEncrypted(t *testing.T) {
 	ctx := context.Background()
+	masterKey, _ := transittest.NewKeys(t)
 	tests := []struct {
 		name    string
 		encrypt func(t *testing.T) *DB
 	}{
 		{"nothing encrypted", func(t *testing.T) *DB {
-			db, _ := migratedDatabase(t)
+			db, url := migratedDatabase(t)
+			declare(t, url, nil)
+			return db
+		}},
+		{"a location's encrypted services API key pair", func(t *testing.T) *DB {
+			db, url := migratedDatabase(t)
+			declare(t, url, masterKey)
+			replacePairs(t, url, nil, location.CredentialPairs{Devices: &typedDevices})
+			return db
+		}},
+		{"a location's encrypted devices API key pair", func(t *testing.T) *DB {
+			db, url := migratedDatabase(t)
+			declare(t, url, masterKey)
+			replacePairs(t, url, nil, location.CredentialPairs{API: &typedAPI})
 			return db
 		}},
 		{"an encrypted build", func(t *testing.T) *DB {

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -10,7 +11,10 @@ import (
 	"go.opentelemetry.io/otel/log"
 )
 
-const DefaultQuantization = "fp32"
+const (
+	DefaultQuantization = "fp32"
+	DefaultLocation     = "default"
+)
 
 var (
 	runtimes      = []string{"onnxruntime", "litert", "executorch"}
@@ -36,6 +40,7 @@ type Build struct {
 	Size         int64     `json:"size"`
 	SHA256       string    `json:"sha256"`
 	CreatedAt    time.Time `json:"created_at"`
+	Location     string    `json:"location"`
 	Object       string    `json:"-"`
 	DataKey      string    `json:"-"`
 }
@@ -57,7 +62,7 @@ func (b Build) parse() (Build, error) {
 	return b, oneOf(ErrInvalidUpload, "quantization", b.Quantization, quantizations)
 }
 
-func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, keys Keys, organizationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64, idempotencyKey string) (UploadStatus, error) {
+func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Repository, storageAt Resolver[Storage], keys Keys, organizationID string, f FileRef, b Build, maxSize, storageLimit, lifetimeSeconds int64, idempotencyKey string) (UploadStatus, error) {
 	if !f.validVersion() {
 		return UploadStatus{}, ErrNotFound
 	}
@@ -82,6 +87,11 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 	existing := func(f FileRef) (UploadStatus, error) { return UploadState(ctx, repo, organizationID, f) }
 	if err := checkRoom(ctx, repo, organizationID, f, b, maxSize, storageLimit); err != nil {
 		return replay(ctx, repo, organizationID, id, UploadStatus{}, err, existing)
+	}
+	b.Location = cmp.Or(b.Location, DefaultLocation)
+	storage, err := storageAt(ctx, b.Location)
+	if err != nil {
+		return UploadStatus{}, err
 	}
 	if keys != nil {
 		if b.DataKey, err = keys.NewDataKey(ctx); err != nil {

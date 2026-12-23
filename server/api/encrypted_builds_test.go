@@ -22,7 +22,7 @@ func TestAStoredBuildsObjectInTheBucketDoesNotContainThePlaintext(t *testing.T) 
 	if len(objects) != 1 {
 		t.Fatalf("objects = %q, want the build's one", objects)
 	}
-	body, err := testConfig.Storage.Get(ctx, objects[0], 0)
+	body, err := testBucket.Get(ctx, objects[0], 0)
 	if err != nil {
 		t.Fatal(err)
 	}

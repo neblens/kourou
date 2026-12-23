@@ -97,7 +97,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 		RateLimitIP:           os.Getenv("DEVICES_RATE_LIMIT_IP"),
 		Downloads:             db.Downloads(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
-		Storage:               store,
+		Storage:               storage.NewReaderResolver(store, db.DevicesPlaces(), masterKey),
 		Keys:                  masterKey,
 		Logs:                  providers.Logs,
 		Traces:                providers.Traces,

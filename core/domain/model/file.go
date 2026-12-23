@@ -11,6 +11,7 @@ type PendingFile struct {
 	SHA256         string
 	Object         string
 	DataKey        string
+	Location       string
 	Canceled       bool
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/common/driver/postgres"
+	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
 	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 	"github.com/neblens/kourou/server/common/links"
@@ -42,6 +43,7 @@ var (
 	testOwner   *postgres.DB
 	testModels  model.Repository
 	testBucket  model.Storage
+	testStorage model.Resolver[model.Storage]
 	testSigner  links.Signer
 )
 
@@ -87,8 +89,8 @@ func setup(ctx context.Context, url, keyDir string) error {
 	if err != nil {
 		return err
 	}
-	bucket := s3.New(bucketConfig)
-	testBucket = bucket
+	testBucket = s3.New(bucketConfig)
+	testStorage = storage.NewResolver(testBucket, apiDB.APIPlaces(), nil)
 	publicKey, err := newSigningKey(keyDir)
 	if err != nil {
 		return err
@@ -98,7 +100,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		RateLimitIP:           "off",
 		Downloads:             db.Downloads(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
-		Storage:               bucket,
+		Storage:               storage.NewReaderResolver(testBucket, db.DevicesPlaces(), nil),
 		Logs:                  lognoop.NewLoggerProvider(),
 		Traces:                tracenoop.NewTracerProvider(),
 	}
@@ -261,6 +263,11 @@ func storedBuild(t *testing.T, org tenant, content []byte, tags ...model.Tag) st
 
 func storedBuildWith(t *testing.T, keys model.Keys, org tenant, content []byte, tags ...model.Tag) stored {
 	t.Helper()
+	return storedBuildAt(t, model.DefaultLocation, keys, org, content, tags...)
+}
+
+func storedBuildAt(t *testing.T, location string, keys model.Keys, org tenant, content []byte, tags ...model.Tag) stored {
+	t.Helper()
 	ctx, logs := context.Background(), lognoop.NewLoggerProvider()
 	m, err := model.CreateModel(ctx, testModels, org.id, uuid.NewV7().String(), []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"int8"}}}, tags, "")
 	if err != nil {
@@ -270,15 +277,15 @@ func storedBuildWith(t *testing.T, keys model.Keys, org tenant, content []byte, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := model.Build{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(content), Size: sizeOf(content)}
-	started, err := model.StartBuildUpload(ctx, logs, testModels, testBucket, keys, org.id, model.FileRef{ModelID: m.ID, VersionID: v.ID}, b, sizeOf(content), organization.Unlimited, model.DefaultUploadLifetime, "")
+	b := model.Build{Runtime: "onnxruntime", Quantization: "int8", SHA256: checksum(content), Size: sizeOf(content), Location: location}
+	started, err := model.StartBuildUpload(ctx, logs, testModels, testStorage, keys, org.id, model.FileRef{ModelID: m.ID, VersionID: v.ID}, b, sizeOf(content), organization.Unlimited, model.DefaultUploadLifetime, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var receipt model.Receipt
 	for start := int64(0); start < sizeOf(content) && err == nil; start += 5 * mib {
 		end := min(start+5*mib, sizeOf(content)) - 1
-		receipt, err = model.ReceiveRange(ctx, logs, testModels, testBucket, keys, started.File, model.Range{Start: start, End: end, Total: sizeOf(content)}, model.ChunkDeadline(time.Now(), end-start+1), bytes.NewReader(content[start:end+1]))
+		receipt, err = model.ReceiveRange(ctx, logs, testModels, testStorage, keys, started.File, model.Range{Start: start, End: end, Total: sizeOf(content)}, model.ChunkDeadline(time.Now(), end-start+1), bytes.NewReader(content[start:end+1]))
 	}
 	if err != nil || receipt.Stored == nil {
 		t.Fatalf("store build: receipt %+v, err %v", receipt, err)

@@ -68,9 +68,13 @@ func TestAnEncryptedBuildDownloadsIdenticalAfterTheMasterKeyIsRotatedAndItsOldVe
 	}
 }
 
+func objectKey(org tenant, s stored) string {
+	return model.OrganizationPrefix(org.id) + "versions/" + s.file.VersionID + "/build/" + s.build.Object
+}
+
 func storedObject(t *testing.T, org tenant, s stored) []byte {
 	t.Helper()
-	r, err := testBucket.Get(context.Background(), model.OrganizationPrefix(org.id)+"versions/"+s.file.VersionID+"/build/"+s.build.Object, 0)
+	r, err := testBucket.Get(context.Background(), objectKey(org, s), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
