@@ -49,6 +49,7 @@ A migration is either a pair of SQL files or a grant step, `.hcl` files holding 
 When you write a migration:
 
 - Name the schema of every table and function you create, and grant it to the role that uses it.
+- Leave the previous release's running processes working: during a rolling upgrade they serve on the new schema until they are replaced. No test checks this today.
 - Never edit a migration your change did not create: add a new one, so every install upgrades in place.
 - Give it a version that sorts after every released one. `admin migrate down --to <release>` identifies a release by its latest migration, and reverts everything after it.
 

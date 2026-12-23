@@ -33,6 +33,8 @@ Three pnpm packages live outside the Go workspace:
 - **`client/kourou-node`**: the Node SDK, `@kourou/client`, which ports the Go API SDK one for one, with the same operations and client rules. It has no runtime dependency.
 - **`client/kourou-browser`**: the browser SDK, `@kourou/browser`, which sends a file in chunks to a link the page's backend gets from the Node SDK. It ports the Node SDK's chunk loop rather than adding a third package to share it. Its one runtime dependency is `@noble/hashes`, since WebCrypto hashes only a whole buffer in memory and a build can weigh gigabytes.
 
+The Helm chart for Kubernetes is in [charts/kourou](../../charts/kourou/).
+
 ## Licenses
 
 The repository is under the [Elastic License 2.0](../../LICENSE.md), so nobody else can sell Kourou as a hosted service. `client` and `core` are under the MIT license instead: customers embed the SDKs in their own products, and the Go SDK imports `core`.
@@ -63,6 +65,8 @@ These rules are not visible from any one file, but every change is expected to k
 | An SDK method or CLI command   | `client/kourou` and `client/kourou-node` for the SDK method, then `cli` for the `kourou` command  |
 | An environment variable        | the binary's `main`, and `.devcontainer/compose.yaml` for its development value                   |
 
+The Helm chart passes an operator's `env` map through to each process, so a new variable also goes in `charts/kourou/templates/` only if the chart must set it itself. The chart refuses a secret in that map by the end of its name, such as `_TOKEN`, and [chart-test.sh](../../.github/scripts/chart-test.sh) fails when a variable the docs site marks as secret escapes it.
+
 ## Tests
 
 Tests exercise behavior through the real stack: HTTP endpoints are tested against the real handler, the real Postgres and the real S3 storage from the dev container, never mocks of them, so a test fails the way production would.
@@ -74,6 +78,8 @@ Tests exercise behavior through the real stack: HTTP endpoints are tested agains
 - Tests write to their own bucket and fail rather than fall back to the development one, so a test that crashes never leaves files among development data.
 - CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
 - The Compose file `kouadm` ships runs only in CI, on a real Docker the dev container lacks: the `compose` job walks an install's whole life through [compose-test.sh](../../.github/scripts/compose-test.sh).
+- The Helm chart is tested only in CI too, since the dev container has neither Docker nor Helm: the `kubernetes` job renders it and checks what it refuses with [chart-test.sh](../../.github/scripts/chart-test.sh), then installs and upgrades it on a throwaway cluster with [kubernetes-test.sh](../../.github/scripts/kubernetes-test.sh).
+- The `compose` and `kubernetes` jobs both run on the `install` output of [changed-areas.sh](../../.github/scripts/changed-areas.sh).
 - CI skips the jobs a change cannot affect, such as the Go tests on a docs-only one, and runs them all when it cannot tell, since a skipped required check counts as passed.
 - When a job starts to depend on a path it ignored, update [changed-areas.sh](../../.github/scripts/changed-areas.sh).
 

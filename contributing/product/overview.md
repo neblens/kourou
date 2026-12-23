@@ -24,6 +24,7 @@ Kourou has no user interface. Its clients are software: a fleet management platf
 - **Delivery**: device downloads over signed links.
 - **Notifications**: webhooks when a build is stored, or when storage is freed.
 - **Access**: organizations, their usage and limits.
+- **Installation**: Docker Compose on one host, or a Helm chart for Kubernetes.
 
 Today a build is a file the team uploads, which Kourou never opens, see [hostile uploads](https://kourou.neblens.com/operate/security/hostile-uploads/). [concepts.md](concepts.md) defines the vocabulary.
 
@@ -35,9 +36,7 @@ These are planned but not built yet:
 
 - **Export**: inspecting an uploaded model, turning it into builds for ONNX Runtime, LiteRT and ExecuTorch, quantized builds with or without calibration, reusable export profiles, and comparing each build with its source version.
 - **Sample sets**: one set of example inputs per model, calibrating quantization and comparing each build, which records the set it used.
-- **Deployment packaging**: a Helm chart for Kubernetes.
-
-The docs site's [roadmap](https://kourou.neblens.com/roadmap/) publishes this list without dates, so update it in the same change.
+  The docs site's [roadmap](https://kourou.neblens.com/roadmap/) publishes this list without dates, so update it in the same change.
 
 Export and model checks require opening uploaded files, which Kourou refuses to do today. They return once a worker can run them in isolated runners, see [the security model](../architecture/security.md#hostile-files) and [ADR 0003](../adr/0003-runner-jobs-volume.md).
 

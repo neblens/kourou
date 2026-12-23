@@ -10,6 +10,7 @@ Paths a new file needs:
 - `client/`: the API SDK in `kourou/`, the admin library in `admin/`, their shared HTTP code in `internal/rest/`, the Node SDK in `kourou-node/`.
 - `cli/`: `kourou/main.go` and `kouadm/main.go`, their commands in `kourou/cmd/` and `kouadm/cmd/`, and shared CLI code in `internal/cmdline/`.
 - `server/common/`: `driver/postgres/` with every migration under `migrations/`, `driver/storage/<driver>/`, `links/`, `telemetry/` and `web/`.
+- `charts/kourou/`: the Helm chart, tested by `.github/scripts/chart-test.sh` and `kubernetes-test.sh`.
 - Each binary's `main` package sits in a directory named after the binary, since `go build -o bin/ work` names the binary after it.
 
 ## Decision records (ADR)
