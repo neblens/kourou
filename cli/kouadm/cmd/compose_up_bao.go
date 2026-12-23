@@ -35,51 +35,33 @@ Next:
 `
 )
 
-func (s session) prepareOpenBao(ctx context.Context, dir string, p project) (project, string, error) {
-	if p.usesOwnKeyService() {
-		return p, "", nil
+func (s session) prepareOpenBao(ctx context.Context, dir string, p project) (rootToken string, err error) {
+	if !p.hasKeyService() {
+		return "", fmt.Errorf("%s has a Compose file from an older release, without the key service every install needs: run kouadm compose update %[1]s first", dir)
 	}
-	ships, err := s.shipsOpenBao(ctx, dir, p)
-	if err != nil {
-		return project{}, "", err
+	if !p.runsOpenBao() {
+		return "", nil
 	}
-	if !ships {
-		_, err = fmt.Fprintf(s.stderr, olderNotice, dir)
-		return p, "", err
+	if err := p.checkMasterKey(dir); err != nil {
+		return "", err
 	}
-	if p.namesOpenBao() && p.checkMasterKey(dir) != nil {
-		return p, "", s.startOpenBao(ctx, dir)
-	}
-	keyInUse := slices.ContainsFunc(p.masterKeyTokens(), func(t masterKeyToken) bool { return t.value != "" })
+	keyInUse := p.hasToken()
 	if !keyInUse {
 		if err := s.checkTerminal(ctx); err != nil {
-			return project{}, "", err
+			return "", err
 		}
 		if keyInUse, err = s.databaseUsedMasterKey(ctx, dir); err != nil {
-			return project{}, "", err
+			return "", err
 		}
 	}
-	p, err = s.turnOpenBaoOn(ctx, dir, p)
-	if err != nil {
-		return project{}, "", err
-	}
 	if err := s.openOpenBao(ctx, dir, keyInUse); err != nil {
-		return project{}, "", err
+		return "", err
 	}
-	settings, rootToken, err := s.missingSettings(ctx, dir, p, keyInUse)
-	if err != nil || len(settings) == 0 {
-		return p, rootToken, err
-	}
-	if err := s.switchToOpenBao(ctx, dir, settings); err != nil {
-		return project{}, "", err
-	}
-	if p, err = s.readProject(ctx, dir); err != nil {
-		return project{}, "", err
-	}
-	if p.checkMasterKey(dir) != nil {
-		return project{}, "", fmt.Errorf("%s does not use the settings written to .env, so Kourou is not started: remove the MASTER_KEY variables from your shell and from compose.override.yaml, then rerun this command", dir)
-	}
-	return p, rootToken, nil
+	return s.replaceTokens(ctx, dir, p, keyInUse)
+}
+
+func (p project) hasToken() bool {
+	return slices.ContainsFunc(p.masterKeyTokens(), func(t masterKeyToken) bool { return t.value != "" })
 }
 
 func (s session) checkTerminal(ctx context.Context) error {
@@ -94,43 +76,26 @@ func (s session) checkTerminal(ctx context.Context) error {
 	return nil
 }
 
-func profilesWithOpenBao(dir string) (profiles []string, added bool, err error) {
-	env, err := os.ReadFile(filepath.Join(dir, envName))
-	if err != nil {
-		return nil, false, err
-	}
-	profiles = envProfiles(env)
-	if slices.Contains(profiles, openBaoProfile) {
-		return profiles, false, nil
-	}
-	return append(profiles, openBaoProfile), true, nil
-}
-
-func (s session) turnOpenBaoOn(ctx context.Context, dir string, p project) (project, error) {
-	profiles, added, err := profilesWithOpenBao(dir)
-	if err != nil || !added {
-		return p, err
-	}
-	if err := writeSettings(dir, profilesKey+"="+strings.Join(profiles, ",")); err != nil {
-		return project{}, err
-	}
-	return s.readProject(ctx, dir)
-}
-
 func (s session) databaseUsedMasterKey(ctx context.Context, dir string) (bool, error) {
 	if err := s.dockerCompose(ctx, dir, nil, s.stderr, "up", "-d", "--wait", "postgres"); err != nil {
 		return false, fmt.Errorf("start the database: %w", err)
 	}
 	for _, query := range []string{historyExists, keyGranted} {
-		var answer strings.Builder
-		if err := s.dockerCompose(ctx, dir, nil, &answer, postgresExec("psql", "-Atc", query)...); err != nil {
+		yes, err := s.askDatabase(ctx, dir, query)
+		if err != nil {
 			return false, fmt.Errorf("find whether the database already uses a master key: %w", err)
 		}
-		if strings.TrimSpace(answer.String()) != "t" {
+		if !yes {
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+func (s session) askDatabase(ctx context.Context, dir, query string) (bool, error) {
+	var answer strings.Builder
+	err := s.dockerCompose(ctx, dir, nil, &answer, postgresExec("psql", "-Atc", query)...)
+	return strings.TrimSpace(answer.String()) == "t", err
 }
 
 func writeSettings(dir string, settings ...string) error {
@@ -172,33 +137,29 @@ func (s session) openOpenBao(ctx context.Context, dir string, keyInUse bool) err
 	return err
 }
 
-func (s session) missingSettings(ctx context.Context, dir string, p project, keyInUse bool) ([]string, string, error) {
-	var settings []string
-	if !p.hasKeyService() {
-		settings = openBaoSettings
-	}
+func (s session) replaceTokens(ctx context.Context, dir string, p project, keyInUse bool) (string, error) {
 	refused, err := s.refusedTokens(ctx, dir, p.masterKeyTokens())
 	if err != nil || len(refused) == 0 {
-		return settings, "", err
+		return "", err
 	}
 	rootToken, err := s.readRootToken(ctx, setUpRootAsk)
 	if err != nil && ctx.Err() == nil && len(refused) == 1 && refused[0].name == backupTokenKey {
 		_, err = fmt.Fprintf(s.stderr, keptBackupToken, err, dir)
-		return settings, "", err
+		return "", err
 	}
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
 	created, err := s.createTokens(ctx, dir, rootToken, keyInUse, refused)
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
 	if keyInUse {
 		if err := s.dockerCompose(ctx, dir, nil, io.Discard, postgresExec("psql", "-v", "ON_ERROR_STOP=1", "-c", forgetGrants)...); err != nil {
-			return nil, "", fmt.Errorf("have the migration write the policies of the tokens again: %w", err)
+			return "", fmt.Errorf("have the migration write the policies of the tokens again: %w", err)
 		}
 	}
-	return slices.Concat(settings, created), rootToken, nil
+	return rootToken, s.switchToTokens(ctx, dir, created)
 }
 
 func (s session) refusedTokens(ctx context.Context, dir string, tokens []masterKeyToken) ([]masterKeyToken, error) {
@@ -248,11 +209,11 @@ func (s session) createTokens(ctx context.Context, dir string, rootToken string,
 	return settings, nil
 }
 
-func (s session) switchToOpenBao(ctx context.Context, dir string, settings []string) error {
+func (s session) switchToTokens(ctx context.Context, dir string, tokens []string) error {
 	if err := s.dockerCompose(ctx, dir, nil, s.stderr, append([]string{"stop"}, masterKeyServices...)...); err != nil {
-		return fmt.Errorf("stop Kourou before it uses its new settings: %w", err)
+		return fmt.Errorf("stop Kourou before it uses its new tokens: %w", err)
 	}
-	if err := writeSettings(dir, settings...); err != nil {
+	if err := writeSettings(dir, tokens...); err != nil {
 		return fmt.Errorf("%w: Kourou is stopped, rerun this command to finish", err)
 	}
 	return nil

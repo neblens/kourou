@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -22,10 +21,7 @@ func restartCompose(ctx context.Context, s session, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !p.hasKeyService() {
-		return fmt.Errorf("%s has no key service yet, so it is not restarted: %s", dir, setUpOpenBao(dir))
-	}
-	p, rootToken, err := s.prepareOpenBao(ctx, dir, p)
+	rootToken, err := s.prepareOpenBao(ctx, dir, p)
 	if err != nil {
 		return err
 	}

@@ -33,7 +33,7 @@ Next:
   kouadm compose up .
 ```
 
-When `.env` sets no `*_MASTER_KEY_DRIVER` and no `*_MASTER_KEY_URL`, the line `    from a terminal, since it sets OpenBao up and shows its two keys once` follows, since the next `up` [sets OpenBao up](/operate/reference/client/compose/start-a-compose-install/#setting-openbao-up).
+When `.env` has no `API_MASTER_KEY_TOKEN`, the line `    from a terminal, since it sets OpenBao up and shows its two keys once` follows, since the next `up` [sets OpenBao up](/operate/reference/client/compose/start-a-compose-install/#setting-openbao-up).
 
 ## Output
 
@@ -46,7 +46,7 @@ The next steps on standard output, and two files rewritten in `<dir>`:
 
 `compose.override.yaml`, `secrets` and `storage` stay as they are.
 
-- The OpenBao of the Compose file, the service `bao`, follows the release: when its version changes, the next [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) restarts it locked and asks for the unseal key.
+- The bundled OpenBao, the service `bao`, follows the release: when its version changes, the next [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) restarts it locked and asks for the unseal key.
 
 ## Errors
 

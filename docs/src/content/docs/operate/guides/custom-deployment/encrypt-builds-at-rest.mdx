@@ -10,7 +10,7 @@ import { Steps } from '@astrojs/starlight/components';
 By the end, every build uploaded to your install, every subscription secret and every [storage location](/operate/guides/storage-locations/declare-a-storage-location/) key pair is stored encrypted, and only a process that your key service lets use the master key can read it back.
 
 This guide connects Kourou to a key service you run, OpenBao or Vault Enterprise: every install needs one, and no process starts without it.
-A Compose install from `kouadm compose init` brings its own OpenBao instead, see [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/).
+A Compose install from `kouadm compose init` ships its own OpenBao, which you can keep instead, see [Look after the OpenBao of a Compose install](/operate/guides/install/look-after-openbao/).
 
 Encryption protects the build files in your bucket or storage folder, and the subscription secrets and storage location key pairs in your database, against someone who reads that storage without your key service, such as a copied bucket, a stolen disk or a database dump.
 It does not protect against a process of your install that holds a valid token, nor against someone who can reach your key service with one.
@@ -33,9 +33,15 @@ If your key service has several namespaces, read [Use a namespace](#use-a-namesp
 
 ## Name the master key
 
-Set these nine variables, on every instance of each process.
+On a Compose install, set two variables in `.env` before its first `kouadm compose up`, which otherwise sets up the bundled OpenBao, and later the three [tokens](#get-the-tokens):
+
+```sh
+MASTER_KEY_URL=https://openbao:8200/v1/<mount>
+MASTER_KEY_NAME=<key>
+```
+
 On Kubernetes, set `masterKey.url` and `masterKey.name` instead and follow [Set up the key service](/operate/guides/kubernetes/deploy-kourou-on-kubernetes/#set-up-the-key-service).
-On a Compose install, set them in `.env` before its first `kouadm compose up`, which otherwise sets up the OpenBao of the Compose file:
+On a custom install, set these nine variables, on every instance of each process:
 
 ```sh
 API_MASTER_KEY_DRIVER=transit
@@ -89,7 +95,7 @@ Kourou manages four policies named after the key: `<key>-api` for the services A
    `-explicit-max-ttl` keeps a renewal from extending the token past that time.
 
 3. Run `migrate up` with that token.
-   On a Compose install, the `migrate` service reads the driver, the URL and the name from the `API_MASTER_KEY_*` lines of `.env`:
+   On a Compose install, the `migrate` service reads `MASTER_KEY_URL` and `MASTER_KEY_NAME` from `.env`:
 
    ```sh
    MIGRATE_MASTER_KEY_TOKEN=<migrate_token> docker compose run --rm migrate
@@ -310,7 +316,7 @@ The largest file you can allow is therefore 9,999 × 4 GiB, see [Configuration](
 
 Rotate the key in your key service, then rewrap what Kourou stores, and no build file is read or rewritten: existing builds download identical.
 
-For the OpenBao that `kouadm` set up, [`kouadm compose bao rotate`](/operate/reference/client/compose/rotate-the-master-key/) does both, and you only need the advice on [old versions](#retire-old-versions) below.
+For the bundled OpenBao of a Compose install, [`kouadm compose bao rotate`](/operate/reference/client/compose/rotate-the-master-key/) does both, and you only need the advice on [old versions](#retire-old-versions) below.
 
 <Steps>
 
@@ -326,7 +332,7 @@ For the OpenBao that `kouadm` set up, [`kouadm compose bao rotate`](/operate/ref
 
 3. Rewrap every stored build data key, subscription secret and storage location key pair with the latest version, through the admin image's `master-key rewrap` command.
 
-   On a Compose install, the `migrate` service reads the driver, the URL and the name from the `API_MASTER_KEY_*` variables of `.env`, and you give the token in the shell for this run only:
+   On a Compose install, the `migrate` service reads `MASTER_KEY_URL` and `MASTER_KEY_NAME` from `.env`, and you give the token in the shell for this run only:
 
    ```sh
    MIGRATE_MASTER_KEY_TOKEN=<rewrap_token> docker compose run --rm migrate master-key rewrap
@@ -374,7 +380,7 @@ Kourou keeps no copy of the master key and caches no data key, so the key servic
 
 Losing the master key makes every encrypted build unreadable, and every encrypted subscription secret and storage location key pair unusable, so notifications stop being sent, with no way to recover any of them.
 After a rotation, keep the old key versions for as long as you may restore a backup taken before the rewrap, see [Rotate the master key](#rotate-the-master-key).
-`kouadm compose backup` never copies the key service of this guide, only the OpenBao that `kouadm` set up.
+`kouadm compose backup` copies only the bundled OpenBao, never the key service of this guide.
 Back up your key service with the rest of the install, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/), and keep that backup apart from the install's archive.
 
 ## Next steps

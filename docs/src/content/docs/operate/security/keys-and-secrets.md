@@ -14,7 +14,7 @@ sidebar:
 - Subscription secrets stored by an install that had no key service are encrypted by the `migrate up` run that brings it one. A backup taken before still holds them in plaintext, so protect it like the link key, and have the teams calling Kourou create their subscriptions again.
 - Each new build file is encrypted before it reaches the storage, and only the key wrapped by your key service is stored, so a copied bucket yields no readable build.
 - Builds stored before the install had a master key stay in plaintext, and losing the master key makes every encrypted build unreadable, and every encrypted subscription secret and storage location key pair unusable.
-- You rotate the master key in your key service, then rewrap what Kourou stores without rewriting any build file, see [rotate the master key](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key), which [one command](/operate/reference/client/compose/rotate-the-master-key/) does on a Compose install with OpenBao in the project.
+- You rotate the master key in your key service, then rewrap what Kourou stores without rewriting any build file, see [rotate the master key](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key), which [one command](/operate/reference/client/compose/rotate-the-master-key/) does on a Compose install with its bundled OpenBao.
 - The kourou CLI and the Go SDK refuse a plain `http` URL except to a loopback address, and never follow a redirect, so a key never leaves for another host.
 
 ## Next steps

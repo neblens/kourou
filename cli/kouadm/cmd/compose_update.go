@@ -71,7 +71,7 @@ func updateCompose(_ context.Context, s session, args []string) error {
 		return err
 	}
 	steps := updatedSteps
-	if !setsKeyService(func(_, variable string) string { return envValue(env, variable) }) {
+	if envValue(env, apiTokenKey) == "" {
 		steps += setUpNext
 	}
 	_, err = fmt.Fprintf(s.stdout, steps, dir, tag)

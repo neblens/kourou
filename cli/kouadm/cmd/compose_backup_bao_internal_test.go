@@ -29,13 +29,12 @@ func backUp(t *testing.T, env, config string) string {
 func newRestoredHost(t *testing.T) *fakeInstall {
 	t.Helper()
 	return &fakeInstall{
-		dir:      filepath.Join(t.TempDir(), "kourou"),
-		services: []string{openBaoService},
-		sealed:   true,
-		valid:    []string{"s.api", "s.devices", "s.admin", "s.backup"},
-		granted:  true,
-		kourou:   "absent",
-		volumes:  "kourou_metrics\n",
+		dir:     filepath.Join(t.TempDir(), "kourou"),
+		sealed:  true,
+		valid:   []string{"s.api", "s.devices", "s.admin", "s.backup"},
+		granted: true,
+		kourou:  "absent",
+		volumes: "kourou_metrics\n",
 	}
 }
 
@@ -175,7 +174,7 @@ func TestComposeRestoreThatCannotFinishWithOpenBaoChangesNothing(t *testing.T) {
 }
 
 func TestComposeRestoreOfAnArchiveWithoutACopyUsesTheOpenBaoOfTheHost(t *testing.T) {
-	archive := backUp(t, backupReadyEnv, strings.Replace(encryptedProject, `"API_MASTER_KEY_DRIVER":"transit"`, `"API_MASTER_KEY_DRIVER":""`, 1))
+	archive := backUp(t, backupReadyEnv, externalProject)
 	f := newRestoredHost(t)
 	f.volumes, f.initialized, f.noTerminal = keysVolume+"\n", true, true
 	f.sealed = false

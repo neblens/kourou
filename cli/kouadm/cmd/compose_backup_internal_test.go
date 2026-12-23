@@ -160,7 +160,7 @@ func TestComposeBackupDumpsTheDatabaseWithTheServicesAPIStoppedAndArchivesThePro
 		name, config string
 		plaintext    bool
 	}{
-		{"before OpenBao is set up", plainProject, true},
+		{"a release without OpenBao", plainProject, true},
 		{"key service outside the project", externalProject, false},
 	}
 	for _, tt := range tests {
@@ -395,6 +395,7 @@ func TestComposeRestoreBringsBackTheProjectAndTheDatabase(t *testing.T) {
 		composeCall(dir, "", "config", "--format", "json"),
 		composeCall(dir, "", "run", "--rm", "migrate", "migrate", "roles"),
 		composeCall(dir, "DUMP", "exec", "-T", "postgres", "pg_restore", "-U", "kourou", "-d", "kourou", "--exit-on-error"),
+		ownCall(dir),
 		composeCall(dir, "", "run", "--rm", "migrate"),
 		composeCall(dir, "", "up", "-d"),
 		answerCall(dir, "http://api:3100/healthz"),

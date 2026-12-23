@@ -12,6 +12,7 @@ fail() {
 }
 finish() {
 	[[ $? == 0 ]] || project logs --tail 50 || true
+	docker rm -f remote-openbao >/dev/null 2>&1 || true
 	project down -v || true
 }
 retry() {
@@ -121,7 +122,6 @@ no_leak() {
 	[[ -z $leaks ]] || fail "a secret of OpenBao is in $leaks"
 }
 serve_a_model() {
-	(cd "$dir" && kouadm operators link "$1")
 	retry kouadm --profile "$1" organizations list >/dev/null
 	org=$(kouadm --json --profile "$1" organizations list | jq -r '.[] | select(.name == "default").id')
 	kouadm --json --profile "$1" service-accounts create "$org" ci | jq -r .key | kourou profiles add "$1" http://localhost:3100
@@ -150,6 +150,7 @@ sudo chown -R 65532:65532 "$dir/secrets" "$dir/storage"
 project up -d
 retry curl -fsS http://localhost:3100/healthz
 retry curl -fsS http://localhost:3101/healthz
+(cd "$dir" && kouadm operators link serving)
 serve_a_model serving
 echo "a build stored before encryption" >"$work/old.onnx"
 echo "a build stored after encryption" >"$work/new.onnx"
@@ -168,11 +169,9 @@ downloads "$old" "$work/old.onnx"
 backup_from_cron before-openbao >"$work/backup.log" || fail "a backup before OpenBao is set up failed: $(cat "$work/backup.log")"
 grep -q "in plaintext" "$work/backup.log" || fail "backup did not warn that the archive holds secrets in plaintext"
 
-echo "== Before its update, up starts it as it is and suggests the update"
-kouadm compose down "$dir"
-stopped
-up_without_terminal
-grep -q "kouadm compose update" "$work/up.log" || fail "up did not suggest an update"
+echo "== Before its update, up refuses, names the update and leaves it running"
+! up_without_terminal || fail "up started an install without a key service"
+grep -q "run kouadm compose update" "$work/up.log" || fail "up did not name the update"
 answers
 
 echo "== Updated in place, up needs a terminal, and cut off as OpenBao shows its keys, it creates no master key"
@@ -180,9 +179,9 @@ kouadm compose update "$dir" --version "$tag" | tee "$work/update.log"
 grep -q "sets OpenBao up" "$work/update.log" || fail "update did not say that the next up sets OpenBao up"
 kouadm compose down "$dir"
 ! up_without_terminal || fail "up set OpenBao up without a terminal"
-[[ $(grep -c "MASTER_KEY\|COMPOSE_PROFILES" "$dir/.env") == 0 ]] || fail "a refused up changed .env"
+! grep -q "MASTER_KEY" "$dir/.env" || fail "a refused up changed .env"
 up_cut_off
-! grep -q "MASTER_KEY" "$dir/.env" || fail "up wrote a key service it did not finish to set up"
+! grep -q "MASTER_KEY" "$dir/.env" || fail "up wrote the tokens of an OpenBao it did not finish to set up"
 
 echo "== Rerun, up finishes with one master key, and only new builds are unreadable in storage"
 up_answering unseal root
@@ -346,14 +345,27 @@ echo "== A new install goes from compose init to compose up, and its first build
 project down -v
 dir=$work/new
 kouadm compose init "$dir" --ca "$work/ca" --operator new --version "$tag"
-sudo chown -R 65532:65532 "$dir/secrets" "$dir/storage"
 up_cut_off
 up_answering unseal root
 answers
 master_key_at 1
+[[ $(sudo find "$dir/secrets" "$dir/storage" -printf '%U:%G\n' | sort -u) == 65532:65532 ]] || fail "up did not give secrets and storage to the images' user"
+grep -q "Operator profile new registered" "$work/up.log" || fail "up did not register the operator of compose init"
 serve_a_model new
 new=$(upload "$work/new.onnx" int8)
 downloads "$new" "$work/new.onnx"
 [[ -n $(stored_files) ]] || fail "the first build is not where this test looks for builds"
 ! in_storage "$(cat "$work/new.onnx")" || fail "the first build is readable in storage"
 no_leak
+
+echo "== With a key service of its own, an install starts no OpenBao, and its backup holds no copy of one"
+project rm -sf bao
+project run -d --no-deps --name remote-openbao bao
+retry docker exec remote-openbao bao operator unseal "$unseal_key" >/dev/null
+echo "MASTER_KEY_URL=http://remote-openbao:8200/v1/transit" >>"$dir/.env"
+up_without_terminal
+answers
+downloads "$new" "$work/new.onnx"
+[[ -z $(project ps -q bao) ]] || fail "up started an OpenBao beside the operator's own key service"
+backup_from_cron remote
+! tar -tf "$work/remote.tar" | grep kourou-openbao.snap || fail "backup copied an OpenBao the install does not use"

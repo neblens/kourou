@@ -1,91 +1,33 @@
 ---
-title: Encrypt a Compose install with OpenBao
-description: Set up the OpenBao of a Compose install, unlock it after a restart, and back up the master key it keeps.
+title: Look after the OpenBao of a Compose install
+description: Unlock the OpenBao of a Compose install after a restart, keep its tokens valid and back up the master key it keeps.
 sidebar:
   order: 5
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-By the end, your install runs its own OpenBao, which alone holds the master key that encrypts every new build, subscription secret and [storage location](/operate/guides/storage-locations/declare-a-storage-location/) key pair, and you hold the two keys that open it.
+By the end, your bundled OpenBao is unlocked after a restart, its tokens stay valid and its master key is backed up.
 
-Every install needs a key service, and a Compose install from `kouadm compose init` ships one, [OpenBao](https://openbao.org), a free server that keeps encryption keys, which Kourou asks to encrypt and decrypt.
+The bundled OpenBao is the one a Compose install from `kouadm compose init` ships: [OpenBao](https://openbao.org), a free server that keeps encryption keys, run as the `bao` service.
+It alone holds the master key that encrypts every new build, subscription secret and [storage location](/operate/guides/storage-locations/declare-a-storage-location/) key pair.
 To use an OpenBao or a Vault Enterprise you already run instead, follow [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/).
-
-## What you handle, and what you do not
-
-- **You save two values**, which OpenBao prints once: an unseal key, which unlocks OpenBao after each restart, and a root token, which is your administrator password for it.
-- **You never see the master key.** OpenBao creates it and keeps it, and Kourou only knows its name, `kourou`.
-- **`kouadm` creates four tokens** and writes them to `.env`: three passwords that let Kourou use the key, the admin process's only to encrypt, and one that lets `kouadm compose backup` copy OpenBao.
 
 ## Before you start
 
-- `kouadm` on the Docker host, see [Install kouadm](/operate/install-kouadm/).
-- A terminal.
-- A password manager, or another safe place that is not the Docker host.
+- An install whose OpenBao `kouadm compose up` has set up, see [Start the install](/operate/guides/install/deploy-kourou-in-production/#start-the-install).
+- A terminal on the Docker host.
+- Its unseal key and root token.
+
+## What you handle, and what you do not
+
+- **You keep two values**, which OpenBao prints once: an unseal key, which unlocks OpenBao after each restart, and a root token, which is your administrator password for it.
+- **You never see the master key.** OpenBao creates it and keeps it, and Kourou only knows its name, `kourou`.
+- **`kouadm` creates four tokens** and writes them to `.env`: three passwords that let Kourou use the key, the admin process's only to encrypt, and one that lets `kouadm compose backup` copy OpenBao.
 
 :::caution
 If you lose the unseal key or the master key, every encrypted build is lost for good, so do not skip [the backup of OpenBao](#back-up-openbao).
 :::
-
-## Set up OpenBao
-
-`kouadm compose up` sets OpenBao up on an install that has no key service yet: a new one, or one [upgraded from v0.1](/operate/guides/install/upgrade-a-compose-install/).
-
-<Steps>
-
-1. In the install's folder, the one that holds `compose.yaml` and `.env`, start the install from a terminal, without redirecting its standard error:
-
-   ```sh
-   kouadm compose up .
-   ```
-
-   For an install you have never started, first run the `chown` line that `kouadm compose init` printed, since Kourou cannot read its keys without it.
-
-2. Save the unseal key and the root token that OpenBao prints in your password manager:
-
-   ```txt
-   Unseal Key 1: <unseal_key>
-
-   Initial Root Token: <root_token>
-   ```
-
-   OpenBao never shows them again.
-   Do not keep them on this host, since the unseal key opens the master key.
-
-3. Paste the unseal key back when the terminal shows this, and press Enter:
-
-   ```txt
-   OpenBao is locked: paste its unseal key, nothing shows as you paste.
-   ```
-
-4. Paste the root token back when the terminal shows this, and press Enter:
-
-   ```txt
-   Paste the OpenBao root token, nothing shows as you paste:
-   ```
-
-5. Wait while the command stops the services API, the devices API and the admin process, gives Kourou its tokens, applies the migrations and starts Kourou.
-
-   It ends with:
-
-   ```txt
-   Compose project . started: the services API and the devices API answer.
-   OpenBao is set up: Kourou stores every new build encrypted.
-   Next:
-     back up with sudo kouadm compose backup . <archive> at least every 32 days, or its token expires: the archive copies OpenBao but not its unseal key, so keep that key apart from it
-   ```
-
-</Steps>
-
-If the command stops before the end, fix what it reports and run it again: it resumes where it stopped, and never creates a second master key.
-It asks only for what it still needs, and does not show the unseal key or the root token again: if you did not save them, see [Start over after lost keys](/operate/guides/install/recover-openbao/#start-over-after-lost-keys).
-When it stops after it has stopped Kourou, Kourou stays stopped until a rerun finishes.
-
-Every new build is encrypted, and so is every subscription secret and storage location key pair, those stored before included.
-Builds stored before stay unencrypted and keep downloading: in `kourou versions get`, their `ENCRYPTED` column reads `no`, and `yes` marks a build Kourou encrypted.
-
-One thing is left to do now: [back up OpenBao](#back-up-openbao).
 
 ## How the tokens stay valid
 
@@ -122,7 +64,7 @@ An [upgrade](/operate/guides/install/upgrade-a-compose-install/) can restart Ope
 
 ## Back up OpenBao
 
-`kouadm compose backup` puts a copy of OpenBao, `kourou-openbao.snap`, in the archive, so back up once now and once after each [rotation of the master key](/operate/reference/client/compose/rotate-the-master-key/).
+`kouadm compose backup` puts a copy of the bundled OpenBao, `kourou-openbao.snap`, in the archive, so back up once now and once after each [rotation of the master key](/operate/reference/client/compose/rotate-the-master-key/).
 The copy opens only with your unseal key, which the archive never holds, so keep that key apart from the archive, and as long as you keep it.
 
 :::danger

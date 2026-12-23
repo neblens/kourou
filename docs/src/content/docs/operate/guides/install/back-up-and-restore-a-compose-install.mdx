@@ -29,14 +29,14 @@ An install deployed without `kouadm compose init` backs up as in [Back up and re
 | Link key pair | `secrets/link-signing.key` and `secrets/link-signing.pub` | every link already issued, see [the link key pair](/operate/security/signed-links/#the-link-key-pair) |
 | Admin server certificate | `secrets/admin-server.pem`, `secrets/admin-server.key` and `secrets/ca.pem` | nothing you cannot [reissue from the CA](/operate/guides/operations/install/reissue-the-admin-server-certificate/) |
 | Settings | `.env` and `compose.override.yaml` | the database passwords, the release tag and your settings |
-| Master key | your key service, which `.env` names in `API_MASTER_KEY_URL`. The archive holds a copy of [OpenBao beside the install](/operate/guides/install/encrypt-a-compose-install-with-openbao/#back-up-openbao), never its unseal key, and nothing of any other key service: back that one up yourself | every encrypted build, whose file stays in the storage and can never be read, every encrypted subscription secret, so its notifications stop being sent, and every encrypted storage location key pair, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key) |
+| Master key | your key service: the [bundled OpenBao](/operate/guides/install/look-after-openbao/#back-up-openbao), or your own, which `MASTER_KEY_URL` in `.env` names. `kouadm` copies only the bundled OpenBao, never its unseal key: back up your own key service on its own | every encrypted build, whose file stays in the storage and can never be read, every encrypted subscription secret, so its notifications stop being sent, and every encrypted storage location key pair, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key) |
 
 The admin CA key never sits in the install's folder: back up the CA folder on the machine that keeps it, and store that copy apart from the install's archive, since whoever holds the CA key can issue an operator certificate.
 
 :::caution
 An archive holds every model, the link private key and the database passwords.
-Before the install has a key service, as on v0.1, it also holds builds and subscription secrets in plaintext, and `kouadm compose backup` warns you.
-With OpenBao beside the install, it also holds the locked master key, together with the encrypted builds when they sit in `storage`: keep the unseal key apart from the archive.
+On a v0.1 Compose file, it also holds builds and subscription secrets in plaintext, and `kouadm compose backup` warns you.
+With the bundled OpenBao, it also holds the locked master key, together with the encrypted builds when they sit in `storage`: keep the unseal key apart from the archive.
 Encrypt it and restrict access to it as you do for the install itself.
 Restore only an archive you made and kept that way: restoring runs its Compose file as root on the Docker host.
 :::
@@ -64,8 +64,9 @@ Restore only an archive you made and kept that way: restoring runs its Compose f
    ```
 
    With the builds in a bucket, the command asks nothing and leaves the services API running.
-   With OpenBao beside the install, keep it unlocked: the command copies it without asking for a key, and writes no archive when it cannot.
-   The archive holds the database dump, that copy and the install's folder, never the bucket's files, see [back up a Compose install](/operate/reference/client/compose/back-up-a-compose-install/).
+   Keep the bundled OpenBao unlocked: the command copies it without asking for a key, and writes no archive when it cannot.
+   With your own key service, the command copies nothing of it: back it up on its own.
+   The archive holds the database dump, the copy of the bundled OpenBao and the install's folder, never the bucket's files, see [back up a Compose install](/operate/reference/client/compose/back-up-a-compose-install/).
    If `kouadm` prints an error, the archive on the backup host is incomplete: delete it and run the command again.
 
 2. With the builds in a bucket, back the bucket up with your storage provider's tools, such as versioning or replication, since the archive does not hold its files.
@@ -89,7 +90,7 @@ Two installs cannot share one host, since both claim the same `kourou` network a
    docker compose down
    ```
 
-3. With OpenBao beside the install, check that you have its unseal key, and that the archive holds a copy of it:
+3. With the bundled OpenBao, check that you have its unseal key, and that the archive holds a copy of it:
 
    ```sh
    tar -tf kourou-<date>.tar | grep kourou-openbao.snap
@@ -163,8 +164,8 @@ If a proxy ran in front of the install, start it again, see [Run Kourou behind a
 - Every service account, and its current keys: clients call the services API as before.
 - Every registered operator, revoked ones staying revoked.
 - Every link issued before the backup that has not expired.
-- With OpenBao beside the install, its master key as it was at the backup, opened by the same unseal key.
-- With OpenBao beside the install, every OpenBao token is as it was at the backup, so one you revoked since works again, the root token included: revoke it again, then run [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/), which replaces a revoked token of `.env`.
+- With the bundled OpenBao, its master key as it was at the backup, opened by the same unseal key.
+- With the bundled OpenBao, every OpenBao token is as it was at the backup, so one you revoked since works again, the root token included: revoke it again, then run [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/), which replaces a revoked token of `.env`.
 - Webhook deliveries still queued when you backed up are sent again, under the same event ID, which receivers already use to drop duplicates.
 - Everything done after the backup is lost: uploads, deletions, new service accounts and usage.
 - With a bucket, the restored `.env` points the install at the same bucket, so its build files are as your provider kept them.

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,21 +15,16 @@ import (
 )
 
 const (
-	plainEnv      = "KOUROU_VERSION=v1.2.0\n# kept\nCOMPOSE_PROFILES=metrics\nPOSTGRES_PASSWORD=x\n"
-	profiledEnv   = "KOUROU_VERSION=v1.2.0\n# kept\nCOMPOSE_PROFILES=metrics,openbao\nPOSTGRES_PASSWORD=x\n"
-	configuredEnv = profiledEnv + "API_MASTER_KEY_DRIVER=transit\nAPI_MASTER_KEY_URL=http://bao:8200/v1/transit\nAPI_MASTER_KEY_NAME=kourou\nAPI_MASTER_KEY_TOKEN=s.api\n" +
-		"DEVICES_MASTER_KEY_DRIVER=transit\nDEVICES_MASTER_KEY_URL=http://bao:8200/v1/transit\nDEVICES_MASTER_KEY_NAME=kourou\nDEVICES_MASTER_KEY_TOKEN=s.devices\n"
-	adminReadyEnv  = configuredEnv + adminSettings + "ADMIN_MASTER_KEY_TOKEN=s.admin\n"
+	plainEnv       = "KOUROU_VERSION=v1.2.0\n# kept\nPOSTGRES_PASSWORD=x\n"
+	adminReadyEnv  = plainEnv + "API_MASTER_KEY_TOKEN=s.api\nDEVICES_MASTER_KEY_TOKEN=s.devices\nADMIN_MASTER_KEY_TOKEN=s.admin\n"
 	backupReadyEnv = adminReadyEnv + "BACKUP_MASTER_KEY_TOKEN=s.backup\n"
-	adminSettings  = "ADMIN_MASTER_KEY_DRIVER=transit\nADMIN_MASTER_KEY_URL=http://bao:8200/v1/transit\nADMIN_MASTER_KEY_NAME=kourou\n"
 )
 
 type fakeInstall struct {
 	dir                 string
-	services            []string
+	older               bool
 	noTerminal          bool
 	databaseDown        bool
-	shell               map[string]string
 	initialized, sealed bool
 	inits, masterKeys   int
 	valid               []string
@@ -41,6 +37,7 @@ type fakeInstall struct {
 	loaded              string
 	loadError           error
 	postgres            bool
+	operators           []string
 }
 
 func newFakeInstall(t *testing.T, env string) *fakeInstall {
@@ -49,19 +46,12 @@ func newFakeInstall(t *testing.T, env string) *fakeInstall {
 	if err := os.WriteFile(filepath.Join(dir, envName), []byte(env), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return &fakeInstall{dir: dir, services: []string{openBaoService}, sealed: true, kourou: "plain"}
+	return &fakeInstall{dir: dir, sealed: true, kourou: "plain"}
 }
 
 func (f *fakeInstall) env(name string) string {
 	env, _ := os.ReadFile(filepath.Join(f.dir, envName))
 	return envValue(env, name)
-}
-
-func (f *fakeInstall) resolved(name string) string {
-	if value, ok := f.shell[name]; ok {
-		return value
-	}
-	return f.env(name)
 }
 
 func (f *fakeInstall) run(ctx context.Context, env []string, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -84,9 +74,21 @@ func (f *fakeInstall) run(ctx context.Context, env []string, name string, args [
 			return errors.New("not a tty")
 		}
 	case slices.Contains(args, "config"):
-		return f.config(stdout, args)
+		return f.config(stdout)
 	case strings.HasSuffix(line, " up -d --wait postgres"):
 		f.postgres = true
+	case slices.Contains(args, "/secrets/ca.pem"):
+		var ca []byte
+		ca, err = os.ReadFile(filepath.Join(f.dir, secretsDir, caCert))
+		_, _ = stdout.Write(ca)
+	case slices.Contains(args, noOperator):
+		answer := "t\n"
+		if len(f.operators) > 0 {
+			answer = "f\n"
+		}
+		_, err = io.WriteString(stdout, answer)
+	case slices.Contains(args, "ON_ERROR_STOP=1") && strings.HasPrefix(input, "SELECT admin.register_operator("):
+		f.operators = append(f.operators, input)
 	case slices.Contains(args, "psql"):
 		if f.databaseDown || !f.postgres {
 			return errors.New("exit status 2")
@@ -156,7 +158,7 @@ func (f *fakeInstall) run(ctx context.Context, env []string, name string, args [
 		f.kourou = "stopped"
 	case args[len(args)-1] == "migrate":
 		step = "migrate"
-		if f.env("API_MASTER_KEY_DRIVER") != "" && len(env) == 0 && !f.granted {
+		if !f.older && len(env) == 0 && !f.granted {
 			_, _ = io.WriteString(stderr, pendingGrants)
 			return errors.New("exit status 1")
 		}
@@ -164,7 +166,7 @@ func (f *fakeInstall) run(ctx context.Context, env []string, name string, args [
 	case strings.HasSuffix(line, " up -d"):
 		step = "start Kourou"
 		f.kourou = "plain"
-		if f.env("API_MASTER_KEY_DRIVER") == "transit" && slices.Contains(f.valid, f.env("API_MASTER_KEY_TOKEN")) && slices.Contains(f.valid, f.env("DEVICES_MASTER_KEY_TOKEN")) {
+		if slices.Contains(f.valid, f.env("API_MASTER_KEY_TOKEN")) && slices.Contains(f.valid, f.env("DEVICES_MASTER_KEY_TOKEN")) {
 			f.kourou = "encrypting"
 		}
 	}
@@ -181,30 +183,19 @@ func (f *fakeInstall) root(token string) error {
 	return nil
 }
 
-func (f *fakeInstall) config(stdout io.Writer, args []string) error {
-	var profiles []string
-	for i, arg := range args {
-		if arg == "--profile" {
-			profiles = append(profiles, args[i+1])
-		}
-	}
-	if profiles == nil {
-		profiles = strings.Split(f.resolved("COMPOSE_PROFILES"), ",")
-	}
+func (f *fakeInstall) config(stdout io.Writer) error {
 	type service struct {
 		Environment map[string]string `json:"environment"`
 	}
-	services := map[string]service{"admin": {}, "migrate": {}, "postgres": {}}
-	for name, prefix := range map[string]string{"api": "API", "devices": "DEVICES", "admin": "ADMIN"} {
-		services[name] = service{Environment: map[string]string{}}
-		for _, setting := range []string{"DRIVER", "URL", "NAME", "TOKEN"} {
-			variable := prefix + "_MASTER_KEY_" + setting
-			services[name].Environment[variable] = f.resolved(variable)
-		}
-	}
-	for _, name := range f.services {
-		if name != openBaoService || slices.Contains(profiles, openBaoProfile) {
-			services[name] = service{}
+	services := map[string]service{"admin": {}, "api": {}, "devices": {}, "migrate": {}, "postgres": {}}
+	if !f.older {
+		services[openBaoService] = service{}
+		for name, prefix := range map[string]string{"api": "API", "devices": "DEVICES", "admin": "ADMIN"} {
+			services[name] = service{Environment: map[string]string{
+				prefix + "_MASTER_KEY_URL":   cmp.Or(f.env("MASTER_KEY_URL"), "http://bao:8200/v1/transit"),
+				prefix + "_MASTER_KEY_NAME":  cmp.Or(f.env("MASTER_KEY_NAME"), "kourou"),
+				prefix + "_MASTER_KEY_TOKEN": f.env(prefix + "_MASTER_KEY_TOKEN"),
+			}}
 		}
 	}
 	return json.NewEncoder(stdout).Encode(map[string]any{"services": services})
@@ -286,11 +277,8 @@ func TestComposeUpSettingOpenBaoUpInterruptedAnywhereFinishesOnRerunWithOneMaste
 			if f.inits != 1 || f.masterKeys != 1 || f.kourou != "encrypting" {
 				t.Fatalf("OpenBao initialized %d times with %d master keys, Kourou %s, want one of each and Kourou encrypting", f.inits, f.masterKeys, f.kourou)
 			}
-			if env, _ := os.ReadFile(filepath.Join(f.dir, envName)); !strings.Contains(string(env), adminSettings) || !slices.Contains(f.valid, f.env("ADMIN_MASTER_KEY_TOKEN")) {
-				t.Fatalf(".env = %q, want the admin process given the master key and a token of its own", env)
-			}
-			if got := f.env("COMPOSE_PROFILES"); got != "metrics,openbao" {
-				t.Fatalf("COMPOSE_PROFILES = %q, want the operator's profile kept", got)
+			if env, _ := os.ReadFile(filepath.Join(f.dir, envName)); !strings.HasPrefix(string(env), plainEnv) || strings.Count(string(env), "MASTER_KEY") != 4 || !slices.Contains(f.valid, f.env("ADMIN_MASTER_KEY_TOKEN")) {
+				t.Fatalf(".env = %q, want the four tokens added and nothing else", env)
 			}
 		})
 	}
@@ -303,7 +291,7 @@ func TestComposeUpCreatesNoMasterKeyUntilBothSecretsArePastedBack(t *testing.T) 
 
 			_, err := f.up(t, &typist{gone: secret})
 
-			if err == nil || f.masterKeys != 0 || f.kourou != "plain" || f.env("API_MASTER_KEY_DRIVER") != "" {
+			if err == nil || f.masterKeys != 0 || f.kourou != "plain" || f.env("API_MASTER_KEY_TOKEN") != "" {
 				t.Fatalf("up = %v, %d master keys, Kourou %s, want a failure that changes nothing in Kourou", err, f.masterKeys, f.kourou)
 			}
 		})
@@ -368,20 +356,19 @@ func TestComposeUpStartsKourouWithoutTheRootTokenWhenOnlyTheBackupTokenIsRefused
 }
 
 func TestComposeUpRefusesWhatItCannotSafelySetUp(t *testing.T) {
-	const externalEnv = plainEnv + "API_MASTER_KEY_DRIVER=transit\nAPI_MASTER_KEY_URL=https://vault.example.com/v1/transit\nAPI_MASTER_KEY_NAME=kourou\nAPI_MASTER_KEY_TOKEN=\n" +
-		"DEVICES_MASTER_KEY_DRIVER=transit\nDEVICES_MASTER_KEY_URL=\nDEVICES_MASTER_KEY_NAME=kourou\nDEVICES_MASTER_KEY_TOKEN=s.devices\n"
 	tests := []struct {
 		name, env string
 		change    func(f *fakeInstall)
 		want      string
 	}{
 		{"no terminal", plainEnv, func(f *fakeInstall) { f.noTerminal = true }, "run this command from a terminal"},
-		{"an external key service with empty variables", externalEnv, func(*fakeInstall) {}, "API_MASTER_KEY_TOKEN, DEVICES_MASTER_KEY_URL, ADMIN_MASTER_KEY_DRIVER, ADMIN_MASTER_KEY_URL, ADMIN_MASTER_KEY_NAME, ADMIN_MASTER_KEY_TOKEN empty"},
+		{"an external key service with empty tokens", plainEnv + "MASTER_KEY_URL=https://vault.example.com/v1/transit\nDEVICES_MASTER_KEY_TOKEN=s.devices\n", func(*fakeInstall) {}, "API_MASTER_KEY_TOKEN, ADMIN_MASTER_KEY_TOKEN empty"},
+		{"another key in the OpenBao of the install", backupReadyEnv + "MASTER_KEY_NAME=other\n", func(*fakeInstall) {}, "remove MASTER_KEY_URL and MASTER_KEY_NAME"},
+		{"a Compose file from a release without OpenBao", plainEnv, func(f *fakeInstall) { f.older = true }, "run kouadm compose update "},
 		{"a lost OpenBao volume", backupReadyEnv, func(*fakeInstall) {}, "its volume was lost"},
 		{"another OpenBao than the one that encrypted", backupReadyEnv, func(f *fakeInstall) { f.initialized = true }, "not the one that encrypted your builds"},
-		{"a lost OpenBao volume with its tokens deleted from .env", profiledEnv, func(f *fakeInstall) { f.granted = true }, "its volume was lost"},
+		{"a lost OpenBao volume with its tokens deleted from .env", plainEnv, func(f *fakeInstall) { f.granted = true }, "its volume was lost"},
 		{"a database that does not answer", plainEnv, func(f *fakeInstall) { f.databaseDown = true }, "find whether the database already uses a master key"},
-		{"a shell that turns OpenBao off", profiledEnv, func(f *fakeInstall) { f.shell = map[string]string{"COMPOSE_PROFILES": "metrics"} }, "remove COMPOSE_PROFILES from your shell"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -401,20 +388,6 @@ func TestComposeUpRefusesWhatItCannotSafelySetUp(t *testing.T) {
 	}
 }
 
-func TestComposeUpStartsAnInstallFromAReleaseWithoutOpenBaoAsItIsAndSuggestsAnUpdate(t *testing.T) {
-	f, o := newFakeInstall(t, plainEnv), &typist{}
-	f.services, f.noTerminal, f.kourou = nil, true, "stopped"
-
-	_, err := f.up(t, o)
-
-	if err != nil || f.kourou != "plain" || f.inits != 0 || !strings.Contains(o.screen, "run kouadm compose update "+f.dir) {
-		t.Fatalf("up = %v, Kourou %s, screen %q, want it started with an update suggested", err, f.kourou, o.screen)
-	}
-	if env, _ := os.ReadFile(filepath.Join(f.dir, envName)); string(env) != plainEnv {
-		t.Fatalf(".env = %q, want %q", env, plainEnv)
-	}
-}
-
 func TestComposeUpNeverPrintsTheKeysIntoAFile(t *testing.T) {
 	for _, path := range []string{filepath.Join(t.TempDir(), "log"), os.DevNull} {
 		t.Run(filepath.Base(path), func(t *testing.T) {
@@ -429,36 +402,6 @@ func TestComposeUpNeverPrintsTheKeysIntoAFile(t *testing.T) {
 
 			if err == nil || f.inits != 0 {
 				t.Fatalf("up = %v, %d initializations, want a refusal before any", err, f.inits)
-			}
-		})
-	}
-}
-
-func TestComposeUpNeverStartsKourouWithASettingThatOverridesTheMasterKeyItSetUp(t *testing.T) {
-	for name, value := range map[string]string{"DEVICES_MASTER_KEY_NAME": "other", "ADMIN_MASTER_KEY_DRIVER": ""} {
-		t.Run(name, func(t *testing.T) {
-			f := newFakeInstall(t, plainEnv)
-			f.shell = map[string]string{name: value}
-
-			_, err := f.up(t, &typist{})
-
-			if err == nil || !strings.Contains(err.Error(), "remove the MASTER_KEY variables") || f.kourou != "stopped" {
-				t.Fatalf("up = %v, Kourou %s, want it kept stopped", err, f.kourou)
-			}
-		})
-	}
-}
-
-func TestUpDownAndRenewRefuseAShellThatHidesOpenBao(t *testing.T) {
-	for _, command := range [][]string{{"up"}, {"down"}, {"bao", "renew"}} {
-		t.Run(strings.Join(command, " "), func(t *testing.T) {
-			f := newFakeInstall(t, configuredEnv)
-			f.shell = map[string]string{"COMPOSE_PROFILES": ""}
-
-			_, err := runComposeWith(t, f.run, &typist{}, &typist{}, append(command, f.dir)...)
-
-			if err == nil || !strings.Contains(err.Error(), "remove COMPOSE_PROFILES from your shell") || f.kourou != "plain" {
-				t.Fatalf("%v = %v, Kourou %s, want a refusal that changes nothing", command, err, f.kourou)
 			}
 		})
 	}

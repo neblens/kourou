@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	apiTokenKey    = "API_MASTER_KEY_TOKEN"
 	adminTokenKey  = "ADMIN_MASTER_KEY_TOKEN"
 	backupTokenKey = "BACKUP_MASTER_KEY_TOKEN"
 	renewToken     = readBaoToken + `bao token renew -format=json`
@@ -56,7 +57,7 @@ func (s session) renewEach(ctx context.Context, dir string, tokens []masterKeyTo
 
 func (p project) masterKeyTokens() []masterKeyToken {
 	return []masterKeyToken{
-		{"API_MASTER_KEY_TOKEN", "-api", p.Services["api"].Environment["API_MASTER_KEY_TOKEN"]},
+		{apiTokenKey, "-api", p.Services["api"].Environment[apiTokenKey]},
 		{"DEVICES_MASTER_KEY_TOKEN", "-devices", p.Services["devices"].Environment["DEVICES_MASTER_KEY_TOKEN"]},
 		{adminTokenKey, "-admin", p.Services["admin"].Environment[adminTokenKey]},
 		p.backupToken,

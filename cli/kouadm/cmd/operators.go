@@ -18,6 +18,14 @@ import (
 	"github.com/neblens/kourou/core/pqtls"
 )
 
+const (
+	operatorKey       = "OPERATOR_PROFILE"
+	noOperator        = "SELECT NOT EXISTS (SELECT 1 FROM admin.operators)"
+	operatorElsewhere = `No operator is registered yet, and %[2]s holds no profile %[1]s issued by the CA of this install.
+On the machine that holds it, run kouadm operators link %[1]s --output sql --ca <ca.pem>, then run the statement it prints in the install's database.
+`
+)
+
 type runner func(ctx context.Context, env []string, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error
 
 type operatorFlags struct {
@@ -91,6 +99,54 @@ func linkOperator(ctx context.Context, s session, args []string) error {
 		return fmt.Errorf("register %s through docker compose: %w", name, err)
 	}
 	return nil
+}
+
+func (s session) registerFirstOperator(ctx context.Context, dir, name string) error {
+	if name == "" {
+		return nil
+	}
+	first, err := s.askDatabase(ctx, dir, noOperator)
+	if err != nil {
+		return fmt.Errorf("find whether the install has an operator: %w", err)
+	}
+	if !first {
+		return nil
+	}
+	home, err := cmdline.ProfilesHome(s.home, app)
+	if err != nil {
+		return err
+	}
+	profileCA, err := os.ReadFile(filepath.Join(home, name, caCert))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	installCA, err := s.readInstallCA(ctx, dir)
+	if err != nil {
+		return err
+	}
+	if string(profileCA) != installCA {
+		_, err = fmt.Fprintf(s.stdout, operatorElsewhere, name, home)
+		return err
+	}
+	out := s.stdout
+	s.operators, s.stdout = operatorFlags{output: "compose", project: dir}, io.Discard
+	if err := linkOperator(ctx, s, []string{name}); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "Operator profile %s registered.\n", name)
+	return err
+}
+
+func (s session) readInstallCA(ctx context.Context, dir string) (string, error) {
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	var ca strings.Builder
+	if err := s.dockerCompose(ctx, dir, nil, &ca, "run", "--rm", "-T", "--no-deps", "--user", "root", "--entrypoint", "cat", "--volume", filepath.Join(root, secretsDir)+":/"+secretsDir+":ro", "postgres", "/"+secretsDir+"/"+caCert); err != nil {
+		return "", fmt.Errorf("read the CA of the install: %w", err)
+	}
+	return ca.String(), nil
 }
 
 func operatorCA(f operatorFlags, profile string) (string, error) {

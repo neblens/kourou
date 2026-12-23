@@ -5,10 +5,10 @@ sidebar:
   order: 9
 ---
 
-Renews `API_MASTER_KEY_TOKEN`, then `DEVICES_MASTER_KEY_TOKEN`, `ADMIN_MASTER_KEY_TOKEN` and `BACKUP_MASTER_KEY_TOKEN`, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first).
+Renews `API_MASTER_KEY_TOKEN`, then `DEVICES_MASTER_KEY_TOKEN`, `ADMIN_MASTER_KEY_TOKEN` and `BACKUP_MASTER_KEY_TOKEN`, on a Compose install with the [bundled OpenBao](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first).
 When one of the four is not set, it renews the others, and its error names [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/).
 It runs on the Docker host, through `docker compose`, asks nothing and needs no terminal.
-You need not schedule it, since [Kourou renews its own tokens](/operate/guides/install/encrypt-a-compose-install-with-openbao/#how-the-tokens-stay-valid) while it runs.
+You need not schedule it, since [Kourou renews its own tokens](/operate/guides/install/look-after-openbao/#how-the-tokens-stay-valid) while it runs.
 It stays useful when Kourou is stopped for long, or when backups are more than 32 days apart, since only [`compose backup`](/operate/reference/client/compose/back-up-a-compose-install/) and this command renew `BACKUP_MASTER_KEY_TOKEN`.
 
 ```sh
@@ -47,9 +47,9 @@ One line per renewed token on standard output, with the validity OpenBao returne
 A token that cannot be renewed never keeps the others from being renewed.
 Every error exits with status 1, and when OpenBao refuses a renewal, its own error is printed above the message on standard error.
 
-| Message                                              | When                                                       |
-| ---------------------------------------------------- | ---------------------------------------------------------- |
-| `<dir> runs no OpenBao, so it has no token to renew` | OpenBao is not set up yet, or the key service is external. |
+| Message                                              | When                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------- |
+| `<dir> runs no OpenBao, so it has no token to renew` | The key service is your own, or the Compose file is v0.1. |
 
 Errors reading the install are those of [start a Compose install](/operate/reference/client/compose/start-a-compose-install/#errors).
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).
