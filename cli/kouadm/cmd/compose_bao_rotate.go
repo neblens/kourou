@@ -17,7 +17,7 @@ const (
 	rotateMasterKey   = readBaoToken + `bao write -f ` + openBaoMount + `/keys/` + openBaoKey + `/rotate`
 	rotatedSteps      = `The master key of %[1]s is rotated, and %[2]s holds a copy of OpenBao that opens everything stored.
 Next:
-  back up now with kouadm compose backup %[1]s <archive>, since a copy of OpenBao taken earlier opens nothing stored from now on
+  back up now with sudo kouadm compose backup %[1]s <archive>, since a copy of OpenBao taken earlier opens nothing stored from now on
 `
 )
 

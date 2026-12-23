@@ -5,8 +5,9 @@ cluster=kourou-chart
 registry=ghcr.io/neblens/kourou
 migrations=server/common/driver/postgres/migrations
 work=$(mktemp -d)
-export KUBECONFIG=$work/kubeconfig KOUADM_HOME=$work/home
+export KUBECONFIG=$work/kubeconfig KOUADM_HOME=$work/home KOUROU_HOME=$work/client
 kourou() { kubectl -n kourou "$@"; }
+client() { command kourou --json "$@"; }
 fail() {
 	echo "FAIL: $*" >&2
 	exit 1
@@ -15,7 +16,7 @@ diagnose() {
 	kubectl get pods -A -o wide
 	kubectl get events -A --sort-by=.lastTimestamp
 	kourou logs -l app.kubernetes.io/name=kourou --prefix --tail=50 --max-log-requests=20 --ignore-errors
-	for pod in postgres seaweedfs; do kubectl -n data logs "$pod" --prefix --tail=50; done
+	for pod in postgres seaweedfs openbao; do kubectl -n data logs "$pod" --prefix --tail=50; done
 }
 finish() {
 	[[ $? == 0 ]] || diagnose || true
@@ -38,7 +39,8 @@ build() {
 	helm package charts/kourou --version "0.0.0-$tag" --app-version "$tag" -d "$work"
 }
 secret() { kourou create secret generic "$@"; }
-create_bucket() { [[ $(curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 --user kourou:kourou -X PUT http://localhost:3900/kourou) =~ ^(200|409)$ ]]; }
+bucket() { curl -s --aws-sigv4 aws:amz:us-east-1:s3 --user kourou:kourou "http://localhost:3900/kourou$1" "${@:2}"; }
+create_bucket() { [[ $(bucket "" -o /dev/null -w '%{http_code}' -X PUT) =~ ^(200|409)$ ]]; }
 deploy() { helm upgrade --install kourou "$work/kourou-0.0.0-$1.tgz" -n kourou -f .github/scripts/chart-values.yaml --wait "${@:2}"; }
 deploy_refused() {
 	! deploy "$@" >"$work/helm.log" 2>&1 || fail "helm upgraded to: $*"
@@ -59,9 +61,10 @@ pods() { kourou get pods -l 'app.kubernetes.io/component in (api,devices,admin)'
 ! kind get clusters | grep -qx "$cluster" || fail "this host already has a kind cluster $cluster, which this script would delete"
 trap finish EXIT
 kind create cluster --name "$cluster" --wait 3m
-go build -o "$work/bin/" ./cli/kouadm
+go build -o "$work/bin/" ./cli/kouadm ./cli/kourou
 PATH=$work/bin:$PATH
 kubectl apply -f .github/scripts/kubernetes-backing.yaml
+kubectl -n data create configmap openbao --from-file=.devcontainer/openbao.hcl
 kubectl run outside --image=curlimages/curl:8.17.0 --restart=Never --command -- sleep infinity
 build ci
 echo "CREATE TABLE admin.next_release ();" >"$migrations/29990101000000_next.up.sql"
@@ -75,9 +78,9 @@ retry create_bucket
 kouadm certs ca "$work/certs"
 kouadm certs server "$work/certs" localhost
 kouadm certs link-keys "$work/certs"
-secret migrate-variables --from-literal=MIGRATE_DATABASE_URL=postgres://kourou:kourou@postgres.data:5432/kourou --from-literal=MIGRATE_{API,DEVICES,ADMIN}_PASSWORD=kourou
+secret migrate-variables --from-literal=MIGRATE_DATABASE_URL=postgres://kourou:kourou@postgres.data:5432/kourou --from-literal=MIGRATE_{API,DEVICES,ADMIN}_PASSWORD=kourou --from-literal=MIGRATE_MASTER_KEY_TOKEN=kourou-migrate
 for process in api devices admin; do
-	secret "$process-variables" --from-literal="${process^^}_DATABASE_URL=postgres://kourou_${process}_login:kourou@postgres.data:5432/kourou" --from-literal="${process^^}"_S3_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}=kourou
+	secret "$process-variables" --from-literal="${process^^}_DATABASE_URL=postgres://kourou_${process}_login:kourou@postgres.data:5432/kourou" --from-literal="${process^^}"_S3_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}=kourou --from-literal="${process^^}_MASTER_KEY_TOKEN=kourou-$process"
 done
 secret link-private --from-file="$work/certs/link-signing.key"
 secret link-invalid --from-literal=link-signing.key="not a key"
@@ -94,12 +97,32 @@ retry kouadm --profile ci organizations list
 kouadm --profile ci organizations create acme
 ! kourou logs deployment/kourou-admin | grep "TLS handshake error" || fail "the admin process logs its TCP probe"
 
+echo "== The first build is unreadable in the bucket and downloads identical"
+kourou port-forward service/kourou-api 3100 >/dev/null &
+kourou port-forward service/kourou-devices 3101 >/dev/null &
+retry curl -fsS http://localhost:3100/healthz
+retry curl -fsS http://localhost:3101/healthz
+org=$(kouadm --json --profile ci organizations list | jq -r '.[] | select(.name == "acme").id')
+kouadm --json --profile ci service-accounts create "$org" ci | jq -r .key | client profiles add ci http://localhost:3100
+client profiles use ci
+model=$(client models create ci --build onnxruntime:fp32 | jq -r .id)
+version=$(client versions create "$model" 1.0.0 | jq -r .id)
+printf 'plaintext-build-%.0s' {1..1000} >"$work/build.onnx"
+build=$(client builds upload "$model" "$version" onnxruntime "$work/build.onnx" --quantization fp32 | jq -r .id)
+objects=$(bucket "?list-type=2" -f | grep -o '<Key>[^<]*' | sed 's/<Key>//')
+for object in $objects; do
+	bucket "/$object" -f -o "$work/object"
+	! grep -qaF plaintext-build- "$work/object" || fail "$object holds the build in plaintext"
+done
+curl -fsS "$(client builds link "$model" "$version" "$build" | jq -r .url)" | cmp - "$work/build.onnx" || fail "the build does not download identical"
+
 echo "== From outside Kourou, only the two API ports are open"
 retry from_outside kourou kourou-api 3100 open
 retry from_outside kourou kourou-devices 3101 open
 retry from_outside kourou kourou-admin 3102 closed
 retry from_outside data postgres 5432 closed
 retry from_outside data seaweedfs 3900 closed
+retry from_outside data openbao 8200 closed
 types=$(kourou get services -o jsonpath='{.items[*].spec.type}')
 [[ $types == "ClusterIP ClusterIP ClusterIP" ]] || fail "unexpected Service types: $types"
 

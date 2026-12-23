@@ -2,7 +2,7 @@
 title: Upgrade a custom install
 description: Move an install deployed without kouadm compose init to a new version, by stopping every process, migrating the database, and starting the new images.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -15,6 +15,8 @@ You will apply the new version's migrations and restart all three processes on i
 - The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
 - A window of downtime: clients and devices get no answer while the processes are stopped.
 - A backup taken just before, see [Back up and restore a custom install](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/).
+- A key service, exported as `MIGRATE_MASTER_KEY_DRIVER`, `MIGRATE_MASTER_KEY_URL` and `MIGRATE_MASTER_KEY_NAME`.
+  An install from v0.1 without one sets it up first, see [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/): v0.2.0 starts no process without it.
 
 The three processes upgrade together, never one at a time.
 Each one refuses to start while the database holds a migration it does not know, or lacks one it needs, so during a rolling upgrade old replicas cannot restart once the migrations have run.
@@ -31,7 +33,11 @@ A Helm chart install upgrades in a rolling way, within that limit, see [Upgrade 
 2. Apply the new version's migrations with its admin image:
 
    ```sh
-   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate up
+   docker run --rm -e MIGRATE_DATABASE_URL \
+     -e MIGRATE_MASTER_KEY_DRIVER -e MIGRATE_MASTER_KEY_URL \
+     -e MIGRATE_MASTER_KEY_NAME -e MIGRATE_MASTER_KEY_TOKEN \
+     -e MIGRATE_MASTER_KEY_NAMESPACE \
+     ghcr.io/neblens/kourou-admin:<tag> migrate up
    ```
 
    `<tag>` is the new release tag.
@@ -42,11 +48,9 @@ A Helm chart install upgrades in a rolling way, within that limit, see [Upgrade 
    no pending migration
    ```
 
-   An install with a master key and a pending key service grant step also needs `MIGRATE_MASTER_KEY_TOKEN` set to an admin token, see [Grant the token policies](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies).
+   With a pending key service grant step, or secrets stored in plaintext, `MIGRATE_MASTER_KEY_TOKEN` must hold an admin token, see [Grant the token policies](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies).
 
-   From a release whose admin process used no master key, that token must also be allowed to write the `<key>-admin` policy, where `<key>` is the name of your Transit key.
-   Then [create the admin process's token and set its variables](/operate/guides/custom-deployment/encrypt-builds-at-rest/#upgrade-an-install-that-already-uses-a-master-key) before step 3: until you do, declaring a storage location is refused.
-   An install without encryption needs nothing more than the migrations.
+   An install that had no key service gives each process its [master key variables](/operate/guides/custom-deployment/encrypt-builds-at-rest/#name-the-master-key) and [token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens) before step 3.
 
    `migrate up` sends each login password as a SCRAM-SHA-256 verifier, and refuses a `MIGRATE_*_PASSWORD` that is not printable ASCII, so change such a password before you upgrade.
 
@@ -75,6 +79,9 @@ On S3, a server slower than the [S3 time limits](/operate/guides/custom-deployme
 ## Go back to the previous release
 
 [Restore the backup](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/#restore) taken before the upgrade, which brings back the previous release and loses everything done since.
+Restoring is the way back to v0.1, since `migrate down` refuses once secrets are encrypted.
+
+After an upgrade that brought the install its first key service, have the teams calling Kourou create their subscriptions again, since older backups hold their secrets in plaintext.
 
 ## Next steps
 

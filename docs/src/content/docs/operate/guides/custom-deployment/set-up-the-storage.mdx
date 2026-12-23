@@ -2,7 +2,7 @@
 title: Set up the storage
 description: Give the services API write access and the devices API read-only access to one S3-compatible bucket or one directory.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -12,7 +12,7 @@ By the end, the services API writes builds to your bucket or directory, and the 
 ## Before you start
 
 - An S3-compatible bucket on a private network, or a directory on the single host that runs both APIs.
-- The [link keys](/operate/guides/custom-deployment/create-keys-and-certificates/) and the [database users](/operate/guides/custom-deployment/set-up-the-database/) of your install.
+- The [link keys](/operate/guides/custom-deployment/create-keys-and-certificates/) and the [database users and key service tokens](/operate/guides/custom-deployment/set-up-the-database/) of your install.
 
 A Docker Compose install sets up a storage folder for you, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/).
 Organizations share this one bucket or directory, each under its own prefix, so you set it up once per install, and an organization [attached to a storage location](/operate/guides/storage-locations/attach-a-storage-location/) keeps its build files there instead.

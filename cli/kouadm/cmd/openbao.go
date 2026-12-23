@@ -39,7 +39,10 @@ path "` + openBaoMount + `/encrypt/` + openBaoKey + `" { capabilities = ["update
 	createMigrateToken = readBaoToken + writeBaoPolicy + `bao token create -policy="$0" -ttl=15m -explicit-max-ttl=15m -field=token`
 )
 
-var openBaoSettings = slices.Concat(masterKeySettings("API"), masterKeySettings("DEVICES"), masterKeySettings("ADMIN"))
+var (
+	masterKeyServices = []string{"api", "devices", "admin"}
+	openBaoSettings   = slices.Concat(masterKeySettings("API"), masterKeySettings("DEVICES"), masterKeySettings("ADMIN"))
+)
 
 func masterKeySettings(process string) []string {
 	return []string{
@@ -56,28 +59,70 @@ func envProfiles(env []byte) []string {
 }
 
 func setUpOpenBao(dir string) string {
-	return "run kouadm compose bao configure " + dir
+	return "run kouadm compose up " + dir
 }
 
 func (p project) runsOpenBao() bool {
-	env := p.Services["api"].Environment
-	address, err := url.Parse(env["API_MASTER_KEY_URL"])
 	_, inProject := p.Services[openBaoService]
-	return err == nil && env["API_MASTER_KEY_DRIVER"] == "transit" && address.Hostname() == openBaoService && inProject
+	return p.namesOpenBao() && inProject
 }
 
-func (p project) unsetAdminSettings() []string {
-	return slices.DeleteFunc(masterKeySettings("ADMIN"), func(setting string) bool {
-		name, _, _ := strings.Cut(setting, "=")
-		return p.Services["admin"].Environment[name] != ""
+func (p project) namesOpenBao() bool {
+	env := p.Services["api"].Environment
+	address, err := url.Parse(env["API_MASTER_KEY_URL"])
+	return err == nil && env["API_MASTER_KEY_DRIVER"] == "transit" && address.Hostname() == openBaoService
+}
+
+func (p project) hasKeyService() bool {
+	return setsKeyService(func(service, variable string) string { return p.Services[service].Environment[variable] })
+}
+
+func (p project) usesOwnKeyService() bool {
+	return p.hasKeyService() && !p.namesOpenBao()
+}
+
+func setsKeyService(value func(service, variable string) string) bool {
+	return slices.ContainsFunc(masterKeyServices, func(name string) bool {
+		prefix := strings.ToUpper(name) + "_MASTER_KEY_"
+		return value(name, prefix+"DRIVER") != "" || value(name, prefix+"URL") != ""
 	})
+}
+
+func (p project) unsetKeySettings() []string {
+	var unset []string
+	for _, name := range masterKeyServices {
+		for _, setting := range []string{"DRIVER", "URL", "NAME", "TOKEN"} {
+			variable := strings.ToUpper(name) + "_MASTER_KEY_" + setting
+			if value, passed := p.Services[name].Environment[variable]; passed && value == "" {
+				unset = append(unset, variable)
+			}
+		}
+	}
+	return unset
+}
+
+func (s session) shipsOpenBao(ctx context.Context, dir string, p project) (bool, error) {
+	if p.runsOpenBao() {
+		return true, nil
+	}
+	profiles, _, err := profilesWithOpenBao(dir)
+	if err != nil {
+		return false, err
+	}
+	var flags []string
+	for _, profile := range profiles {
+		flags = append(flags, "--profile", profile)
+	}
+	profiled, err := s.readProject(ctx, dir, flags...)
+	_, ships := profiled.Services[openBaoService]
+	return ships, err
 }
 
 func (p project) checkMasterKey(dir string) error {
 	for _, setting := range openBaoSettings {
 		name, want, _ := strings.Cut(setting, "=")
 		got := cmp.Or(p.Services["api"].Environment[name], p.Services["devices"].Environment[name], p.Services["admin"].Environment[name])
-		if got != want && (got != "" || !strings.HasPrefix(name, "ADMIN_")) {
+		if got != want {
 			return fmt.Errorf("%s sets %s to another master key than the one kouadm manages: %s", dir, name, externalKeyGuide)
 		}
 	}
@@ -96,7 +141,7 @@ func (s session) startOpenBao(ctx context.Context, dir string) error {
 }
 
 func (s session) runOpenBao(ctx context.Context, dir string) (openBaoState, error) {
-	if err := s.dockerCompose(ctx, dir, nil, s.stderr, "up", "-d", "postgres", openBaoService); err != nil {
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, "up", "-d", "--wait", "postgres", openBaoService); err != nil {
 		return openBaoState{}, fmt.Errorf("start OpenBao: %w", err)
 	}
 	return s.readOpenBao(ctx, dir)

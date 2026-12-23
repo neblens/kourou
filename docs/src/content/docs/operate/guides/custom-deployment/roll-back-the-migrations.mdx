@@ -2,7 +2,7 @@
 title: Roll back the migrations
 description: Revert the database migrations to an earlier release, revert the latest one, or revert them all and reapply them.
 sidebar:
-  order: 9
+  order: 10
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -77,8 +77,15 @@ docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migra
 Or revert every migration and reapply them, in one transaction:
 
 ```sh
-docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate reset --yes
+docker run --rm -e MIGRATE_DATABASE_URL \
+  -e MIGRATE_MASTER_KEY_DRIVER -e MIGRATE_MASTER_KEY_URL \
+  -e MIGRATE_MASTER_KEY_NAME -e MIGRATE_MASTER_KEY_TOKEN \
+  ghcr.io/neblens/kourou-admin:<tag> migrate reset --yes
 ```
+
+`reset` reapplies the migrations, so it needs the master key variables and a [token that writes the policies](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies), and refuses without the former before changing anything.
+`down` and `roles` need none.
+To go back to v0.1 from an install with encrypted secrets, restore a backup instead, since `migrate down` refuses.
 
 Then start the processes on the images of the release whose migrations remain: each refuses to start until the history matches its binary.
 

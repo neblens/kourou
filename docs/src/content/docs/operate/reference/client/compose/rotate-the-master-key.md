@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-Rotates the master key and rewraps what Kourou stores, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#with-openbao-in-the-project).
+Rotates the master key and rewraps what Kourou stores, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first).
 Kourou keeps running, no build file is read or rewritten, and existing builds download identical.
 It runs on the Docker host, through `docker compose`, from a terminal, and needs the OpenBao root token, so you cannot schedule it.
 
@@ -24,7 +24,7 @@ It needs no `BACKUP_MASTER_KEY_TOKEN`.
 
 ## What it does
 
-1. Checks that the project runs its own OpenBao, with the master key `kouadm compose bao configure` created, and changes nothing otherwise.
+1. Checks that the project runs its own OpenBao, with the master key `kouadm` created, and changes nothing otherwise.
 2. Starts Postgres and OpenBao if they are stopped, and unlocks OpenBao when it is locked.
 3. Asks for the root token, and creates with it a token valid for 1 hour and not renewable past it, which carries the `kourou-rewrap` policy.
 4. Copies OpenBao to `<dir>/kourou-openbao.snap`.
@@ -64,7 +64,7 @@ kouadm compose bao rotate kourou
 rewrapped: 12 build keys, 3 subscription secrets, 4 storage location key pairs
 The master key of kourou is rotated, and kourou/kourou-openbao.snap holds a copy of OpenBao that opens everything stored.
 Next:
-  back up now with kouadm compose backup kourou <archive>, since a copy of OpenBao taken earlier opens nothing stored from now on
+  back up now with sudo kouadm compose backup kourou <archive>, since a copy of OpenBao taken earlier opens nothing stored from now on
 ```
 
 ## Output
@@ -78,7 +78,7 @@ Every error exits with status 1.
 
 | Message                                                                                                                                            | When                                                                                                                                                                                                  |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<dir> runs no OpenBao, so it has no master key to rotate`                                                                                         | Encryption is off, or the key service is external: [rotate its key yourself](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).                                        |
+| `<dir> runs no OpenBao, so it has no master key to rotate`                                                                                         | OpenBao is not set up yet, or the key service is external: [rotate its key yourself](/operate/guides/custom-deployment/encrypt-builds-at-rest/#rotate-the-master-key).                                |
 | `create the rewrap's token with the root token: ...`                                                                                               | OpenBao refused the root token, does not hold the `kourou-rewrap` policy, or could not create the token. Nothing is changed. For `No policy named`, run `kouadm compose up <dir>`, then rotate again. |
 | `...: the master key is not rotated`                                                                                                               | The first copy of OpenBao failed: fix what is printed above the message, then run the command again.                                                                                                  |
 | `rotate the master key: ...: it may be rotated already, and then <dir>/kourou-openbao.snap opens nothing stored from now on: rerun this command`   | OpenBao did not confirm the rotation, so the key may be rotated or not.                                                                                                                               |

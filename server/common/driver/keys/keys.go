@@ -2,7 +2,6 @@ package keys
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/neblens/kourou/core/domain/model"
@@ -10,28 +9,38 @@ import (
 )
 
 type Config struct {
+	Process string
 	Driver  string
 	Transit transit.Config
 }
 
+func (cfg Config) unset() error {
+	return fmt.Errorf("master key: run kouadm compose up <dir> on a Compose install, or elsewhere set %[1]s_MASTER_KEY_DRIVER to transit, with %[1]s_MASTER_KEY_URL, %[1]s_MASTER_KEY_NAME and %[1]s_MASTER_KEY_TOKEN", cfg.Process)
+}
+
+func CheckWithoutToken(cfg Config) error {
+	if cfg.Driver != "" && cfg.Driver != "transit" {
+		return fmt.Errorf("master key driver %q is unknown: use transit", cfg.Driver)
+	}
+	if cfg.Driver == "" || cfg.Transit.URL == "" || cfg.Transit.Name == "" {
+		return cfg.unset()
+	}
+	return nil
+}
+
 func New(cfg Config) (model.Keys, error) {
-	return pick(cfg, transit.New)
+	if err := CheckWithoutToken(cfg); err != nil {
+		return nil, err
+	}
+	if cfg.Transit.Token == "" {
+		return nil, cfg.unset()
+	}
+	return transit.New(cfg.Transit)
 }
 
 func Open(ctx context.Context, cfg Config) (model.Keys, error) {
-	return pick(cfg, func(cfg transit.Config) (model.Keys, error) { return transit.Open(ctx, cfg) })
-}
-
-func pick(cfg Config, open func(transit.Config) (model.Keys, error)) (model.Keys, error) {
-	switch cfg.Driver {
-	case "":
-		if cfg.Transit != (transit.Config{}) {
-			return nil, errors.New("master key: set the master key driver to transit, or unset the other master key variables")
-		}
-		return nil, nil
-	case "transit":
-		return open(cfg.Transit)
-	default:
-		return nil, fmt.Errorf("master key driver %q is unknown: use transit", cfg.Driver)
+	if _, err := New(cfg); err != nil {
+		return nil, err
 	}
+	return transit.Open(ctx, cfg.Transit)
 }

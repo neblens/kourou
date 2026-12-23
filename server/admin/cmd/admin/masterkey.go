@@ -25,9 +25,6 @@ func masterKeyCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if masterKey == nil {
-				return errors.New("rewrap needs the master key: set MIGRATE_MASTER_KEY_DRIVER")
-			}
 			return withDB(rewrap(masterKey))(cmd, args)
 		},
 	})
@@ -36,7 +33,8 @@ func masterKeyCommand() *cobra.Command {
 
 func masterKeyConfig() keys.Config {
 	return keys.Config{
-		Driver: os.Getenv("MIGRATE_MASTER_KEY_DRIVER"),
+		Process: "MIGRATE",
+		Driver:  os.Getenv("MIGRATE_MASTER_KEY_DRIVER"),
 		Transit: transit.Config{
 			URL:       os.Getenv("MIGRATE_MASTER_KEY_URL"),
 			Name:      os.Getenv("MIGRATE_MASTER_KEY_NAME"),

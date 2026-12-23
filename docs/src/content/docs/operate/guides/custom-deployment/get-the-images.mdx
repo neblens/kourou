@@ -16,6 +16,7 @@ On Kubernetes, the [Helm chart](/operate/guides/kubernetes/deploy-kourou-on-kube
 - A container runtime that runs `linux/amd64` or `linux/arm64` images.
 - A release to run, from the [Kourou releases](https://github.com/neblens/kourou/releases).
 - The database owner's URL in `MIGRATE_DATABASE_URL`, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/).
+- A [key service](/operate/guides/custom-deployment/encrypt-builds-at-rest/) with its Transit engine and key, exported as `MIGRATE_MASTER_KEY_DRIVER`, `MIGRATE_MASTER_KEY_URL` and `MIGRATE_MASTER_KEY_NAME`, and, for the first migration, the [15-minute token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies) that writes the policies, as `MIGRATE_MASTER_KEY_TOKEN`.
 
 ## Pull and migrate
 
@@ -35,7 +36,10 @@ On Kubernetes, the [Helm chart](/operate/guides/kubernetes/deploy-kourou-on-kube
 2. Apply the release's migrations with the admin image:
 
    ```sh
-   docker run --rm -e MIGRATE_DATABASE_URL ghcr.io/neblens/kourou-admin:<tag> migrate up
+   docker run --rm -e MIGRATE_DATABASE_URL \
+     -e MIGRATE_MASTER_KEY_DRIVER -e MIGRATE_MASTER_KEY_URL \
+     -e MIGRATE_MASTER_KEY_NAME -e MIGRATE_MASTER_KEY_TOKEN \
+     ghcr.io/neblens/kourou-admin:<tag> migrate up
    ```
 
    When it finishes, a second run answers:

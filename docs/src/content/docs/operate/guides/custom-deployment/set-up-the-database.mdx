@@ -2,7 +2,7 @@
 title: Set up the database
 description: Apply Kourou's migrations and give each process its own Postgres user.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -14,6 +14,7 @@ You will create Kourou's tables and give the services API, the devices API and t
 - A Postgres database, version 18 or later, on a private network.
 - Its owner's connection URL, with the `CREATEROLE` attribute, since the migrations create three roles and their logins.
 - The [admin image](/operate/guides/custom-deployment/get-the-images/) of your release, which applies the migrations.
+- A key service with its Transit engine, its key and the `migrate.hcl` policy, as in [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies): the migrations refuse to run without it.
 
 A Docker Compose install does all of this for you, with its own Postgres, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/).
 Run one Kourou install per Postgres cluster: the role names are cluster-wide, so a second install's `admin migrate up` would reset the first one's passwords.
@@ -42,16 +43,32 @@ The devices API reads no table but the migration history, which it checks at sta
    export MIGRATE_ADMIN_PASSWORD=<admin_password>
    ```
 
-3. Apply every pending migration and create the logins with the admin image:
+3. Name the master key, and give the migrations a 15-minute token that writes the key service policies, created as in [Grant the token policies](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies):
+
+   ```sh
+   export MIGRATE_MASTER_KEY_DRIVER=transit
+   export MIGRATE_MASTER_KEY_URL=https://openbao:8200/v1/<mount>
+   export MIGRATE_MASTER_KEY_NAME=<key>
+   read -rs MIGRATE_MASTER_KEY_TOKEN && export MIGRATE_MASTER_KEY_TOKEN
+   ```
+
+   - `<mount>` is the path of the Transit engine, `transit` by default, and `<key>` the name of its key.
+   - Paste the token after the last line and press Enter; nothing shows as you paste.
+
+4. Apply every pending migration and create the logins with the admin image:
 
    ```sh
    docker run --rm -e MIGRATE_DATABASE_URL \
      -e MIGRATE_API_PASSWORD -e MIGRATE_DEVICES_PASSWORD -e MIGRATE_ADMIN_PASSWORD \
+     -e MIGRATE_MASTER_KEY_DRIVER -e MIGRATE_MASTER_KEY_URL \
+     -e MIGRATE_MASTER_KEY_NAME -e MIGRATE_MASTER_KEY_TOKEN \
+     -e MIGRATE_MASTER_KEY_NAMESPACE \
      ghcr.io/neblens/kourou-admin:<tag> migrate up
+   unset MIGRATE_MASTER_KEY_TOKEN
    ```
 
    `<tag>` is your release tag, such as `v1.2.0`.
-   The command creates the tables, the `kourou_api`, `kourou_devices` and `kourou_admin` roles, and one login per role, and ends with:
+   The command creates the tables, the key service policies, the `kourou_api`, `kourou_devices` and `kourou_admin` roles, and one login per role, and ends with:
 
    ```txt
    login set: kourou_api_login
@@ -63,7 +80,7 @@ The devices API reads no table but the migration history, which it checks at sta
 
    Postgres receives each login's SCRAM-SHA-256 verifier, never the password, so a server with `log_statement` set to `ddl` or `all` writes only the verifiers to its log: protect that log, since a verifier still allows guessing the password offline.
 
-4. Give each process the URL with its own login, from your secret store:
+5. Give each process the URL with its own login, from your secret store:
 
    | Process      | Variable               | Login                  |
    | ------------ | ---------------------- | ---------------------- |
@@ -71,7 +88,9 @@ The devices API reads no table but the migration history, which it checks at sta
    | Devices API  | `DEVICES_DATABASE_URL` | `kourou_devices_login` |
    | Admin        | `ADMIN_DATABASE_URL`   | `kourou_admin_login`   |
 
-5. Keep the processes stopped until you [set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
+6. Give each process the [master key variables](/operate/guides/custom-deployment/encrypt-builds-at-rest/#name-the-master-key) and [its own token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens).
+
+7. Keep the processes stopped until you [set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
 
 </Steps>
 

@@ -57,7 +57,15 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("DEVICES_DATABASE_URL"), postgres.DevicesRole, os.Getenv("DEVICES_MASTER_KEY_DRIVER") != "")
+	keysConfig := keys.Config{
+		Process: "DEVICES",
+		Driver:  os.Getenv("DEVICES_MASTER_KEY_DRIVER"),
+		Transit: transit.Config{URL: os.Getenv("DEVICES_MASTER_KEY_URL"), Name: os.Getenv("DEVICES_MASTER_KEY_NAME"), Token: os.Getenv("DEVICES_MASTER_KEY_TOKEN")},
+	}
+	if _, err := keys.New(keysConfig); err != nil {
+		return err
+	}
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("DEVICES_DATABASE_URL"), postgres.DevicesRole)
 	if err != nil {
 		return err
 	}
@@ -77,10 +85,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	if err != nil {
 		return err
 	}
-	masterKey, err := keys.Open(ctx, keys.Config{
-		Driver:  os.Getenv("DEVICES_MASTER_KEY_DRIVER"),
-		Transit: transit.Config{URL: os.Getenv("DEVICES_MASTER_KEY_URL"), Name: os.Getenv("DEVICES_MASTER_KEY_NAME"), Token: os.Getenv("DEVICES_MASTER_KEY_TOKEN")},
-	})
+	masterKey, err := keys.Open(ctx, keysConfig)
 	if err != nil {
 		return err
 	}

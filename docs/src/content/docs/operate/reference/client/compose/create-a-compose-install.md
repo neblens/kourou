@@ -35,17 +35,17 @@ Compose project for Kourou v1.2.0 written to kourou, operator profile admin adde
 Next:
   cd kourou
   sudo chown -R 65532:65532 secrets storage
-  kouadm compose bao configure .
-    or, to store builds unencrypted: kouadm compose up .
+  kouadm compose up .
+    from a terminal, since it sets OpenBao up and shows its two keys once
   kouadm operators link admin
   kouadm --profile admin organizations list
 ```
 
-The next step is [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/), which turns encryption on and starts the install.
-To store builds unencrypted, run [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) instead.
+The next step is [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/), which sets OpenBao up and starts the install.
+To use [your own key service](/operate/guides/custom-deployment/encrypt-builds-at-rest/) instead, set its `*_MASTER_KEY_*` variables in `.env` first.
 
 When a home was set with `--home` or the `KOUADM_HOME` variable, the last two lines carry `--home <absolute path>`.
-With `--storage s3`, the line `  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys` comes right before `  kouadm compose bao configure .`.
+With `--storage s3`, the line `  edit .env: set S3_ENDPOINT, S3_BUCKET and the S3 access keys` comes right before `  kouadm compose up .`.
 
 ## Output
 

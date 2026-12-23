@@ -34,6 +34,7 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
+	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
@@ -52,9 +53,11 @@ var (
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
+	masterKey, _, dropKeys, keysErr := transittest.OpenKeys()
+	err = errors.Join(err, keysErr)
 	if err == nil {
-		if err = setup(ctx, url); err != nil {
-			err = errors.Join(err, drop())
+		if err = setup(ctx, url, masterKey); err != nil {
+			err = errors.Join(err, drop(), dropKeys())
 		}
 	}
 	if err != nil {
@@ -62,20 +65,20 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	code := m.Run()
-	if err := drop(); err != nil {
+	if err := errors.Join(drop(), dropKeys()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(code)
 }
 
-func setup(ctx context.Context, url string) error {
+func setup(ctx context.Context, url string, masterKey model.Keys) error {
 	testDatabaseURL = url
 	owner, err := postgres.Open(ctx, url, "")
 	if err != nil {
 		return err
 	}
 	defer owner.Close()
-	if _, err := owner.Up(ctx, nil); err != nil {
+	if _, err := owner.Up(ctx, postgres.SkipTestGrants); err != nil {
 		return err
 	}
 	db, err := postgres.Open(ctx, url, postgres.AdminRole)
@@ -104,6 +107,7 @@ func setup(ctx context.Context, url string) error {
 		Operators:       db.Operators(),
 		Install:         db.Install(),
 		Locations:       db.Locations(),
+		Keys:            masterKey,
 		Version:         "v1.2.3",
 		Logs:            lognoop.NewLoggerProvider(),
 		Traces:          tracenoop.NewTracerProvider(),

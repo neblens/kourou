@@ -9,7 +9,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 By the end, OpenBao holds the master key that opens your encrypted builds again, or a new one if nothing was encrypted yet.
 
-Which section to follow depends on what [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) answers:
+Which section to follow depends on what [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) answers:
 
 | Its message holds | Follow |
 | --- | --- |
@@ -62,7 +62,7 @@ Without a copy, or without the unseal key that OpenBao printed when you set it u
    ```
 
    This unseal key and root token are temporary.
-   Do not run `kouadm compose bao configure` before the copy is loaded.
+   Do not run `kouadm compose up` before the copy is loaded.
 
 4. Run this line alone, paste the temporary root token, and press Enter; nothing shows as you paste:
 
@@ -81,7 +81,7 @@ Without a copy, or without the unseal key that OpenBao printed when you set it u
 6. Unlock OpenBao and start Kourou:
 
    ```sh
-   kouadm compose bao configure .
+   kouadm compose up .
    ```
 
    Paste your original unseal key when it asks.
@@ -101,7 +101,7 @@ If `operator init` answers that OpenBao is already initialized, as with `this Op
 
 ## Start over after lost keys
 
-Do this only when `configure` stopped before it created the master key, and you did not save the unseal key or the root token.
+Do this only when `up` stopped before it created the master key, and you did not save the unseal key or the root token.
 Nothing is encrypted yet when its message holds `if you did not save that key` or starts with `create the master key`.
 
 Delete this OpenBao, then set up another one:
@@ -109,7 +109,7 @@ Delete this OpenBao, then set up another one:
 ```sh
 docker compose rm -sf bao
 docker volume rm kourou_bao
-kouadm compose bao configure .
+kouadm compose up .
 ```
 
 :::danger

@@ -24,8 +24,7 @@ var errTokenRefused = errors.New("OpenBao refused the token")
 type masterKeyToken struct{ name, policy, value string }
 
 func baoCommand(s *session) *cobra.Command {
-	return cmdline.Group("bao", "Set up and look after the OpenBao of a project from compose init",
-		configureCommand(s),
+	return cmdline.Group("bao", "Look after the OpenBao of a project from compose init",
 		rotateCommand(s),
 		leaf(s, "renew <dir>", "Renew the tokens Kourou uses the master key with and the one compose backup copies OpenBao with, asking nothing", renewTokens, cmdline.ExactArgs("dir")),
 	)

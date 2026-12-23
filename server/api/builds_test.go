@@ -46,7 +46,7 @@ func TestVersionIsReadWithItsStoredBuilds(t *testing.T) {
 		stored := put(t, server, links.URL, content)
 		wantStatus(t, stored, http.StatusCreated)
 		got := decode[model.Build](t, stored)
-		build := model.Build{ID: links.ID, Runtime: tt.wantRuntime, Quantization: tt.wantQuantization, Size: int64(len(content)), SHA256: checksum(content), CreatedAt: got.CreatedAt, Location: "default"}
+		build := model.Build{ID: links.ID, Runtime: tt.wantRuntime, Quantization: tt.wantQuantization, Size: int64(len(content)), SHA256: checksum(content), CreatedAt: got.CreatedAt, Location: "default", Encrypted: true}
 		if got != build || got.CreatedAt.IsZero() {
 			t.Fatalf("stored build = %+v, want %+v", got, build)
 		}

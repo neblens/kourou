@@ -139,7 +139,7 @@ func newVersion(t *testing.T, db *postgres.DB) (model.Repository, string, model.
 func migratedTestDB(t *testing.T) *postgres.DB {
 	t.Helper()
 	db := emptyTestDB(t)
-	if _, err := db.Up(context.Background(), nil); err != nil {
+	if _, err := db.Up(context.Background(), postgres.SkipTestGrants); err != nil {
 		t.Fatal(err)
 	}
 	return db

@@ -156,17 +156,24 @@ func archivedFiles(t *testing.T, archive string) map[string]string {
 }
 
 func TestComposeBackupDumpsTheDatabaseWithTheServicesAPIStoppedAndArchivesTheProject(t *testing.T) {
-	tests := []struct{ name, config string }{
-		{"no encryption", plainProject},
-		{"key service outside the project", externalProject},
+	tests := []struct {
+		name, config string
+		plaintext    bool
+	}{
+		{"before OpenBao is set up", plainProject, true},
+		{"key service outside the project", externalProject, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir, files := newBackupProject(t)
 			docker := &fakeDocker{config: tt.config}
-			archive, err := runCompose(t, docker, nil, "backup", "--yes", dir, "-")
+			var screen strings.Builder
+			archive, err := runComposeWith(t, docker.run, nil, &screen, "backup", "--yes", dir, "-")
 			if err != nil {
 				t.Fatal(err)
+			}
+			if warned := strings.Contains(screen.String(), "in plaintext"); warned != tt.plaintext {
+				t.Fatalf("screen = %q, want a warning about plaintext secrets: %t", screen.String(), tt.plaintext)
 			}
 			wantCalls := []dockerCall{
 				composeCall(dir, "", "run", "--rm", "migrate", "migrate", "roles"),

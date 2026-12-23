@@ -9,11 +9,20 @@ import { Steps } from '@astrojs/starlight/components';
 
 By the end, the install runs the new release, with its database migrated and its passwords and settings kept.
 
+From v0.1, an install without a key service changes, since v0.2.0 requires one:
+
+- **Back up first**, with the steps of [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up): the archive holds your builds and subscription secrets in plaintext, so keep it private.
+- **If you run your own key service**, set your own `*_MASTER_KEY_*` variables in `.env` before `up`, and write its policies, see [Encrypt builds and subscription secrets at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/). Otherwise `up` sets up the OpenBao of the Compose file.
+- **Run `up` from a terminal**: it shows the unseal key and the root token of the new OpenBao once, and asks for both back.
+- **Afterwards, replace your subscription secrets**, since older backups hold them in plaintext: see [step 4](#upgrade).
+- **From then on, every restart of the host needs the unseal key**: Kourou stays stopped until you run `kouadm compose up .` from a terminal and paste it.
+
 ## Before you start
 
 - The install's folder, from [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/) or the [quickstart](/operate/quickstart/).
 - `kouadm` on the Docker host, to stop and start the install.
 - With [OpenBao beside the install](/operate/guides/install/encrypt-a-compose-install-with-openbao/), its unseal key and its root token.
+- Without a key service yet, a password manager for the two keys.
 - A window of downtime: clients and devices get no answer while the processes are stopped.
 - A backup taken just before, see [Back up and restore a Compose install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up).
 
@@ -38,8 +47,9 @@ The three processes upgrade together, never one at a time, since each refuses to
    ```
 
    It writes the new release's Compose file and sets the new tag in `.env`, keeping your passwords, your other settings and your `compose.override.yaml`.
+   When `.env` names no key service, one more line follows: `from a terminal, since it sets OpenBao up and shows its two keys once`.
 
-2. Stop a proxy run from another Compose file, since it holds the `kourou` network, then [stop the install](/operate/reference/client/compose/stop-a-compose-install/) and [start it](/operate/reference/client/compose/start-a-compose-install/) again on the new images:
+2. Stop a proxy run from another Compose file, since it holds the `kourou` network, then [stop the install](/operate/reference/client/compose/stop-a-compose-install/) and [start it](/operate/reference/client/compose/start-a-compose-install/) again on the new images, from a terminal:
 
    ```sh
    cd kourou
@@ -47,9 +57,12 @@ The three processes upgrade together, never one at a time, since each refuses to
    kouadm compose up .
    ```
 
-   With OpenBao beside the install, run `up` from a terminal: it asks for the unseal key when OpenBao restarted, and for the root token when the release needs new rights on the master key.
+   `up` asks only for what it needs:
 
-   With any other key service and a pending key service grant step, `up` stops at the migrations, so run them first with a short-lived token of your key service, then start:
+   - Without a key service, it sets up OpenBao, shows its two keys, asks for both back, then encrypts the stored subscription secrets, see [Set up OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/#set-up-openbao).
+   - With OpenBao beside the install, it asks for the unseal key when OpenBao restarted, and for the root token when a token is missing or refused or when the release needs new rights on the master key.
+
+   With your own key service and a pending key service grant step, `up` stops at the migrations, so run them first with a short-lived token of your key service, then start:
 
    ```sh
    MIGRATE_MASTER_KEY_TOKEN=<migrate_token> docker compose run --rm migrate
@@ -63,19 +76,7 @@ The three processes upgrade together, never one at a time, since each refuses to
    `up` applies the new migrations, starts the three processes and checks that both APIs answer.
    Start the proxy again afterwards, with a fixed `ipv4_address`, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose).
 
-3. With OpenBao beside the install, upgraded from a release whose admin process used no master key, create the admin process's token from the install's folder, in a terminal:
-
-   ```sh
-   kouadm compose bao configure .
-   ```
-
-   It asks for the root token again, adds the `ADMIN_MASTER_KEY_*` lines to `.env`, and restarts Kourou.
-   Until then, [declaring a storage location](/operate/guides/storage-locations/declare-a-storage-location/) is refused, and `kouadm compose bao renew` renews the other tokens but exits with an error naming `ADMIN_MASTER_KEY_TOKEN`.
-
-   With any other key service, add the `<key>-admin` line to `migrate.hcl` before you run `migrate up` in step 2, then set the [admin process's variables and token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#upgrade-an-install-that-already-uses-a-master-key) and run `docker compose up -d`.
-   Without encryption, there is nothing more to do.
-
-4. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do, and `kouadm` prints `Unauthorized`:
+3. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do, and `kouadm` prints `Unauthorized`:
 
    ```sh
    kouadm operators link <name>
@@ -85,9 +86,11 @@ The three processes upgrade together, never one at a time, since each refuses to
 
    A profile whose name breaks the [operator name rule](/operate/reference/client/conventions/#operator-names), such as `ops@corp`, cannot be registered: issue a new profile under a valid name with `kouadm operators add ... --new-key --no-link --url <admin_url>`, which needs the CA key, and register that one instead.
 
+4. If the install had no key service, [back up again](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up), then have the teams calling Kourou delete and create their subscriptions again and give the new secrets to their receivers, since older backups hold the old ones in plaintext.
+
 </Steps>
 
-Kourou now renews its own [master key tokens](/operate/guides/install/encrypt-a-compose-install-with-openbao/#how-the-tokens-stay-valid), so you can delete a weekly `kouadm compose bao renew` task from `crontab -e`, and leaving it is harmless.
+Kourou renews its own [master key tokens](/operate/guides/install/encrypt-a-compose-install-with-openbao/#how-the-tokens-stay-valid), so you can delete a weekly `kouadm compose bao renew` task from `crontab -e`, and leaving it is harmless.
 Keep it if your backups are more than 32 days apart, since it also renews `BACKUP_MASTER_KEY_TOKEN`.
 
 An install on S3 keeps working without more settings, but its diagnostic reports the storage as failing with a credentials error until you add `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY` to `.env`, a key allowed `s3:ListBucket` on the bucket only, see [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
@@ -97,6 +100,7 @@ On S3, a server slower than the [S3 time limits](/operate/guides/custom-deployme
 ## Go back to the previous release
 
 [Restore the backup](/operate/guides/install/back-up-and-restore-a-compose-install/#make-room-on-the-same-host) taken before the upgrade: its Compose file and `.env` bring back the previous release, and everything done since is lost.
+Restoring is the way back to v0.1, since `migrate down` refuses once secrets are encrypted.
 
 ## Next steps
 

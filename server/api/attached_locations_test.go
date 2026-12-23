@@ -16,6 +16,7 @@ import (
 	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
+	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 )
@@ -31,7 +32,7 @@ func TestAnUploadStartingWhileItsOrganizationLeavesTheLocationIsRetriedAndLeaves
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			org, place := newTenant(t), s3test.NewBucket(t)
-			name, elsewhere := declareLocation(t, nil, place), model.DefaultLocation
+			name, elsewhere := declareLocation(t, testConfig.Keys, place), model.DefaultLocation
 			attach(t, org, name)
 			leave := func(ctx context.Context) error {
 				_, err := testOwner.Organizations().Update(ctx, org.id, organization.Patch{StorageLocation: &elsewhere})
@@ -81,7 +82,7 @@ func TestAnUnavailableLocationAsksOnlyItsOrganizationToRetryLaterAndLogsWhy(t *t
 	logs, cfg := logtest.NewRecorder(), testConfig
 	cfg.Logs = logs
 	server, org, other := newServerWith(t, cfg), newTenant(t), newTenant(t)
-	name, tg := declareLocation(t, nil, s3test.NewBucket(t)), newTarget(t, server, org)
+	name, tg := declareLocation(t, testConfig.Keys, s3test.NewBucket(t)), newTarget(t, server, org)
 	attach(t, org, name)
 	archive := newArchive()
 	started := tg.start(t, org.key, archive)
@@ -115,7 +116,7 @@ func (slowDeletes) Delete(ctx context.Context, _ ...string) error {
 
 func TestAFileIsRemovedWhileAnotherOrganizationsLocationHoldsMoreRemovalsThanLoops(t *testing.T) {
 	const slow, shortLease = "slow", 300 * time.Millisecond
-	silent := declareLocation(t, nil, s3test.Silent(t))
+	silent := declareLocation(t, testConfig.Keys, s3test.Silent(t))
 	cfg := testConfig
 	cfg.Storage = func(ctx context.Context, at string) (model.Storage, error) {
 		if at == slow {
@@ -163,22 +164,23 @@ func TestAFileIsRemovedWhileAnotherOrganizationsLocationHoldsMoreRemovalsThanLoo
 
 func TestTheLocationCheckNamesEachLocationTheServicesAPICannotUse(t *testing.T) {
 	place := s3test.NewBucket(t)
-	usable, refused := declareLocation(t, nil, place), declareLocation(t, nil, place)
+	usable, refused := declareLocation(t, testConfig.Keys, place), declareLocation(t, testConfig.Keys, place)
 	refuseKeys(t, refused)
-	encrypted := declareLocation(t, withMasterKey(t).Keys, place)
+	otherKeys, _ := transittest.NewKeys(t)
+	unreadable := declareLocation(t, otherKeys, place)
 	t.Cleanup(func() {
-		if err := location.Delete(context.Background(), testOwner.Locations(), encrypted); err != nil {
+		if err := location.Delete(context.Background(), testOwner.Locations(), unreadable); err != nil {
 			t.Error(err)
 		}
 	})
 	const deleted = "deleted-since-listed"
-	mine := []string{usable, refused, encrypted, deleted}
+	mine := []string{usable, refused, unreadable, deleted}
 	listed := func(ctx context.Context) ([]location.Named, error) {
 		names, err := testLocationNames(ctx)
 		return append(names, location.Named{ID: "deleted", Name: deleted}), err
 	}
 
-	failed, err := storage.NewLocationCheck(listed, testPlaces, nil)(context.Background())
+	failed, err := storage.NewLocationCheck(listed, testPlaces, testConfig.Keys)(context.Background())
 
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +192,7 @@ func TestTheLocationCheckNamesEachLocationTheServicesAPICannotUse(t *testing.T) 
 		}
 	}
 	slices.Sort(got)
-	if want := slices.Sorted(slices.Values([]string{refused, encrypted})); !slices.Equal(got, want) {
+	if want := slices.Sorted(slices.Values([]string{refused, unreadable})); !slices.Equal(got, want) {
 		t.Fatalf("failing locations = %q, want %q", got, want)
 	}
 }

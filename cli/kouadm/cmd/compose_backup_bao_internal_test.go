@@ -100,8 +100,8 @@ func TestComposeBackupThatCannotCopyOpenBaoStopsNothingAndLeavesNoArchive(t *tes
 		copyError          error
 		want               string
 	}{
-		{"token never created", "", "", nil, token + " is not set: run kouadm compose bao configure "},
-		{"token refused", token + "=s.backup\n", refusedToken, nil, token + " expired or was revoked: to replace it, run kouadm compose bao configure "},
+		{"token never created", "", "", nil, token + " is not set: run kouadm compose up "},
+		{"token refused", token + "=s.backup\n", refusedToken, nil, token + " expired or was revoked: to replace it, run kouadm compose up "},
 		{"OpenBao locked", token + "=s.backup\n", lockedOpenBao, nil, "run kouadm compose up "},
 		{"token without the right to copy", token + "=s.backup\n", "", errors.New("exit status 2"), "copy OpenBao"},
 	}
@@ -127,26 +127,18 @@ func TestComposeBackupThatCannotCopyOpenBaoStopsNothingAndLeavesNoArchive(t *tes
 }
 
 func TestComposeRestoreBringsBackOpenBaoAskingOnlyForItsUnsealKey(t *testing.T) {
-	tests := []struct{ name, env, config string }{
-		{"every process set up", backupReadyEnv, encryptedProject},
-		{"set up before the admin process used the master key", olderEnv, setUpBeforeAdminKey},
+	f, o := newRestoredHost(t), &typist{}
+
+	out, err := f.restore(t, o, backUp(t, backupReadyEnv, encryptedProject))
+
+	if err != nil || f.kourou != "encrypting" || f.loaded != openBaoCopy {
+		t.Fatalf("restore = %v, Kourou %s, OpenBao loaded with %q, want Kourou encrypting with %q", err, f.kourou, f.loaded, openBaoCopy)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f, o := newRestoredHost(t), &typist{}
-
-			out, err := f.restore(t, o, backUp(t, tt.env, tt.config))
-
-			if err != nil || f.kourou != "encrypting" || f.loaded != openBaoCopy {
-				t.Fatalf("restore = %v, Kourou %s, OpenBao loaded with %q, want Kourou encrypting with %q", err, f.kourou, f.loaded, openBaoCopy)
-			}
-			if strings.Count(o.screen, lockedNotice) != 1 || strings.Contains(o.screen, "root token") {
-				t.Fatalf("screen = %q, want the unseal key asked for once and nothing else", o.screen)
-			}
-			if !strings.HasSuffix(out, "Compose project "+f.dir+" restored and started.\nNext:\n  kouadm organizations list\n") {
-				t.Fatalf("output = %q, want the next steps last", out)
-			}
-		})
+	if strings.Count(o.screen, lockedNotice) != 1 || strings.Contains(o.screen, "root token") {
+		t.Fatalf("screen = %q, want the unseal key asked for once and nothing else", o.screen)
+	}
+	if !strings.HasSuffix(out, "Compose project "+f.dir+" restored and started.\nNext:\n  kouadm organizations list\n") {
+		t.Fatalf("output = %q, want the next steps last", out)
 	}
 }
 
@@ -183,7 +175,7 @@ func TestComposeRestoreThatCannotFinishWithOpenBaoChangesNothing(t *testing.T) {
 }
 
 func TestComposeRestoreOfAnArchiveWithoutACopyUsesTheOpenBaoOfTheHost(t *testing.T) {
-	archive := backUp(t, configuredEnv, strings.Replace(encryptedProject, `"API_MASTER_KEY_DRIVER":"transit"`, `"API_MASTER_KEY_DRIVER":""`, 1))
+	archive := backUp(t, backupReadyEnv, strings.Replace(encryptedProject, `"API_MASTER_KEY_DRIVER":"transit"`, `"API_MASTER_KEY_DRIVER":""`, 1))
 	f := newRestoredHost(t)
 	f.volumes, f.initialized, f.noTerminal = keysVolume+"\n", true, true
 	f.sealed = false
@@ -210,7 +202,7 @@ func TestComposeRestoreThatCannotStartKourouNamesTheCommandThatFinishes(t *testi
 
 			_, err := f.restore(t, tt.typist, backUp(t, backupReadyEnv, encryptedProject))
 
-			for _, want := range append(tt.want, "run kouadm compose bao configure "+f.dir) {
+			for _, want := range append(tt.want, "run kouadm compose up "+f.dir) {
 				if err == nil || !strings.Contains(err.Error(), want) {
 					t.Fatalf("error = %v, want it to hold %q", err, want)
 				}
@@ -218,8 +210,9 @@ func TestComposeRestoreThatCannotStartKourouNamesTheCommandThatFinishes(t *testi
 			if strings.Contains(err.Error(), "this command") || f.kourou != "absent" {
 				t.Fatalf("error = %v, Kourou %s, want it not started and no advice to restore again", err, f.kourou)
 			}
-			if _, err := f.configure(t, &typist{}); err != nil || f.kourou != "encrypting" || f.masterKeys != 1 {
-				t.Fatalf("configure = %v, Kourou %s with %d master keys, want it to finish the restore", err, f.kourou, f.masterKeys)
+			f.postgres = false
+			if _, err := f.up(t, &typist{}); err != nil || f.kourou != "encrypting" || f.masterKeys != 1 {
+				t.Fatalf("up = %v, Kourou %s with %d master keys, want it to finish the restore", err, f.kourou, f.masterKeys)
 			}
 		})
 	}

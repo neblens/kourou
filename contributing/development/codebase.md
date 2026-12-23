@@ -69,7 +69,7 @@ The Helm chart passes an operator's `env` map through to each process, so a new 
 
 ## Tests
 
-Tests exercise behavior through the real stack: HTTP endpoints are tested against the real handler, the real Postgres and the real S3 storage from the dev container, never mocks of them, so a test fails the way production would.
+Tests exercise behavior through the real stack: HTTP endpoints are tested against the real handler, the real Postgres, the real S3 storage and the real OpenBao from the dev container, never mocks of them, so a test fails the way production would.
 
 - Each test guards one business rule and is named after it, such as `TestUploadWithAWrongChecksumIsRefusedAsDamaged`.
 - Cases that differ only by input collapse into one table-driven test.

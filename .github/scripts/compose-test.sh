@@ -24,11 +24,33 @@ stopped() {
 	for port in 3100 3101; do ! curl -fsS "http://localhost:$port/healthz" 2>/dev/null || fail "port $port still answers"; done
 	! docker network inspect kourou >/dev/null 2>&1 || fail "the kourou network is still there"
 }
-up_without_terminal() { kouadm compose up "$dir" </dev/null; }
+once_asked() {
+	retry grep -q "$2" "$work/$1.log" 2>/dev/null
+	printf '%s\n' "$3"
+}
+up_without_terminal() { kouadm compose up "$dir" </dev/null 2>&1 | tee "$work/up.log"; }
+up() { script -qefc "kouadm compose up '$dir'" "$work/up.log"; }
 up_answering() {
-	printf '%s\n' "$1" | script -qec "kouadm compose up '$dir'" "$work/up.log"
-	grep -q "$2" "$work/up.log" || fail "up did not ask: $2"
-	! grep -q "$3" "$work/up.log" || fail "up also asked: $3"
+	local unseal=0 root=0 key
+	: >"$work/up.log"
+	for key in "$@"; do
+		case $key in
+		unseal) unseal=1 ;;
+		root) root=1 ;;
+		esac
+	done
+	{
+		[[ $unseal == 0 ]] || once_asked up "paste its unseal key" "$unseal_key"
+		[[ $root == 0 ]] || once_asked up "aste the OpenBao root token" "$root_token"
+	} | up
+	[[ $(grep -c "paste its unseal key" "$work/up.log") == "$unseal" ]] || fail "up asked for the unseal key another number of times than $unseal"
+	[[ $(grep -o "aste the OpenBao root token" "$work/up.log" | wc -l) == "$root" ]] || fail "up asked for the root token another number of times than $root"
+}
+saved() { sed -n "s/^$1: //p" "$work/up.log" | tr -d '\r'; }
+up_cut_off() {
+	! printf 'not the unseal key\n' | up || fail "up went on without the unseal key"
+	unseal_key=$(saved "Unseal Key 1") root_token=$(saved "Initial Root Token")
+	[[ -n $unseal_key && -n $root_token ]] || fail "up did not print the keys"
 }
 token() { sed -n "s/^$1_MASTER_KEY_TOKEN=//p" "$dir/.env"; }
 expiry() { bao token lookup -format=json "$(token "$1")" | jq -r .data.expire_time; }
@@ -44,36 +66,6 @@ renew_from_cron() { env -i HOME="$HOME" PATH=/usr/bin:/bin "$work/bin/kouadm" co
 renew_refused() {
 	! renew_from_cron >"$work/renew.log" || fail "renew succeeded, want: $1"
 	grep -q "$1" "$work/renew.log" || fail "renew did not say: $1, but: $(cat "$work/renew.log")"
-}
-configure() { script -qefc "kouadm compose bao configure '$dir'" "$work/configure.log"; }
-saved() { sed -n "s/^$1: //p" "$work/configure.log" | tr -d '\r'; }
-configure_cut_off() {
-	! printf 'not the unseal key\n' | configure || fail "configure went on without the unseal key"
-	unseal_key=$(saved "Unseal Key 1") root_token=$(saved "Initial Root Token")
-	[[ -n $unseal_key && -n $root_token ]] || fail "configure did not print the keys"
-}
-once_asked() {
-	retry grep -q "$2" "$work/$1.log" 2>/dev/null
-	printf '%s\n' "$3"
-}
-configure_answering() {
-	: >"$work/configure.log"
-	{
-		[[ ${1:-} != unseal ]] || once_asked configure "paste its unseal key" "$unseal_key"
-		once_asked configure "Paste the OpenBao root token" "$root_token"
-	} | configure
-	grep -q "stores every new build encrypted" "$work/configure.log" || fail "configure did not finish"
-}
-configure_in_one_run() {
-	: >"$work/configure.log"
-	{
-		retry grep -q "paste its unseal key" "$work/configure.log"
-		saved "Unseal Key 1"
-		retry grep -q "Paste the OpenBao root token" "$work/configure.log"
-		saved "Initial Root Token"
-	} | configure
-	grep -q "stores every new build encrypted" "$work/configure.log" || fail "configure did not finish"
-	root_token=$(saved "Initial Root Token")
 }
 backup_from_cron() { sudo env -i HOME=/root PATH=/usr/bin:/bin "$work/bin/kouadm" compose backup --yes "$dir" "$work/$1.tar" </dev/null 2>&1; }
 backup_refused() {
@@ -102,7 +94,6 @@ diagnosed_healthy_tokens() {
 stored_files() { sudo find "$dir/storage" -type f -exec sha256sum {} + | sort; }
 running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q api devices); }
 declare_location() { printf '%s\n' api-key-id api-secret devices-key-id devices-secret | script -qec "kouadm --profile serving locations create '$1' --bucket models" "$work/location.log"; }
-retype_credentials() { printf '%s\n' "$2-key-id" "$2-secret" | script -qec "kouadm --profile serving locations set-credentials '$1' '$2'" "$work/location.log"; }
 attached() {
 	kouadm --json --profile serving locations list | jq -e --arg name "$1" 'any(.[]; .name == $name and .bucket == "models")' >/dev/null || fail "the storage location $1 is not declared"
 	kouadm --json --profile serving organizations list | jq -e --arg name "$1" 'any(.[]; .name == "attached" and .storage_location == $name)' >/dev/null || fail "no organization is attached to $1"
@@ -139,40 +130,67 @@ serve_a_model() {
 	version=$(kourou --json versions create "$model" 1.0.0 | jq -r .id)
 }
 
-! docker volume inspect kourou_postgres >/dev/null 2>&1 || fail "this host already holds an install, whose database this script would delete"
+for volume in kourou_postgres kourou_bao; do
+	! docker volume inspect "$volume" >/dev/null 2>&1 || fail "this host already holds the $volume volume of an install, which this script would delete"
+done
 go build -o "$work/bin/" ./cli/kouadm ./cli/kourou
-PATH=$work/bin:$PATH
+first=v0.1.1
+mkdir "$work/$first"
+for cli in kouadm kourou; do
+	curl -fsSL --retry 3 "https://github.com/neblens/kourou/releases/download/$first/${cli}_${first}_linux_$(go env GOARCH).tar.gz" | tar -xz -C "$work/$first" "$cli"
+done
 export KOUADM_HOME=$work/home KOUROU_HOME=$work/kourou-home
-kouadm compose init "$dir" --ca "$work/ca" --with-ca --operator serving --version "$tag"
+new_path=$work/bin:$PATH
+PATH=$work/$first:$PATH
+
+echo "== An install of $first serves a build and a subscription, stored in plaintext, and is backed up"
+kouadm compose init "$dir" --ca "$work/ca" --with-ca --operator serving
 trap finish EXIT
 sudo chown -R 65532:65532 "$dir/secrets" "$dir/storage"
-
-echo "== An install without encryption starts, stops and starts again, asking nothing"
-up_without_terminal
-answers
-[[ $(project ps --services | sort | xargs) == "admin api devices postgres" ]] || fail "unexpected services: $(project ps --services | xargs)"
-kouadm compose down "$dir"
-stopped
-up_without_terminal
-answers
-
-echo "== An install serving a build and a subscription, with a storage location, whose setup is cut off as OpenBao prints its keys, goes on unencrypted"
+project up -d
+retry curl -fsS http://localhost:3100/healthz
+retry curl -fsS http://localhost:3101/healthz
 serve_a_model serving
 echo "a build stored before encryption" >"$work/old.onnx"
 echo "a build stored after encryption" >"$work/new.onnx"
 old=$(upload "$work/old.onnx" fp32)
 kourou subscriptions create https://subscriber.invalid/events
-declare_location before-encryption
-[[ $(sql "SELECT count(*) FROM admin.storage_locations WHERE api_credentials IS NOT NULL AND devices_credentials IS NOT NULL") == 1 ]] || fail "the storage location was not declared in plaintext"
-configure_cut_off
-answers
-downloads "$old" "$work/old.onnx"
+sudo "$work/$first/kouadm" compose backup --yes "$dir" "$work/$first.tar" </dev/null
+PATH=$new_path
 
-echo "== Rerun, configure finishes with one master key, and only new builds are unreadable in storage"
-configure_answering unseal
-grep -q "subscription secrets encrypted: 1" "$work/configure.log" || fail "the subscription secret was not encrypted"
-locations_encrypted 1
+echo "== Its archive starts as archived, asking nothing and creating no OpenBao, and a new backup warns that it holds secrets in plaintext"
+destroy_install
+restore "$first" </dev/null
 answers
+[[ $(project ps --services | sort | xargs) == "admin api devices postgres" ]] || fail "unexpected services: $(project ps --services | xargs)"
+grep -q "^KOUROU_VERSION=$first$" "$dir/.env" || fail "restore changed the release of the install"
+downloads "$old" "$work/old.onnx"
+backup_from_cron before-openbao >"$work/backup.log" || fail "a backup before OpenBao is set up failed: $(cat "$work/backup.log")"
+grep -q "in plaintext" "$work/backup.log" || fail "backup did not warn that the archive holds secrets in plaintext"
+
+echo "== Before its update, up starts it as it is and suggests the update"
+kouadm compose down "$dir"
+stopped
+up_without_terminal
+grep -q "kouadm compose update" "$work/up.log" || fail "up did not suggest an update"
+answers
+
+echo "== Updated in place, up needs a terminal, and cut off as OpenBao shows its keys, it creates no master key"
+kouadm compose update "$dir" --version "$tag" | tee "$work/update.log"
+grep -q "sets OpenBao up" "$work/update.log" || fail "update did not say that the next up sets OpenBao up"
+kouadm compose down "$dir"
+! up_without_terminal || fail "up set OpenBao up without a terminal"
+[[ $(grep -c "MASTER_KEY\|COMPOSE_PROFILES" "$dir/.env") == 0 ]] || fail "a refused up changed .env"
+up_cut_off
+! grep -q "MASTER_KEY" "$dir/.env" || fail "up wrote a key service it did not finish to set up"
+
+echo "== Rerun, up finishes with one master key, and only new builds are unreadable in storage"
+up_answering unseal root
+grep -q "stores every new build encrypted" "$work/up.log" || fail "up did not say that OpenBao is set up"
+grep -q "subscription secrets encrypted: 1" "$work/up.log" || fail "the subscription secret was not encrypted"
+answers
+retry declare_location models
+locations_encrypted 1
 retry diagnosed_healthy_tokens
 master_key_at 1
 new=$(upload "$work/new.onnx" int8)
@@ -182,28 +200,23 @@ in_storage "$(cat "$work/old.onnx")" || fail "the old build is not where this te
 ! in_storage "$(cat "$work/new.onnx")" || fail "the new build is readable in storage"
 no_leak
 
-echo "== Run again on a finished setup, configure asks nothing, and the tokens renew"
-configure </dev/null
-! grep -q "paste its unseal key\|Paste the OpenBao root token" "$work/configure.log" || fail "configure asked for a secret"
-master_key_at 1
-
-echo "== Set up before the admin process used the master key, an install starts asking nothing, and configure adds only what the admin process needs"
-others=$(token API) others+=$(token DEVICES) others+=$(token BACKUP)
-sed -i '/^ADMIN_MASTER_KEY_/d' "$dir/.env"
+echo "== Run again on a finished setup, up asks nothing and needs no terminal"
 up_without_terminal
 answers
-renew_refused "ADMIN_MASTER_KEY_TOKEN is not set"
-for name in API DEVICES BACKUP; do grep -q "${name}_MASTER_KEY_TOKEN renewed" "$work/renew.log" || fail "the $name token was not renewed"; done
-configure_answering
-answers
-[[ $(token API)$(token DEVICES)$(token BACKUP) == "$others" ]] || fail "configure replaced a token that still worked"
 master_key_at 1
-retry declare_location after-encryption
-locations_encrypted 2
+
+echo "== With two tokens revoked, up asks for the root token once and replaces only those"
+others=$(token API) others+=$(token ADMIN)
+revoked=$(token DEVICES)
+for name in DEVICES BACKUP; do bao token revoke "$(token "$name")"; done
+up_answering root
+answers
+[[ $(token API)$(token ADMIN) == "$others" && $(token DEVICES) != "$revoked" ]] || fail "up did not replace the revoked tokens alone"
+master_key_at 1
 
 echo "== After docker compose down, which locks OpenBao, only the unseal key is asked for"
 project down
-up_answering "$unseal_key" "paste its unseal key" "paste the OpenBao root token"
+up_answering unseal
 answers
 
 echo "== After kouadm compose down, OpenBao is still unlocked, a scheduled task renews the tokens, and up asks nothing"
@@ -222,15 +235,19 @@ for name in API DEVICES ADMIN; do retry renewed "$name"; done
 
 echo "== When a release needs new rights on the master key, only the root token is asked for"
 project exec -T postgres psql -U kourou -d kourou -c "DELETE FROM admin.schema_migrations WHERE name = 'key_service_grants'"
-up_answering "$root_token" "paste the OpenBao root token" "paste its unseal key"
+up_answering root
 never_outlives kourou-migrate 900
 answers
 
-echo "== With OpenBao locked, a renewal fails and a backup is refused before Kourou stops"
+echo "== With OpenBao locked, a renewal fails, a backup is refused before Kourou stops, and an operator still withdraws a service account, even after the admin process restarts"
+leaked=$(kouadm --json --profile serving service-accounts create "$org" leaked | jq -r .id)
 bao operator seal
 renew_refused "run kouadm compose up"
 backup_refused "run kouadm compose up"
 answers
+project restart admin
+retry kouadm --profile serving organizations list >/dev/null
+kouadm --profile serving service-accounts withdraw "$org" "$leaked"
 bao operator unseal "$unseal_key" >/dev/null
 
 echo "== Without the policy of the rewrap, the master key is not rotated"
@@ -256,15 +273,15 @@ downloads "$new" "$work/new.onnx"
 no_leak
 
 echo "== Backed up by a scheduled task after the rotation and destroyed, the install comes back with its unseal key alone, its storage locations and the organization attached to one"
-kouadm --profile serving organizations create attached --location before-encryption
+kouadm --profile serving organizations create attached --location models
 backup_from_cron serving
 destroy_install
 restore_answering serving
 ! grep -q "root token" "$work/restore.log" || fail "restore spoke of the root token"
 answers
 retry kouadm --profile serving organizations list >/dev/null
-attached before-encryption
-locations_encrypted 2
+attached models
+locations_encrypted 1
 master_key_at 2
 downloads "$old" "$work/old.onnx"
 downloads "$new" "$work/new.onnx"
@@ -290,58 +307,29 @@ docker volume rm kourou_bao
 grep -q "restored, but Kourou is not started" "$work/restore.log" || fail "restore did not say Kourou is stopped"
 grep -q "DEVICES_MASTER_KEY_TOKEN expired or was revoked" "$work/restore.log" || fail "restore did not name the refused token"
 ! curl -fsS http://localhost:3100/healthz 2>/dev/null || fail "Kourou runs with a refused token"
-configure_answering
+up_answering root
 answers
 forget_instances_from_the_backup
 master_key_at 2
 downloads "$new" "$work/new.onnx"
 
-echo "== Once what is encrypted is deleted and the key pairs of the location in use are typed again, turning encryption off by hand as the guide says leaves Kourou storing new builds in plaintext"
-kourou builds delete "$model" "$version" "$new"
-kourou subscriptions delete "$(kourou --json subscriptions list | jq -r '.[0].id')"
-retry kouadm --profile serving locations delete after-encryption
-echo "VAULTWARDEN_MASTER_KEY_SECRET=mine" >>"$dir/.env"
-project stop api
-bao operator seal
-sed -E -i -e '/^[[:space:]]*(export[[:space:]]+)?(API|DEVICES|ADMIN|MIGRATE|BACKUP)_MASTER_KEY_/d' -e '/^COMPOSE_PROFILES=openbao$/d' "$dir/.env"
-grep -q "^VAULTWARDEN_MASTER_KEY_SECRET=" "$dir/.env" || fail "a setting that is not Kourou's was removed"
-project up -d --no-deps devices admin
-for api in api devices; do retry retype_credentials before-encryption "$api"; done
-still_encrypted=$(sql "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL), (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL), (SELECT count(*) FROM admin.storage_locations WHERE api_wrapped_credentials IS NOT NULL OR devices_wrapped_credentials IS NOT NULL)")
-[[ $still_encrypted == "0|0|0" ]] || fail "encrypted builds|subscriptions|storage locations left: $still_encrypted"
-up_without_terminal
-project --profile openbao rm -sf bao
-answers
-attached before-encryption
-[[ -z $(docker ps -aq --filter label=com.docker.compose.project=kourou --filter label=com.docker.compose.service=bao) ]] || fail "the OpenBao container is still there"
-docker volume inspect kourou_bao >/dev/null || fail "the volume of OpenBao is gone"
-downloads "$old" "$work/old.onnx"
-new=$(upload "$work/new.onnx" int8)
-downloads "$new" "$work/new.onnx"
-in_storage "$(cat "$work/new.onnx")" || fail "the new build is not in plaintext in storage"
-
-echo "== Configured again, the install encrypts with the same master key"
-configure_answering unseal
-answers
-master_key_at 2
-downloads "$new" "$work/new.onnx"
-
-echo "== With the OpenBao volume lost, configure refuses to create another master key"
+echo "== With the OpenBao volume lost, up refuses to create another master key"
 project rm -sf bao
 docker volume rm kourou_bao
-! configure </dev/null || fail "configure replaced a lost master key"
-grep -q "its volume was lost" "$work/configure.log" || fail "configure did not say the volume was lost"
+! up </dev/null || fail "up replaced a lost master key"
+grep -q "its volume was lost" "$work/up.log" || fail "up did not say the volume was lost"
 sed -i '/_MASTER_KEY_TOKEN=/d' "$dir/.env"
-! configure </dev/null || fail "configure replaced a lost master key once its tokens were deleted from .env"
-grep -q "its volume was lost" "$work/configure.log" || fail "configure did not find in the database that a master key was used"
+! up </dev/null || fail "up replaced a lost master key once its tokens were deleted from .env"
+grep -q "its volume was lost" "$work/up.log" || fail "up did not find in the database that a master key was used"
 [[ $(project exec -T bao bao status -format=json | jq .initialized) == false ]] || fail "OpenBao was initialized again"
 
-echo "== A new install goes from compose init to bao configure, and its first build is encrypted"
+echo "== A new install goes from compose init to compose up, and its first build is encrypted"
 project down -v
 dir=$work/new
 kouadm compose init "$dir" --ca "$work/ca" --operator new --version "$tag"
 sudo chown -R 65532:65532 "$dir/secrets" "$dir/storage"
-configure_in_one_run
+up_cut_off
+up_answering unseal root
 answers
 master_key_at 1
 serve_a_model new
@@ -349,3 +337,4 @@ new=$(upload "$work/new.onnx" int8)
 downloads "$new" "$work/new.onnx"
 [[ -n $(stored_files) ]] || fail "the first build is not where this test looks for builds"
 ! in_storage "$(cat "$work/new.onnx")" || fail "the first build is readable in storage"
+no_leak

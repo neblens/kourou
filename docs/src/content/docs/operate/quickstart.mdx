@@ -5,12 +5,13 @@ description: Run a whole Kourou install on one Docker host with kouadm compose i
 
 import { Steps } from '@astrojs/starlight/components';
 
-By the end, Postgres and the three processes run on one Docker host, and a service account key you created reaches the services API.
+By the end, Postgres, OpenBao and the three processes run on one Docker host, and a service account key you created reaches the services API.
 
 ## Before you start
 
-- A Docker host with Docker Compose and `curl`, that runs `linux/amd64` or `linux/arm64` images.
+- A Docker host with Docker Compose and `curl`, that runs `linux/amd64` or `linux/arm64` images, and holds no other Kourou install.
 - `kouadm` on the same host, see [Install kouadm](/operate/install-kouadm/): its release sets the version of Kourou you run.
+- A terminal, and a password manager for the two keys of [OpenBao](https://openbao.org), a server that keeps the master key, which encrypts what Kourou stores.
 
 ## Run an install
 
@@ -27,13 +28,11 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
    Next:
      cd kourou
      sudo chown -R 65532:65532 secrets storage
-     kouadm compose bao configure .
-       or, to store builds unencrypted: kouadm compose up .
+     kouadm compose up .
+       from a terminal, since it sets OpenBao up and shows its two keys once
      kouadm operators link admin
      kouadm --profile admin organizations list
    ```
-
-   This quickstart takes `kouadm compose up`, which stores builds unencrypted, while [a production install](/operate/guides/install/deploy-kourou-in-production/) uses encryption.
 
    The folder holds the Compose file, a `.env` with a random password for the database owner and for each process, the link key pair and admin certificates in `secrets`, and an empty `storage` folder.
    `./kourou-ca` keeps the CA key, which never goes to a container, and the `admin` profile reaches the admin process at `https://localhost:3102`.
@@ -57,13 +56,23 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
    kouadm compose up .
    ```
 
-   It starts Postgres, applies the migrations, creates one database login per process, starts the services API, the devices API and the admin process, then checks that both APIs answer:
+   It starts OpenBao, which prints its two keys once:
+
+   ```txt
+   Unseal Key 1: <unseal_key>
+
+   Initial Root Token: <root_token>
+   ```
+
+   Save both in your password manager, then paste the unseal key and the root token back when it asks: nothing shows as you paste.
+   It then applies the migrations, creates one database login per process, starts the services API, the devices API and the admin process, and checks that both APIs answer:
 
    ```txt
    Compose project . started: the services API and the devices API answer.
+   OpenBao is set up: Kourou stores every new build encrypted.
    ```
 
-   `docker compose ps` then lists `postgres`, `api`, `devices` and `admin` as running.
+   `docker compose ps` then lists `postgres`, `bao`, `api`, `devices` and `admin` as running.
    If an API does not answer, the error names the `docker compose logs` command that says why.
 
 5. Register your `admin` profile as the install's first operator, since the admin process refuses every certificate not registered:
@@ -111,7 +120,7 @@ By the end, Postgres and the three processes run on one Docker host, and a servi
 
 </Steps>
 
-When you are done, remove the containers and the database with `docker compose down -v`, then delete the `kourou` and `kourou-ca` folders.
+When you are done, remove the containers, the database and OpenBao with `docker compose down -v`, then delete the `kourou` and `kourou-ca` folders.
 
 :::caution
 This install keeps its CA on the same host, serves devices over plain `http`, and uses the `default` organization: it is for trying Kourou, not for production.

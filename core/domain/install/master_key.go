@@ -38,9 +38,6 @@ func overall(instances []Instance, verdictOf func(Instance) (verdict *Check, pre
 }
 
 func tokenCheck(logger log.Logger, process string, masterKey model.Keys) func(context.Context) *Check {
-	if masterKey == nil {
-		return func(context.Context) *Check { return nil }
-	}
 	name := strings.ToUpper(process) + "_MASTER_KEY_TOKEN"
 	warnedUnreadable, renewed := false, false
 	return func(ctx context.Context) *Check {
@@ -67,7 +64,7 @@ func tokenTrouble(name string, left, whole time.Duration, err, renewErr error) s
 	neverExpires := left == 0
 	switch {
 	case errors.Is(err, model.ErrTokenRefused):
-		return name + " expired or was revoked: run kouadm compose bao configure <dir>, or replace it in your key service"
+		return name + " expired or was revoked: run kouadm compose up <dir>, or replace it in your key service"
 	case errors.Is(err, model.ErrTokenLifetimeUnreadable):
 		return name + " works, but Kourou can neither read its lifetime nor renew it: it lacks the default policy or was issued in a namespace, so renew it in your key service"
 	case err != nil:

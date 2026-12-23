@@ -9,7 +9,6 @@ import (
 	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/model"
-	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 	"go.opentelemetry.io/otel/log/noop"
 )
 
@@ -18,20 +17,6 @@ func finishPurges(t *testing.T, db *DB) {
 	done := func(context.Context, job.Job) error { return nil }
 	if err := job.Drain(context.Background(), noop.NewLoggerProvider(), db.Jobs(), time.Minute, map[string]job.Handler{model.KindPurgeFiles: done}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestWithoutAMasterKeyDeclaringIsRefusedWhileAnEncryptedLocationRemains(t *testing.T) {
-	masterKey, _ := transittest.NewKeys(t)
-	_, url := migratedDatabase(t)
-	declare(t, url, masterKey)
-
-	refused := declareAs(t, url, nil, "acme-us")
-	replacePairs(t, url, nil, location.CredentialPairs{API: &typedAPI, Devices: &typedDevices})
-	accepted := declareAs(t, url, nil, "acme-us")
-
-	if !errors.Is(refused, location.ErrUnprotected) || accepted != nil {
-		t.Fatalf("declaring = %v, then once no pair is encrypted = %v, want it refused as unprotected then accepted", refused, accepted)
 	}
 }
 
@@ -56,7 +41,7 @@ func TestALocationIsDeletedOnlyOnceItsFilesAreRemoved(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			owner, repo, orgID, modelID := modelSchema(t)
 			url := owner.pool.Config().ConnString()
-			declare(t, url, nil)
+			declareLocation(t, url)
 			admin := open(t, url, AdminRole).Locations()
 			mustAttach(t, owner, orgID, "acme-eu")
 			f, u := pendingBuildAt(t, "acme-eu", repo, orgID, modelID, time.Now().Add(time.Hour))
@@ -97,7 +82,7 @@ func wantInUse(t *testing.T, err error, reason string) {
 func TestALocationIsNotDeletedWhileAnOrganizationWithoutFilesIsAttachedToIt(t *testing.T) {
 	owner, url := migratedDatabase(t)
 	orgID := defaultOrganization(t, owner)
-	declare(t, url, nil)
+	declareLocation(t, url)
 	mustAttach(t, owner, orgID, "acme-eu")
 
 	err := location.Delete(context.Background(), open(t, url, AdminRole).Locations(), "acme-eu")
@@ -124,7 +109,7 @@ func TestRollingBackBuildLocationsIsRefusedWhileANamedLocationHoldsFiles(t *test
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db, repo, orgID, modelID := modelSchema(t)
-			declare(t, db.pool.Config().ConnString(), nil)
+			declareLocation(t, db.pool.Config().ConnString())
 			f, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
 			if _, err := db.pool.Exec(ctx, "UPDATE api.builds SET location = 'acme-eu'"); err != nil {
 				t.Fatal(err)

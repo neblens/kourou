@@ -7,7 +7,7 @@ sidebar:
 
 import { Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-Production changes four things from the [quickstart](/operate/quickstart/): the CA stays off the Docker host, the services API and the admin process listen on a private address, devices download through a proxy over `https`, and builds are stored encrypted.
+Production changes three things from the [quickstart](/operate/quickstart/): the CA stays off the Docker host, the services API and the admin process listen on a private address, and devices download through a proxy over `https`.
 
 ## Before you start
 
@@ -152,30 +152,25 @@ Keep your changes there, so the Compose file of a new release replaces the old o
    sudo chown -R 65532:65532 secrets storage
    ```
 
-2. From a terminal, set up encryption and start the install:
+2. From a terminal, set up OpenBao and start the install:
 
    ```sh
-   kouadm compose bao configure .
+   kouadm compose up .
    ```
 
-   It starts [OpenBao](https://openbao.org), a server that keeps the master key, beside Kourou, and prints an unseal key and a root token once: save both in your password manager, then paste them back when it asks.
+   It starts [OpenBao](https://openbao.org) beside Kourou and shows its unseal key and root token once: save both in your password manager, then paste them back when it asks.
    It then applies the migrations, starts the install and checks that the services API and the devices API answer, see [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/#set-up-openbao) for each step.
+   To use a key service you already run instead, [set its variables in `.env`](/operate/guides/custom-deployment/encrypt-builds-at-rest/) first.
+
+3. [Back up the install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up) right away, since nothing else copies OpenBao.
 
 </Steps>
 
-Encryption asks three things of you:
+OpenBao asks three things of you:
 
 - **Paste the unseal key after each restart of the host.** Kourou stays stopped until you run `kouadm compose up .` from a terminal, see [Unlock OpenBao after a restart](/operate/guides/install/encrypt-a-compose-install-with-openbao/#unlock-openbao-after-a-restart).
 - **Back up at least every 32 days.** The token that copies OpenBao expires otherwise, see [How the tokens stay valid](/operate/guides/install/encrypt-a-compose-install-with-openbao/#how-the-tokens-stay-valid).
 - **Keep the unseal key, away from this host and from your backups.** If you lose it, every encrypted build is lost for good.
-
-To store builds unencrypted instead, [start the install](/operate/reference/client/compose/start-a-compose-install/) without OpenBao:
-
-```sh
-kouadm compose up .
-```
-
-You can run `bao configure` later, but the builds stored before stay in plaintext.
 
 ## Register the first operator
 

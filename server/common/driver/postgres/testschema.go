@@ -35,6 +35,8 @@ func NewTestLogin(url string) (login string, drop func() error) {
 	return login, func() error { return execOn(context.Background(), url, "DROP ROLE IF EXISTS "+login) }
 }
 
+func SkipTestGrants(context.Context, map[string]string) error { return nil }
+
 func SeedTestRows(ctx context.Context, url, sql string, args ...any) error {
 	return execOn(ctx, url, sql, args...)
 }

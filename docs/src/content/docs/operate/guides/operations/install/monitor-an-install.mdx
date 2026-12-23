@@ -89,7 +89,7 @@ kouadm diagnose diagnostic.json
 ```
 
 - `storage` is healthy when the admin process reaches the bucket or the directory, and reads `set ADMIN_STORAGE_DRIVER to check the storage` until you set the [admin process's storage variables](/operate/guides/custom-deployment/configuration/#admin-process). A Compose install on S3 sets the driver for you, so its storage fails with a credentials error until you set `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY`.
-- `master_key`, present on an install with encryption, fails when a [key service token](/operate/reference/client/install/write-a-diagnostic/#master-key-tokens) needs your attention.
+- `master_key` fails when a [key service token](/operate/reference/client/install/write-a-diagnostic/#master-key-tokens) needs your attention.
 - `background.jobs` fails when a job has been due for over 30 minutes while no job of its organization and kind is running, since no services API is running jobs, or when file purges keep failing, since the storage or a storage location the services API uses is unreachable.
 - `storage_locations` fails when a services API cannot use a storage location, naming it by ID, which `kouadm locations list` matches to its name.
 - `background.upload_sweep` fails when unfinished uploads expired over 30 minutes ago and are not canceled.

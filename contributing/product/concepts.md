@@ -55,7 +55,7 @@ A version can be [protected](https://kourou.neblens.com/use/reference/api/versio
 
 A build is what a device actually runs: one file for one version, in one runtime and quantization. Today builds are uploaded by the team; producing them by export is on the [roadmap](overview.md#roadmap).
 
-Kourou treats the file as opaque and hostile. It checks the SHA-256 the client declared, applies the size cap, and stores the bytes as they are, without ever opening them, see [the security model](../architecture/security.md#hostile-files).
+Kourou treats the file as opaque and hostile. It checks the SHA-256 the client declared, applies the size cap, and stores the bytes [encrypted](../architecture/security.md#encryption-at-rest), without ever opening the file, see [the security model](../architecture/security.md#hostile-files).
 
 See [start an upload](https://kourou.neblens.com/use/reference/api/builds/start-an-upload/) and the [build file size cap](https://kourou.neblens.com/operate/guides/limits/storage-and-download-limits/#build-file-size-cap).
 

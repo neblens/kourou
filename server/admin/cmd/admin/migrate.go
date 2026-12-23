@@ -30,7 +30,7 @@ func migrateCommand(releases string) *cobra.Command {
 	migrate.AddCommand(
 		&cobra.Command{
 			Use:   "up",
-			Short: "Apply pending migrations and key service grants, encrypt the subscription secrets and storage location credentials stored in plaintext, then set each process login whose MIGRATE_<PROCESS>_PASSWORD is set",
+			Short: "Apply pending migrations and key service grants, encrypt the subscription secrets stored in plaintext, then set each process login whose MIGRATE_<PROCESS>_PASSWORD is set",
 			Args:  cobra.NoArgs,
 			RunE:  withDB(up(processLogins(), masterKeyConfig())),
 		},
@@ -80,8 +80,11 @@ func grantsAppliedByHand() (bool, error) {
 }
 
 func grant(masterKey keys.Config, printf func(string, ...any)) (postgres.Grant, error) {
+	if err := keys.CheckWithoutToken(masterKey); err != nil {
+		return nil, err
+	}
 	grantsApplied, err := grantsAppliedByHand()
-	if err != nil || masterKey.Driver == "" {
+	if err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context, templates map[string]string) error {
@@ -113,29 +116,12 @@ func describe(policies map[string]string, namespace string) string {
 }
 
 func encryptSecrets(ctx context.Context, printf func(string, ...any), db *postgres.DB, masterKey keys.Config) error {
-	if masterKey.Driver == "" {
-		return nil
-	}
 	secrets, err := db.PlaintextSecrets(ctx)
-	if err != nil {
+	if err != nil || len(secrets) == 0 {
 		return err
-	}
-	locations, err := db.PlaintextLocations(ctx)
-	if err != nil {
-		return err
-	}
-	var found []string
-	if len(secrets) > 0 {
-		found = append(found, fmt.Sprintf("%d subscription secrets", len(secrets)))
-	}
-	if len(locations) > 0 {
-		found = append(found, fmt.Sprintf("the credentials of %d storage locations", len(locations)))
-	}
-	if len(found) == 0 {
-		return nil
 	}
 	if masterKey.Transit.Token == "" {
-		return fmt.Errorf("%s are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN", strings.Join(found, " and "))
+		return fmt.Errorf("%d subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN", len(secrets))
 	}
 	k, err := keys.Open(ctx, masterKey)
 	if err != nil {
@@ -144,15 +130,7 @@ func encryptSecrets(ctx context.Context, printf func(string, ...any), db *postgr
 	if err := db.WrapSecrets(ctx, secrets, k.Wrap); err != nil {
 		return fmt.Errorf("master key: encrypt subscription secrets: %w", err)
 	}
-	if len(secrets) > 0 {
-		printf("subscription secrets encrypted: %d\n", len(secrets))
-	}
-	if err := db.WrapLocations(ctx, locations, k.Wrap); err != nil {
-		return fmt.Errorf("master key: encrypt storage location credentials: %w", err)
-	}
-	if len(locations) > 0 {
-		printf("storage locations encrypted: %d\n", len(locations))
-	}
+	printf("subscription secrets encrypted: %d\n", len(secrets))
 	return nil
 }
 

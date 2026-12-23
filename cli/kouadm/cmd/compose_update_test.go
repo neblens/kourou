@@ -82,15 +82,23 @@ func TestComposeUpdateWritesTheEmbeddedComposeFileAndSetsOnlyTheVersionInEnv(t *
 	}
 }
 
-func TestComposeUpdatePrintsTheNextStepsAndNoSecret(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "kourou")
-	oldInstall(t, dir, "KOUROU_VERSION=v1.2.0\n"+requiredVars)
+func TestComposeUpdatePrintsTheNextStepsAndSaysWhenTheNextUpSetsOpenBaoUp(t *testing.T) {
+	tests := []struct{ name, keyService, step string }{
+		{"no key service", "", "    from a terminal, since it sets OpenBao up and shows its two keys once\n"},
+		{"a key service", "API_MASTER_KEY_DRIVER=transit\n", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "kourou")
+			oldInstall(t, dir, "KOUROU_VERSION=v1.2.0\n"+requiredVars+tt.keyService)
 
-	out, err := update(t, dir, "--version", nextRelease)
+			out, err := update(t, dir, "--version", nextRelease)
 
-	want := fmt.Sprintf("Compose project %s updated to Kourou %s.\nNext:\n  cd %[1]s\n  kouadm compose down .\n  kouadm compose up .\n", dir, nextRelease)
-	if err != nil || out != want {
-		t.Fatalf("output = %q, %v, want %q", out, err, want)
+			want := fmt.Sprintf("Compose project %s updated to Kourou %s.\nNext:\n  cd %[1]s\n  kouadm compose down .\n  kouadm compose up .\n%[3]s", dir, nextRelease, tt.step)
+			if err != nil || out != want {
+				t.Fatalf("output = %q, %v, want %q", out, err, want)
+			}
+		})
 	}
 }
 

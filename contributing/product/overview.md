@@ -24,7 +24,7 @@ Kourou has no user interface. Its clients are software: a fleet management platf
 - **Delivery**: device downloads over signed links.
 - **Notifications**: webhooks when a build is stored, or when storage is freed.
 - **Access**: organizations, their usage and limits.
-- **Installation**: Docker Compose on one host, or a Helm chart for Kubernetes.
+- **Installation**: Docker Compose on one host, or a Helm chart for Kubernetes, each encrypting what it stores with a key held in OpenBao or Vault Enterprise. The Compose install ships an OpenBao.
 
 Today a build is a file the team uploads, which Kourou never opens, see [hostile uploads](https://kourou.neblens.com/operate/security/hostile-uploads/). [concepts.md](concepts.md) defines the vocabulary.
 

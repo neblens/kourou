@@ -26,10 +26,16 @@ func (keyServiceDown) Unwrap(context.Context, string) ([]byte, error) {
 	return nil, errors.New("connection refused")
 }
 
+type unsealed struct{ model.Keys }
+
+func (unsealed) Unwrap(_ context.Context, wrapped string) ([]byte, error) {
+	return []byte(wrapped), nil
+}
+
 func namedStorage(t *testing.T, cfg s3.Config) model.Storage {
 	t.Helper()
-	stored := location.Stored{Plaintext: `{"access_key_id":"` + cfg.AccessKeyID + `","secret_access_key":"` + cfg.SecretAccessKey + `"}`}
-	named, err := NewResolver(nil, declared{Bucket: cfg.Bucket, Endpoint: cfg.Endpoint, Stored: stored}, nil)(context.Background(), "acme-eu")
+	pair := `{"access_key_id":"` + cfg.AccessKeyID + `","secret_access_key":"` + cfg.SecretAccessKey + `"}`
+	named, err := NewResolver(nil, declared{Bucket: cfg.Bucket, Endpoint: cfg.Endpoint, WrappedCredentials: pair}, unsealed{})(context.Background(), "acme-eu")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +117,7 @@ func TestAFailureTheLocationDidNotCauseIsNeverReportedAsUnavailable(t *testing.T
 	disconnected, disconnect := context.WithCancel(context.Background())
 	disconnect()
 	left := transfers(disconnected, namedStorage(t, s3test.Silent(t)))
-	_, keysDown := NewResolver(nil, declared{Bucket: cfg.Bucket, Endpoint: cfg.Endpoint, Stored: location.Stored{Wrapped: "vault:v1:sealed"}}, keyServiceDown{})(context.Background(), "acme-eu")
+	_, keysDown := NewResolver(nil, declared{Bucket: cfg.Bucket, Endpoint: cfg.Endpoint, WrappedCredentials: "vault:v1:sealed"}, keyServiceDown{})(context.Background(), "acme-eu")
 	for _, tt := range []struct {
 		name string
 		err  error

@@ -8,11 +8,13 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+
+	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 )
 
 func TestAStoredBuildsObjectInTheBucketDoesNotContainThePlaintext(t *testing.T) {
 	ctx := context.Background()
-	server, org := newServerWith(t, withMasterKey(t)), newTenant(t)
+	server, org := newServer(t), newTenant(t)
 	tg := newTarget(t, server, org)
 	archive := bigArchive(t, 6*mib)
 	links := tg.start(t, org.key, archive)
@@ -41,16 +43,18 @@ func TestAStoredBuildsObjectInTheBucketDoesNotContainThePlaintext(t *testing.T) 
 }
 
 func TestAVersionShowsWhetherEachBuildIsEncryptedAndNeverItsKey(t *testing.T) {
-	plain, org := newServer(t), newTenant(t)
-	tg := newTarget(t, plain, org)
+	server, org := newServer(t), newTenant(t)
+	cfg := testConfig
+	cfg.Keys = transittest.BeforeEncryption{}
+	tg := newTarget(t, server, org)
 	var want []any
 	for _, tt := range []struct {
 		server       *httptest.Server
 		quantization string
 		encrypted    bool
 	}{
-		{plain, "fp32", false},
-		{newServerWith(t, withMasterKey(t)), "int8", true},
+		{newServerWith(t, cfg), "fp32", false},
+		{server, "int8", true},
 	} {
 		res, content := startPair(t, buildTarget(tt.server, org, tg.modelID, tg.versionID), org.key, "onnxruntime", tt.quantization)
 		wantStatus(t, res, http.StatusCreated)
@@ -65,7 +69,7 @@ func TestAVersionShowsWhetherEachBuildIsEncryptedAndNeverItsKey(t *testing.T) {
 		want = append(want, build)
 	}
 
-	res := call(t, http.MethodGet, versionURL(plain, tg.modelID, tg.versionID), org.key, nil)
+	res := call(t, http.MethodGet, versionURL(server, tg.modelID, tg.versionID), org.key, nil)
 
 	wantStatus(t, res, http.StatusOK)
 	if got := decode[map[string]any](t, res)["builds"]; !reflect.DeepEqual(got, want) {

@@ -72,7 +72,6 @@ func TestTheAPIRoleReadsThroughItsFunctions(t *testing.T) {
 	}{
 		{"downloaded bytes", "SELECT api.downloaded_bytes(gen_random_uuid(), '2026-01-01')"},
 		{"its key pair of a location", "SELECT * FROM admin.api_storage_location('x')"},
-		{"whether a location is encrypted", "SELECT admin.has_wrapped_locations()"},
 		{"the location of an organization", "SELECT * FROM admin.organization_location(gen_random_uuid())"},
 		{"the names of the locations", "SELECT * FROM admin.storage_location_names()"},
 	}
@@ -172,12 +171,12 @@ func TestOpenMigratedAcceptsALoginOfEachRoleEvenWhenPublicGrantsNothing(t *testi
 	if _, err := owner.pool.Exec(ctx, "REVOKE ALL ON SCHEMA public FROM PUBLIC"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Up(ctx, nil); err != nil {
+	if _, err := owner.Up(ctx, SkipTestGrants); err != nil {
 		t.Fatal(err)
 	}
 	for _, role := range processRoles {
 		t.Run(role, func(t *testing.T) {
-			db, err := OpenMigrated(ctx, loginURL(t, owner, url, role), role, false)
+			db, err := OpenMigrated(ctx, loginURL(t, owner, url, role), role)
 
 			if err != nil {
 				t.Fatal(err)
@@ -195,7 +194,7 @@ func TestOpenMigratedAsksEveryRoleForAdminMigrateOnceTheHistoryIsReverted(t *tes
 	}
 	for _, role := range processRoles {
 		t.Run(role, func(t *testing.T) {
-			_, err := OpenMigrated(ctx, url, role, false)
+			_, err := OpenMigrated(ctx, url, role)
 
 			if err == nil || !strings.Contains(err.Error(), "admin migrate up") {
 				t.Fatalf("error = %v, want one asking for admin migrate up", err)

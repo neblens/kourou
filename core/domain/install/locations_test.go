@@ -25,7 +25,7 @@ func twoLocationChecks(t *testing.T, check LocationCheck) ([]*Check, []string) {
 	var verdicts recordedLocations
 	var logs warnings
 	synctest.Test(t, func(*testing.T) {
-		stop := Heartbeat(context.Background(), &logs, &verdicts, Instance{Process: "api"}, nil, check)
+		stop := Heartbeat(context.Background(), &logs, &verdicts, Instance{Process: "api"}, &steadyToken{}, check)
 		time.Sleep(job.SweepInterval + time.Minute)
 		stop()
 	})
@@ -76,7 +76,7 @@ func TestAnInstanceIsRecordedBeforeASilentLocationAnswersAndStoppingWarnsOfNothi
 	var recorded recordedLocations
 	var early int
 	synctest.Test(t, func(*testing.T) {
-		stop := Heartbeat(context.Background(), &logs, &recorded, Instance{Process: "api"}, nil, func(ctx context.Context) ([]LocationFailure, error) {
+		stop := Heartbeat(context.Background(), &logs, &recorded, Instance{Process: "api"}, &steadyToken{}, func(ctx context.Context) ([]LocationFailure, error) {
 			<-ctx.Done()
 			return []LocationFailure{{ID: "0197", Name: "acme-eu", Err: ctx.Err()}}, nil
 		})

@@ -19,12 +19,10 @@ type locations struct {
 	pool *pgxpool.Pool
 }
 
-type PlaintextLocation struct{ ID, API, Devices string }
-
-func (r locations) Create(ctx context.Context, d location.Declaration, stored location.StoredPairs) (location.Location, error) {
-	rows, err := r.pool.Query(ctx, `INSERT INTO admin.storage_locations (id, name, bucket, region, endpoint, api_credentials, api_wrapped_credentials, devices_credentials, devices_wrapped_credentials)
-		VALUES ($1, $2, $3, $4, $5, nullif($6, ''), nullif($7, ''), nullif($8, ''), nullif($9, '')) RETURNING `+locationColumns,
-		uuid.NewV7().String(), d.Name, d.Bucket, d.Region, d.Endpoint, stored.API.Plaintext, stored.API.Wrapped, stored.Devices.Plaintext, stored.Devices.Wrapped)
+func (r locations) Create(ctx context.Context, d location.Declaration, wrapped location.WrappedPairs) (location.Location, error) {
+	rows, err := r.pool.Query(ctx, `INSERT INTO admin.storage_locations (id, name, bucket, region, endpoint, api_wrapped_credentials, devices_wrapped_credentials)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING `+locationColumns,
+		uuid.NewV7().String(), d.Name, d.Bucket, d.Region, d.Endpoint, wrapped.API, wrapped.Devices)
 	if err != nil {
 		return location.Location{}, fmt.Errorf("create storage location: %w", err)
 	}
@@ -47,17 +45,13 @@ func (r locations) List(ctx context.Context, after string, limit int) ([]locatio
 	return list, nil
 }
 
-func (r locations) SetCredentials(ctx context.Context, name string, stored location.StoredPairs) (location.Location, error) {
+func (r locations) SetCredentials(ctx context.Context, name string, wrapped location.WrappedPairs) (location.Location, error) {
 	args, sets := []any{name}, []string{}
-	for _, pair := range []struct {
-		process string
-		stored  *location.Stored
-	}{{"api", stored.API}, {"devices", stored.Devices}} {
-		if pair.stored == nil {
-			continue
+	for _, pair := range []struct{ process, wrapped string }{{"api", wrapped.API}, {"devices", wrapped.Devices}} {
+		if pair.wrapped != "" {
+			args = append(args, pair.wrapped)
+			sets = append(sets, fmt.Sprintf("%s_wrapped_credentials = $%d", pair.process, len(args)))
 		}
-		args = append(args, pair.stored.Plaintext, pair.stored.Wrapped)
-		sets = append(sets, fmt.Sprintf("%[1]s_credentials = nullif($%[2]d, ''), %[1]s_wrapped_credentials = nullif($%[3]d, '')", pair.process, len(args)-1, len(args)))
 	}
 	rows, err := r.pool.Query(ctx, "UPDATE admin.storage_locations SET "+strings.Join(sets, ", ")+" WHERE name = $1 RETURNING "+locationColumns, args...)
 	if err != nil {
@@ -118,54 +112,15 @@ func (db *DB) StorageLocationNames(ctx context.Context) ([]location.Named, error
 	return list, nil
 }
 
-func (r locations) HasWrapped(ctx context.Context) (bool, error) {
-	var found bool
-	if err := r.pool.QueryRow(ctx, "SELECT admin.has_wrapped_locations()").Scan(&found); err != nil {
-		return false, fmt.Errorf("find wrapped storage location credentials: %w", err)
-	}
-	return found, nil
-}
-
 type places struct {
 	pool     *pgxpool.Pool
 	function string
 }
 
 func (p places) Place(ctx context.Context, name string) (location.Place, error) {
-	rows, err := p.pool.Query(ctx, "SELECT bucket, region, endpoint, coalesce(credentials, ''), coalesce(wrapped_credentials, '') FROM "+p.function+"($1)", name)
+	rows, err := p.pool.Query(ctx, "SELECT bucket, region, endpoint, wrapped_credentials FROM "+p.function+"($1)", name)
 	if err != nil {
 		return location.Place{}, fmt.Errorf("find storage location: %w", err)
 	}
 	return one[location.Place](rows, model.ErrLocationGone)
-}
-
-func (db *DB) PlaintextLocations(ctx context.Context) ([]PlaintextLocation, error) {
-	rows, err := db.pool.Query(ctx, "SELECT id::text, coalesce(api_credentials, ''), coalesce(devices_credentials, '') FROM admin.storage_locations WHERE api_credentials IS NOT NULL OR devices_credentials IS NOT NULL")
-	if err != nil {
-		return nil, fmt.Errorf("list plaintext storage location credentials: %w", err)
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[PlaintextLocation])
-	if err != nil {
-		return nil, fmt.Errorf("list plaintext storage location credentials: %w", err)
-	}
-	return list, nil
-}
-
-func (db *DB) WrapLocations(ctx context.Context, plaintext []PlaintextLocation, wrap func(context.Context, []byte) (string, error)) error {
-	for _, l := range plaintext {
-		for _, pair := range []struct{ process, plain string }{{"api", l.API}, {"devices", l.Devices}} {
-			if pair.plain == "" {
-				continue
-			}
-			wrapped, err := wrap(ctx, []byte(pair.plain))
-			if err != nil {
-				return fmt.Errorf("storage location %s: %w", l.ID, err)
-			}
-			statement := fmt.Sprintf("UPDATE admin.storage_locations SET %[1]s_wrapped_credentials = $3, %[1]s_credentials = NULL WHERE id = $1 AND %[1]s_credentials = $2", pair.process)
-			if _, err := db.pool.Exec(ctx, statement, l.ID, pair.plain, wrapped); err != nil {
-				return fmt.Errorf("wrap storage location credentials: %w", err)
-			}
-		}
-	}
-	return nil
 }

@@ -18,7 +18,7 @@ kouadm compose down <dir>
 | -------- | -------- | -------------------------------------------------------- |
 | `<dir>`  | yes      | The install's folder, holding `compose.yaml` and `.env`. |
 
-With [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#with-openbao-in-the-project), it stops everything but OpenBao, so the next [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) asks for no unseal key.
+With [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#what-it-does-first), it stops everything but OpenBao, so the next [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) asks for no unseal key.
 It removes the `kourou` network, with or without OpenBao.
 
 ## Example
