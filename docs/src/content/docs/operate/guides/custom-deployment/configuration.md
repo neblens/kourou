@@ -94,23 +94,31 @@ You can set a different file size cap per organization, see [Set an organization
 
 ## Admin process
 
-| Variable                     | Secret | Meaning                                                                             | Default                 |
-| ---------------------------- | ------ | ----------------------------------------------------------------------------------- | ----------------------- |
-| `ADMIN_DATABASE_URL`         | yes    | Postgres URL of the `kourou_admin_login` user                                       | required                |
-| `ADMIN_PORT`                 |        | Port it listens on                                                                  | `3102`                  |
-| `ADMIN_TLS_CERT`             |        | Path to the admin server certificate                                                | required                |
-| `ADMIN_TLS_KEY`              | yes    | Path to the admin server's private key                                              | required                |
-| `ADMIN_CLIENT_CA`            |        | Path to the bundle of CAs whose operator certificates are accepted                  | required                |
-| `ADMIN_RATE_LIMIT_READ`      |        | Budget per operator certificate for reads                                           | `300/m`                 |
-| `ADMIN_RATE_LIMIT_WRITE`     |        | Budget per operator certificate for writes                                          | `60/m`                  |
-| `ADMIN_LOG_LEVEL`            |        | `debug`, `info`, `warn` or `error`                                                  | `info`                  |
-| `ADMIN_STORAGE_DRIVER`       |        | `s3` or `fs`, the same as the API's, to check the storage in the install diagnostic | unset: no storage check |
-| `ADMIN_S3_ENDPOINT`          |        | S3-compatible endpoint                                                              |                         |
-| `ADMIN_S3_REGION`            |        | Bucket region                                                                       |                         |
-| `ADMIN_S3_BUCKET`            |        | Bucket name, the same as the API's                                                  |                         |
-| `ADMIN_S3_ACCESS_KEY_ID`     | yes    | Storage credentials with `s3:ListBucket` on the bucket only                         |                         |
-| `ADMIN_S3_SECRET_ACCESS_KEY` | yes    | Storage credentials with `s3:ListBucket` on the bucket only                         |                         |
-| `ADMIN_STORAGE_DIR`          |        | Same directory as `API_STORAGE_DIR`, mounted read-only                              |                         |
+| Variable                     | Secret | Meaning                                                                                                                                     | Default                 |
+| ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `ADMIN_DATABASE_URL`         | yes    | Postgres URL of the `kourou_admin_login` user                                                                                               | required                |
+| `ADMIN_PORT`                 |        | Port it listens on                                                                                                                          | `3102`                  |
+| `ADMIN_TLS_CERT`             |        | Path to the admin server certificate                                                                                                        | required                |
+| `ADMIN_TLS_KEY`              | yes    | Path to the admin server's private key                                                                                                      | required                |
+| `ADMIN_CLIENT_CA`            |        | Path to the bundle of CAs whose operator certificates are accepted                                                                          | required                |
+| `ADMIN_RATE_LIMIT_READ`      |        | Budget per operator certificate for reads                                                                                                   | `300/m`                 |
+| `ADMIN_RATE_LIMIT_WRITE`     |        | Budget per operator certificate for writes                                                                                                  | `60/m`                  |
+| `ADMIN_LOG_LEVEL`            |        | `debug`, `info`, `warn` or `error`                                                                                                          | `info`                  |
+| `ADMIN_STORAGE_DRIVER`       |        | `s3` or `fs`, the same as the API's, to check the storage in the install diagnostic                                                         | unset: no storage check |
+| `ADMIN_S3_ENDPOINT`          |        | S3-compatible endpoint                                                                                                                      |                         |
+| `ADMIN_S3_REGION`            |        | Bucket region                                                                                                                               |                         |
+| `ADMIN_S3_BUCKET`            |        | Bucket name, the same as the API's                                                                                                          |                         |
+| `ADMIN_S3_ACCESS_KEY_ID`     | yes    | Storage credentials with `s3:ListBucket` on the bucket only                                                                                 |                         |
+| `ADMIN_S3_SECRET_ACCESS_KEY` | yes    | Storage credentials with `s3:ListBucket` on the bucket only                                                                                 |                         |
+| `ADMIN_STORAGE_DIR`          |        | Same directory as `API_STORAGE_DIR`, mounted read-only                                                                                      |                         |
+| `ADMIN_MASTER_KEY_DRIVER`    |        | `transit`, the same as the API's, to encrypt storage location key pairs                                                                     | unset: no encryption    |
+| `ADMIN_MASTER_KEY_URL`       |        | Transit mount of your key service, the same as the API's                                                                                    |                         |
+| `ADMIN_MASTER_KEY_NAME`      |        | Name of the Transit key, the same as the API's                                                                                              |                         |
+| `ADMIN_MASTER_KEY_TOKEN`     | yes    | [Token of the admin process](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens), which can encrypt and never decrypt |                         |
+
+- When the APIs have a master key, set these four variables too: without them, the admin process refuses to [declare a storage location](/operate/reference/client/locations/create-a-storage-location/) or replace its key pairs.
+- The admin process refuses to start on an unknown driver, on a URL, name or token without a driver, on a driver without all three, and while a key service grant step is pending.
+- It does not contact the key service at startup, so it starts while the key service is locked or unreachable.
 
 The `ADMIN_STORAGE_*` and `ADMIN_S3_*` variables are optional: the admin process reads them only when the install diagnostic runs, never at startup, and with `ADMIN_STORAGE_DRIVER` unset the diagnostic reports the storage as failing with `set ADMIN_STORAGE_DRIVER to check the storage`.
 
@@ -118,18 +126,18 @@ A certificate signed by one of these CAs is necessary, not sufficient: its opera
 
 ## Migrations
 
-| Variable                            | Secret | Meaning                                                                                                                                                                                                                                                                    |
-| ----------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MIGRATE_DATABASE_URL`              | yes    | Postgres URL of the database owner, used only by the admin image's `migrate` command                                                                                                                                                                                       |
-| `MIGRATE_API_PASSWORD`              | yes    | Password `migrate up` sets on `kourou_api_login`, creating the login if missing; unset leaves it untouched                                                                                                                                                                 |
-| `MIGRATE_DEVICES_PASSWORD`          | yes    | Password `migrate up` sets on `kourou_devices_login`, the same way                                                                                                                                                                                                         |
-| `MIGRATE_ADMIN_PASSWORD`            | yes    | Password `migrate up` sets on `kourou_admin_login`, the same way                                                                                                                                                                                                           |
-| `MIGRATE_MASTER_KEY_DRIVER`         |        | `transit`, required by `master-key rewrap`, which stops with an error naming it when unset                                                                                                                                                                                 |
-| `MIGRATE_MASTER_KEY_URL`            |        | Transit mount of your key service, the same as `API_MASTER_KEY_URL`                                                                                                                                                                                                        |
-| `MIGRATE_MASTER_KEY_NAME`           |        | Name of the Transit key, the same as `API_MASTER_KEY_NAME`                                                                                                                                                                                                                 |
-| `MIGRATE_MASTER_KEY_TOKEN`          | yes    | [Token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens) of `migrate up`, which writes the key service policies and encrypts stored subscription secrets, needed only when one is pending, or token of `master-key rewrap`, given for one run     |
-| `MIGRATE_MASTER_KEY_NAMESPACE`      |        | Key service namespace `migrate up` writes the policies in, the one your tokens are issued in, such as `team/kourou`: the namespace of the Transit mount or one above it; unset means the root namespace                                                                    |
-| `MIGRATE_MASTER_KEY_GRANTS_APPLIED` |        | `true` makes `migrate up` record each pending key service grant step without calling your key service, for policies you [apply by hand](/operate/guides/custom-deployment/encrypt-builds-at-rest/#apply-the-policies-by-hand); unset or `false` writes them with the token |
+| Variable                            | Secret | Meaning                                                                                                                                                                                                                                                                                               |
+| ----------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MIGRATE_DATABASE_URL`              | yes    | Postgres URL of the database owner, used only by the admin image's `migrate` command                                                                                                                                                                                                                  |
+| `MIGRATE_API_PASSWORD`              | yes    | Password `migrate up` sets on `kourou_api_login`, creating the login if missing; unset leaves it untouched                                                                                                                                                                                            |
+| `MIGRATE_DEVICES_PASSWORD`          | yes    | Password `migrate up` sets on `kourou_devices_login`, the same way                                                                                                                                                                                                                                    |
+| `MIGRATE_ADMIN_PASSWORD`            | yes    | Password `migrate up` sets on `kourou_admin_login`, the same way                                                                                                                                                                                                                                      |
+| `MIGRATE_MASTER_KEY_DRIVER`         |        | `transit`, required by `master-key rewrap`, which stops with an error naming it when unset                                                                                                                                                                                                            |
+| `MIGRATE_MASTER_KEY_URL`            |        | Transit mount of your key service, the same as `API_MASTER_KEY_URL`                                                                                                                                                                                                                                   |
+| `MIGRATE_MASTER_KEY_NAME`           |        | Name of the Transit key, the same as `API_MASTER_KEY_NAME`                                                                                                                                                                                                                                            |
+| `MIGRATE_MASTER_KEY_TOKEN`          | yes    | [Token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens) of `migrate up`, which writes the key service policies and encrypts stored subscription secrets and storage location key pairs, needed only when one is pending, or token of `master-key rewrap`, given for one run |
+| `MIGRATE_MASTER_KEY_NAMESPACE`      |        | Key service namespace `migrate up` writes the policies in, the one your tokens are issued in, such as `team/kourou`: the namespace of the Transit mount or one above it; unset means the root namespace                                                                                               |
+| `MIGRATE_MASTER_KEY_GRANTS_APPLIED` |        | `true` makes `migrate up` record each pending key service grant step without calling your key service, for policies you [apply by hand](/operate/guides/custom-deployment/encrypt-builds-at-rest/#apply-the-policies-by-hand); unset or `false` writes them with the token                            |
 
 See [set up the database](/operate/guides/custom-deployment/set-up-the-database/) for the four database users and how to create them.
 
@@ -181,6 +189,10 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `DEVICES_MASTER_KEY_URL`            |        | Passed to the devices API, see above                                                                                                         | none            |
 | `DEVICES_MASTER_KEY_NAME`           |        | Passed to the devices API, see above                                                                                                         | none            |
 | `DEVICES_MASTER_KEY_TOKEN`          | yes    | Passed to the devices API, see [get the tokens](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens)                    | none            |
+| `ADMIN_MASTER_KEY_DRIVER`           |        | Passed to the admin process, see above                                                                                                       | none            |
+| `ADMIN_MASTER_KEY_URL`              |        | Passed to the admin process, see above                                                                                                       | none            |
+| `ADMIN_MASTER_KEY_NAME`             |        | Passed to the admin process, see above                                                                                                       | none            |
+| `ADMIN_MASTER_KEY_TOKEN`            | yes    | Passed to the admin process, see [get the tokens](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens)                  | none            |
 | `BACKUP_MASTER_KEY_TOKEN`           | yes    | Read by `kouadm` alone, to [copy the OpenBao](/operate/reference/client/compose/back-up-a-compose-install/) of the `bao` service             | none            |
 | `MIGRATE_MASTER_KEY_TOKEN`          | yes    | [Token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens) for one run of the `migrate` service, never kept in `.env` | none            |
 | `MIGRATE_MASTER_KEY_NAMESPACE`      |        | Passed to the admin image, see above                                                                                                         | none            |
@@ -197,7 +209,7 @@ The Compose file of [Deploy Kourou in production](/operate/guides/install/deploy
 | `ADMIN_S3_SECRET_ACCESS_KEY`        | yes    | List-only (`s3:ListBucket`) storage credentials, passed to the admin process only                                                            | none            |
 
 - The `S3_*` and key variables apply only when `STORAGE_DRIVER` is `s3`, which `kouadm compose init --storage s3` writes with the others empty, to fill before `docker compose up`.
-- [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) adds `openbao` to `COMPOSE_PROFILES`, writes the driver, URL and name of the master key for both APIs, their tokens and `BACKUP_MASTER_KEY_TOKEN`.
+- [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) adds `openbao` to `COMPOSE_PROFILES`, writes the driver, URL and name of the master key for both APIs and the admin process, their three tokens and `BACKUP_MASTER_KEY_TOKEN`.
 - The admin process mounts the `storage` folder read-only, and checks it or the bucket only when the install diagnostic runs.
 - Switching an existing install to `s3` means adding these lines to `.env`, and `kouadm` does not move the build files already in `storage` into the bucket.
 - The devices API's port 3101 is published on every host address, IPv4 and IPv6, unless you set `DEVICES_ADDRESS`, such as `127.0.0.1` when a proxy on the host is the only entry point.

@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-Sets up the OpenBao of the install's Compose file, the service `bao`, so Kourou stores new builds and subscription secrets encrypted, and starts Kourou.
+Sets up the OpenBao of the install's Compose file, the service `bao`, so Kourou stores new builds, subscription secrets and storage location key pairs encrypted, encrypts the secrets and key pairs stored before, and starts Kourou.
 It runs on the Docker host, through `docker compose`, from a terminal, without redirecting its standard error.
 It accepts an install without a key service and one it has already set up, and refuses any external key service, even one in the same Compose project, or another master key in the same OpenBao.
 [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/#set-up-openbao) walks through it, and encryption needs Kourou v0.2.0-rc.3 or later.
@@ -34,7 +34,8 @@ It reads the resolved Compose project, so `.env` and `compose.override.yaml` bot
 7. When a token is missing or refused, asks for the root token, then:
    - On an install that never used a master key, turns on the `transit` engine if needed and creates the master key `kourou`.
    - On any other install, checks that the master key exists, and never creates one.
-   - Creates each missing or refused token, valid for 768 hours: one for each API, and one for [`compose backup`](/operate/reference/client/compose/back-up-a-compose-install/), whose policy `kourou-backup` can only read `sys/storage/raft/snapshot`.
+   - Creates each missing or refused token, valid for 768 hours: one for each API, one for the admin process, whose policy `kourou-admin` can read the key and encrypt, never decrypt, and one for [`compose backup`](/operate/reference/client/compose/back-up-a-compose-install/), whose policy `kourou-backup` can only read `sys/storage/raft/snapshot`.
+   - On an install that already used a master key, has the migration of step 9 write the policies of the other tokens again, since a copy of OpenBao taken before an upgrade lacks the newer ones.
 8. When `.env` needs a new setting or token, stops the services API, the devices API and the admin process, then writes to `.env`.
 9. Starts the install as [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/) does, and checks that the services API and the devices API answer.
 
@@ -52,16 +53,16 @@ The unseal key goes straight to OpenBao, and `kouadm` writes neither the unseal 
 
 ## What it writes to `.env`
 
-| Variable                                             | Value                        |
-| ---------------------------------------------------- | ---------------------------- |
-| `COMPOSE_PROFILES`                                   | Its profiles, and `openbao`. |
-| `API_MASTER_KEY_DRIVER`, `DEVICES_MASTER_KEY_DRIVER` | `transit`                    |
-| `API_MASTER_KEY_URL`, `DEVICES_MASTER_KEY_URL`       | `http://bao:8200/v1/transit` |
-| `API_MASTER_KEY_NAME`, `DEVICES_MASTER_KEY_NAME`     | `kourou`                     |
-| `API_MASTER_KEY_TOKEN`, `DEVICES_MASTER_KEY_TOKEN`   | The tokens it creates.       |
-| `BACKUP_MASTER_KEY_TOKEN`                            | The token it creates.        |
+| Variable                                                                        | Value                        |
+| ------------------------------------------------------------------------------- | ---------------------------- |
+| `COMPOSE_PROFILES`                                                              | Its profiles, and `openbao`. |
+| `API_MASTER_KEY_DRIVER`, `DEVICES_MASTER_KEY_DRIVER`, `ADMIN_MASTER_KEY_DRIVER` | `transit`                    |
+| `API_MASTER_KEY_URL`, `DEVICES_MASTER_KEY_URL`, `ADMIN_MASTER_KEY_URL`          | `http://bao:8200/v1/transit` |
+| `API_MASTER_KEY_NAME`, `DEVICES_MASTER_KEY_NAME`, `ADMIN_MASTER_KEY_NAME`       | `kourou`                     |
+| `API_MASTER_KEY_TOKEN`, `DEVICES_MASTER_KEY_TOKEN`, `ADMIN_MASTER_KEY_TOKEN`    | The tokens it creates.       |
+| `BACKUP_MASTER_KEY_TOKEN`                                                       | The token it creates.        |
 
-The driver, URL and name are written only when `.env` names no key service yet.
+The driver, URL and name are written only when `.env` names no key service yet, and on an install set up before the admin process used the master key, only the `ADMIN_MASTER_KEY_*` lines it lacks are added.
 Every other line, the file's mode and its owner are kept.
 
 ## Run it again
@@ -87,7 +88,7 @@ Once both APIs answer, on standard output:
 Compose project kourou started: the services API and the devices API answer.
 OpenBao is set up: Kourou stores every new build encrypted.
 Next:
-  schedule kouadm compose bao renew kourou every week, since Kourou's three tokens expire after 32 days
+  schedule kouadm compose bao renew kourou every week, since Kourou's four tokens expire after 32 days
   back up with kouadm compose backup kourou <archive>, which copies OpenBao but not its unseal key: keep that key apart from the archive
 ```
 
@@ -101,6 +102,7 @@ Every error exits with status 1.
 | Message                                                                                                                                                                              | When                                                                                                                                                                                                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `check the install's release can encrypt: ...: update the install with kouadm compose update first`                                                                                  | The install runs a release older than v0.2.0-rc.3, or Postgres did not start, for the reason printed above the message.                                                                                                                                                       |
+| `<dir> has a Compose file from an older release: run kouadm compose update <dir> first`                                                                                              | The Compose file has no `bao` service, or gives the admin process no master key. Nothing is changed.                                                                                                                                                                          |
 | `find whether the database already uses a master key: ...`                                                                                                                           | Postgres refused the question, for the reason printed above the message.                                                                                                                                                                                                      |
 | `<dir>/.env is owned by <uid>:<gid>, which this user cannot keep, ...`                                                                                                               | `.env` belongs to another user: run the command as that user or with `sudo`.                                                                                                                                                                                                  |
 | `initialize OpenBao: ...`                                                                                                                                                            | OpenBao could not be initialized.                                                                                                                                                                                                                                             |
@@ -112,7 +114,7 @@ Every error exits with status 1.
 | `...: Kourou is stopped, rerun this command to finish`                                                                                                                               | `.env` could not be written.                                                                                                                                                                                                                                                  |
 | `<dir> does not use the settings written to .env, so Kourou is not started: remove the MASTER_KEY variables from your shell and from compose.override.yaml, then rerun this command` | Your shell or `compose.override.yaml` overrides `.env`.                                                                                                                                                                                                                       |
 
-`<variable>` is `API_MASTER_KEY_TOKEN`, `DEVICES_MASTER_KEY_TOKEN` or `BACKUP_MASTER_KEY_TOKEN`.
+`<variable>` is `API_MASTER_KEY_TOKEN`, `DEVICES_MASTER_KEY_TOKEN`, `ADMIN_MASTER_KEY_TOKEN` or `BACKUP_MASTER_KEY_TOKEN`.
 
 Errors reading the install, reaching and unlocking OpenBao, migrating and starting Kourou are those of [start a Compose install](/operate/reference/client/compose/start-a-compose-install/#errors).
 Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

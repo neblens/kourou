@@ -29,7 +29,7 @@ When `.env` sets the `transit` driver and `API_MASTER_KEY_URL` points at `bao`, 
 Then `up` asks only for what it needs:
 
 - When OpenBao is locked, it prints `OpenBao is locked: paste its unseal key, nothing shows as you paste.` and lets OpenBao ask for the key, which goes straight to OpenBao.
-- Only when the migration needs new rights on the master key, or must encrypt subscription secrets stored in plaintext, it asks `The migration needs new rights on the master key: paste the OpenBao root token, nothing shows as you paste: `.
+- Only when the migration needs new rights on the master key, or must encrypt subscription secrets or storage location key pairs stored in plaintext, it asks `The migration needs new rights on the master key: paste the OpenBao root token, nothing shows as you paste: `.
   It then writes the `kourou-migrate` policy, creates a 15-minute token with it, and runs the migration again.
   The root token is written nowhere.
 

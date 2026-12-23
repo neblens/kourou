@@ -1,0 +1,50 @@
+---
+title: List storage locations
+description: List every storage location of the install, without its key pairs.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Lists every [storage location](/operate/guides/storage-locations/declare-a-storage-location/) of the install, without its key pairs.
+
+```sh
+kouadm locations list
+```
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm locations list
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+locations, err := client.StorageLocations(ctx)
+```
+
+</TabItem>
+</Tabs>
+
+## Output
+
+One row per storage location, in creation order, oldest first, or a JSON array with `--json`:
+
+| Column     | JSON field   | Description                                                             |
+| ---------- | ------------ | ----------------------------------------------------------------------- |
+| `ID`       | `id`         | The location's ID.                                                      |
+| `NAME`     | `name`       | The name the other `locations` commands take.                           |
+| `BUCKET`   | `bucket`     | The S3 bucket.                                                          |
+| `REGION`   | `region`     | The region of the bucket.                                               |
+| `ENDPOINT` | `endpoint`   | The URL of the S3 service, or `-` (`""` in JSON) when none was given.   |
+| `CREATED`  | `created_at` | When it was created, in UTC.                                            |
+
+## Errors
+
+Every error follows the [client conventions](/operate/reference/client/conventions/#errors).

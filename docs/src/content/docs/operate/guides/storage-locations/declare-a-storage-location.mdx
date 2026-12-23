@@ -1,0 +1,105 @@
+---
+title: Declare a storage location
+description: Declare an S3 bucket as a named storage location, with its two key pairs, then list it, replace a key pair or delete it.
+sidebar:
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+By the end, your install knows an S3 bucket by a name, with one key pair for the services API and one for the devices API.
+
+A declared storage location holds no build yet: every build still goes to the install's own bucket or directory, see [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
+The name, bucket, region, endpoint and key pairs of a location stay in your install's own database.
+
+## Before you start
+
+- A `kouadm` profile that reaches the admin process, see [Set up a client](/operate/reference/client/set-up-a-client/), and a terminal to type the keys in.
+- An S3 bucket, on AWS or another S3 service. A storage location is never a directory.
+- The right to create key pairs for that bucket.
+- With encryption on, the admin process [set up with the master key](/operate/guides/custom-deployment/encrypt-builds-at-rest/#name-the-master-key).
+
+:::caution
+Without [encryption](/operate/guides/install/encrypt-a-compose-install-with-openbao/), the key pairs sit in plaintext in your database and its backups, so turn encryption on first.
+Turning it on later encrypts the stored key pairs, but a backup taken before still holds them: [replace both key pairs](#replace-a-key-pair), then delete the old ones at your storage provider.
+:::
+
+## Declare the location
+
+<Steps>
+
+1. Create two key pairs that reach this bucket only:
+
+   - a read-write one for the services API, with `s3:ListBucket` on the bucket, and `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on its objects;
+   - a read-only one for the devices API, with `s3:GetObject` only.
+
+2. [Create the storage location](/operate/reference/client/locations/create-a-storage-location/):
+
+   ```sh
+   kouadm locations create <name> --bucket <bucket> --region <region>
+   ```
+
+   - `<name>` is what you call the location, such as `acme-eu`.
+   - `<bucket>` is the bucket's name.
+   - `<region>` is its region, `us-east-1` without `--region`.
+
+   For an S3 service other than AWS, add `--endpoint <url>`, where `<url>` is its `http` or `https` address.
+
+3. Paste each value when the terminal asks for it, and press Enter. Nothing shows as you type:
+
+   ```txt
+   Access key ID of the read-write key of the services API, nothing shows as you type:
+   Secret access key of the read-write key of the services API, nothing shows as you type:
+   Access key ID of the read-only key of the devices API, nothing shows as you type:
+   Secret access key of the read-only key of the devices API, nothing shows as you type:
+   ```
+
+   The command prints the new location, without its key pairs.
+
+</Steps>
+
+Kourou does not contact the bucket when you create a location, so a wrong key, bucket, region or endpoint is not detected.
+Check them with your storage provider's tools.
+
+## List the locations
+
+[List the storage locations](/operate/reference/client/locations/list-storage-locations/), which never shows a key, not even its ID:
+
+```sh
+kouadm locations list
+```
+
+## Replace a key pair
+
+<Steps>
+
+1. Create the new key pair at your storage provider, with the same rights as the one it replaces.
+
+2. [Replace the pair](/operate/reference/client/locations/set-storage-location-credentials/) of the services API with `api`, or of the devices API with `devices`:
+
+   ```sh
+   kouadm locations set-credentials <name> api
+   ```
+
+   It asks for the access key ID, then the secret access key, and prints the location.
+
+3. Delete the old key pair at your storage provider.
+
+</Steps>
+
+The bucket, region and endpoint of a location never change: delete it and create another.
+
+## Delete a location
+
+[Delete the storage location](/operate/reference/client/locations/delete-a-storage-location/), which asks for no confirmation:
+
+```sh
+kouadm locations delete <name>
+```
+
+It removes the location and its key pairs from the database, and leaves the bucket, its files and the key pairs at your storage provider as they are.
+
+## Next steps
+
+- [Encrypt a Compose install with OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/), to store the key pairs encrypted.
+- [Keys and secrets](/operate/security/keys-and-secrets/): what Kourou stores and what it protects.

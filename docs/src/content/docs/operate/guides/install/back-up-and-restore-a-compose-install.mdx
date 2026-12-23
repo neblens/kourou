@@ -23,17 +23,18 @@ An install deployed without `kouadm compose init` backs up as in [Back up and re
 
 | Item | Where | Lost without it |
 | --- | --- | --- |
-| Database | the `kourou_postgres` volume | everything: organizations, service accounts, operators, models, versions, builds, subscriptions and usage |
+| Database | the `kourou_postgres` volume | everything: organizations, service accounts, operators, models, versions, builds, subscriptions, storage locations and usage |
 | Storage | `storage/`, or your S3 bucket when `.env` sets `STORAGE_DRIVER=s3` | the build files: builds stay listed, and their downloads answer `404` |
 | Link key pair | `secrets/link-signing.key` and `secrets/link-signing.pub` | every link already issued, see [the link key pair](/operate/security/signed-links/#the-link-key-pair) |
 | Admin server certificate | `secrets/admin-server.pem`, `secrets/admin-server.key` and `secrets/ca.pem` | nothing you cannot [reissue from the CA](/operate/guides/operations/install/reissue-the-admin-server-certificate/) |
 | Settings | `.env` and `compose.override.yaml` | the database passwords, the release tag and your settings |
-| Master key | your key service, when `.env` sets `API_MASTER_KEY_DRIVER`. The archive holds a copy of [OpenBao beside the install](/operate/guides/install/encrypt-a-compose-install-with-openbao/#back-up-openbao), never its unseal key, and nothing of any other key service: back that one up yourself | every encrypted build, whose file stays in the storage and can never be read, and every encrypted subscription secret, so its notifications stop being sent, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key) |
+| Master key | your key service, when `.env` sets `API_MASTER_KEY_DRIVER`. The archive holds a copy of [OpenBao beside the install](/operate/guides/install/encrypt-a-compose-install-with-openbao/#back-up-openbao), never its unseal key, and nothing of any other key service: back that one up yourself | every encrypted build, whose file stays in the storage and can never be read, every encrypted subscription secret, so its notifications stop being sent, and every encrypted storage location key pair, see [encrypt builds at rest](/operate/guides/custom-deployment/encrypt-builds-at-rest/#back-up-the-master-key) |
 
 The admin CA key never sits in the install's folder: back up the CA folder on the machine that keeps it, and store that copy apart from the install's archive, since whoever holds the CA key can issue an operator certificate.
 
 :::caution
 An archive holds every model, the link private key and the database passwords.
+Without encryption, it also holds the key pairs of your storage locations in plaintext.
 With OpenBao beside the install, it also holds the locked master key, together with the encrypted builds when they sit in `storage`: keep the unseal key apart from the archive.
 Encrypt it and restrict access to it as you do for the install itself.
 Restore only an archive you made and kept that way: restoring runs its Compose file as root on the Docker host.

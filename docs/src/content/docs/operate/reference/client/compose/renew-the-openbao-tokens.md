@@ -5,8 +5,8 @@ sidebar:
   order: 9
 ---
 
-Renews `API_MASTER_KEY_TOKEN`, then `DEVICES_MASTER_KEY_TOKEN`, then `BACKUP_MASTER_KEY_TOKEN`, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#with-openbao-in-the-project).
-When one of the three is not set, it renews the others, and its error names [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/).
+Renews `API_MASTER_KEY_TOKEN`, then `DEVICES_MASTER_KEY_TOKEN`, `ADMIN_MASTER_KEY_TOKEN` and `BACKUP_MASTER_KEY_TOKEN`, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#with-openbao-in-the-project).
+When one of the four is not set, it renews the others, and its error names [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/).
 It runs on the Docker host, through `docker compose`, asks nothing and needs no terminal, so a [weekly scheduled task](/operate/guides/install/encrypt-a-compose-install-with-openbao/#renew-the-tokens-every-week) can run it.
 
 ```sh
@@ -32,6 +32,7 @@ kouadm compose bao renew kourou
 ```txt
 API_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
 DEVICES_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
+ADMIN_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
 BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
 ```
 

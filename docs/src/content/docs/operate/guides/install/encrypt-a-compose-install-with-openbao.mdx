@@ -7,7 +7,7 @@ sidebar:
 
 import { Steps } from '@astrojs/starlight/components';
 
-By the end, every new build and subscription secret of your install is stored encrypted, with a master key that only your own OpenBao holds.
+By the end, every new build, subscription secret and [storage location](/operate/guides/storage-locations/declare-a-storage-location/) key pair of your install is stored encrypted, with a master key that only your own OpenBao holds.
 
 [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/) does it: it starts OpenBao beside Kourou, creates the master key and Kourou's tokens, and restarts Kourou with them.
 [OpenBao](https://openbao.org) is a free server that keeps encryption keys, and Kourou asks it to encrypt and decrypt.
@@ -17,7 +17,7 @@ To use an OpenBao or a HashiCorp Vault you already run, follow [Encrypt builds a
 
 - **You save two values**, which OpenBao prints once: an unseal key, which unlocks OpenBao after each restart, and a root token, which is your administrator password for it.
 - **You never see the master key.** OpenBao creates it and keeps it, and Kourou only knows its name, `kourou`.
-- **The command creates three tokens** and writes them to `.env`: two passwords that let Kourou use the key, and one that lets `kouadm compose backup` copy OpenBao.
+- **The command creates four tokens** and writes them to `.env`: three passwords that let Kourou use the key, the admin process's only to encrypt, and one that lets `kouadm compose backup` copy OpenBao.
 
 ## Before you start
 
@@ -28,7 +28,7 @@ To use an OpenBao or a HashiCorp Vault you already run, follow [Encrypt builds a
 - A password manager, or another safe place that is not the Docker host.
 
 :::caution
-You cannot simply switch encryption off later: every encrypted build and subscription must be deleted first, see [Turn encryption off](/operate/guides/install/turn-encryption-off/).
+You cannot simply switch encryption off later: every encrypted build, subscription and storage location must be deleted first, see [Turn encryption off](/operate/guides/install/turn-encryption-off/).
 If you lose the master key, every encrypted build is lost for good, so do not skip [the backup of OpenBao](#back-up-openbao).
 :::
 
@@ -76,7 +76,7 @@ If you lose the master key, every encrypted build is lost for good, so do not sk
    Compose project . started: the services API and the devices API answer.
    OpenBao is set up: Kourou stores every new build encrypted.
    Next:
-     schedule kouadm compose bao renew . every week, since Kourou's three tokens expire after 32 days
+     schedule kouadm compose bao renew . every week, since Kourou's four tokens expire after 32 days
      back up with kouadm compose backup . <archive>, which copies OpenBao but not its unseal key: keep that key apart from the archive
    ```
 
@@ -86,16 +86,17 @@ If the command stops before the end, fix what it reports and run it again: it re
 It asks only for what it still needs, and does not show the unseal key or the root token again: if you did not save them, see [Start over after lost keys](/operate/guides/install/recover-openbao/#start-over-after-lost-keys).
 When it stops after it has stopped Kourou, Kourou stays stopped until a rerun finishes.
 
-Encryption is on: every new build is encrypted, and so is every subscription secret, old and new.
+Encryption is on: every new build is encrypted, and so are every subscription secret and storage location key pair, old and new.
+A backup taken before still holds the key pairs of the locations declared until then in plaintext, so [replace them](/operate/guides/storage-locations/declare-a-storage-location/#replace-a-key-pair).
 Builds stored before stay unencrypted and keep downloading.
 
 Two things are left to do now: [schedule the renewal of the tokens](#renew-the-tokens-every-week), or encryption stops working after 32 days, and [back up OpenBao](#back-up-openbao).
 
 ## Renew the tokens every week
 
-The three tokens expire 32 days after their last renewal, and uploads, downloads, notifications and backups then fail.
+The four tokens expire 32 days after their last renewal, and uploads, downloads, notifications, storage location declarations and backups then fail.
 Kourou does not renew them, so schedule it.
-If renewals stop, the services API and the devices API log a warning once their token has less than half of its life left, and the [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#master-key-tokens) reports it.
+If renewals stop, the services API, the devices API and the admin process log a warning once their token has less than half of its life left, and the [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#master-key-tokens) reports it.
 
 <Steps>
 
@@ -108,6 +109,7 @@ If renewals stop, the services API and the devices API log a warning once their 
    ```txt
    API_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
    DEVICES_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
+   ADMIN_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
    BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
    ```
 
