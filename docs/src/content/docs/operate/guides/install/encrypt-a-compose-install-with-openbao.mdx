@@ -114,8 +114,8 @@ It asks only when OpenBao is locked.
 
 To keep OpenBao unlocked, avoid `docker compose down` in daily use:
 
-- After a change in `.env`, run `docker compose up -d`, which recreates only the containers that changed.
-- To restart Kourou, run `docker compose restart api devices admin`.
+- To restart Kourou, or after a change in `.env` or `secrets`, run [`kouadm compose restart .`](/operate/reference/client/compose/restart-a-compose-install/).
+- Never run `docker compose restart`, which does not read `.env` again and restarts OpenBao too.
 - To stop Kourou, run [`kouadm compose down .`](/operate/reference/client/compose/stop-a-compose-install/), which leaves OpenBao running.
 
 An [upgrade](/operate/guides/install/upgrade-a-compose-install/) can restart OpenBao too, or need new rights on the master key: `up` then asks for the unseal key or the root token.

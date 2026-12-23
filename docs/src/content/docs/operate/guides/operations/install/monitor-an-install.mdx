@@ -62,7 +62,7 @@ A process that cannot reach Postgres, or finds the database's migrations behind 
 
    `<token>` is the credential your collector expects.
 
-3. Restart the processes.
+3. Restart the processes, with [`kouadm compose restart <dir>`](/operate/reference/client/compose/restart-a-compose-install/) on a Compose install.
    Each one reports as `kourou-api`, `kourou-devices` or `kourou-admin`, whatever `OTEL_SERVICE_NAME` says.
 
 </Steps>

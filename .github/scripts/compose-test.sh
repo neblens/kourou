@@ -92,7 +92,7 @@ diagnosed_healthy_tokens() {
 	kouadm --profile serving diagnose "$work/diagnostic.json" && jq -e '.install.master_key.healthy == true' "$work/diagnostic.json"
 }
 stored_files() { sudo find "$dir/storage" -type f -exec sha256sum {} + | sort; }
-running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q api devices); }
+running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q "$@"); }
 declare_location() { printf '%s\n' api-key-id api-secret devices-key-id devices-secret | script -qec "kouadm --profile serving locations create '$1' --bucket models" "$work/location.log"; }
 attached() {
 	kouadm --json --profile serving locations list | jq -e --arg name "$1" 'any(.[]; .name == $name and .bucket == "models")' >/dev/null || fail "the storage location $1 is not declared"
@@ -233,6 +233,25 @@ answers
 echo "== Once started, Kourou renews its own tokens with no scheduled task"
 for name in API DEVICES ADMIN; do retry renewed "$name"; done
 
+echo "== Without a terminal, compose restart applies a changed setting and changed link keys while OpenBao keeps running"
+old_link=$(build_link "$old") bao_since=$(running_since bao)
+sed -i 's|^DEVICES_URL=.*|DEVICES_URL=http://127.0.0.1:3101|' "$dir/.env"
+kouadm compose init "$work/other" --ca "$work/ca" --operator other --version "$tag" >/dev/null
+for key in link-signing.key link-signing.pub; do sudo cp "$work/other/secrets/$key" "$dir/secrets/$key"; done
+kouadm compose restart "$dir" </dev/null
+answers
+[[ $(running_since bao) == "$bao_since" ]] || fail "restart restarted OpenBao"
+[[ $(build_link "$old") == http://127.0.0.1:3101/* ]] || fail "restart did not apply the changed setting"
+! curl -fsS -o /dev/null "$old_link" 2>/dev/null || fail "restart did not apply the changed link keys"
+downloads "$old" "$work/old.onnx"
+
+echo "== With OpenBao locked, compose restart given a wrong key leaves Kourou running"
+since=$(running_since api devices)
+bao operator seal
+! printf 'not the unseal key\n' | script -qefc "kouadm compose restart '$dir'" "$work/restart.log" || fail "restart went on without the unseal key"
+[[ $(running_since api devices) == "$since" ]] || fail "restart stopped Kourou before OpenBao was unlocked"
+bao operator unseal "$unseal_key" >/dev/null
+
 echo "== When a release needs new rights on the master key, only the root token is asked for"
 project exec -T postgres psql -U kourou -d kourou -c "DELETE FROM admin.schema_migrations WHERE name = 'key_service_grants'"
 up_answering root
@@ -258,14 +277,14 @@ master_key_at 1
 bao policy write kourou-rewrap - <<<"$rewrap_policy"
 
 echo "== Rotating the master key rewraps what is stored, without rewriting a file or restarting Kourou"
-files=$(stored_files) since=$(running_since)
+files=$(stored_files) since=$(running_since api devices)
 rotate
 never_outlives kourou-rewrap 3600
 grep -q "rewrapped: 1 build keys, 1 subscription secrets" "$work/rotate.log" || fail "rotate did not rewrap 1 build key and 1 subscription secret"
 [[ -s $dir/kourou-openbao.snap ]] || fail "rotate left no copy of OpenBao"
 master_key_at 2
 [[ $(stored_files) == "$files" ]] || fail "rotate changed the storage"
-[[ $(running_since) == "$since" ]] || fail "rotate restarted Kourou"
+[[ $(running_since api devices) == "$since" ]] || fail "rotate restarted Kourou"
 still_old=$(sql "SELECT (SELECT count(*) FROM api.builds WHERE data_key LIKE 'vault:v1:%') + (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret LIKE 'vault:v1:%') + (SELECT count(*) FROM admin.storage_locations WHERE api_wrapped_credentials LIKE 'vault:v1:%' OR devices_wrapped_credentials LIKE 'vault:v1:%')")
 [[ $still_old == 0 ]] || fail "$still_old values stay under the old version of the master key"
 downloads "$old" "$work/old.onnx"

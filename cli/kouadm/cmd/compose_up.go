@@ -58,7 +58,7 @@ func upCompose(ctx context.Context, s session, args []string) error {
 	return err
 }
 
-func (s session) startProject(ctx context.Context, dir string, p project, rootToken string) error {
+func (s session) startProject(ctx context.Context, dir string, p project, rootToken string, recreate ...string) error {
 	if unset := p.unsetKeySettings(); p.hasKeyService() && p.checkMasterKey(dir) != nil && len(unset) > 0 {
 		return fmt.Errorf("%s uses a master key of your own but leaves %s empty: set each in .env, then %s", dir, strings.Join(unset, ", "), setUpOpenBao(dir))
 	}
@@ -80,7 +80,7 @@ func (s session) startProject(ctx context.Context, dir string, p project, rootTo
 	if err != nil {
 		return fmt.Errorf("apply the migrations: %w", err)
 	}
-	if err := s.dockerCompose(ctx, dir, nil, s.stderr, "up", "-d"); err != nil {
+	if err := s.dockerCompose(ctx, dir, nil, s.stderr, append([]string{"up", "-d"}, recreate...)...); err != nil {
 		return fmt.Errorf("start the install: %w", err)
 	}
 	if _, err := s.waitForAnswer(ctx, dir, "api", "http://api:3100/healthz"); err != nil {
