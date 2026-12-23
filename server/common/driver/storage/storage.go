@@ -1,11 +1,13 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
 	"go.opentelemetry.io/otel/log"
 
+	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/server/common/driver/storage/fs"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -16,6 +18,13 @@ type Config struct {
 	S3     s3.Config
 	Dir    string
 	Logs   log.LoggerProvider
+}
+
+func (cfg Config) Region() string {
+	if cfg.Driver == "fs" {
+		return ""
+	}
+	return cmp.Or(cfg.S3.Region, location.DefaultRegion)
 }
 
 func Open(ctx context.Context, cfg Config) (model.Storage, error) {

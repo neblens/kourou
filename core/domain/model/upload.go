@@ -150,7 +150,7 @@ func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository,
 	if until, err = holdForAssembly(ctx, repo, f, until, after.Size); err != nil {
 		return Receipt{}, err
 	}
-	return finish(ctx, logs, repo, storage, f, key, before, after)
+	return finish(ctx, logs, repo, storage, f, key, before, after, until)
 }
 
 func holdForAssembly(ctx context.Context, repo Repository, f FileRef, until time.Time, size int64) (time.Time, error) {
@@ -214,8 +214,10 @@ func putChunk(ctx context.Context, storage Storage, key string, before Upload, c
 	return after, hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func finish(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, f FileRef, key string, before, after Upload) (Receipt, error) {
-	err := storage.CompleteUpload(ctx, key, after.StorageUploadID, after.ETags)
+func finish(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, f FileRef, key string, before, after Upload, until time.Time) (Receipt, error) {
+	held, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
+	err := storage.CompleteUpload(held, key, after.StorageUploadID, after.ETags)
 	if errors.Is(err, ErrChecksumMismatch) {
 		return Receipt{}, restart(ctx, logs, repo, storage, f, key, before, ErrChecksumMismatch)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/log/noop"
 
+	"github.com/neblens/kourou/server/common/driver/storage/s3"
 	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 )
 
@@ -27,6 +28,22 @@ func TestAnUnusableConfigIsRefused(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if _, err := Open(context.Background(), c.cfg); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("error = %v, want a refusal naming %s", err, c.want)
+			}
+		})
+	}
+}
+
+func TestTheDefaultStorageHasTheRegionOfItsBucketAndNoneForADirectory(t *testing.T) {
+	for _, tt := range []struct {
+		name, driver, region, want string
+	}{
+		{"region set", "s3", "eu-west-3", "eu-west-3"},
+		{"region unset", "", "", "us-east-1"},
+		{"directory", "fs", "eu-west-3", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (Config{Driver: tt.driver, S3: s3.Config{Region: tt.region}}).Region(); got != tt.want {
+				t.Fatalf("region = %q, want %q", got, tt.want)
 			}
 		})
 	}

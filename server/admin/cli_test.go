@@ -21,7 +21,7 @@ import (
 )
 
 var (
-	organizationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED", "NOTIFICATION", "RETRIES", "PENDING", "NOTIFICATIONS", "REPLAY", "NOTIFICATIONS"}
+	organizationsHeader   = []string{"ID", "NAME", "CREATED", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "USED", "NOTIFICATION", "RETRIES", "PENDING", "NOTIFICATIONS", "REPLAY", "NOTIFICATIONS", "LOCATION"}
 	usageHeader           = []string{"ID", "NAME", "MONTH", "DOWNLOADED", "DOWNLOAD", "LIMIT"}
 	limitsHeader          = []string{"ID", "NAME", "MAX", "FILE", "SIZE", "STORAGE", "LIMIT", "DOWNLOAD", "LIMIT", "PENDING", "NOTIFICATIONS", "REPLAY", "NOTIFICATIONS", "RATE", "LIMITS"}
 	serviceAccountsHeader = []string{"ID", "NAME", "CREATED", "WITHDRAWN", "OLD", "KEY", "UNTIL"}
@@ -138,7 +138,7 @@ func wantRow(t *testing.T, rows [][]string, header, row []string) {
 }
 
 func orgJSON(id, name, created string, storageLimit float64) map[string]any {
-	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": nil, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0), "rate_limits": map[string]any{}, "notification_retries": float64(14), "max_pending_notifications": nil, "max_replay_notifications": nil}
+	return map[string]any{"id": id, "name": name, "created_at": created, "max_file_size": nil, "storage_limit": storageLimit, "download_limit": float64(-1), "used_storage": float64(0), "rate_limits": map[string]any{}, "notification_retries": float64(14), "max_pending_notifications": nil, "max_replay_notifications": nil, "storage_location": "default"}
 }
 
 func TestOperatorManagesAnOrganizationAndItsServiceAccounts(t *testing.T) {
@@ -265,8 +265,8 @@ func TestOrganizationsTableShowsSizesInBinaryUnitsOrDefaultAndUnlimited(t *testi
 	op.succeed(t, "limits", "set", id, "--file-size", "2GiB", "--storage", "10GB")
 	limited := table(op.succeed(t, "organizations", "list").stdout)
 
-	wantRow(t, listed, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "14", "default", "default"})
-	wantRow(t, limited, organizationsHeader, []string{id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "unlimited", "0", "B", "14", "default", "default"})
+	wantRow(t, listed, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "14", "default", "default", "default"})
+	wantRow(t, limited, organizationsHeader, []string{id, name, tableTime(t, created), "2", "GiB", "9.3", "GiB", "unlimited", "0", "B", "14", "default", "default", "default"})
 }
 
 func TestOrganizationsListShowsTheNotificationSettingsAnOperatorSet(t *testing.T) {
@@ -287,7 +287,7 @@ func TestOrganizationsListShowsTheNotificationSettingsAnOperatorSet(t *testing.T
 
 			rows := table(op.succeed(t, "organizations", "list").stdout)
 
-			wantRow(t, rows, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "14", tt.pending, tt.batch})
+			wantRow(t, rows, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "14", tt.pending, tt.batch, "default"})
 		})
 	}
 }
@@ -300,7 +300,7 @@ func TestOrganizationsListShowsTheNotificationRetriesAnOrganizationChose(t *test
 
 	rows := table(op.succeed(t, "organizations", "list").stdout)
 
-	wantRow(t, rows, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "16", "default", "default"})
+	wantRow(t, rows, organizationsHeader, []string{id, name, tableTime(t, created), "default", "unlimited", "unlimited", "0", "B", "16", "default", "default", "default"})
 }
 
 func TestKouadmListsEveryServiceAccountWhenThereAreMoreThanAPage(t *testing.T) {

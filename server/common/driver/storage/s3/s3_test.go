@@ -48,8 +48,8 @@ func TestRemovingAFileFromABucketThatIsGoneSaysSoAndNoOtherFailureDoes(t *testin
 			aborted, deleted := bucket.AbortUpload(context.Background(), key, "00000000000000000000000000000000_0"), bucket.Delete(context.Background(), key)
 
 			for call, err := range map[string]error{"AbortUpload": aborted, "Delete": deleted} {
-				if err == nil || errors.Is(err, model.ErrBucketGone) != tt.want {
-					t.Errorf("%s = %v, want an error naming the bucket as gone: %v", call, err, tt.want)
+				if err == nil || errors.Is(err, model.ErrBucketGone) != tt.want || errors.Is(err, model.ErrNoAnswer) {
+					t.Errorf("%s = %v, want an answered error naming the bucket as gone: %v", call, err, tt.want)
 				}
 			}
 		})

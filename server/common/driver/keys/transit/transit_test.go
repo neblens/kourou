@@ -190,7 +190,7 @@ func TestAWarningNeverContainsTheToken(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			logs, recorded := logtest.NewRecorder(), recordedReasons{make(chan string, 1)}
 
-			stop := install.Heartbeat(context.Background(), logs, recorded, install.Instance{Process: "api"}, openOn(t, tt.service, tt.keyRefused))
+			stop := install.Heartbeat(context.Background(), logs, recorded, install.Instance{Process: "api"}, openOn(t, tt.service, tt.keyRefused), nil)
 			reason := <-recorded.reasons
 			stop()
 

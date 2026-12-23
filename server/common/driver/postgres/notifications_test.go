@@ -189,7 +189,7 @@ func TestDeletingASubscriptionWhileAWorkerFinishesOneOfItsNotificationsSucceedsF
 	}
 	deleted := make(chan error, 1)
 	go func() { deleted <- subscriptionsOf(db).Delete(ctx, orgID, s.ID) }()
-	waitForALockWait(t, db)
+	waitUntilBlocked(t, db, 1)
 
 	_, finished := worker.Exec(ctx, "DELETE FROM jobs WHERE id = $1", queued[0])
 	if finished == nil {
@@ -336,7 +336,7 @@ func TestReplayQueuesTheOldestKeptNotificationsUpToTheRoomUnderTheCapAndTheRepla
 
 func TestReplayOfAnotherOrganizationsSubscriptionIsNotFound(t *testing.T) {
 	db, _, orgID, _ := modelSchema(t)
-	other, err := db.Organizations().Create(context.Background(), "other")
+	other, err := db.Organizations().Create(context.Background(), "other", model.DefaultLocation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,18 +378,4 @@ func TestPurgeRemovesTheNotificationsKeptOver30DaysAndKeepsTheRest(t *testing.T)
 	if got := keptNotifications(t, db, orgID); len(got) != 1 || got[0].ID != kept[1].ID {
 		t.Fatalf("kept notifications = %v, want only %s", got, kept[1].ID)
 	}
-}
-
-func waitForALockWait(t *testing.T, db *DB) {
-	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		var waiting bool
-		if err := db.pool.QueryRow(context.Background(), "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')").Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			return
-		}
-	}
-	t.Fatal("the subscription delete never waited on the worker")
 }

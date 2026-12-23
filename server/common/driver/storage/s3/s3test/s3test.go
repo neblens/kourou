@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -81,6 +82,16 @@ func NewBucket(t testing.TB) s3.Config {
 		}
 	})
 	return cfg
+}
+
+func Silent(t testing.TB) s3.Config {
+	t.Helper()
+	neverAccepting, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = neverAccepting.Close() })
+	return s3.Config{Endpoint: "http://" + neverAccepting.Addr().String(), Bucket: "silent", AccessKeyID: "silent", SecretAccessKey: "silent"}
 }
 
 func RemoveBucket(ctx context.Context, cfg s3.Config) error {

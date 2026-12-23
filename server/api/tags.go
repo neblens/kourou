@@ -147,7 +147,7 @@ func (m routes) tagStorage(w http.ResponseWriter, r *http.Request, s serviceacco
 }
 
 func (m routes) storage(w http.ResponseWriter, r *http.Request, s serviceaccount.Authenticated) error {
-	storage, err := model.ReadStorage(r.Context(), m.Models, s.OrganizationID, s.StorageLimit)
+	storage, err := model.ReadStorage(r.Context(), m.Models, s.OrganizationID, s.StorageLimit, m.DefaultRegion)
 	if err != nil {
 		return err
 	}

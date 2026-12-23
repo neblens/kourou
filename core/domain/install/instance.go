@@ -43,6 +43,7 @@ type Instance struct {
 	SeenAt    time.Time         `json:"seen_at"`
 	Config    map[string]string `json:"config"`
 	MasterKey *Check            `json:"-"`
+	Locations *Check            `json:"-"`
 }
 
 type Recorder interface {
@@ -66,15 +67,22 @@ func Config(prefix string, environ []string) map[string]string {
 	return config
 }
 
-func Heartbeat(ctx context.Context, logs log.LoggerProvider, recorder Recorder, me Instance, masterKey model.Keys) (stop func()) {
+func Heartbeat(ctx context.Context, logs log.LoggerProvider, recorder Recorder, me Instance, masterKey model.Keys, locations LocationCheck) (stop func()) {
 	logger := logs.Logger(scope)
 	checkToken := tokenCheck(logger, me.Process, masterKey)
-	record := func(ctx context.Context) error {
-		me.MasterKey = checkToken(ctx)
+	write := func(ctx context.Context) error {
 		if err := recorder.Record(ctx, me); err != nil && ctx.Err() == nil {
 			return err
 		}
 		return nil
+	}
+	record := func(ctx context.Context) error {
+		me.MasterKey = checkToken(ctx)
+		if err := write(ctx); err != nil || locations == nil {
+			return err
+		}
+		me.Locations = locationsVerdict(ctx, logger, locations)
+		return write(ctx)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup

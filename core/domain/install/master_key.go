@@ -15,19 +15,26 @@ import (
 )
 
 func MasterKeyOf(instances []Instance) *Check {
-	checked := slices.DeleteFunc(slices.Clone(instances), func(i Instance) bool { return i.MasterKey == nil })
-	if len(checked) == 0 {
-		return nil
-	}
+	return overall(instances, func(i Instance) (*Check, string) { return i.MasterKey, i.Process + ": " })
+}
+
+func overall(instances []Instance, verdictOf func(Instance) (verdict *Check, prefix string)) *Check {
+	checked := false
 	var reasons []string
-	for _, i := range checked {
-		reason := i.Process + ": " + i.MasterKey.Reason
-		if !i.MasterKey.Healthy && !slices.Contains(reasons, reason) {
+	for _, i := range instances {
+		verdict, prefix := verdictOf(i)
+		if verdict == nil {
+			continue
+		}
+		checked = true
+		if reason := prefix + verdict.Reason; !verdict.Healthy && !slices.Contains(reasons, reason) {
 			reasons = append(reasons, reason)
 		}
 	}
-	verdict := check(reasons...)
-	return &verdict
+	if !checked {
+		return nil
+	}
+	return new(check(reasons...))
 }
 
 func tokenCheck(logger log.Logger, process string, masterKey model.Keys) func(context.Context) *Check {

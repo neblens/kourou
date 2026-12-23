@@ -58,6 +58,7 @@ func TestALocationIsDeletedOnlyOnceItsFilesAreRemoved(t *testing.T) {
 			url := owner.pool.Config().ConnString()
 			declare(t, url, nil)
 			admin := open(t, url, AdminRole).Locations()
+			mustAttach(t, owner, orgID, "acme-eu")
 			f, u := pendingBuildAt(t, "acme-eu", repo, orgID, modelID, time.Now().Add(time.Hour))
 			if err := tt.hold(repo, f, u); err != nil {
 				t.Fatal(err)
@@ -67,21 +68,41 @@ func TestALocationIsDeletedOnlyOnceItsFilesAreRemoved(t *testing.T) {
 			if err := tt.release(repo, orgID, f); err != nil {
 				t.Fatal(err)
 			}
+			mustAttach(t, owner, orgID, model.DefaultLocation)
 			pending := location.Delete(ctx, admin, "acme-eu")
 			finishPurges(t, owner)
 			removed := location.Delete(ctx, admin, "acme-eu")
 
-			want := "storage location in use: it holds files of default (" + orgID + "): have them delete their builds and cancel their uploads, then retry once their files are removed"
-			for state, err := range map[string]error{"held": held, "pending removal": pending} {
-				if !errors.Is(err, location.ErrInUse) || err.Error() != want {
-					t.Errorf("delete with files %s = %v, want %q", state, err, want)
-				}
-			}
+			files := "it holds files of default (" + orgID + "): have them delete their builds and cancel their uploads, then retry once their files are removed"
+			wantInUse(t, held, files+"; "+attachedTo(orgID))
+			wantInUse(t, pending, files)
 			if removed != nil {
 				t.Errorf("delete with files removed = %v, want none", removed)
 			}
 		})
 	}
+}
+
+func attachedTo(orgID string) string {
+	return "it is attached to default (" + orgID + "): attach them to another storage location or to default, then retry"
+}
+
+func wantInUse(t *testing.T, err error, reason string) {
+	t.Helper()
+	if want := "storage location in use: " + reason; !errors.Is(err, location.ErrInUse) || err.Error() != want {
+		t.Errorf("delete = %v, want %q", err, want)
+	}
+}
+
+func TestALocationIsNotDeletedWhileAnOrganizationWithoutFilesIsAttachedToIt(t *testing.T) {
+	owner, url := migratedDatabase(t)
+	orgID := defaultOrganization(t, owner)
+	declare(t, url, nil)
+	mustAttach(t, owner, orgID, "acme-eu")
+
+	err := location.Delete(context.Background(), open(t, url, AdminRole).Locations(), "acme-eu")
+
+	wantInUse(t, err, attachedTo(orgID))
 }
 
 func TestRollingBackBuildLocationsIsRefusedWhileANamedLocationHoldsFiles(t *testing.T) {
@@ -104,7 +125,10 @@ func TestRollingBackBuildLocationsIsRefusedWhileANamedLocationHoldsFiles(t *test
 		t.Run(tt.name, func(t *testing.T) {
 			db, repo, orgID, modelID := modelSchema(t)
 			declare(t, db.pool.Config().ConnString(), nil)
-			f, _ := pendingBuildAt(t, "acme-eu", repo, orgID, modelID, time.Now().Add(time.Hour))
+			f, _ := pendingBuild(t, repo, orgID, modelID, time.Now().Add(time.Hour))
+			if _, err := db.pool.Exec(ctx, "UPDATE api.builds SET location = 'acme-eu'"); err != nil {
+				t.Fatal(err)
+			}
 			if err := tt.prepare(db, repo, f); err != nil {
 				t.Fatal(err)
 			}

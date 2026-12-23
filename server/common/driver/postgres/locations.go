@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"uuid"
@@ -11,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/neblens/kourou/core/domain/location"
+	"github.com/neblens/kourou/core/domain/model"
 )
 
 const locationColumns = "id::text, name, bucket, region, endpoint, created_at"
@@ -68,27 +68,54 @@ func (r locations) SetCredentials(ctx context.Context, name string, stored locat
 
 func (r locations) Delete(ctx context.Context, name string) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		deleted, err := tx.Exec(ctx, "DELETE FROM admin.storage_locations WHERE name = $1", name)
+		locked, err := tx.Exec(ctx, "SELECT 1 FROM admin.storage_locations WHERE name = $1 FOR UPDATE", name)
 		if err != nil {
-			return fmt.Errorf("delete storage location: %w", err)
+			return fmt.Errorf("lock storage location: %w", err)
 		}
-		if deleted.RowsAffected() == 0 {
+		if locked.RowsAffected() == 0 {
 			return location.ErrNotFound
 		}
-		rows, err := tx.Query(ctx, `SELECT u.id::text, coalesce(o.name, '') FROM api.storage_location_organizations($1) u(id)
+		holding, err := locationOrganizations(ctx, tx, `SELECT u.id::text, coalesce(o.name, '') FROM api.storage_location_organizations($1) u(id)
 			LEFT JOIN admin.organizations o ON o.id = u.id ORDER BY o.name, u.id`, name)
 		if err != nil {
-			return fmt.Errorf("list organizations of storage location: %w", err)
+			return err
 		}
-		organizations, err := pgx.CollectRows(rows, pgx.RowToStructByPos[location.Organization])
+		attached, err := locationOrganizations(ctx, tx, "SELECT id::text, name FROM admin.organizations WHERE storage_location = $1 ORDER BY name, id", name)
 		if err != nil {
-			return fmt.Errorf("list organizations of storage location: %w", err)
+			return err
 		}
-		if len(organizations) > 0 {
-			return location.InUse(organizations)
+		if len(holding)+len(attached) > 0 {
+			return location.InUse(holding, attached)
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM admin.storage_locations WHERE name = $1", name); err != nil {
+			return fmt.Errorf("delete storage location: %w", err)
 		}
 		return nil
 	})
+}
+
+func locationOrganizations(ctx context.Context, tx pgx.Tx, query, name string) ([]location.Organization, error) {
+	rows, err := tx.Query(ctx, query, name)
+	if err != nil {
+		return nil, fmt.Errorf("list organizations of storage location: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[location.Organization])
+	if err != nil {
+		return nil, fmt.Errorf("list organizations of storage location: %w", err)
+	}
+	return list, nil
+}
+
+func (db *DB) StorageLocationNames(ctx context.Context) ([]location.Named, error) {
+	rows, err := db.pool.Query(ctx, "SELECT id::text, name FROM admin.storage_location_names()")
+	if err != nil {
+		return nil, fmt.Errorf("list storage location names: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[location.Named])
+	if err != nil {
+		return nil, fmt.Errorf("list storage location names: %w", err)
+	}
+	return list, nil
 }
 
 func (r locations) HasWrapped(ctx context.Context) (bool, error) {
@@ -109,7 +136,7 @@ func (p places) Place(ctx context.Context, name string) (location.Place, error) 
 	if err != nil {
 		return location.Place{}, fmt.Errorf("find storage location: %w", err)
 	}
-	return one[location.Place](rows, errors.New("no storage location has this name"))
+	return one[location.Place](rows, model.ErrLocationGone)
 }
 
 func (db *DB) PlaintextLocations(ctx context.Context) ([]PlaintextLocation, error) {

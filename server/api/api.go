@@ -1,7 +1,6 @@
 package api
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -23,7 +22,7 @@ const (
 	scope       = "github.com/neblens/kourou/server/api"
 	jobInterval = 5 * time.Second
 	jobLease    = time.Minute
-	notifyLoops = 8
+	jobLoops    = 8
 )
 
 type Config struct {
@@ -38,6 +37,7 @@ type Config struct {
 	ActiveServiceAccounts serviceaccount.ActiveChecker
 	Models                model.Repository
 	Storage               model.Resolver[model.Storage]
+	DefaultRegion         string
 	Keys                  model.Keys
 	Jobs                  job.Queue
 	Subscriptions         subscription.Repository
@@ -127,10 +127,9 @@ func (s *Server) Run(ctx context.Context) error {
 func runJobs(ctx context.Context, logs log.LoggerProvider, queue job.Queue, interval time.Duration, handlers map[string]job.Handler) {
 	var loops sync.WaitGroup
 	defer loops.Wait()
-	loopsPerKind := map[string]int{subscription.KindNotifyUpload: notifyLoops}
 	for kind, handle := range handlers {
 		only := map[string]job.Handler{kind: handle}
-		for range cmp.Or(loopsPerKind[kind], 1) {
+		for range jobLoops {
 			loops.Go(func() { job.Run(ctx, logs, queue, interval, jobLease, only) })
 		}
 	}

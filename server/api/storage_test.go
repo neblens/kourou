@@ -17,6 +17,7 @@ import (
 
 func wantStorage(t *testing.T, server *httptest.Server, key string, want model.OrganizationStorage) {
 	t.Helper()
+	want.Location, want.Region = model.DefaultLocation, testRegion
 	res := call(t, http.MethodGet, server.URL+"/v1/storage", key, nil)
 	wantStatus(t, res, http.StatusOK)
 	if got := decode[model.OrganizationStorage](t, res); !reflect.DeepEqual(got, want) {

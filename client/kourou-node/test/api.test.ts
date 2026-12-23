@@ -64,6 +64,11 @@ test("a build uploaded in chunks downloads byte for byte", async () => {
 	assert.ok(got.equals(bytes));
 });
 
+test("the organization's storage names its location and region", async () => {
+	const { location, region } = await c.storage();
+	assert.deepEqual([location, region], ["default", "us-east-1"]);
+});
+
 test("uploading a runtime and quantization the model does not declare fails with the API's reason", async () => {
 	const [modelId, versionId] = await newVersion();
 	await assert.rejects(

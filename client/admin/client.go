@@ -58,9 +58,21 @@ func (c *Client) Organization(ctx context.Context, id string) (organization.Orga
 }
 
 func (c *Client) CreateOrganization(ctx context.Context, name string) (organization.Organization, error) {
+	return c.createOrganization(ctx, map[string]string{"name": name})
+}
+
+func (c *Client) CreateOrganizationAt(ctx context.Context, name, storageLocation string) (organization.Organization, error) {
+	return c.createOrganization(ctx, map[string]string{"name": name, "storage_location": storageLocation})
+}
+
+func (c *Client) createOrganization(ctx context.Context, body map[string]string) (organization.Organization, error) {
 	var o organization.Organization
-	err := c.do(ctx, http.MethodPost, []string{"admin", "organizations"}, map[string]string{"name": name}, &o)
+	err := c.do(ctx, http.MethodPost, []string{"admin", "organizations"}, body, &o)
 	return o, err
+}
+
+func (c *Client) SetOrganizationLocation(ctx context.Context, orgID, storageLocation string) (organization.Organization, error) {
+	return c.SetLimits(ctx, orgID, organization.Patch{StorageLocation: &storageLocation})
 }
 
 func (c *Client) SetLimits(ctx context.Context, orgID string, p organization.Patch) (organization.Organization, error) {
@@ -79,6 +91,9 @@ func (c *Client) SetLimits(ctx context.Context, orgID string, p organization.Pat
 	}
 	if p.SetsMaxReplayNotifications {
 		body["max_replay_notifications"] = p.MaxReplayNotifications
+	}
+	if p.StorageLocation != nil {
+		body["storage_location"] = *p.StorageLocation
 	}
 	if len(p.RateLimits) > 0 {
 		rates := map[string]string{}

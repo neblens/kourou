@@ -31,10 +31,14 @@ func defaultOrganization(t *testing.T, db *DB) string {
 
 var onnxBuild = []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}}
 
+func modelsOf(db *DB) model.Repository {
+	return db.Models(noop.NewLoggerProvider(), organization.MinPendingNotifications)
+}
+
 func modelSchema(t *testing.T) (*DB, model.Repository, string, string) {
 	t.Helper()
 	db, _ := migratedDatabase(t)
-	repo, orgID := db.Models(noop.NewLoggerProvider(), organization.MinPendingNotifications), defaultOrganization(t, db)
+	repo, orgID := modelsOf(db), defaultOrganization(t, db)
 	m, err := repo.CreateModel(context.Background(), orgID, "detector", "detector", onnxBuild, nil, model.Idempotency{})
 	if err != nil {
 		t.Fatal(err)

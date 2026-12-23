@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neblens/kourou/core/domain/location"
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -75,16 +77,43 @@ func (a routes) requireCert(tier web.Tier, next func(w http.ResponseWriter, r *h
 }
 
 func (a routes) createOrganization(w http.ResponseWriter, r *http.Request) error {
-	name, err := web.DecodeName(w, r)
+	var req struct {
+		Name            string          `json:"name"`
+		StorageLocation json.RawMessage `json:"storage_location"`
+	}
+	if err := web.DecodeJSON(w, r, &req); err != nil {
+		return err
+	}
+	if err := web.ValidName(req.Name); err != nil {
+		return err
+	}
+	at, err := parseStorageLocation(req.StorageLocation)
 	if err != nil {
 		return err
 	}
-	o, err := a.Organizations.Create(r.Context(), name)
+	if at == nil {
+		at = new(model.DefaultLocation)
+	}
+	o, err := a.Organizations.Create(r.Context(), req.Name, *at)
 	if err != nil {
 		return err
 	}
 	web.WriteJSON(w, r, http.StatusCreated, o)
 	return nil
+}
+
+func parseStorageLocation(raw json.RawMessage) (*string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var name *string
+	if err := json.Unmarshal(raw, &name); err != nil || name == nil || *name == "" {
+		return nil, fmt.Errorf("%w: storage_location must be the name of a storage location, or %s", web.ErrInvalidRequest, model.DefaultLocation)
+	}
+	if !location.ValidName(*name) {
+		return nil, location.ErrNotFound
+	}
+	return name, nil
 }
 
 func (a routes) listOrganizations(w http.ResponseWriter, r *http.Request) error {
@@ -163,6 +192,7 @@ type organizationPatch struct {
 	RateLimits              map[string]string `json:"rate_limits"`
 	MaxPendingNotifications json.RawMessage   `json:"max_pending_notifications"`
 	MaxReplayNotifications  json.RawMessage   `json:"max_replay_notifications"`
+	StorageLocation         json.RawMessage   `json:"storage_location"`
 }
 
 func (a routes) getOrganization(w http.ResponseWriter, r *http.Request) error {
@@ -204,6 +234,9 @@ func (a routes) patchOrganization(w http.ResponseWriter, r *http.Request) error 
 		if p.MaxReplayNotifications, err = parseNullable("max_replay_notifications", "a whole number of at least 1", req.MaxReplayNotifications, organization.ValidReplayNotifications); err != nil {
 			return err
 		}
+	}
+	if p.StorageLocation, err = parseStorageLocation(req.StorageLocation); err != nil {
+		return err
 	}
 	o, err := organization.Update(r.Context(), a.Organizations, r.PathValue("org_id"), p)
 	if err != nil {

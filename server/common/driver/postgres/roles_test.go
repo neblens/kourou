@@ -46,6 +46,9 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api lists the organizations of a location", APIRole, "SELECT api.storage_location_organizations('x')"},
 		{"admin reads the services API's key pair of a location", AdminRole, "SELECT * FROM admin.api_storage_location('x')"},
 		{"admin reads the devices API's key pair of a location", AdminRole, "SELECT * FROM admin.devices_storage_location('x')"},
+		{"api counts the builds of an organization", APIRole, "SELECT * FROM api.organization_builds(gen_random_uuid())"},
+		{"admin reads an organization's location as the API does", AdminRole, "SELECT * FROM admin.organization_location(gen_random_uuid())"},
+		{"admin lists the location names as the API does", AdminRole, "SELECT * FROM admin.storage_location_names()"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -68,6 +71,8 @@ func TestTheAPIRoleReadsThroughItsFunctions(t *testing.T) {
 		{"downloaded bytes", "SELECT api.downloaded_bytes(gen_random_uuid(), '2026-01-01')"},
 		{"its key pair of a location", "SELECT * FROM admin.api_storage_location('x')"},
 		{"whether a location is encrypted", "SELECT admin.has_wrapped_locations()"},
+		{"the location of an organization", "SELECT * FROM admin.organization_location(gen_random_uuid())"},
+		{"the names of the locations", "SELECT * FROM admin.storage_location_names()"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -125,6 +130,9 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"read the services API's key pair of a location", "SELECT * FROM admin.api_storage_location('x')"},
 		{"learn whether a location is encrypted", "SELECT admin.has_wrapped_locations()"},
 		{"list the organizations of a location", "SELECT api.storage_location_organizations('x')"},
+		{"count the builds of an organization", "SELECT * FROM api.organization_builds(" + id + ")"},
+		{"read an organization's location", "SELECT * FROM admin.organization_location(" + id + ")"},
+		{"list the location names", "SELECT * FROM admin.storage_location_names()"},
 	}
 	for _, tt := range denied {
 		t.Run(tt.name, func(t *testing.T) {

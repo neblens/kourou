@@ -79,7 +79,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	if err != nil {
 		return fmt.Errorf("name the instance: %w", err)
 	}
-	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "admin", Instance: host, Version: version, Config: install.Config("ADMIN_", os.Environ())}, masterKey)
+	stopHeartbeat := install.Heartbeat(ctx, providers.Logs, db.Recorder(), install.Instance{Process: "admin", Instance: host, Version: version, Config: install.Config("ADMIN_", os.Environ())}, masterKey, nil)
 	defer stopHeartbeat()
 	server, err := admin.New(admin.Config{
 		Addr:            ":" + cmp.Or(os.Getenv("ADMIN_PORT"), defaultPort),

@@ -31,15 +31,15 @@ func wantListed(t *testing.T, admin testAdmin, want organization.Organization) {
 	t.Fatalf("organizations %+v: want %s listed", all, want.ID)
 }
 
-func declareUpload(t *testing.T, orgID string, size int64) {
+func declareUpload(t *testing.T, orgID string, size int64) model.FileRef {
 	t.Helper()
-	declareUploadAt(t, model.DefaultLocation, orgID, size)
+	return declareUploadAt(t, model.DefaultLocation, orgID, size)
 }
 
-func declareUploadAt(t *testing.T, location, orgID string, size int64) {
+func declareUploadAt(t *testing.T, location, orgID string, size int64) model.FileRef {
 	t.Helper()
-	ctx := t.Context()
-	m, err := testModels.CreateModel(ctx, orgID, "detector", "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}}, nil, model.Idempotency{})
+	ctx, name := t.Context(), uuid.NewV7().String()
+	m, err := testModels.CreateModel(ctx, orgID, name, name, []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}}, nil, model.Idempotency{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +53,7 @@ func declareUploadAt(t *testing.T, location, orgID string, size int64) {
 	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organization.Unlimited, model.Idempotency{}); err != nil {
 		t.Fatal(err)
 	}
+	return f
 }
 
 func TestListedOrganizationShowsItsStorageLimitAndUsedStorage(t *testing.T) {
@@ -61,7 +62,7 @@ func TestListedOrganizationShowsItsStorageLimitAndUsedStorage(t *testing.T) {
 	wantStatus(t, admin.call(t, http.MethodPatch, "/admin/organizations/"+org.id, map[string]any{"storage_limit": 10 << 30}), http.StatusOK)
 	declareUpload(t, org.id, 1234)
 
-	wantListed(t, admin, organization.Organization{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organization.Unlimited, UsedStorage: 1234, RateLimits: map[string]organization.Rate{}, NotificationRetries: 14})
+	wantListed(t, admin, organization.Organization{ID: org.id, Name: org.name, StorageLimit: 10 << 30, DownloadLimit: organization.Unlimited, UsedStorage: 1234, RateLimits: map[string]organization.Rate{}, NotificationRetries: 14, StorageLocation: "default"})
 }
 
 func TestFreeTextNamesAreAccepted(t *testing.T) {
@@ -219,7 +220,7 @@ func TestPatchedSettingsApplyToTheOrganizationUntilReset(t *testing.T) {
 	org := admin.newTenant(t)
 	raised := int64(64 * mib)
 	want := func(maxFileSize *int64, limit, downloadLimit int64) organization.Organization {
-		return organization.Organization{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit, RateLimits: map[string]organization.Rate{}, NotificationRetries: 14}
+		return organization.Organization{ID: org.id, Name: org.name, MaxFileSize: maxFileSize, StorageLimit: limit, DownloadLimit: downloadLimit, RateLimits: map[string]organization.Rate{}, NotificationRetries: 14, StorageLocation: "default"}
 	}
 	unlimited := organization.Unlimited
 	uncapped := want(nil, unlimited, unlimited)

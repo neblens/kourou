@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
@@ -23,7 +24,7 @@ func TestRegisteredKeyIsNeverStoredInClear(t *testing.T) {
 
 func registeredAccount(t *testing.T, db *DB) (serviceaccount.ServiceAccount, string) {
 	t.Helper()
-	o, err := db.Organizations().Create(t.Context(), "acme")
+	o, err := db.Organizations().Create(t.Context(), "acme", model.DefaultLocation)
 	if err != nil {
 		t.Fatal(err)
 	}

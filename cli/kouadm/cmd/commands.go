@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
+	"github.com/neblens/kourou/core/domain/model"
+	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 )
 
@@ -18,7 +20,21 @@ func listOrganizations(ctx context.Context, s session, _ []string) error {
 }
 
 func createOrganization(ctx context.Context, s session, args []string) error {
-	o, err := s.client.CreateOrganization(ctx, args[0])
+	var o organization.Organization
+	var err error
+	if s.location.Name == model.DefaultLocation {
+		o, err = s.client.CreateOrganization(ctx, args[0])
+	} else {
+		o, err = s.client.CreateOrganizationAt(ctx, args[0], s.location.Name)
+	}
+	if err != nil {
+		return err
+	}
+	return s.show(o, func() error { return writeOrganizations(s.stdout, o) })
+}
+
+func setOrganizationLocation(ctx context.Context, s session, args []string) error {
+	o, err := s.client.SetOrganizationLocation(ctx, args[0], args[1])
 	if err != nil {
 		return err
 	}

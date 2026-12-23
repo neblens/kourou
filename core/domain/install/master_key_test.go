@@ -74,7 +74,7 @@ func threeChecks(t *testing.T, process string, keys model.Keys) ([]*Check, []str
 	var verdicts recordedVerdicts
 	var logs warnings
 	synctest.Test(t, func(*testing.T) {
-		stop := Heartbeat(context.Background(), &logs, &verdicts, Instance{Process: process}, keys)
+		stop := Heartbeat(context.Background(), &logs, &verdicts, Instance{Process: process}, keys, nil)
 		time.Sleep(2*job.SweepInterval + time.Minute)
 		stop()
 	})
@@ -161,7 +161,7 @@ func (untilStopped) Record(ctx context.Context, _ Instance) error { return ctx.E
 func TestStoppingTheProcessDuringACheckWarnsOfNothing(t *testing.T) {
 	var logs warnings
 	synctest.Test(t, func(*testing.T) {
-		stop := Heartbeat(context.Background(), &logs, &untilStopped{}, Instance{Process: "api"}, untilStopped{})
+		stop := Heartbeat(context.Background(), &logs, &untilStopped{}, Instance{Process: "api"}, untilStopped{}, nil)
 		synctest.Wait()
 		stop()
 	})
