@@ -28,7 +28,7 @@ To use an OpenBao or a HashiCorp Vault you already run, follow [Encrypt builds a
 - A password manager, or another safe place that is not the Docker host.
 
 :::caution
-You cannot simply switch encryption off later: every encrypted build, subscription and storage location must be deleted first, see [Turn encryption off](/operate/guides/install/turn-encryption-off/).
+You cannot simply switch encryption off later: every encrypted build and subscription must be deleted first, and the key pairs of every storage location typed again, see [Turn encryption off](/operate/guides/install/turn-encryption-off/).
 If you lose the master key, every encrypted build is lost for good, so do not skip [the backup of OpenBao](#back-up-openbao).
 :::
 

@@ -175,9 +175,11 @@ Each [subscription](/use/reference/api/subscriptions/create-a-subscription/) rec
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | The model does not declare the runtime and quantization, or a field or the `Idempotency-Key` breaks a rule above, and the body names which.                                              |
 | `409`  | The version already holds a build with this runtime and quantization; if it is still uploading, the body carries its `build_id`, so you resume or cancel it. |
+| `409`  | Your operator changed your organization's storage location during the call, and the body reads `the organization's storage location changed during this request: retry it`. |
 | `410`  | You repeat a start with a key whose upload was canceled or has expired.                                                                                         |
 | `413`  | The size is over your organization's file size cap, or the upload would pass a storage limit.                                                                   |
 | `422`  | The `Idempotency-Key` was already used for another request.                                                                                                     |
+| `503`  | Your organization's storage location cannot be used right now, and the body reads `storage location unavailable, retry later`. The CLI and the SDKs do not retry it: start the upload again later. |
 
 A `409` for an unfinished upload looks like this, and the Go SDK returns it as a `*kourou.UploadError` carrying `BuildID`, as the Node SDK throws an `UploadError` carrying `buildId`:
 

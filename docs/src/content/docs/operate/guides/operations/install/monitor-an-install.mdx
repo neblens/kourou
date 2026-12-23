@@ -72,6 +72,9 @@ Kourou exports OTLP over HTTP only: a process given `grpc` as its protocol stops
 - One record per request, with its method, route, status, bytes sent, duration, client address, and the calling organization and service account, or on the admin process the operator's certificate.
 - One error record per request that failed on the server side, with its cause, while the client gets a generic answer.
 - Set `API_LOG_LEVEL`, `DEVICES_LOG_LEVEL` or `ADMIN_LOG_LEVEL` to `warn` to drop the per-request records and keep the failures.
+- When a [storage location](/operate/guides/storage-locations/attach-a-storage-location/) fails an upload or a download, the error record of the services API or of the devices API reads `storage location "<name>" unavailable: <cause>`.
+- The services API checks every location with its own key pair when it starts and every 10 minutes, and logs a warning `storage location unusable`, with `id`, `name` and `error`, for each one that fails, or `list the storage locations to check`, with `error`, when it cannot list them.
+- No check covers the devices API's key pairs.
 
 ## Write a diagnostic for support
 
@@ -83,11 +86,12 @@ kouadm diagnose diagnostic.json
 
 - `storage` is healthy when the admin process reaches the bucket or the directory, and reads `set ADMIN_STORAGE_DRIVER to check the storage` until you set the [admin process's storage variables](/operate/guides/custom-deployment/configuration/#admin-process). A Compose install on S3 sets the driver for you, so its storage fails with a credentials error until you set `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY`.
 - `master_key`, present on an install with encryption, fails when a [key service token](/operate/reference/client/install/write-a-diagnostic/#master-key-tokens) needs your attention.
-- `background.jobs` fails when a job has been due for over 30 minutes while no job of its organization and kind is running, since no services API is running jobs, or when file purges keep failing, since the storage the services API uses is unreachable.
+- `background.jobs` fails when a job has been due for over 30 minutes while no job of its organization and kind is running, since no services API is running jobs, or when file purges keep failing, since the storage or a storage location the services API uses is unreachable.
+- `storage_locations` fails when a services API cannot use a storage location, naming it by ID, which `kouadm locations list` matches to its name.
 - `background.upload_sweep` fails when unfinished uploads expired over 30 minutes ago and are not canceled.
 - `background.notification_purge` fails when kept notifications are older than 30 days.
 - `instances` lists each instance of the services API, the devices API and the admin process seen in the last 30 minutes, with its release and its set variables, `masked` unless the option is known to hold no secret.
-- `master_key`, `background` and `instances` are absent when the database fails.
+- `master_key`, `storage_locations`, `background` and `instances` are absent when the database fails.
 - A failure reason can name your database host, bucket, storage endpoint URL, storage directory path or key service address, so read the file before you share it.
 
 ## Next steps

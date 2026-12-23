@@ -120,6 +120,7 @@ Last-Modified: Fri, 11 Dec 2026 10:54:17 GMT
 | `412`  | `If-Match` or `If-Unmodified-Since` fails against the build's `ETag` or `Last-Modified`, with no body.                                           | Download the build again without the header. |
 | `416`  | The range falls outside the file, and `Content-Range: bytes */<size>` gives its size.                                                            | Resume from a byte within the file.           |
 | `429`  | The organization's or a tag of the model's monthly download limit is spent, or the device's IP address is over its rate limit.                                           | Wait for `Retry-After` seconds.               |
+| `503`  | The storage location holding the build cannot be used right now, and the body reads `{"error": "storage location unavailable, retry later"}`. | Retry later, on the same link while it works. |
 
 Every invalid link answers the same body, whatever is wrong with it:
 

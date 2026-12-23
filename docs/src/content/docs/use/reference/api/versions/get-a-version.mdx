@@ -103,7 +103,7 @@ curl "$KOUROU_URL/v1/models/<model_id>/versions/<version_id>" \
 | `builds[].size`         | integer | The file's size in bytes.                                                           |
 | `builds[].sha256`       | string  | The file's SHA-256, in lowercase hex.                                               |
 | `builds[].created_at`   | string  | When the upload started, in RFC 3339.                                               |
-| `builds[].location`     | string  | Where the file is stored: `default`, the install's own storage, for every build today. |
+| `builds[].location`     | string  | Where the file is stored: `default`, the install's own storage, or the name of your organization's storage location. |
 
 ## Errors
 

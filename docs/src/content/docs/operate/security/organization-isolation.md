@@ -11,6 +11,7 @@ Every byte passes through the services API or the devices API, so your bucket or
 
 - Postgres and the storage stay on a private network, see the [requirements](/operate/guides/custom-deployment/requirements/#network).
 - Organizations share one bucket or directory, each under its own prefix, derived from the authenticated organization and never from the request.
+- An organization attached to a [storage location](/operate/guides/storage-locations/attach-a-storage-location/) keeps its build files in that location's bucket instead, while its metadata stays in the install's database.
 
 ## Organizations never see each other
 

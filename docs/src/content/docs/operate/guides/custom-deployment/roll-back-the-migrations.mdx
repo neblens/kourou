@@ -35,6 +35,7 @@ All of them destroy data, so use them to recover a failed upgrade or to reset a 
    It prints each reverted migration, latest first, such as for `v0.1.1`:
 
    ```txt
+   migration reverted: 20270109120000_organization_locations
    migration reverted: 20270108120000_build_locations
    migration reverted: 20270107120000_admin_key_service_grant
    migration reverted: 20270106120000_storage_locations
@@ -90,7 +91,8 @@ Without `--yes`, `migrate down`, with or without `--to`, and `migrate reset` ref
 - Reverting the build encryption migration is refused while any build is encrypted, since dropping its data key would leave the file unreadable for good: delete those builds first.
 - Reverting the subscription secret encryption migration is refused while any subscription secret is encrypted, since the secret would become unreadable: delete those subscriptions first.
 - `migrate down --to` meets these two refusals when the target release predates that encryption, and so does `migrate reset`.
-- Reverting the build location migration, `20270108120000_build_locations`, is refused while a build, upload or pending file removal is in a storage location other than `default`, since the rollback would look for its file in the default one: delete those builds, cancel those uploads and wait for their files to be removed first. A declared location holding nothing does not block it, and `migrate down --to` and `migrate reset` meet this refusal too when they revert that migration.
+- Reverting the organization location migration, `20270109120000_organization_locations`, is refused while an organization is attached to a storage location, since its next builds would go to the default one: [attach each to `default`](/operate/reference/client/organizations/set-the-storage-location/) first, which needs its builds deleted and its uploads canceled, before you stop the processes. `migrate down --to` and `migrate reset` meet this refusal too when they revert that migration.
+- Reverting the build location migration, `20270108120000_build_locations`, is refused while a build, upload or pending file removal is in a storage location other than `default`, since the rollback would look for its file in the default one: delete those builds, cancel those uploads and wait for their files to be removed first. A declared location holding nothing does not block this refusal, and `migrate down --to` and `migrate reset` meet this refusal too when they revert that migration.
 - `migrate reset` drops every table, so the organizations, service accounts, operators, models, versions, builds, uploads, subscriptions and usage are gone, then recreates them empty.
 - Reverting a key service grant step only removes it from the migration history: the policies stay in your key service, with their rights.
 - The roles and schemas stay.

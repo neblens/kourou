@@ -181,7 +181,7 @@ The last chunk answers `201 Created` once the SHA-256 matches, with the stored b
 | `size`         | integer | The file's size in bytes.                       |
 | `sha256`       | string  | The file's SHA-256, checked against the bytes.  |
 | `created_at`   | string  | When the upload started, in RFC 3339.           |
-| `location`     | string  | Where the file is stored: `default`, the install's own storage, for every build today. |
+| `location`     | string  | Where the file is stored: `default`, the install's own storage, or the name of your organization's storage location. |
 
 ## Errors
 
@@ -196,6 +196,7 @@ The last chunk answers `201 Created` once the SHA-256 matches, with the stored b
 | `410`  | The upload was canceled or its lifetime ended.                                                                           | Start a new upload.                                                         |
 | `422`  | The bytes received do not match the SHA-256 you declared, so the upload restarts from byte 0 on the same link.            | Send the whole file again.                                                  |
 | `500`  | Every byte arrived but storing failed.                                                                                    | Send the last chunk again, or get the upload, which stores it.              |
+| `503`  | Your organization's storage location cannot be used right now, and the body reads `storage location unavailable, retry later`, also when storing the last chunk fails. | Retry later from the expected byte. The CLI and the upload helpers of the SDKs retry it. |
 
 A wrong offset answers, without a `Retry-After` header:
 

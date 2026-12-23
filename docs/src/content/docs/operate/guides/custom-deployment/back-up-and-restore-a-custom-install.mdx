@@ -35,6 +35,9 @@ A Compose install from `kouadm compose init` backs up as in [Back up and restore
 
 3. Copy the bucket, or the storage directory keeping its owner.
 
+   Copy the bucket of every [storage location](/operate/guides/storage-locations/declare-a-storage-location/) too: the dump holds the declarations and which organization uses which one, never their files.
+   Stopping the services API does not stop other writers of those buckets, so keep these copies with the dump they match.
+
 4. Start the services API again.
 
 </Steps>
@@ -66,7 +69,7 @@ The dump makes its owner own every table, so you restore as that same owner, whi
    pg_restore -d "$MIGRATE_DATABASE_URL" --exit-on-error kourou.dump
    ```
 
-5. Copy the files back into the bucket or the storage directory.
+5. Copy the files back into the bucket or the storage directory, and into the bucket of each storage location.
 
 6. Create the process logins, as in [Set up the database](/operate/guides/custom-deployment/set-up-the-database/#apply-the-migrations-and-create-the-logins), with the admin image of the release the backup came from.
 

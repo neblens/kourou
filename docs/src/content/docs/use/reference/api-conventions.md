@@ -63,6 +63,7 @@ Every error except `401` and the devices API's `412` comes back as JSON with one
 | `422`  | The file's SHA-256 does not match the one you declared, or an [idempotency key](#retrying-a-creation) was already used for another request                                   | Send the file again from byte 0, or use a new key  |
 | `429`  | You hit a rate limit or a monthly download limit of your organization or of a tag                                                                                            | Wait for `Retry-After` seconds                     |
 | `500`  | Kourou failed internally, and the body gives no detail                                                                                                                       | Retry, then report it with the request ID          |
+| `503`  | Your organization's storage location cannot be used right now, on an upload or a download                                                                                    | Retry later                                        |
 
 - A resource of another organization looks exactly like a missing one, so a `404` never reveals what others hold.
 - Every response except the health check's carries a `traceresponse` header: quote its trace ID as the request ID when you report a problem.

@@ -8,7 +8,8 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Declares an S3 bucket as a named storage location, with a read-write key pair for the services API and a read-only one for the devices API.
-No build is stored in a location yet, and Kourou does not contact the bucket, so a wrong key, bucket, region or endpoint is not detected.
+A location holds build files once you [attach an organization](/operate/reference/client/organizations/set-the-storage-location/) to it.
+Kourou does not contact the bucket at declaration, so a wrong key, bucket, region or endpoint is not detected then.
 [Declare a storage location](/operate/guides/storage-locations/declare-a-storage-location/) walks through it.
 
 ```sh

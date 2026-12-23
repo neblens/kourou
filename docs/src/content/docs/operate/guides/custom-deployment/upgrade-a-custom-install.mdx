@@ -69,6 +69,8 @@ A process started before the migrations ran refuses to start and tells you to ru
 
 The install keeps working without more settings, and its diagnostic reports the storage as failing with `set ADMIN_STORAGE_DRIVER to check the storage` until you set the admin process's `ADMIN_STORAGE_*` and `ADMIN_S3_*` variables, see [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
 
+On S3, a server slower than the [S3 time limits](/operate/guides/custom-deployment/requirements/#s3-time-limits) now fails a request that used to wait.
+
 ## Go back to the previous release
 
 [Restore the backup](/operate/guides/custom-deployment/back-up-and-restore-a-custom-install/#restore) taken before the upgrade, which brings back the previous release and loses everything done since.

@@ -107,8 +107,10 @@ The command prints `Wrote <file>`, and the file is a JSON object:
 | `install.storage.reason`               | Why it did not. It can name the bucket, the storage endpoint URL or the directory path, never a key. Unconfigured, it reads `set ADMIN_STORAGE_DRIVER to check the storage`. |
 | `install.master_key.healthy`           | Whether every listed instance with a master key, of the services API, the devices API or the admin process, found its [key service token](#master-key-tokens) in order. `install.master_key` is absent without encryption, when the database check fails, and when no instance with a master key runs. |
 | `install.master_key.reason`            | Each distinct problem, prefixed `api:`, `devices:` or `admin:`.                                   |
+| `install.storage_locations.healthy`    | Whether every listed services API could use every [storage location](#storage-locations) at its last check. `install.storage_locations` is absent when the database check fails and until a services API has reported a check. |
+| `install.storage_locations.reason`     | Each distinct problem, joined by `; `: `the services API cannot use storage location <id>, see its log`, or `the services API could not list the storage locations, see its log`. |
 | `install.background.jobs.healthy`      | Whether no job has been due for over 30 minutes with none of its organization and kind running, and no file purge is failing and retrying.                     |
-| `install.background.jobs.reason`       | How many jobs are late, which means no services API is running jobs, or how many file purges fail, which means the storage the services API uses needs checking. |
+| `install.background.jobs.reason`       | How many jobs are late, which means no services API is running jobs, or how many file purges fail, which means the storage or a storage location the services API uses needs checking. |
 | `install.background.upload_sweep.healthy` | Whether no unfinished upload expired over 30 minutes ago without being canceled.                            |
 | `install.background.upload_sweep.reason`  | How many such uploads there are, which means the upload sweep of the services API is not running.           |
 | `install.background.notification_purge.healthy` | Whether no kept notification is older than 30 days.                                                   |
@@ -147,6 +149,12 @@ A services API or devices API whose token expired refuses to start, so it is mis
 `<variable>` is `API_MASTER_KEY_TOKEN`, `DEVICES_MASTER_KEY_TOKEN` or `ADMIN_MASTER_KEY_TOKEN`.
 A service whose agent renews a short-lived token after half its life warns until the renewal.
 `BACKUP_MASTER_KEY_TOKEN` is not checked, since [`kouadm compose backup`](/operate/reference/client/compose/back-up-a-compose-install/) renews it.
+
+### Storage locations
+
+Each instance of the services API checks every declared storage location with its own key pair when it starts, then every 10 minutes, and never the devices API's pair.
+For each one that fails, it logs a `WARN` record, `storage location unusable`, with `id`, `name` and `error`, and when it cannot list them, `list the storage locations to check`, with `error`.
+The diagnostic names a location by its ID only, since a name can identify a client: `kouadm locations list` shows both.
 
 ### Instances
 

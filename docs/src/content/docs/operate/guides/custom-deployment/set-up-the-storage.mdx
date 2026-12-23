@@ -15,7 +15,7 @@ By the end, the services API writes builds to your bucket or directory, and the 
 - The [link keys](/operate/guides/custom-deployment/create-keys-and-certificates/) and the [database users](/operate/guides/custom-deployment/set-up-the-database/) of your install.
 
 A Docker Compose install sets up a storage folder for you, see [Deploy Kourou in production](/operate/guides/install/deploy-kourou-in-production/).
-Every organization shares this one bucket or directory, each under its own prefix, so you set it up once per install.
+Organizations share this one bucket or directory, each under its own prefix, so you set it up once per install, and an organization [attached to a storage location](/operate/guides/storage-locations/attach-a-storage-location/) keeps its build files there instead.
 The `s3` driver suits any install, and the `fs` driver a small install on one host.
 
 ## Give each API its access
@@ -120,8 +120,8 @@ kouadm organizations list
 ```
 
 ```txt
-ID                                    NAME     CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED  NOTIFICATION RETRIES  PENDING NOTIFICATIONS  REPLAY NOTIFICATIONS
-01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default  2026-12-10T19:17:57Z  default        unlimited      unlimited       0 B   14                    default                default
+ID                                    NAME     CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED  NOTIFICATION RETRIES  PENDING NOTIFICATIONS  REPLAY NOTIFICATIONS  LOCATION
+01a26164-0f3a-79e0-b2a9-cf4a8da87f82  default  2026-12-10T19:17:57Z  default        unlimited      unlimited       0 B   14                    default                default               default
 ```
 
 The devices API never creates or checks the bucket or directory, so wrong devices credentials show only on the first download, as a logged server error.

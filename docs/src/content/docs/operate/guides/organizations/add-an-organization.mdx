@@ -27,8 +27,8 @@ Every install starts with a `default` organization, so a single company can skip
    ```
 
    ```txt
-   ID                                    NAME           CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED  NOTIFICATION RETRIES  PENDING NOTIFICATIONS  REPLAY NOTIFICATIONS
-   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  2026-12-11T10:46:40Z  default        unlimited      unlimited       0 B   14                    default                default
+   ID                                    NAME           CREATED               MAX FILE SIZE  STORAGE LIMIT  DOWNLOAD LIMIT  USED  NOTIFICATION RETRIES  PENDING NOTIFICATIONS  REPLAY NOTIFICATIONS  LOCATION
+   01a264b6-553a-7630-99aa-9f048b30dae0  acme-robotics  2026-12-11T10:46:40Z  default        unlimited      unlimited       0 B   14                    default                default               default
    ```
 
 2. Keep the ID: every other command names the organization by it.
@@ -37,5 +37,6 @@ Every install starts with a `default` organization, so a single company can skip
 
 ## Next steps
 
+- [Attach a storage location](/operate/guides/storage-locations/attach-a-storage-location/), before its first upload, to keep its build files in their own bucket.
 - [Set the organization's limits](/operate/guides/limits/set-organization-limits/) on what it stores and downloads.
 - [Hand out service accounts](/operate/guides/organizations/hand-out-service-accounts/) to the organization's software.
