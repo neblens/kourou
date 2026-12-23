@@ -69,9 +69,10 @@ func composeCommand(s *session) *cobra.Command {
 	flags.StringVar(&s.compose.version, "version", "", "The release tag the images use, kouadm's own release by default")
 	flags.StringVar(&s.compose.storage, "storage", "fs", "Where builds are stored: fs for the project's storage folder, s3 for a bucket set in .env")
 	_ = command.MarkFlagRequired("ca")
-	return cmdline.Group("compose", "Write, start, stop, update, back up or restore a Docker Compose project for one host", command,
+	return cmdline.Group("compose", "Write, start, stop, restart, update, back up or restore a Docker Compose project for one host", command,
 		upCommand(s),
 		downCommand(s),
+		restartCommand(s),
 		baoCommand(s),
 		updateCommand(s),
 		backupCommand(s),
