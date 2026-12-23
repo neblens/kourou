@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -12,7 +13,7 @@ import (
 type limits struct {
 	trustedProxies                         []netip.Prefix
 	ip, read, write, transfer, link, chunk web.Tier
-	ips, endpoints                         *web.Limiter
+	ips                                    *web.Limiter
 }
 
 func newLimits(cfg Config) (limits, error) {
@@ -20,7 +21,7 @@ func newLimits(cfg Config) (limits, error) {
 	if err != nil {
 		return limits{}, fmt.Errorf("API_TRUSTED_PROXIES: %w", err)
 	}
-	l := limits{trustedProxies: trusted, ips: web.NewLimiter(), endpoints: web.NewLimiter()}
+	l := limits{trustedProxies: trusted, ips: web.NewLimiter()}
 	for _, t := range []struct {
 		tier                           *web.Tier
 		name, setting, value, fallback string
@@ -39,18 +40,32 @@ func newLimits(cfg Config) (limits, error) {
 	return l, nil
 }
 
-func budgets(tier web.Tier, serviceAccountID, organizationID string, rates map[string]organization.Rate) []web.Budget {
-	budgets := make([]web.Budget, 1, 2)
-	budgets[0] = web.Budget{Tier: tier, ID: serviceAccountID}
+func budgets(tier web.Tier, serviceAccountID, organizationID string, rates map[string]organization.Rate) []organization.Budget {
+	var budgets []organization.Budget
+	if tier.Rate != nil {
+		budgets = append(budgets, budget("account", tier.Name, *tier.Rate, serviceAccountID))
+	}
 	if rate, ok := rates[tier.Name]; ok {
-		budgets = append(budgets, web.Budget{Tier: web.OrganizationTier(tier.Name, rate), ID: organizationID})
+		budgets = append(budgets, budget("organization", tier.Name, rate, organizationID))
 	}
 	return budgets
 }
 
+func budget(scope, tier string, rate organization.Rate, id string) organization.Budget {
+	return organization.Budget{Name: scope + ":" + tier + ":" + rate.String() + ":" + id, Rate: rate}
+}
+
+func (m routes) spend(ctx context.Context, budgets []organization.Budget) error {
+	wait, err := m.Budgets.Spend(ctx, budgets)
+	if err == nil && wait > 0 {
+		return &web.RateLimitedError{Wait: wait}
+	}
+	return err
+}
+
 func (l limits) byIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if l.ips.Refuse(w, r, web.Budget{Tier: l.ip, ID: web.ClientIP(r, l.trustedProxies).String()}) {
+		if l.ips.Refuse(w, r, l.ip, web.ClientIP(r, l.trustedProxies).String()) {
 			return
 		}
 		next.ServeHTTP(w, r)

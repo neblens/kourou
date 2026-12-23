@@ -24,10 +24,15 @@ func parseRate(s string) (Rate, error) {
 	count, window, _ := strings.Cut(s, "/")
 	n, err := parseCount(count)
 	period, ok := parsePeriod(window)
-	if err != nil || n == 0 || !ok || time.Duration(period)*time.Second/time.Duration(n) == 0 {
+	rate := Rate{n, period}
+	if err != nil || n == 0 || !ok || rate.Interval() == 0 {
 		return Rate{}, fmt.Errorf("invalid rate %q: want <count>/[<n>]<s|m|h>", s)
 	}
-	return Rate{n, period}, nil
+	return rate, nil
+}
+
+func (r Rate) Interval() time.Duration {
+	return time.Duration(r.PeriodSeconds) * time.Second / time.Duration(r.Requests)
 }
 
 func ParseRateOrOff(s string) (*Rate, error) {

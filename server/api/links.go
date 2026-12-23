@@ -41,13 +41,14 @@ func (m routes) requireUploadLink(next func(w http.ResponseWriter, r *http.Reque
 			web.Fail(w, r, err)
 			return
 		}
-		// shortcut: one extra query per chunk, cache it if chunk traffic shows on the database
+		// shortcut: two extra queries per chunk, this one and its count, cache this one if chunk traffic shows on the database
 		rates, err := m.ServiceAccounts.RateLimits(r.Context(), link.OrganizationID)
 		if err != nil {
 			web.Fail(w, r, err)
 			return
 		}
-		if m.limits.endpoints.Refuse(w, r, budgets(m.limits.chunk, link.ServiceAccountID, link.OrganizationID, rates)...) {
+		if err := m.spend(r.Context(), budgets(m.limits.chunk, link.ServiceAccountID, link.OrganizationID, rates)); err != nil {
+			web.Fail(w, r, err)
 			return
 		}
 		if err := next(w, r); err != nil {

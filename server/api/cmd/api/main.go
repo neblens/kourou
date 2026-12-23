@@ -129,6 +129,7 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 			Link:     os.Getenv("API_RATE_LIMIT_LINK"),
 			Chunk:    os.Getenv("API_RATE_LIMIT_CHUNK"),
 		},
+		Budgets:               db.RateBudgets(),
 		ServiceAccounts:       db.Authenticator(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Models:                db.Models(providers.Logs, maxPendingNotifications),

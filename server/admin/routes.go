@@ -58,7 +58,7 @@ func (a routes) requireCert(tier web.Tier, next func(w http.ResponseWriter, r *h
 		client := r.TLS.PeerCertificates[0]
 		web.Identify(r.Context(), web.Caller{ClientCert: client.Subject.String()})
 		fingerprint := operator.Fingerprint(client.Raw)
-		if a.limits.certificates.Refuse(w, r, web.Budget{Tier: tier, ID: fingerprint}) {
+		if a.limits.certificates.Refuse(w, r, tier, fingerprint) {
 			return
 		}
 		active, err := a.Operators.Active(r.Context(), fingerprint)

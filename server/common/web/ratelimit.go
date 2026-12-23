@@ -16,39 +16,23 @@ const limiterSweepInterval = time.Minute
 
 var errRateLimited = errors.New("too many requests, retry later")
 
-type Rate struct {
-	burst    int
-	interval time.Duration
+type RateLimitedError struct {
+	Wait time.Duration
 }
 
-func parseRate(s string) (Rate, error) {
-	rate, err := organization.ParseRateOrOff(s)
-	if err != nil || rate == nil {
-		return Rate{}, err
-	}
-	return limitOf(*rate), nil
-}
+func (e *RateLimitedError) Error() string { return errRateLimited.Error() }
 
-func limitOf(r organization.Rate) Rate {
-	return Rate{r.Requests, time.Duration(r.PeriodSeconds) * time.Second / time.Duration(r.Requests)}
-}
+func (e *RateLimitedError) Unwrap() error { return errRateLimited }
+
+func (e *RateLimitedError) RetryAfter() time.Duration { return e.Wait }
 
 type Tier struct {
 	Name string
-	Rate Rate
-}
-
-type Budget struct {
-	Tier Tier
-	ID   string
-}
-
-func OrganizationTier(family string, r organization.Rate) Tier {
-	return Tier{"org-" + family + ":" + r.String(), limitOf(r)}
+	Rate *organization.Rate
 }
 
 func ParseTier(name, setting, value, fallback string) (Tier, error) {
-	rate, err := parseRate(cmp.Or(value, fallback))
+	rate, err := organization.ParseRateOrOff(cmp.Or(value, fallback))
 	if err != nil {
 		return Tier{}, fmt.Errorf("%s: %w", setting, err)
 	}
@@ -65,42 +49,26 @@ func NewLimiter() *Limiter {
 	return &Limiter{arrivals: map[string]time.Time{}}
 }
 
-type arrival struct {
-	key  string
-	rate Rate
-	next time.Time
-}
-
-func (l *Limiter) Allow(now time.Time, budgets ...Budget) time.Duration {
-	arrivals := make([]arrival, 0, len(budgets))
-	for _, b := range budgets {
-		if b.Tier.Rate.burst > 0 {
-			arrivals = append(arrivals, arrival{key: b.Tier.Name + ":" + b.ID, rate: b.Tier.Rate})
-		}
-	}
-	if len(arrivals) == 0 {
+func (l *Limiter) Allow(now time.Time, tier Tier, id string) time.Duration {
+	if tier.Rate == nil {
 		return 0
 	}
+	key := tier.Name + ":" + id
+	interval := tier.Rate.Interval()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if now.Sub(l.swept) >= limiterSweepInterval {
 		l.sweep(now)
 	}
-	var wait time.Duration
-	for i, a := range arrivals {
-		tat := l.arrivals[a.key]
-		if tat.Before(now) {
-			tat = now
-		}
-		arrivals[i].next = tat.Add(a.rate.interval)
-		wait = max(wait, arrivals[i].next.Sub(now)-a.rate.interval*time.Duration(a.rate.burst))
+	tat := l.arrivals[key]
+	if tat.Before(now) {
+		tat = now
 	}
-	if wait > 0 {
+	next := tat.Add(interval)
+	if wait := next.Sub(now) - interval*time.Duration(tier.Rate.Requests); wait > 0 {
 		return wait
 	}
-	for _, a := range arrivals {
-		l.arrivals[a.key] = a.next
-	}
+	l.arrivals[key] = next
 	return 0
 }
 
@@ -113,17 +81,16 @@ func (l *Limiter) sweep(now time.Time) {
 	l.swept = now
 }
 
-func SetRetryAfter(w http.ResponseWriter, wait time.Duration) {
+func setRetryAfter(w http.ResponseWriter, wait time.Duration) {
 	seconds := max(1, (wait+time.Second-1)/time.Second)
 	w.Header().Set("Retry-After", strconv.FormatInt(int64(seconds), 10))
 }
 
-func (l *Limiter) Refuse(w http.ResponseWriter, r *http.Request, budgets ...Budget) bool {
-	retryAfter := l.Allow(time.Now(), budgets...)
-	if retryAfter == 0 {
+func (l *Limiter) Refuse(w http.ResponseWriter, r *http.Request, tier Tier, id string) bool {
+	wait := l.Allow(time.Now(), tier, id)
+	if wait == 0 {
 		return false
 	}
-	SetRetryAfter(w, retryAfter)
-	Fail(w, r, errRateLimited)
+	Fail(w, r, &RateLimitedError{wait})
 	return true
 }
