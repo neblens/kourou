@@ -31,8 +31,15 @@ func (s serverErrors) Write(p []byte) (int, error) {
 		telemetry.Error(context.Background(), s.logger, message)
 		return len(p), nil
 	}
+	if isTCPProbe(message) {
+		return len(p), nil
+	}
 	telemetry.Warn(context.Background(), s.logger, message)
 	return len(p), nil
+}
+
+func isTCPProbe(message string) bool {
+	return strings.HasPrefix(message, "http: TLS handshake error") && (strings.HasSuffix(message, ": EOF") || strings.HasSuffix(message, ": connection reset by peer"))
 }
 
 func Serve(ctx context.Context, logger log.Logger, name string, server *http.Server, listen func() error) error {
