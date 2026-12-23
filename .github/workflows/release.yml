@@ -133,6 +133,27 @@ jobs:
       - name: Tag the Go modules
         run: .github/scripts/tag-go-modules.sh "$TAG"
 
+  chart:
+    needs: cli
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Package the chart for this release's images
+        run: |
+          cp LICENSE.md charts/kourou/
+          helm package charts/kourou --version "${TAG#v}" --app-version "$TAG"
+      - name: Publish the chart
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
+          helm push "kourou-${TAG#v}.tgz" oci://ghcr.io/neblens/charts
+
   npm:
     needs: cli
     runs-on: ubuntu-latest
