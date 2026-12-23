@@ -74,6 +74,8 @@ Tests exercise behavior through the real stack: HTTP endpoints are tested agains
 - Tests write to their own bucket and fail rather than fall back to the development one, so a test that crashes never leaves files among development data.
 - CI fails on any skipped test, so a test that needs Postgres or S3 must find them.
 - The Compose file `kouadm` ships runs only in CI, on a real Docker the dev container lacks: the `compose` job walks an install's whole life through [compose-test.sh](../../.github/scripts/compose-test.sh).
+- CI skips the jobs a change cannot affect, such as the Go tests on a docs-only one, and runs them all when it cannot tell, since a skipped required check counts as passed.
+- When a job starts to depend on a path it ignored, update [changed-areas.sh](../../.github/scripts/changed-areas.sh).
 
 The Node SDK has its own suites in `client/kourou-node/test/`: one against a local HTTP server for the client rules, one against the real API. `server/e2e` runs both with `node --test` against the in-process API, so `make test` needs Node, and CI runs them again on Node 24, the oldest the package supports.
 
