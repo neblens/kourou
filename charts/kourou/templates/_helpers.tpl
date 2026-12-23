@@ -12,12 +12,10 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 
 {{- define "kourou.masterKey" -}}
 {{- $key := .root.Values.masterKey }}
-{{- if or $key.url $key.name }}
-{{- $_ := required "masterKey.url is required when masterKey.name is set" $key.url }}
-{{- $_ := required "masterKey.name is required when masterKey.url is set" $key.name }}
-{{- end }}
+{{- $url := required "masterKey.url is required: the Transit mount of an OpenBao or Vault Enterprise" $key.url }}
+{{- $name := required "masterKey.name is required: the name of the key in that Transit mount" $key.name }}
 {{- $prefix := upper .component }}
-{{- dict (print $prefix "_MASTER_KEY_DRIVER") (ternary "transit" "" (not (empty $key.url))) (print $prefix "_MASTER_KEY_URL") $key.url (print $prefix "_MASTER_KEY_NAME") $key.name | toJson }}
+{{- dict (print $prefix "_MASTER_KEY_DRIVER") "transit" (print $prefix "_MASTER_KEY_URL") $url (print $prefix "_MASTER_KEY_NAME") $name | toJson }}
 {{- end }}
 
 {{- define "kourou.podSecurity" -}}

@@ -94,10 +94,8 @@ func StartBuildUpload(ctx context.Context, logs log.LoggerProvider, repo Reposit
 		return UploadStatus{}, err
 	}
 	b.Location = at
-	if keys != nil {
-		if b.DataKey, err = keys.NewDataKey(ctx); err != nil {
-			return UploadStatus{}, err
-		}
+	if b.DataKey, err = keys.NewDataKey(ctx); err != nil {
+		return UploadStatus{}, err
 	}
 	b.ID = uuid.NewV7().String()
 	f.BuildID = b.ID

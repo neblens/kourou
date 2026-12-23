@@ -29,6 +29,7 @@ import (
 	"github.com/neblens/kourou/core/domain/serviceaccount"
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/api"
+	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -53,13 +54,14 @@ func TestMain(m *testing.M) {
 	ctx, stop := context.WithCancel(context.Background())
 	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
 	keys, dirErr := os.MkdirTemp("", "kourou-e2e-")
-	err = errors.Join(err, dirErr)
+	masterKey, _, dropKeys, keysErr := transittest.OpenKeys()
+	err = errors.Join(err, dirErr, keysErr)
 	var stopAPI func() error
 	if err == nil {
 		testURL, testKeys = url, keys
-		stopAPI, err = setup(ctx)
+		stopAPI, err = setup(ctx, masterKey)
 		if err != nil {
-			err = errors.Join(err, drop())
+			err = errors.Join(err, drop(), dropKeys())
 		}
 	}
 	if err != nil {
@@ -68,28 +70,28 @@ func TestMain(m *testing.M) {
 	}
 	code := m.Run()
 	stop()
-	if err := errors.Join(stopAPI(), drop(), os.RemoveAll(keys)); err != nil {
+	if err := errors.Join(stopAPI(), drop(), dropKeys(), os.RemoveAll(keys)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(code)
 }
 
-func setup(ctx context.Context) (func() error, error) {
+func setup(ctx context.Context, masterKey model.Keys) (func() error, error) {
 	var err error
 	if testOwner, err = postgres.Open(ctx, testURL, ""); err != nil {
 		return nil, err
 	}
-	if _, err := testOwner.Up(ctx, nil); err != nil {
+	if _, err := testOwner.Up(ctx, postgres.SkipTestGrants); err != nil {
 		return nil, err
 	}
 	if err := kouadm.Run(ctx, []string{"certs", "link-keys", testKeys}, testKeys, io.Discard, io.Discard); err != nil {
 		return nil, err
 	}
-	apiDB, err := postgres.OpenMigrated(ctx, testURL, postgres.APIRole, false)
+	apiDB, err := postgres.OpenMigrated(ctx, testURL, postgres.APIRole)
 	if err != nil {
 		return nil, err
 	}
-	devicesDB, err := postgres.OpenMigrated(ctx, testURL, postgres.DevicesRole, false)
+	devicesDB, err := postgres.OpenMigrated(ctx, testURL, postgres.DevicesRole)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +105,8 @@ func setup(ctx context.Context) (func() error, error) {
 		RateLimitIP:           "off",
 		Downloads:             devicesDB.Downloads(),
 		ActiveServiceAccounts: devicesDB.ActiveServiceAccounts(),
-		Storage:               storage.NewReaderResolver(bucket, devicesDB.DevicesPlaces(), nil),
+		Storage:               storage.NewReaderResolver(bucket, devicesDB.DevicesPlaces(), masterKey),
+		Keys:                  masterKey,
 		Logs:                  lognoop.NewLoggerProvider(),
 		Traces:                tracenoop.NewTracerProvider(),
 	}
@@ -124,7 +127,8 @@ func setup(ctx context.Context) (func() error, error) {
 		ServiceAccounts:       apiDB.Authenticator(),
 		ActiveServiceAccounts: apiDB.ActiveServiceAccounts(),
 		Models:                apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
-		Storage:               storage.NewResolver(bucket, apiDB.APIPlaces(), nil),
+		Storage:               storage.NewResolver(bucket, apiDB.APIPlaces(), masterKey),
+		Keys:                  masterKey,
 		DefaultRegion:         "us-east-1",
 		Jobs:                  apiDB.Jobs(),
 		Subscriptions:         apiDB.Subscriptions(organization.MinPendingNotifications),
@@ -201,7 +205,7 @@ func startAdmin(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	db, err := postgres.OpenMigrated(t.Context(), testURL, postgres.AdminRole, false)
+	db, err := postgres.OpenMigrated(t.Context(), testURL, postgres.AdminRole)
 	if err != nil {
 		t.Fatal(err)
 	}

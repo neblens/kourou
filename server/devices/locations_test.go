@@ -19,7 +19,7 @@ func declareLocation(t *testing.T) (string, location.Credentials) {
 	name := "loc-" + strings.ToLower(rand.Text())
 	c := location.Credentials{AccessKeyID: place.AccessKeyID, SecretAccessKey: place.SecretAccessKey}
 	d := location.Declaration{Name: name, Bucket: place.Bucket, Endpoint: place.Endpoint, CredentialPairs: location.CredentialPairs{API: &c, Devices: &c}}
-	if _, err := location.Create(context.Background(), testOwner.Locations(), nil, testOwner.Install(), d); err != nil {
+	if _, err := location.Create(context.Background(), testOwner.Locations(), testConfig.Keys, d); err != nil {
 		t.Fatal(err)
 	}
 	return name, c
@@ -27,7 +27,7 @@ func declareLocation(t *testing.T) (string, location.Credentials) {
 
 func setDevicesPair(t *testing.T, name string, c location.Credentials) {
 	t.Helper()
-	if _, err := location.SetCredentials(context.Background(), testOwner.Locations(), nil, testOwner.Install(), name, location.CredentialPairs{Devices: &c}); err != nil {
+	if _, err := location.SetCredentials(context.Background(), testOwner.Locations(), testConfig.Keys, name, location.CredentialPairs{Devices: &c}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,7 +53,7 @@ func TestADownloadReadsTheRecordedLocationEvenWithAnotherFileUnderTheSameKeyInTh
 	server, org := newServer(t), newTenant(t)
 	name, _ := declareLocation(t)
 	archive := bigArchive(t, mib)
-	s := storedBuildAt(t, name, nil, org, archive)
+	s := storedBuildAt(t, name, testConfig.Keys, org, archive)
 	storeDecoyInDefault(t, org, s)
 	middle := len(archive) / 2
 	req := request(t, http.MethodGet, downloadLink(server, org, s))
@@ -72,7 +72,7 @@ func TestALocationRefusingItsKeysFailsTheDownloadUntilItsPairIsReplacedWithoutAR
 	server, org := newServer(t), newTenant(t)
 	name, working := declareLocation(t)
 	archive := newArchive()
-	s := storedBuildAt(t, name, nil, org, archive)
+	s := storedBuildAt(t, name, testConfig.Keys, org, archive)
 	storeDecoyInDefault(t, org, s)
 	setDevicesPair(t, name, location.Credentials{AccessKeyID: working.AccessKeyID, SecretAccessKey: "wrong-secret"})
 

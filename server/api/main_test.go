@@ -33,6 +33,7 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
+	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -67,10 +68,11 @@ func TestMain(m *testing.M) {
 	ctx := context.Background()
 	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
 	keyDir, dirErr := os.MkdirTemp("", "kourou-api-test-")
-	err = errors.Join(err, dirErr)
+	masterKey, _, dropKeys, keysErr := transittest.OpenKeys()
+	err = errors.Join(err, dirErr, keysErr)
 	if err == nil {
-		if err = setup(ctx, url, keyDir); err != nil {
-			err = errors.Join(err, drop())
+		if err = setup(ctx, url, keyDir, masterKey); err != nil {
+			err = errors.Join(err, drop(), dropKeys())
 		}
 	}
 	if err != nil {
@@ -78,19 +80,19 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	code := m.Run()
-	if err := errors.Join(drop(), os.RemoveAll(keyDir)); err != nil {
+	if err := errors.Join(drop(), dropKeys(), os.RemoveAll(keyDir)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(code)
 }
 
-func setup(ctx context.Context, url, keyDir string) error {
+func setup(ctx context.Context, url, keyDir string, masterKey model.Keys) error {
 	testDatabaseURL = url
 	var err error
 	if testOwner, err = postgres.Open(ctx, url, ""); err != nil {
 		return err
 	}
-	if _, err := testOwner.Up(ctx, nil); err != nil {
+	if _, err := testOwner.Up(ctx, postgres.SkipTestGrants); err != nil {
 		return err
 	}
 	db, err := postgres.Open(ctx, url, postgres.APIRole)
@@ -112,7 +114,8 @@ func setup(ctx context.Context, url, keyDir string) error {
 		ServiceAccounts:       db.Authenticator(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
 		Models:                db.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
-		Storage:               storage.NewResolver(testBucket, testPlaces, nil),
+		Storage:               storage.NewResolver(testBucket, testPlaces, masterKey),
+		Keys:                  masterKey,
 		DefaultRegion:         testRegion,
 		Jobs:                  db.Jobs(),
 		Subscriptions:         db.Subscriptions(organization.MinPendingNotifications),

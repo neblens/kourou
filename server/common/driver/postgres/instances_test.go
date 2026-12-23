@@ -123,7 +123,7 @@ func TestAnInstanceOfThePreviousReleaseStillRecordsItselfAcrossTheMasterKeyMigra
 	}
 	revertAfter(t, owner, "20270104120000")
 	recordAll()
-	if _, err := owner.Up(ctx, nil); err != nil {
+	if _, err := owner.Up(ctx, SkipTestGrants); err != nil {
 		t.Fatal(err)
 	}
 

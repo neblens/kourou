@@ -28,6 +28,7 @@ import (
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
+	"github.com/neblens/kourou/server/common/driver/keys/transit/transittest"
 	"github.com/neblens/kourou/server/common/driver/postgres"
 	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
@@ -51,10 +52,11 @@ func TestMain(m *testing.M) {
 	ctx := context.Background()
 	url, drop, err := postgres.OpenTestDatabase(ctx, os.Getenv("TEST_DATABASE_URL"))
 	keyDir, dirErr := os.MkdirTemp("", "kourou-devices-test-")
-	err = errors.Join(err, dirErr)
+	masterKey, _, dropKeys, keysErr := transittest.OpenKeys()
+	err = errors.Join(err, dirErr, keysErr)
 	if err == nil {
-		if err = setup(ctx, url, keyDir); err != nil {
-			err = errors.Join(err, drop())
+		if err = setup(ctx, url, keyDir, masterKey); err != nil {
+			err = errors.Join(err, drop(), dropKeys())
 		}
 	}
 	if err != nil {
@@ -62,18 +64,18 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	code := m.Run()
-	if err := errors.Join(drop(), os.RemoveAll(keyDir)); err != nil {
+	if err := errors.Join(drop(), dropKeys(), os.RemoveAll(keyDir)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(code)
 }
 
-func setup(ctx context.Context, url, keyDir string) error {
+func setup(ctx context.Context, url, keyDir string, masterKey model.Keys) error {
 	var err error
 	if testOwner, err = postgres.Open(ctx, url, ""); err != nil {
 		return err
 	}
-	if _, err := testOwner.Up(ctx, nil); err != nil {
+	if _, err := testOwner.Up(ctx, postgres.SkipTestGrants); err != nil {
 		return err
 	}
 	apiDB, err := postgres.Open(ctx, url, postgres.APIRole)
@@ -81,7 +83,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		return err
 	}
 	testModels = apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications)
-	db, err := postgres.OpenMigrated(ctx, url, postgres.DevicesRole, false)
+	db, err := postgres.OpenMigrated(ctx, url, postgres.DevicesRole)
 	if err != nil {
 		return err
 	}
@@ -90,7 +92,7 @@ func setup(ctx context.Context, url, keyDir string) error {
 		return err
 	}
 	testBucket = s3.New(bucketConfig)
-	testStorage = storage.NewResolver(testBucket, apiDB.APIPlaces(), nil)
+	testStorage = storage.NewResolver(testBucket, apiDB.APIPlaces(), masterKey)
 	publicKey, err := newSigningKey(keyDir)
 	if err != nil {
 		return err
@@ -100,7 +102,8 @@ func setup(ctx context.Context, url, keyDir string) error {
 		RateLimitIP:           "off",
 		Downloads:             db.Downloads(),
 		ActiveServiceAccounts: db.ActiveServiceAccounts(),
-		Storage:               storage.NewReaderResolver(testBucket, db.DevicesPlaces(), nil),
+		Storage:               storage.NewReaderResolver(testBucket, db.DevicesPlaces(), masterKey),
+		Keys:                  masterKey,
 		Logs:                  lognoop.NewLoggerProvider(),
 		Traces:                tracenoop.NewTracerProvider(),
 	}
@@ -258,7 +261,7 @@ type stored struct {
 
 func storedBuild(t *testing.T, org tenant, content []byte, tags ...model.Tag) stored {
 	t.Helper()
-	return storedBuildWith(t, nil, org, content, tags...)
+	return storedBuildWith(t, testConfig.Keys, org, content, tags...)
 }
 
 func storedBuildWith(t *testing.T, keys model.Keys, org tenant, content []byte, tags ...model.Tag) stored {

@@ -77,15 +77,11 @@ func Create(ctx context.Context, repo Repository, keys model.Keys, organizationI
 	random := make([]byte, secretBytes)
 	_, _ = rand.Read(random)
 	secret := hex.EncodeToString(random)
-	stored, wrapped := secret, ""
-	if keys != nil {
-		var err error
-		if wrapped, err = keys.Wrap(ctx, []byte(secret)); err != nil {
-			return Subscription{}, fmt.Errorf("wrap subscription secret: %w", err)
-		}
-		stored = ""
+	wrapped, err := keys.Wrap(ctx, []byte(secret))
+	if err != nil {
+		return Subscription{}, fmt.Errorf("wrap subscription secret: %w", err)
 	}
-	created, err := repo.Create(ctx, organizationID, rawURL, stored, wrapped, maxSubscriptions)
+	created, err := repo.Create(ctx, organizationID, rawURL, "", wrapped, maxSubscriptions)
 	if err != nil {
 		return Subscription{}, err
 	}

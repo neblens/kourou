@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -68,7 +67,15 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	if err != nil {
 		return fmt.Errorf("API_DEFAULT_MAX_PENDING_NOTIFICATIONS: %w", err)
 	}
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("API_DATABASE_URL"), postgres.APIRole, os.Getenv("API_MASTER_KEY_DRIVER") != "")
+	keysConfig := keys.Config{
+		Process: "API",
+		Driver:  os.Getenv("API_MASTER_KEY_DRIVER"),
+		Transit: transit.Config{URL: os.Getenv("API_MASTER_KEY_URL"), Name: os.Getenv("API_MASTER_KEY_NAME"), Token: os.Getenv("API_MASTER_KEY_TOKEN")},
+	}
+	if _, err := keys.New(keysConfig); err != nil {
+		return err
+	}
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("API_DATABASE_URL"), postgres.APIRole)
 	if err != nil {
 		return err
 	}
@@ -89,21 +96,9 @@ func serve(ctx context.Context, providers otelsetup.Providers) error {
 	if err != nil {
 		return err
 	}
-	masterKey, err := keys.Open(ctx, keys.Config{
-		Driver:  os.Getenv("API_MASTER_KEY_DRIVER"),
-		Transit: transit.Config{URL: os.Getenv("API_MASTER_KEY_URL"), Name: os.Getenv("API_MASTER_KEY_NAME"), Token: os.Getenv("API_MASTER_KEY_TOKEN")},
-	})
+	masterKey, err := keys.Open(ctx, keysConfig)
 	if err != nil {
 		return err
-	}
-	if masterKey == nil {
-		wrapped, err := db.HasWrappedKeys(ctx)
-		if err != nil {
-			return err
-		}
-		if wrapped {
-			return errors.New("master key: encrypted builds, subscription secrets or storage location credentials are stored, and without a master key new ones would be stored in plaintext: set API_MASTER_KEY_DRIVER")
-		}
 	}
 	host, err := os.Hostname()
 	if err != nil {

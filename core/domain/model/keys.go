@@ -9,8 +9,6 @@ import (
 	"github.com/neblens/kourou/core/encryption"
 )
 
-var errNoMasterKey = errors.New("encrypted with the master key but no master key is configured")
-
 var (
 	ErrUnreadable              = errors.New("the key service cannot read this value")
 	ErrTokenRefused            = errors.New("the key service refuses the token")
@@ -29,9 +27,6 @@ type Keys interface {
 func Unwrap(ctx context.Context, keys Keys, wrapped string) ([]byte, error) {
 	if wrapped == "" {
 		return nil, nil
-	}
-	if keys == nil {
-		return nil, errNoMasterKey
 	}
 	return keys.Unwrap(ctx, wrapped)
 }

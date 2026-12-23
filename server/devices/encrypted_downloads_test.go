@@ -17,11 +17,9 @@ import (
 )
 
 func TestAnEncryptedBuildDownloadsIdenticalToTheOriginalWholeAndResumedFromTheMiddle(t *testing.T) {
-	cfg := testConfig
-	cfg.Keys, _ = transittest.NewKeys(t)
-	server, org := newServerWith(t, cfg), newTenant(t)
+	server, org := newServer(t), newTenant(t)
 	archive := bigArchive(t, 6*mib+100)
-	link := downloadLink(server, org, storedBuildWith(t, cfg.Keys, org, archive))
+	link := downloadLink(server, org, storedBuild(t, org, archive))
 	middle := 3*mib + 7
 	req := request(t, http.MethodGet, link)
 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-", middle))
@@ -86,49 +84,36 @@ func storedObject(t *testing.T, org tenant, s stored) []byte {
 	return object
 }
 
-func TestABuildStoredBeforeActivationDownloadsAsItIs(t *testing.T) {
-	cfg := testConfig
-	cfg.Keys, _ = transittest.NewKeys(t)
-	server, org := newServerWith(t, cfg), newTenant(t)
+func TestABuildStoredInPlaintextBeforeEncryptionStillDownloadsAsItIs(t *testing.T) {
+	server, org := newServer(t), newTenant(t)
 	archive := newArchive()
+	s := storedBuildWith(t, transittest.BeforeEncryption{}, org, archive)
 
-	res := get(t, downloadLink(server, org, storedBuild(t, org, archive)))
+	res := get(t, downloadLink(server, org, s))
 
 	wantBuild(t, res, archive)
+	if !bytes.Equal(storedObject(t, org, s), archive) {
+		t.Fatal("the stored object is not the plaintext build this test is about")
+	}
 }
 
 func TestAnEncryptedBuildWhoseDataKeyCannotBeUnwrappedIsRefusedAndTheReasonLogged(t *testing.T) {
-	tests := []struct {
-		name   string
-		cut    func(t *testing.T, cfg *Config, key transit.Config)
-		reason string
-	}{
-		{"master key deleted", func(t *testing.T, _ *Config, key transit.Config) {
-			if err := transittest.Delete(key); err != nil {
-				t.Fatal(err)
-			}
-		}, "transit decrypt/"},
-		{"no master key configured", func(_ *testing.T, cfg *Config, _ transit.Config) { cfg.Keys = nil }, "no master key"},
+	cfg := testConfig
+	var key transit.Config
+	cfg.Keys, key = transittest.NewKeys(t)
+	org := newTenant(t)
+	s := storedBuildWith(t, cfg.Keys, org, newArchive())
+	logs := logtest.NewRecorder()
+	cfg.Logs = logs
+	if err := transittest.Delete(key); err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := testConfig
-			var key transit.Config
-			cfg.Keys, key = transittest.NewKeys(t)
-			org := newTenant(t)
-			s := storedBuildWith(t, cfg.Keys, org, newArchive())
-			logs := logtest.NewRecorder()
-			cfg.Logs = logs
-			tt.cut(t, &cfg, key)
-			server := newServerWith(t, cfg)
 
-			res := get(t, downloadLink(server, org, s))
+	res := get(t, downloadLink(newServerWith(t, cfg), org, s))
 
-			wantRefusal(t, res, http.StatusInternalServerError, "internal error")
-			if failures := loggedFailures(logs); len(failures) != 1 || !strings.Contains(failures[0], tt.reason) {
-				t.Fatalf("logged failures %q, want one naming %q", failures, tt.reason)
-			}
-		})
+	wantRefusal(t, res, http.StatusInternalServerError, "internal error")
+	if failures := loggedFailures(logs); len(failures) != 1 || !strings.Contains(failures[0], "transit decrypt/") {
+		t.Fatalf("logged failures %q, want one naming transit decrypt/", failures)
 	}
 }
 

@@ -56,7 +56,7 @@ func (r *recordedCalls) Forget(_ context.Context, me Instance) error {
 
 func TestAnInstanceRecordsItselfAtStartAndForgetsItselfOnStop(t *testing.T) {
 	var calls recordedCalls
-	stop := Heartbeat(context.Background(), noop.NewLoggerProvider(), &calls, Instance{Process: "api", Version: "1.4.0"}, nil, nil)
+	stop := Heartbeat(context.Background(), noop.NewLoggerProvider(), &calls, Instance{Process: "api", Version: "1.4.0"}, &steadyToken{}, nil)
 
 	stop()
 

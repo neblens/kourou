@@ -13,7 +13,7 @@ func (a routes) createLocation(w http.ResponseWriter, r *http.Request) error {
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	l, err := location.Create(r.Context(), a.Locations, a.Keys, a.Install, req)
+	l, err := location.Create(r.Context(), a.Locations, a.Keys, req)
 	if err != nil {
 		return err
 	}
@@ -32,7 +32,7 @@ func (a routes) patchLocation(w http.ResponseWriter, r *http.Request) error {
 	if err := web.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	l, err := location.SetCredentials(r.Context(), a.Locations, a.Keys, a.Install, r.PathValue("name"), req)
+	l, err := location.SetCredentials(r.Context(), a.Locations, a.Keys, r.PathValue("name"), req)
 	if err != nil {
 		return err
 	}

@@ -79,7 +79,7 @@ func (tg target) uploadURL(id string) string {
 func storedFile(t *testing.T, org tenant, tg target, buildID string) []byte {
 	t.Helper()
 	ctx := context.Background()
-	d, err := model.Open(ctx, untagged{testConfig.Models}, storage.NewReaderResolver(testBucket, testPlaces, nil), testConfig.Keys, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: buildID})
+	d, err := model.Open(ctx, untagged{testConfig.Models}, storage.NewReaderResolver(testBucket, testPlaces, testConfig.Keys), testConfig.Keys, org.id, model.FileRef{ModelID: tg.modelID, VersionID: tg.versionID, BuildID: buildID})
 	if err != nil {
 		t.Fatal(err)
 	}

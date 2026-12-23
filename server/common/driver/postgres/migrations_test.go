@@ -52,13 +52,11 @@ func migratedDatabase(t *testing.T) (*DB, string) {
 	t.Helper()
 	url := emptyDatabaseURL(t)
 	db := open(t, url, "")
-	if _, err := db.Up(context.Background(), nil); err != nil {
+	if _, err := db.Up(context.Background(), SkipTestGrants); err != nil {
 		t.Fatal(err)
 	}
 	return db, url
 }
-
-func recordGrants(context.Context, map[string]string) error { return nil }
 
 func assertOneDefaultOrganization(t *testing.T, db *DB) {
 	t.Helper()
@@ -82,7 +80,7 @@ func TestConcurrentUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganiza
 	errs := make(chan error, 4)
 	for range 4 {
 		wg.Go(func() {
-			names, err := db.Up(ctx, nil)
+			names, err := db.Up(ctx, SkipTestGrants)
 			mu.Lock()
 			applied = append(applied, names...)
 			mu.Unlock()
@@ -97,19 +95,21 @@ func TestConcurrentUpAppliesEveryMigrationOnceAndLeavesExactlyOneDefaultOrganiza
 		}
 	}
 	slices.Sort(applied)
-	again, err := db.Up(ctx, nil)
+	again, err := db.Up(ctx, SkipTestGrants)
 	if err != nil {
 		t.Fatalf("second Up: %v", err)
 	}
 
-	files, err := fs.Glob(migrations, "migrations/*.up.sql")
+	files, err := fs.Glob(migrations, "migrations/*")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var want []string
 	for _, f := range files {
-		want = append(want, strings.TrimSuffix(strings.TrimPrefix(f, "migrations/"), ".up.sql"))
+		name, _, _ := strings.Cut(strings.TrimPrefix(f, "migrations/"), ".")
+		want = append(want, name)
 	}
+	want = slices.Compact(want)
 	if !slices.Equal(applied, want) || len(again) != 0 {
 		t.Fatalf("applied = %v then %v, want %v then none", applied, again, want)
 	}
@@ -171,7 +171,7 @@ func columnExists(t *testing.T, db *DB, table, column string) bool {
 func TestDownToRevertsEveryLaterMigrationLatestFirstAndKeepsTheTargets(t *testing.T) {
 	ctx := context.Background()
 	db := emptyDatabase(t)
-	applied, err := db.Up(ctx, recordGrants)
+	applied, err := db.Up(ctx, SkipTestGrants)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestBuildDataKeysLowersAFileSizeCapAboveTheNewMaximumAndKeepsTheInstallDefa
 		t.Fatal(err)
 	}
 
-	if _, err := db.Up(ctx, nil); err != nil {
+	if _, err := db.Up(ctx, SkipTestGrants); err != nil {
 		t.Fatal(err)
 	}
 
@@ -283,7 +283,7 @@ func TestTheUpgradeForgetsTheKeyOfAnUploadCanceledBeforeItAndKeepsTheOneOfAnUplo
 		t.Fatal(err)
 	}
 
-	if _, err := db.Up(ctx, nil); err != nil {
+	if _, err := db.Up(ctx, SkipTestGrants); err != nil {
 		t.Fatal(err)
 	}
 
@@ -330,9 +330,6 @@ func TestAGrantStepHoldsOnlyThePoliciesItChangesAndOneWithoutAnyIsRefused(t *tes
 func TestRevertingAGrantStepRemovesOnlyItsHistoryRow(t *testing.T) {
 	ctx := context.Background()
 	db, _ := migratedDatabase(t)
-	if _, err := db.Up(ctx, recordGrants); err != nil {
-		t.Fatal(err)
-	}
 	revertAfter(t, db, "20270102120000")
 
 	reverted, err := db.Down(ctx)
@@ -343,19 +340,17 @@ func TestRevertingAGrantStepRemovesOnlyItsHistoryRow(t *testing.T) {
 	}
 }
 
-func TestAProcessWithAMasterKeyRefusesToStartWhileAGrantStepIsPendingAndOneWithoutStarts(t *testing.T) {
+func TestAProcessRefusesToStartWhileAGrantStepIsPending(t *testing.T) {
 	ctx := context.Background()
-	_, url := migratedDatabase(t)
-
-	_, withKeyErr := OpenMigrated(ctx, url, "", true)
-	withoutKey, withoutKeyErr := OpenMigrated(ctx, url, "", false)
-
-	if withoutKeyErr != nil {
-		t.Fatalf("without a master key = %v, want it to start", withoutKeyErr)
+	db, url := migratedDatabase(t)
+	if _, err := db.pool.Exec(ctx, "DELETE FROM admin.schema_migrations WHERE name = 'admin_key_service_grant'"); err != nil {
+		t.Fatal(err)
 	}
-	withoutKey.Close()
-	if want := "key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN"; withKeyErr == nil || withKeyErr.Error() != want {
-		t.Fatalf("with a master key = %v, want %q", withKeyErr, want)
+
+	_, err := OpenMigrated(ctx, url, "")
+
+	if want := "key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN"; err == nil || err.Error() != want {
+		t.Fatalf("open = %v, want %q", err, want)
 	}
 }
 
@@ -372,7 +367,7 @@ func TestResetRevertsEveryKourouTableAndKeepsUnrelatedOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := db.Reset(ctx, nil); err != nil {
+	if _, err := db.Reset(ctx, SkipTestGrants); err != nil {
 		t.Fatalf("Reset: %v", err)
 	}
 

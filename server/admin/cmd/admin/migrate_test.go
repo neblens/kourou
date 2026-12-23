@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -99,7 +98,7 @@ var (
 func declareLocation(t *testing.T, db *postgres.DB, keys model.Keys, name string) {
 	t.Helper()
 	d := location.Declaration{Name: name, Bucket: "acme-models", CredentialPairs: location.CredentialPairs{API: &apiPair, Devices: &devicesPair}}
-	if _, err := location.Create(context.Background(), db.Locations(), keys, db.Install(), d); err != nil {
+	if _, err := location.Create(context.Background(), db.Locations(), keys, d); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -108,7 +107,7 @@ func TestMigrateUpSetsOnlyTheLoginsWithAPasswordAndPrintsThemWithoutThePassword(
 	db := migratedTestDB(t)
 	set, unset := throwawayLogin(t), throwawayLogin(t)
 
-	out, err := output(db, up([]login{{set, postgres.APIRole, "api-secret"}, {unset, postgres.DevicesRole, ""}}, keys.Config{}))
+	out, err := output(db, up([]login{{set, postgres.APIRole, "api-secret"}, {unset, postgres.DevicesRole, ""}}, keys.Config{Driver: "transit", Transit: transit.Config{URL: unreachableTransit, Name: "kourou"}}))
 
 	if want := "no pending migration\nlogin set: " + set + "\n"; err != nil || out != want {
 		t.Fatalf("output = %q, %v, want %q", out, err, want)
@@ -287,7 +286,6 @@ func TestMigrateUpWithATokenEncryptsPlaintextSecretsEvenWithTwoRunsAtOnceAndThey
 	ctx := context.Background()
 	db := migratedTestDB(t)
 	masterKey, cfg := transittest.NewKeys(t)
-	removePoliciesAfter(t, cfg)
 	org, ids := plaintextSubscriptions(t, db, "plain-secret")
 
 	var runs sync.WaitGroup
@@ -311,21 +309,78 @@ func migratedInstall(t *testing.T) *postgres.DB {
 	t.Helper()
 	url := emptyTestDatabaseURL(t)
 	db := openTestDB(t, url)
-	if _, err := db.Up(context.Background(), nil); err != nil {
+	if _, err := db.Up(context.Background(), postgres.SkipTestGrants); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("MIGRATE_DATABASE_URL", url)
 	return db
 }
 
-func migrateDownTo(releases, to string) (string, error) {
+func migrateWith(releases string, args ...string) (string, error) {
 	var out strings.Builder
 	cmd := migrateCommand(releases)
-	cmd.SetArgs([]string{"down", "--to", to, "--yes"})
+	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	err := cmd.ExecuteContext(context.Background())
 	return out.String(), err
+}
+
+func migrateDownTo(releases, to string) (string, error) {
+	return migrateWith(releases, "down", "--to", to, "--yes")
+}
+
+func unsetMasterKey(t *testing.T) {
+	t.Helper()
+	for _, setting := range []string{"DRIVER", "URL", "NAME", "TOKEN", "NAMESPACE", "GRANTS_APPLIED"} {
+		t.Setenv("MIGRATE_MASTER_KEY_"+setting, "")
+	}
+}
+
+func TestMigrateUpAndResetWithoutAMasterKeyAreRefusedWithNothingAppliedOrReverted(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		applied string
+	}{
+		{"up", []string{"up"}, "20270109120000"},
+		{"reset", []string{"reset", "--yes"}, "20270110120000"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			unsetMasterKey(t)
+			db := migratedInstall(t)
+			if _, err := db.DownTo(context.Background(), tt.applied); err != nil {
+				t.Fatal(err)
+			}
+			org := newOrganization(t, db)
+
+			_, err := migrateWith("", tt.args...)
+
+			latest, versionErr := db.Install().SchemaVersion(context.Background())
+			if versionErr != nil || latest != tt.applied {
+				t.Fatalf("schema version = %q, %v, want %q untouched", latest, versionErr, tt.applied)
+			}
+			if _, err := db.Organizations().ByID(context.Background(), org); err != nil {
+				t.Fatalf("organization = %v, want it kept", err)
+			}
+			if want := "MIGRATE_MASTER_KEY_DRIVER"; err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "kouadm compose up <dir>") {
+				t.Fatalf("migrate %s = %v, want an error naming %s and kouadm compose up", tt.name, err, want)
+			}
+		})
+	}
+}
+
+func TestMigrateDownAndRolesNeedNoMasterKey(t *testing.T) {
+	unsetMasterKey(t)
+	migratedInstall(t)
+
+	_, rolesErr := migrateWith("", "roles")
+	out, downErr := migrateWith("", "down", "--yes")
+
+	if want := "migration reverted: 20270110120000_rate_budgets\n"; rolesErr != nil || downErr != nil || out != want {
+		t.Fatalf("roles = %v, down = %q, %v, want both to succeed and %q", rolesErr, out, downErr, want)
+	}
 }
 
 func TestMigrateDownToAReleaseLeavesTheSchemaAtItsVersionAndPrintsEachRevertedMigration(t *testing.T) {
@@ -382,13 +437,6 @@ func TestMigrateUpWithPlaintextSecretsAndNoTokenStopsNamingTheCount(t *testing.T
 	if want := "2 subscription secrets are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN"; err == nil || err.Error() != want {
 		t.Fatalf("migrate up = %v, want %q", err, want)
 	}
-	declareLocation(t, db, nil, "acme-eu")
-
-	_, err = migrateUp(db, transit.Config{URL: unreachableTransit, Name: "kourou"})
-
-	if want := "2 subscription secrets and the credentials of 1 storage locations are stored in plaintext: rerun with MIGRATE_MASTER_KEY_TOKEN"; err == nil || err.Error() != want {
-		t.Fatalf("migrate up = %v, want %q", err, want)
-	}
 }
 
 func TestMigrateUpGrantsTheAdminProcessEncryptionAndNothingThatDecrypts(t *testing.T) {
@@ -401,40 +449,5 @@ func TestMigrateUpGrantsTheAdminProcessEncryptionAndNothingThatDecrypts(t *testi
 	want := fmt.Sprintf("path \"kourou/transit/keys/%[1]s\" { capabilities = [\"read\"] }\npath \"kourou/transit/encrypt/%[1]s\" { capabilities = [\"update\"] }", cfg.Name)
 	if err != nil || readErr != nil || strings.TrimSpace(policy) != want {
 		t.Fatalf("migrate up = %v, then admin policy = %q, %v, want %q", err, policy, readErr, want)
-	}
-}
-
-func TestMigrateUpWithATokenEncryptsTheLocationsDeclaredBeforeItEvenWithTwoRunsAtOnce(t *testing.T) {
-	ctx := context.Background()
-	db := migratedTestDB(t)
-	masterKey, cfg := transittest.NewKeys(t)
-	removePoliciesAfter(t, cfg)
-	declareLocation(t, db, nil, "acme-eu")
-
-	var runs sync.WaitGroup
-	errs := make([]error, 2)
-	for i := range errs {
-		runs.Go(func() { _, errs[i] = migrateUp(db, cfg) })
-	}
-	runs.Wait()
-
-	if errs[0] != nil || errs[1] != nil {
-		t.Fatalf("migrate up = %v and %v, want both to succeed", errs[0], errs[1])
-	}
-	plaintext, err := db.PlaintextLocations(ctx)
-	if err != nil || len(plaintext) != 0 {
-		t.Fatalf("locations left in plaintext = %d, %v, want none", len(plaintext), err)
-	}
-	var got []location.Credentials
-	_, err = db.RewrapKeys(ctx, func(ctx context.Context, wrapped string) (string, error) {
-		plain, err := masterKey.Unwrap(ctx, wrapped)
-		if err != nil {
-			return "", err
-		}
-		got = append(got, location.Credentials{})
-		return wrapped, json.Unmarshal(plain, &got[len(got)-1])
-	})
-	if want := []location.Credentials{apiPair, devicesPair}; err != nil || !slices.Equal(got, want) {
-		t.Fatalf("credentials unwrap to %+v, %v, want what was declared", got, err)
 	}
 }

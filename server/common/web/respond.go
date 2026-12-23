@@ -61,7 +61,6 @@ var statuses = []struct {
 	{location.ErrInvalid, http.StatusBadRequest},
 	{location.ErrNotFound, http.StatusNotFound},
 	{location.ErrNameTaken, http.StatusConflict},
-	{location.ErrUnprotected, http.StatusConflict},
 	{location.ErrInUse, http.StatusConflict},
 	{operator.ErrInvalidName, http.StatusBadRequest},
 	{operator.ErrInvalidCertificate, http.StatusBadRequest},

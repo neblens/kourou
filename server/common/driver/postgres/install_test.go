@@ -81,10 +81,7 @@ func TestInstallCountsOnlyWhatIsLateForOverHalfAnHourOrFailingPurgesSparingABusy
 }
 
 func TestTheAdminRoleReadsTheLatestMigrationAsTheSchemaVersion(t *testing.T) {
-	db, url := migratedDatabase(t)
-	if _, err := db.Up(context.Background(), recordGrants); err != nil {
-		t.Fatal(err)
-	}
+	_, url := migratedDatabase(t)
 	steps, err := migrationSteps()
 	if err != nil {
 		t.Fatal(err)

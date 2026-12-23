@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -15,32 +16,46 @@ import (
 	"github.com/neblens/kourou/server/common/driver/keys/transit"
 )
 
+type BeforeEncryption struct{ model.Keys }
+
+func (BeforeEncryption) NewDataKey(context.Context) (string, error) { return "", nil }
+
 func NewKeys(t testing.TB) (model.Keys, transit.Config) {
 	t.Helper()
-	cfg := transit.Config{URL: os.Getenv("TEST_MASTER_KEY_URL"), Name: "test-" + uuid.NewV7().String(), Token: os.Getenv("TEST_MASTER_KEY_TOKEN")}
-	if cfg.URL == "" {
-		t.Fatal("TEST_MASTER_KEY_URL is not set: point it at the test Transit mount, such as http://openbao:8200/v1/kourou/transit")
-	}
-	if _, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name, `{"type":"aes256-gcm96"}`, nil); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		status, err := call(cfg, http.MethodGet, "/keys/"+cfg.Name, "", nil)
-		if status == http.StatusNotFound {
-			return
-		}
-		if err == nil {
-			err = Delete(cfg)
-		}
-		if err != nil {
-			t.Error(err)
-		}
-	})
-	keys, err := transit.Open(context.Background(), cfg)
+	keys, cfg, drop, err := OpenKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := drop(); err != nil {
+			t.Error(err)
+		}
+	})
 	return keys, cfg
+}
+
+func OpenKeys() (keys model.Keys, cfg transit.Config, drop func() error, err error) {
+	cfg = transit.Config{URL: os.Getenv("TEST_MASTER_KEY_URL"), Name: "test-" + uuid.NewV7().String(), Token: os.Getenv("TEST_MASTER_KEY_TOKEN")}
+	if cfg.URL == "" {
+		return nil, cfg, nil, errors.New("TEST_MASTER_KEY_URL is not set: point it at the test Transit mount, such as http://openbao:8200/v1/kourou/transit")
+	}
+	if _, err := call(cfg, http.MethodPost, "/keys/"+cfg.Name, `{"type":"aes256-gcm96"}`, nil); err != nil {
+		return nil, cfg, nil, err
+	}
+	drop = func() error {
+		status, err := call(cfg, http.MethodGet, "/keys/"+cfg.Name, "", nil)
+		if status == http.StatusNotFound {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return Delete(cfg)
+	}
+	if keys, err = transit.Open(context.Background(), cfg); err != nil {
+		return nil, cfg, nil, errors.Join(err, drop())
+	}
+	return keys, cfg, drop, nil
 }
 
 func Delete(cfg transit.Config) error {

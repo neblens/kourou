@@ -147,7 +147,7 @@ func TestAMasterKeyTokenInTroubleWarnsAtEveryCheckAndAnUnreadableLifetimeOncePer
 		warnings int
 	}{
 		{"old at its maximum lifetime", "api", lifetime{left: 24 * time.Hour, whole: month}, "API_MASTER_KEY_TOKEN expires on 2000-01-02, with less than half of its life left, and Kourou cannot renew it: it reached its maximum lifetime, so replace it in your key service", 3},
-		{"refused", "devices", lifetime{err: model.ErrTokenRefused}, "DEVICES_MASTER_KEY_TOKEN expired or was revoked: run kouadm compose bao configure <dir>, or replace it in your key service", 3},
+		{"refused", "devices", lifetime{err: model.ErrTokenRefused}, "DEVICES_MASTER_KEY_TOKEN expired or was revoked: run kouadm compose up <dir>, or replace it in your key service", 3},
 		{"key service down", "api", lifetime{err: errors.New("connection refused")}, "API_MASTER_KEY_TOKEN could not be checked: connection refused", 3},
 		{"unreadable lifetime", "api", lifetime{err: model.ErrTokenLifetimeUnreadable}, "API_MASTER_KEY_TOKEN works, but Kourou can neither read its lifetime nor renew it: it lacks the default policy or was issued in a namespace, so renew it in your key service", 1},
 	}
@@ -226,14 +226,6 @@ func TestARenewalNeverShortensATokenAnAgentExtendedPastItsFirstLifetime(t *testi
 
 	if slices.Min(token.asked) < token.life.left {
 		t.Fatalf("lifetimes asked = %v, want at least the %v left", token.asked, token.life.left)
-	}
-}
-
-func TestAnInstanceWithoutAMasterKeyRecordsNoVerdictAndWarnsOfNothing(t *testing.T) {
-	verdicts, logs := threeChecks(t, "api", nil)
-
-	if want := []*Check{nil, nil, nil}; !reflect.DeepEqual(verdicts, want) || len(logs) != 0 {
-		t.Fatalf("verdicts = %+v with logs %q, want none", verdicts, logs)
 	}
 }
 

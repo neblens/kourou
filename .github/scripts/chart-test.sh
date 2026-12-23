@@ -38,11 +38,9 @@ held_only_by() {
 helm package charts/kourou --version 1.2.0 --app-version v1.2.0 -d "$work" >/dev/null
 
 echo "== A missing setting is refused by name"
-for setting in devicesUrl s3.bucket {migrate,api,devices,admin}.existingSecret {api,devices}.linkKeySecret admin.tlsSecret; do
+for setting in devicesUrl s3.bucket masterKey.{url,name} {migrate,api,devices,admin}.existingSecret {api,devices}.linkKeySecret admin.tlsSecret; do
 	refused "$setting is required" --set "$setting="
 done
-refused "masterKey.name is required" --set masterKey.url=https://bao.example.com/v1/transit
-refused "masterKey.url is required" --set masterKey.name=kourou
 
 echo "== Storage on a folder is refused, since pods on several machines share none"
 for process in api devices admin; do
@@ -99,9 +97,11 @@ render_objects --set api.replicas=0 --set-string api.env.API_DEFAULT_MAX_FILE_SI
 grep -q "replicas: 0$" "$work/objects/Deployment-kourou-api" || fail "0 replicas became something else"
 held_only_by 'value: "8589934592"' Deployment-kourou-api
 
-echo "== A master key turns encryption on for the three processes and the migration"
-render_objects --set masterKey.url=https://bao.example.com/v1/transit --set masterKey.name=kourou
-held_only_by 'value: "transit"' "Deployment-kourou-admin Deployment-kourou-api Deployment-kourou-devices Job-kourou-migrate"
+echo "== The three processes and the migration all use the master key"
+render_objects
+for value in transit http://openbao.data:8200/v1/kourou/transit; do
+	held_only_by "value: \"$value\"" "Deployment-kourou-admin Deployment-kourou-api Deployment-kourou-devices Job-kourou-migrate"
+done
 
 echo "== No selector holds the version, since Kubernetes refuses to change one"
 ! grep -A5 "matchLabels:\|selector:" "$work/rendered.yaml" | grep "v1.2.0" || fail "a selector holds the version"

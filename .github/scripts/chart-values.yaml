@@ -2,6 +2,9 @@ devicesUrl: http://localhost:3101
 s3:
   endpoint: http://seaweedfs.data:3900
   bucket: kourou
+masterKey:
+  url: http://openbao.data:8200/v1/kourou/transit
+  name: kourou
 migrate:
   existingSecret: migrate-variables
 api:

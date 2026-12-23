@@ -12,17 +12,15 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/core/domain/model"
 )
 
 const DefaultRegion = "us-east-1"
 
 var (
-	ErrInvalid     = errors.New("invalid storage location")
-	ErrNotFound    = errors.New("storage location not found")
-	ErrNameTaken   = errors.New("a storage location already has this name")
-	ErrUnprotected = errors.New("the other processes or a declared storage location use a master key and the admin process has none, so these credentials would be stored in plaintext: set ADMIN_MASTER_KEY_DRIVER, ADMIN_MASTER_KEY_URL, ADMIN_MASTER_KEY_NAME and ADMIN_MASTER_KEY_TOKEN")
+	ErrInvalid   = errors.New("invalid storage location")
+	ErrNotFound  = errors.New("storage location not found")
+	ErrNameTaken = errors.New("a storage location already has this name")
 
 	errInvalidName     = fmt.Errorf("%w: name must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit, and not %s", ErrInvalid, model.DefaultLocation)
 	errInvalidEndpoint = fmt.Errorf("%w: endpoint must be empty or an http or https URL with a host, and no user info, query or fragment", ErrInvalid)
@@ -56,21 +54,18 @@ type Declaration struct {
 	CredentialPairs
 }
 
-type Stored struct{ Plaintext, Wrapped string }
-
-type StoredPairs struct{ API, Devices *Stored }
+type WrappedPairs struct{ API, Devices string }
 
 type Repository interface {
-	Create(ctx context.Context, d Declaration, stored StoredPairs) (Location, error)
+	Create(ctx context.Context, d Declaration, wrapped WrappedPairs) (Location, error)
 	List(ctx context.Context, after string, limit int) ([]Location, error)
-	SetCredentials(ctx context.Context, name string, stored StoredPairs) (Location, error)
+	SetCredentials(ctx context.Context, name string, wrapped WrappedPairs) (Location, error)
 	Delete(ctx context.Context, name string) error
-	HasWrapped(ctx context.Context) (bool, error)
 }
 
 func ValidName(name string) bool { return validName.MatchString(name) }
 
-func Create(ctx context.Context, repo Repository, keys model.Keys, installs install.Repository, d Declaration) (Location, error) {
+func Create(ctx context.Context, repo Repository, keys model.Keys, d Declaration) (Location, error) {
 	if err := d.ValidatePlace(); err != nil {
 		return Location{}, err
 	}
@@ -78,34 +73,25 @@ func Create(ctx context.Context, repo Repository, keys model.Keys, installs inst
 	if d.API == nil || d.Devices == nil {
 		return Location{}, fmt.Errorf("%w: api_credentials and devices_credentials are required", ErrInvalid)
 	}
-	stored, err := protect(ctx, keys, installs, d.CredentialPairs)
+	wrapped, err := protect(ctx, keys, d.CredentialPairs)
 	if err != nil {
 		return Location{}, err
 	}
-	if keys == nil {
-		wrapped, err := repo.HasWrapped(ctx)
-		if err != nil {
-			return Location{}, err
-		}
-		if wrapped {
-			return Location{}, ErrUnprotected
-		}
-	}
-	return repo.Create(ctx, d, stored)
+	return repo.Create(ctx, d, wrapped)
 }
 
-func SetCredentials(ctx context.Context, repo Repository, keys model.Keys, installs install.Repository, name string, pairs CredentialPairs) (Location, error) {
+func SetCredentials(ctx context.Context, repo Repository, keys model.Keys, name string, pairs CredentialPairs) (Location, error) {
 	if !ValidName(name) {
 		return Location{}, ErrNotFound
 	}
 	if pairs == (CredentialPairs{}) {
 		return Location{}, fmt.Errorf("%w: give api_credentials, devices_credentials or both", ErrInvalid)
 	}
-	stored, err := protect(ctx, keys, installs, pairs)
+	wrapped, err := protect(ctx, keys, pairs)
 	if err != nil {
 		return Location{}, err
 	}
-	return repo.SetCredentials(ctx, name, stored)
+	return repo.SetCredentials(ctx, name, wrapped)
 }
 
 func Delete(ctx context.Context, repo Repository, name string) error {
@@ -147,44 +133,32 @@ func (c *Credentials) validate(field string) error {
 	return nil
 }
 
-func protect(ctx context.Context, keys model.Keys, installs install.Repository, pairs CredentialPairs) (StoredPairs, error) {
+func protect(ctx context.Context, keys model.Keys, pairs CredentialPairs) (WrappedPairs, error) {
 	if err := cmp.Or(pairs.API.validate("api_credentials"), pairs.Devices.validate("devices_credentials")); err != nil {
-		return StoredPairs{}, err
-	}
-	if keys == nil {
-		instances, err := installs.Instances(ctx, time.Now().Add(-install.LateAfter))
-		if err != nil {
-			return StoredPairs{}, err
-		}
-		if install.MasterKeyOf(instances) != nil {
-			return StoredPairs{}, ErrUnprotected
-		}
+		return WrappedPairs{}, err
 	}
 	api, err := pairs.API.protect(ctx, keys)
 	if err != nil {
-		return StoredPairs{}, err
+		return WrappedPairs{}, err
 	}
 	devices, err := pairs.Devices.protect(ctx, keys)
 	if err != nil {
-		return StoredPairs{}, err
+		return WrappedPairs{}, err
 	}
-	return StoredPairs{API: api, Devices: devices}, nil
+	return WrappedPairs{API: api, Devices: devices}, nil
 }
 
-func (c *Credentials) protect(ctx context.Context, keys model.Keys) (*Stored, error) {
+func (c *Credentials) protect(ctx context.Context, keys model.Keys) (string, error) {
 	if c == nil {
-		return nil, nil
+		return "", nil
 	}
 	plain, err := json.Marshal(c)
 	if err != nil {
-		return nil, fmt.Errorf("encode storage location credentials: %w", err)
-	}
-	if keys == nil {
-		return &Stored{Plaintext: string(plain)}, nil
+		return "", fmt.Errorf("encode storage location credentials: %w", err)
 	}
 	wrapped, err := keys.Wrap(ctx, plain)
 	if err != nil {
-		return nil, fmt.Errorf("wrap storage location credentials: %w", err)
+		return "", fmt.Errorf("wrap storage location credentials: %w", err)
 	}
-	return &Stored{Wrapped: wrapped}, nil
+	return wrapped, nil
 }

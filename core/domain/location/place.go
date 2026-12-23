@@ -10,10 +10,10 @@ import (
 )
 
 type Place struct {
-	Bucket   string
-	Region   string
-	Endpoint string
-	Stored
+	Bucket             string
+	Region             string
+	Endpoint           string
+	WrappedCredentials string
 }
 
 var ErrUnavailable = errors.New("unavailable")
@@ -24,13 +24,10 @@ type Places interface {
 	Place(ctx context.Context, name string) (Place, error)
 }
 
-func (s Stored) Unwrap(ctx context.Context, keys model.Keys) (Credentials, error) {
-	plain := []byte(s.Plaintext)
-	if s.Wrapped != "" {
-		var err error
-		if plain, err = model.Unwrap(ctx, keys, s.Wrapped); err != nil {
-			return Credentials{}, fmt.Errorf("unwrap storage location credentials: %w", err)
-		}
+func (p Place) Unwrap(ctx context.Context, keys model.Keys) (Credentials, error) {
+	plain, err := model.Unwrap(ctx, keys, p.WrappedCredentials)
+	if err != nil {
+		return Credentials{}, fmt.Errorf("unwrap storage location credentials: %w", err)
 	}
 	var c Credentials
 	if err := json.Unmarshal(plain, &c); err != nil {

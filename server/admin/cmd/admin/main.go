@@ -63,18 +63,19 @@ func newRootCommand(providers otelsetup.Providers) *cobra.Command {
 }
 
 func serve(ctx context.Context, providers otelsetup.Providers) error {
-	db, err := postgres.OpenMigrated(ctx, os.Getenv("ADMIN_DATABASE_URL"), postgres.AdminRole, os.Getenv("ADMIN_MASTER_KEY_DRIVER") != "")
-	if err != nil {
-		return err
-	}
-	defer db.Close()
 	masterKey, err := keys.New(keys.Config{
+		Process: "ADMIN",
 		Driver:  os.Getenv("ADMIN_MASTER_KEY_DRIVER"),
 		Transit: transit.Config{URL: os.Getenv("ADMIN_MASTER_KEY_URL"), Name: os.Getenv("ADMIN_MASTER_KEY_NAME"), Token: os.Getenv("ADMIN_MASTER_KEY_TOKEN")},
 	})
 	if err != nil {
 		return err
 	}
+	db, err := postgres.OpenMigrated(ctx, os.Getenv("ADMIN_DATABASE_URL"), postgres.AdminRole)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
 	host, err := os.Hostname()
 	if err != nil {
 		return fmt.Errorf("name the instance: %w", err)

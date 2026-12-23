@@ -241,7 +241,7 @@ func TestCLIVersionsGetShowsTheLocationOfEachBuildAndWhetherItIsEncrypted(t *tes
 
 	rows := tableRows(u.succeed(t, "versions", "get", tg.modelID, tg.versionID).stdout)
 
-	want := [][]string{{"ID", "RUNTIME", "QUANTIZATION", "SIZE", "SHA256", "CREATED", "LOCATION", "ENCRYPTED"}, {b.ID, b.Runtime, b.Quantization, "52", "B", b.SHA256, b.CreatedAt.UTC().Format(time.RFC3339), "default", "no"}}
+	want := [][]string{{"ID", "RUNTIME", "QUANTIZATION", "SIZE", "SHA256", "CREATED", "LOCATION", "ENCRYPTED"}, {b.ID, b.Runtime, b.Quantization, "52", "B", b.SHA256, b.CreatedAt.UTC().Format(time.RFC3339), "default", "yes"}}
 	if got := rows[len(rows)-2:]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("builds = %q, want %q", got, want)
 	}

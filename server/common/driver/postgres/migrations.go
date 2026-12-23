@@ -98,9 +98,6 @@ func (db *DB) Up(ctx context.Context, grant Grant) ([]string, error) {
 	}
 	var applied []string
 	for _, s := range steps {
-		if s.grants && grant == nil {
-			continue
-		}
 		done, err := db.apply(ctx, s, grant)
 		if err != nil {
 			return applied, fmt.Errorf("apply migration %s: %w", s.base, err)
@@ -295,7 +292,7 @@ func lock(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-func OpenMigrated(ctx context.Context, url, role string, masterKey bool) (*DB, error) {
+func OpenMigrated(ctx context.Context, url, role string) (*DB, error) {
 	db, err := Open(ctx, url, role)
 	if err != nil {
 		return nil, err
@@ -305,7 +302,7 @@ func OpenMigrated(ctx context.Context, url, role string, masterKey bool) (*DB, e
 		err = fmt.Errorf("migrations are pending or the login role is not a member of %s: run admin migrate up first: %w", role, err)
 	} else if err == nil && sql {
 		err = errors.New("migrations are pending: run admin migrate up first")
-	} else if err == nil && grants && masterKey {
+	} else if err == nil && grants {
 		err = errors.New("key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN")
 	}
 	if err != nil {

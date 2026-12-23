@@ -1,25 +1,21 @@
 package admin
 
 import (
-	"context"
 	"crypto/rand"
 	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
-	"uuid"
 
-	"github.com/neblens/kourou/core/domain/install"
 	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/server/common/driver/keys/transit"
 )
 
 const (
-	locationsPath    = "/admin/storage-locations"
-	typedCredential  = "typed-credential"
-	unreachableKeys  = "http://127.0.0.1:1/v1/kourou/transit"
-	missingMasterKey = "ADMIN_MASTER_KEY_DRIVER"
+	locationsPath   = "/admin/storage-locations"
+	typedCredential = "typed-credential"
+	unreachableKeys = "http://127.0.0.1:1/v1/kourou/transit"
 )
 
 func newLocationName() string { return "loc-" + strings.ToLower(rand.Text()) }
@@ -161,30 +157,6 @@ func TestDeletingALocationHoldingFilesIsRefusedNamingTenOrganizationsAndCounting
 	}
 	if !listedLocation(t, a, name) {
 		t.Fatal("the location is gone, want it kept")
-	}
-}
-
-func TestCredentialsAreRefusedWhileTheAPIsEncryptAndTheAdminProcessDoesNot(t *testing.T) {
-	a := newAdmin(t)
-	declared, refused := newLocationName(), newLocationName()
-	wantStatus(t, a.call(t, http.MethodPost, locationsPath, declaration(declared)), http.StatusCreated)
-	me := install.Instance{Process: "api", Instance: uuid.NewV7().String(), Config: map[string]string{}, MasterKey: &install.Check{Healthy: true}}
-	if err := testRecorder.Record(context.Background(), me); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = testRecorder.Forget(context.Background(), me) })
-
-	created := a.call(t, http.MethodPost, locationsPath, declaration(refused))
-	patched := a.call(t, http.MethodPatch, locationsPath+"/"+declared, map[string]any{"devices_credentials": keyPair()})
-
-	for _, res := range []response{created, patched} {
-		wantStatus(t, res, http.StatusConflict)
-		if !strings.Contains(string(res.body), missingMasterKey) {
-			t.Fatalf("body = %s, want it to name %s", res.body, missingMasterKey)
-		}
-	}
-	if listedLocation(t, a, refused) {
-		t.Fatal("the refused location is listed, want none stored")
 	}
 }
 

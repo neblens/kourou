@@ -28,9 +28,30 @@ func freePort(t *testing.T) string {
 	return strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
 }
 
+func TestTheAdminProcessWithoutAMasterKeySettingSaysWhatToSetBeforeOpeningTheDatabase(t *testing.T) {
+	for _, unset := range []string{"DRIVER", "URL", "NAME", "TOKEN"} {
+		t.Run(unset, func(t *testing.T) {
+			t.Setenv("ADMIN_DATABASE_URL", "://unreachable")
+			t.Setenv("ADMIN_MASTER_KEY_DRIVER", "transit")
+			t.Setenv("ADMIN_MASTER_KEY_URL", "http://127.0.0.1:1/v1/kourou/transit")
+			t.Setenv("ADMIN_MASTER_KEY_NAME", "kourou")
+			t.Setenv("ADMIN_MASTER_KEY_TOKEN", "token")
+			t.Setenv("ADMIN_MASTER_KEY_"+unset, "")
+			root := newRootCommand(otelsetup.Providers{Logs: lognoop.NewLoggerProvider(), Traces: tracenoop.NewTracerProvider()})
+			root.SetArgs(nil)
+
+			err := root.ExecuteContext(t.Context())
+
+			if want := "master key: run kouadm compose up <dir> on a Compose install, or elsewhere set ADMIN_MASTER_KEY_DRIVER to transit, with ADMIN_MASTER_KEY_URL, ADMIN_MASTER_KEY_NAME and ADMIN_MASTER_KEY_TOKEN"; err == nil || err.Error() != want {
+				t.Fatalf("serve = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
 func TestTheAdminProcessStartsAndServesWhileTheKeyServiceIsUnreachable(t *testing.T) {
 	url, dir, home, port := emptyTestDatabaseURL(t), t.TempDir(), t.TempDir(), freePort(t)
-	if _, err := openTestDB(t, url).Up(t.Context(), func(context.Context, map[string]string) error { return nil }); err != nil {
+	if _, err := openTestDB(t, url).Up(t.Context(), postgres.SkipTestGrants); err != nil {
 		t.Fatal(err)
 	}
 	kouadm := func(args ...string) (string, error) {

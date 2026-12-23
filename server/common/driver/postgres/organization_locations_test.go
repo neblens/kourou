@@ -89,7 +89,7 @@ func TestAnUploadStartingWhileItsOrganizationChangesLocationNeverEndsInTheOldOne
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db, repo, orgID, modelID := modelSchema(t)
-			declare(t, db.pool.Config().ConnString(), nil)
+			declareLocation(t, db.pool.Config().ConnString())
 			f := model.FileRef{ModelID: modelID, VersionID: newVersion(t, repo, orgID, modelID).ID, BuildID: uuid.NewV7().String()}
 			block := holding(t, db, tt.block)
 			started := func() chan error {
@@ -128,7 +128,7 @@ func TestALocationBeingAttachedIsNotDeletedAndOneBeingDeletedIsNotAttached(t *te
 		t.Run(tt.name, func(t *testing.T) {
 			db, url := migratedDatabase(t)
 			orgID := defaultOrganization(t, db)
-			declare(t, url, nil)
+			declareLocation(t, url)
 			admin := open(t, url, AdminRole)
 			first := holding(t, db, tt.first)
 
@@ -155,7 +155,7 @@ func TestRollingBackOrganizationLocationsIsRefusedWhileOneIsAttached(t *testing.
 		t.Run(tt.name, func(t *testing.T) {
 			db, url := migratedDatabase(t)
 			orgID := defaultOrganization(t, db)
-			declare(t, url, nil)
+			declareLocation(t, url)
 			mustAttach(t, db, orgID, "acme-eu")
 			mustAttach(t, db, orgID, tt.attached)
 			revertAfter(t, db, "20270109120000")
@@ -173,7 +173,7 @@ func TestAnOrganizationsUploadsGoToItsLocationAndRegion(t *testing.T) {
 	ctx := context.Background()
 	db, url := migratedDatabase(t)
 	orgID := defaultOrganization(t, db)
-	declare(t, url, nil)
+	declareLocation(t, url)
 	admin, repo := open(t, url, AdminRole), modelsOf(open(t, url, APIRole))
 
 	before, beforeErr := repo.StorageLocation(ctx, orgID)
