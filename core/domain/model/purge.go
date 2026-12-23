@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,24 +19,35 @@ func DeleteModel(ctx context.Context, repo Repository, organizationID, modelID s
 	return repo.DeleteModel(ctx, organizationID, modelID)
 }
 
-func PurgeFiles(storage Storage) job.Handler {
+func PurgeFiles(storageAt Resolver[Storage]) job.Handler {
 	return func(ctx context.Context, j job.Job) error {
 		var files []Abandoned
 		if err := json.Unmarshal(j.Payload, &files); err != nil {
 			return fmt.Errorf("decode files to purge: %w", err)
 		}
-		var errs []error
-		// shortcut: a chunk still in flight when its upload is aborted can leave one orphan part in storage, expire stale multipart uploads with a bucket lifecycle rule once that cost shows.
-		for _, f := range files {
-			key := objectKey(j.OrganizationID, f.VersionID, f.Object)
-			if f.StorageUploadID != "" {
-				if err := storage.AbortUpload(ctx, key, f.StorageUploadID); err != nil {
-					errs = append(errs, err)
-					continue
-				}
-			}
-			errs = append(errs, storage.Delete(ctx, key))
+		storage, err := storageAt(ctx, cmp.Or(files[0].Location, DefaultLocation))
+		if err != nil {
+			return err
 		}
-		return errors.Join(errs...)
+		var failed []error
+		for _, f := range files {
+			err := f.purge(ctx, storage, j.OrganizationID)
+			if errors.Is(err, ErrBucketGone) {
+				return job.GiveUp(err)
+			}
+			failed = append(failed, err)
+		}
+		return errors.Join(failed...)
 	}
+}
+
+// shortcut: a chunk still in flight when its upload is aborted can leave one orphan part in storage, expire stale multipart uploads with a bucket lifecycle rule once that cost shows.
+func (f Abandoned) purge(ctx context.Context, storage Storage, organizationID string) error {
+	key := objectKey(organizationID, f.VersionID, f.Object)
+	if f.StorageUploadID != "" {
+		if err := storage.AbortUpload(ctx, key, f.StorageUploadID); err != nil {
+			return err
+		}
+	}
+	return storage.Delete(ctx, key)
 }

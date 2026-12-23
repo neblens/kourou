@@ -29,6 +29,7 @@ import (
 	"github.com/neblens/kourou/server/admin"
 	"github.com/neblens/kourou/server/api"
 	"github.com/neblens/kourou/server/common/driver/postgres"
+	"github.com/neblens/kourou/server/common/driver/storage"
 	"github.com/neblens/kourou/server/common/driver/storage/s3"
 	"github.com/neblens/kourou/server/common/driver/storage/s3/s3test"
 	"github.com/neblens/kourou/server/devices"
@@ -101,7 +102,7 @@ func setup(ctx context.Context) (func() error, error) {
 		RateLimitIP:           "off",
 		Downloads:             devicesDB.Downloads(),
 		ActiveServiceAccounts: devicesDB.ActiveServiceAccounts(),
-		Storage:               bucket,
+		Storage:               storage.NewReaderResolver(bucket, devicesDB.DevicesPlaces(), nil),
 		Logs:                  lognoop.NewLoggerProvider(),
 		Traces:                tracenoop.NewTracerProvider(),
 	}
@@ -121,7 +122,7 @@ func setup(ctx context.Context) (func() error, error) {
 		ServiceAccounts:       apiDB.Authenticator(),
 		ActiveServiceAccounts: apiDB.ActiveServiceAccounts(),
 		Models:                apiDB.Models(lognoop.NewLoggerProvider(), organization.MinPendingNotifications),
-		Storage:               bucket,
+		Storage:               storage.NewResolver(bucket, apiDB.APIPlaces(), nil),
 		Jobs:                  apiDB.Jobs(),
 		Subscriptions:         apiDB.Subscriptions(organization.MinPendingNotifications),
 		Logs:                  lognoop.NewLoggerProvider(),

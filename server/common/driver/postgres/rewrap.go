@@ -74,7 +74,7 @@ func (db *DB) rewrapColumn(ctx context.Context, kind, table, column string, rewr
 
 func (db *DB) HasWrappedKeys(ctx context.Context) (bool, error) {
 	var found bool
-	if err := db.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM builds WHERE data_key IS NOT NULL) OR EXISTS (SELECT 1 FROM subscriptions WHERE wrapped_secret IS NOT NULL)").Scan(&found); err != nil {
+	if err := db.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM builds WHERE data_key IS NOT NULL) OR EXISTS (SELECT 1 FROM subscriptions WHERE wrapped_secret IS NOT NULL) OR admin.has_wrapped_locations()").Scan(&found); err != nil {
 		return false, fmt.Errorf("find wrapped keys: %w", err)
 	}
 	return found, nil

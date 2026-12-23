@@ -265,6 +265,10 @@ func (unreadableStorage) Get(context.Context, string, int64) (io.ReadCloser, err
 	return nil, errors.New("storage unreachable")
 }
 
+func everywhere(r model.FileReader) model.Resolver[model.FileReader] {
+	return func(context.Context, string) (model.FileReader, error) { return r, nil }
+}
+
 func TestHeadOnADownloadLinkAnswersTheHeadersWithNoBody(t *testing.T) {
 	server, org := newServer(t), newTenant(t)
 	archive := newArchive()
@@ -304,7 +308,7 @@ func TestADownloadRangeOutOfTheFileIsRefusedWithAJSONError(t *testing.T) {
 
 func TestADownloadTheStorageCannotServeAnswersAnInternalError(t *testing.T) {
 	cfg := testConfig
-	cfg.Storage = unreadableStorage{testConfig.Storage}
+	cfg.Storage = everywhere(unreadableStorage{testBucket})
 	server, org := newServerWith(t, cfg), newTenant(t)
 
 	res := get(t, downloadLink(server, org, storedBuild(t, org, newArchive())))

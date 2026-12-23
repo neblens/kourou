@@ -233,6 +233,20 @@ func TestCLIVersionsProtectAndUnprotectShowTheVersionsProtection(t *testing.T) {
 	}
 }
 
+func TestCLIVersionsGetShowsTheLocationOfEachBuild(t *testing.T) {
+	org := newTenant(t)
+	u, server := newCLIUserOf(t, org), newServer(t)
+	tg := newTarget(t, server, org)
+	b := decode[model.Build](t, tg.upload(t, server, org.key, newArchive()))
+
+	rows := tableRows(u.succeed(t, "versions", "get", tg.modelID, tg.versionID).stdout)
+
+	want := [][]string{{"ID", "RUNTIME", "QUANTIZATION", "SIZE", "SHA256", "CREATED", "LOCATION"}, {b.ID, b.Runtime, b.Quantization, "52", "B", b.SHA256, b.CreatedAt.UTC().Format(time.RFC3339), "default"}}
+	if got := rows[len(rows)-2:]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("builds = %q, want %q", got, want)
+	}
+}
+
 func TestCLIProfilesAddStoresTheKeyFromStdinAndTheProfileWorks(t *testing.T) {
 	server, key, home := newServer(t), newTenant(t).key, t.TempDir()
 

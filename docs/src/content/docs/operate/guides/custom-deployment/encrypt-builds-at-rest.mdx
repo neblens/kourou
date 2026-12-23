@@ -222,7 +222,7 @@ The [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#i
 Kourou stops rather than store anything in plaintext by mistake:
 
 - A process with a URL, a name or a token but no driver refuses to start.
-- A services API with no driver refuses to start while an encrypted build or subscription secret is stored, with an error beginning `master key: encrypted builds or subscription secrets are stored`.
+- A services API with no driver refuses to start while an encrypted build, subscription secret or storage location key pair is stored, with an error beginning `master key: encrypted builds, subscription secrets or storage location credentials are stored`.
 - A process with a master key refuses to start while a grant step is pending, with `key service grants are pending: run admin migrate up with MIGRATE_MASTER_KEY_TOKEN`.
 - A process with no master key is not affected, so an install without encryption leaves the step pending, and you apply it through `migrate up` when you turn encryption on.
 
@@ -232,7 +232,7 @@ To turn encryption off, delete every encrypted build, subscription and storage l
 - An expired upload loses it within 10 minutes, while the services API still runs with its master key.
 
 Then remove the `MASTER_KEY` variables of the three processes and restart them.
-Kourou does not refuse to start while an encrypted storage location remains, and its key pairs become unreadable.
+While an encrypted storage location remains, the services API refuses to start, but the devices API and the admin process still start, and its key pairs are unreadable to them.
 For the OpenBao that `kouadm` set up, follow [Turn encryption off](/operate/guides/install/turn-encryption-off/) instead.
 
 ## Use a namespace

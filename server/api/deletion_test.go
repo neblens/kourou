@@ -134,12 +134,12 @@ func TestFailedFileRemovalIsRetriedUntilTheBucketIsEmpty(t *testing.T) {
 	org := newTenant(t)
 	tg := newTarget(t, server, org)
 	tg.upload(t, server, org.key, newArchive())
-	storage := &failDeleteOnce{Storage: testConfig.Storage, prefix: "orgs/" + org.id + "/"}
+	storage := &failDeleteOnce{Storage: testBucket, prefix: "orgs/" + org.id + "/"}
 	queue := &retryAtOnce{Queue: testConfig.Jobs}
 	wantStatus(t, call(t, http.MethodDelete, modelURL(server, tg.modelID), org.key, nil), http.StatusNoContent)
 
 	cfg := testConfig
-	cfg.Storage = storage
+	cfg.Storage = everywhere(storage)
 	drainWith(t, queue, jobHandlers(cfg, testWebhooks, time.Now))
 
 	if storage.failed != 1 || queue.retried != 1 {
@@ -149,9 +149,9 @@ func TestFailedFileRemovalIsRetriedUntilTheBucketIsEmpty(t *testing.T) {
 }
 
 func TestFileCompletedAsItsModelIsDeletedIsNotFoundAndRemoved(t *testing.T) {
-	storage := &cancelDuring{Storage: testConfig.Storage, step: "after its file is completed"}
+	storage := &cancelDuring{Storage: testBucket, step: "after its file is completed"}
 	cfg := testConfig
-	cfg.Storage = storage
+	cfg.Storage = everywhere(storage)
 	server := newServerWith(t, cfg)
 	org := newTenant(t)
 	tg := newTarget(t, server, org)

@@ -78,11 +78,7 @@ You need neither the unseal key nor the root token, and OpenBao can be locked, u
    Compose project . started: the services API and the devices API answer.
    ```
 
-   While an encrypted build or subscription is left, the services API refuses to start rather than store new data in plaintext, and the command fails after 2 minutes.
-
-   :::caution
-   Kourou does not refuse to start while an encrypted storage location remains, and its key pairs become unreadable, so check that its count was 0.
-   :::
+   While an encrypted build, subscription or storage location is left, the services API refuses to start rather than store new data in plaintext, and the command fails after 2 minutes.
 
    To go back to encryption, run `mv .env.encrypted .env`, then `kouadm compose up .`, which needs a terminal and your unseal key if OpenBao is locked.
 

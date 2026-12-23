@@ -44,7 +44,7 @@ A variable marked secret belongs in your secret store, never in a file checked i
 | `API_MASTER_KEY_TOKEN`                  | yes    | [Token of the services API](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens), required with the driver          |                           |
 | `API_LOG_LEVEL`                         |        | `debug`, `info`, `warn` or `error`                                                                                                       | `info`                    |
 
-`API_MASTER_KEY_DRIVER` and `DEVICES_MASTER_KEY_DRIVER` turn on [build and subscription secret encryption](/operate/guides/custom-deployment/encrypt-builds-at-rest/), and each process refuses to start, with an error starting `master key:`, when the driver is unknown, or its key service does not answer or does not hold the key, and the services API also when its driver is unset while an encrypted build or subscription secret is stored.
+`API_MASTER_KEY_DRIVER` and `DEVICES_MASTER_KEY_DRIVER` turn on [build and subscription secret encryption](/operate/guides/custom-deployment/encrypt-builds-at-rest/), and each process refuses to start, with an error starting `master key:`, when the driver is unknown, or its key service does not answer or does not hold the key, and the services API also when its driver is unset while an encrypted build, subscription secret or storage location key pair is stored.
 
 `API_DEFAULT_MAX_PENDING_NOTIFICATIONS` below 100 or not a whole number stops the API at startup with an error naming the variable.
 
@@ -117,6 +117,7 @@ You can set a different file size cap per organization, see [Set an organization
 | `ADMIN_MASTER_KEY_TOKEN`     | yes    | [Token of the admin process](/operate/guides/custom-deployment/encrypt-builds-at-rest/#get-the-tokens), which can encrypt and never decrypt |                         |
 
 - When the APIs have a master key, set these four variables too: without them, the admin process refuses to [declare a storage location](/operate/reference/client/locations/create-a-storage-location/) or replace its key pairs.
+- Without them, it also refuses to declare a location while a declared one has an encrypted key pair.
 - The admin process refuses to start on an unknown driver, on a URL, name or token without a driver, on a driver without all three, and while a key service grant step is pending.
 - It does not contact the key service at startup, so it starts while the key service is locked or unreachable.
 

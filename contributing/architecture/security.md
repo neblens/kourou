@@ -64,7 +64,7 @@ A build, a subscription's signing secret and a [storage location's credentials](
 - Only wrapped keys and secrets are stored, so the database and the bucket together never open a build.
 - Nothing unwrapped is cached, so revoking the master key stops downloads and notifications at once.
 - A failed unwrap answers 500 with a generic body and logs the reason, so a client never learns about the key service.
-- Transit grants a right per key, not per value, so the devices API's token could also unwrap a subscription secret or a storage location's credentials. Only its database role, which can read neither, prevents it.
+- Transit grants a right per key, not per value, so the devices API's token could also unwrap a subscription secret or the services API's key pair of a storage location. Only its database role, which can read neither, prevents it.
 
 A process gets its rights on the key service from a grant step, a migration holding one policy template per token it changes, among the services API's, the devices API's, the admin process's and the rewrap's, see [migrations](database.md#migrations). An upgrade therefore never depends on a process policy the operator copies by hand. To give a process a new right, add a grant step:
 
@@ -87,8 +87,11 @@ An operator gives each [storage location](../product/concepts.md#storage-locatio
 
 - With a master key, each key pair is stored wrapped, key ID included. Without one, it is stored in plaintext. Bucket, region and endpoint are always readable.
 - No answer of the admin API holds a credential.
+- The services API and the devices API each read only their own key pair, through a [database function](database.md#functions-across-the-schemas), and unwrap it on each use, so a replaced pair applies from the next operation without a restart.
+- The services API refuses to start without a master key while any location holds an encrypted key pair, used or not, while the devices API and the admin process still start.
+- Without a master key, the admin process also refuses to declare a location while another holds an encrypted key pair, even when no instance reports a key.
 - A write is refused with a conflict when the admin process has no master key while a recently seen instance, such as an API or devices one, reports one, so a forgotten setting does not store plaintext on an encrypted install.
-- That refusal only knows the heartbeats of the last 30 minutes (`install.LateAfter`), and a cleanly stopped instance removes its own. With the APIs stopped or silent, plaintext is accepted, and the next `admin migrate up` with a master key wraps it.
+- That refusal only knows the heartbeats of the last 30 minutes (`install.LateAfter`), and a cleanly stopped instance removes its own. With the APIs stopped or silent and no encrypted location, plaintext is accepted, and the next `admin migrate up` with a master key wraps it.
 - The admin process does not contact the key service at startup, unlike the APIs, so a locked key service or a dead token never stops an operator from withdrawing a key or running the diagnostic. Only credential writes fail, and nothing is stored in plaintext instead.
 - It still refuses to start on an incomplete master key setting, or with one while a grant step is pending.
 

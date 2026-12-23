@@ -2,9 +2,11 @@ package s3test
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -62,11 +64,47 @@ func CleanupOrganization(t testing.TB, organizationID string) {
 	})
 }
 
+func NewBucket(t testing.TB) s3.Config {
+	t.Helper()
+	b := shared()
+	if b.err != nil {
+		t.Fatal(b.err)
+	}
+	cfg := b.cfg
+	cfg.Bucket += "-" + strings.ToLower(rand.Text())
+	if _, err := b.client.CreateBucket(context.Background(), &awss3.CreateBucketInput{Bucket: aws.String(cfg.Bucket)}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := RemoveBucket(context.Background(), cfg); err != nil {
+			t.Error(err)
+		}
+	})
+	return cfg
+}
+
+func RemoveBucket(ctx context.Context, cfg s3.Config) error {
+	b := testBucket{cfg: cfg, client: s3.NewClient(cfg), bucket: s3.New(cfg)}
+	_, err := b.client.HeadBucket(ctx, &awss3.HeadBucketInput{Bucket: aws.String(cfg.Bucket)})
+	if _, gone := errors.AsType[*types.NotFound](err); gone {
+		return nil
+	}
+	if err := b.emptyPrefix(ctx, ""); err != nil {
+		return err
+	}
+	_, err = b.client.DeleteBucket(ctx, &awss3.DeleteBucketInput{Bucket: aws.String(cfg.Bucket)})
+	return err
+}
+
 func EmptyPrefix(ctx context.Context, prefix string) error {
 	b := shared()
 	if b.err != nil {
 		return b.err
 	}
+	return b.emptyPrefix(ctx, prefix)
+}
+
+func (b testBucket) emptyPrefix(ctx context.Context, prefix string) error {
 	objects := awss3.NewListObjectsV2Paginator(b.client, &awss3.ListObjectsV2Input{Bucket: aws.String(b.cfg.Bucket), Prefix: aws.String(prefix)})
 	for objects.HasMorePages() {
 		page, err := objects.NextPage(ctx)

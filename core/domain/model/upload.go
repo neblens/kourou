@@ -71,6 +71,7 @@ type Abandoned struct {
 	VersionID       string `json:"version_id"`
 	Object          string `json:"object"`
 	StorageUploadID string `json:"storage_upload_id"`
+	Location        string `json:"location,omitempty"`
 }
 
 type Receipt struct {
@@ -96,7 +97,7 @@ func ChunkDeadline(now time.Time, length int64) time.Time {
 	return now.Add(chunkGrace + time.Duration(min(length, maxChunkSize))*time.Second/minChunkRate)
 }
 
-func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository, storage Storage, keys Keys, f FileRef, chunk Range, until time.Time, body io.Reader) (Receipt, error) {
+func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository, storageAt Resolver[Storage], keys Keys, f FileRef, chunk Range, until time.Time, body io.Reader) (Receipt, error) {
 	if !f.valid() {
 		return Receipt{}, ErrNotFound
 	}
@@ -122,6 +123,10 @@ func ReceiveRange(ctx context.Context, logs log.LoggerProvider, repo Repository,
 		return Receipt{}, err
 	}
 	dataKey, err := Unwrap(ctx, keys, pending.DataKey)
+	if err != nil {
+		return Receipt{}, err
+	}
+	storage, err := storageAt(ctx, pending.Location)
 	if err != nil {
 		return Receipt{}, err
 	}

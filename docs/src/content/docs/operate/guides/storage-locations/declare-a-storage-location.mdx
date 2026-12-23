@@ -82,6 +82,7 @@ kouadm locations list
    ```
 
    It asks for the access key ID, then the secret access key, and prints the location.
+   The APIs use the new pair from their next operation, with no restart.
 
 3. Delete the old key pair at your storage provider.
 
@@ -98,6 +99,19 @@ kouadm locations delete <name>
 ```
 
 It removes the location and its key pairs from the database, and leaves the bucket, its files and the key pairs at your storage provider as they are.
+
+Kourou refuses to delete a location in use: one with a stored build, an unfinished upload or a file waiting for removal.
+The error names the organizations holding those files:
+
+<Steps>
+
+1. Have each of them delete its builds there and cancel its uploads.
+
+2. Wait until their files are removed, then delete the location again.
+
+   If it is still refused, [free a location in use](/operate/reference/client/locations/delete-a-storage-location/) covers removals that fail.
+
+</Steps>
 
 ## Next steps
 

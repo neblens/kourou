@@ -51,8 +51,8 @@ kourou builds upload <model_id> <version_id> onnxruntime defect-detector.onnx --
 ```
 
 ```txt
-ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED
-01a264cb-9b64-7172-abbb-2e25586353c9  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T11:09:54Z
+ID                                    RUNTIME      QUANTIZATION  SIZE     SHA256                                                            CREATED               LOCATION
+01a264cb-9b64-7172-abbb-2e25586353c9  onnxruntime  int8          2.9 MiB  def5f819ead70fc9ca5a6b89fe2eb701a747bdf111cf1f9d68c065a6d443166d  2026-12-11T11:09:54Z  default
 ```
 
 The CLI starts the upload and sends every chunk in one command, resuming on its own after a cut.

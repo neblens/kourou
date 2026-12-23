@@ -103,9 +103,9 @@ See [the events](https://kourou.neblens.com/use/reference/api/subscriptions/even
 
 ## Storage locations
 
-A storage location is a named S3 bucket, with its region, its endpoint and two key pairs: a read-write one for the services API and a read-only one for the devices API. It exists so that an install can later keep some models in a given region or in a client's own cloud account. Today an operator can only declare locations: no build is stored in one, and no organization is attached to one.
+A storage location is a named S3 bucket, with its region, its endpoint and two key pairs: a read-write one for the services API and a read-only one for the devices API. It exists so that an install can later keep some models in a given region or in a client's own cloud account. Each build records the location holding its file, but today an operator can only declare locations: no organization is attached to one, so nothing puts a build in a named location.
 
-The **default location** is the bucket or directory set by the `*_STORAGE_*` and `*_S3_*` settings of each process, where every build is stored. It is not declared, and no storage location can take the name `default`.
+The **default location** is the bucket or directory set by the `*_STORAGE_*` and `*_S3_*` settings of each process, where every build is still stored. It is not declared, and no storage location can take the name `default`.
 
 See [security](../architecture/security.md#storage-location-credentials) for how the credentials are kept.
 

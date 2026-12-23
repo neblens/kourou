@@ -17,6 +17,7 @@ The admin process uses its storage access only for the install diagnostic, and n
 A list-only S3 key (`s3:ListBucket`) cannot read a file, but a read-only mount of an `fs` storage directory can, so mount it only into the admin process you run.
 
 The admin process receives the key pairs of a [storage location](/operate/guides/storage-locations/declare-a-storage-location/), the read-write one included, and stores them with a database user that cannot read them back.
+The services API can read only its own pair of each location, and the devices API only its read-only one.
 
 ## Next steps
 

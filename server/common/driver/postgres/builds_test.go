@@ -34,7 +34,7 @@ func TestUploadStartWaitsForATagBeingSetAndCountsItsLimit(t *testing.T) {
 	if _, err := tagging.Exec(ctx, "INSERT INTO model_tags (model_id, key, value) VALUES ($1, $2, $3)", modelID, acme.Key, acme.Value); err != nil {
 		t.Fatal(err)
 	}
-	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
+	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build", Location: model.DefaultLocation}
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
 	started := make(chan error, 1)
 	go func() {

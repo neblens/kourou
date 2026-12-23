@@ -27,8 +27,8 @@ const (
 	fileStored        = "f.size IS NOT NULL"
 	fileUnfinished    = "f.canceled_at IS NULL AND f.size IS NULL"
 	fileCanceled      = "(f.canceled_at IS NOT NULL OR (f.upload_expires_at <= now() AND f.size IS NULL))"
-	versionFiles      = `SELECT organization_id, version_id, object, storage_upload_id FROM (
-			SELECT m.organization_id, m.id AS model_id, v.id AS version_id, b.id AS file_id, coalesce(u.object, b.object)::text AS object, coalesce(u.storage_upload_id, '') AS storage_upload_id
+	versionFiles      = `SELECT organization_id, version_id, object, storage_upload_id, location FROM (
+			SELECT m.organization_id, m.id AS model_id, v.id AS version_id, b.id AS file_id, coalesce(u.object, b.object)::text AS object, coalesce(u.storage_upload_id, '') AS storage_upload_id, b.location
 			FROM builds b JOIN versions v ON v.id = b.version_id JOIN models m ON m.id = v.model_id
 			LEFT JOIN uploads u ON u.id = b.id
 			WHERE coalesce(u.object, b.object) IS NOT NULL
@@ -165,7 +165,7 @@ func (r models) modelExists(ctx context.Context, organizationID, modelID string)
 }
 
 func (r models) Version(ctx context.Context, organizationID, modelID, versionID string) (model.VersionDetail, error) {
-	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+`, coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'runtime', f.runtime, 'quantization', f.quantization, 'size', f.size, 'sha256', f.sha256, 'created_at', f.created_at) ORDER BY f.created_at, f.id)
+	rows, err := r.pool.Query(ctx, "SELECT "+versionColumns+`, coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'runtime', f.runtime, 'quantization', f.quantization, 'size', f.size, 'sha256', f.sha256, 'created_at', f.created_at, 'location', f.location) ORDER BY f.created_at, f.id)
 		FROM builds f WHERE f.version_id = v.id AND `+fileStored+`), '[]')
 		FROM versions v JOIN models m ON m.id = v.model_id
 		WHERE m.organization_id = $1 AND v.model_id = $2 AND v.id = $3`, organizationID, modelID, versionID)

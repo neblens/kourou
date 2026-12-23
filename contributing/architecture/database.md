@@ -6,7 +6,7 @@ Postgres is the only database Kourou supports, reached only from the Postgres dr
 
 ## Two schemas, two services
 
-The API and the admin process have very different privileges: the API faces the public network and holds the storage credentials, while the admin process controls every client credential. Each one owns its own schema, `api` and `admin`, so a compromised API cannot touch credentials or caps, and a compromised admin process cannot touch models.
+The API and the admin process have very different privileges: the API faces the public network and holds the storage credentials, while the admin process controls every client credential. Each one owns its own schema, `api` and `admin`, so a compromised API cannot touch client credentials or caps, and a compromised admin process cannot touch models.
 
 No foreign key crosses the schemas. The `api` tables keep the organization ID that authentication returned, and that ID stays valid because organizations are never deleted.
 
@@ -14,9 +14,9 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
-- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, the monthly download bytes per tag, which it can only read, the monthly stored bytes per tag, which it can read, insert and update but never delete, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and `admin.max_replay_notifications` and `admin.record_api_instance` and `admin.forget_api_instance` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps.
-- `kourou_admin` reads and writes the `admin` tables, including the install instances (the registered operators it can only add and revoke, never delete, and the [storage locations](#storage-locations), whose credentials it can write but never read), and may run `api.used_storage`, `api.downloaded_bytes`, `api.notification_retries`, `api.install_counts` and `api.install_lateness` and nothing else in `api`.
-- `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.add_tag_downloaded_bytes`, `api.tag_download_limits`, `api.downloaded_bytes`, `admin.service_account_active`, `admin.download_limit`, `admin.record_devices_instance` and `admin.forget_devices_instance` and nothing else.
+- `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, the monthly download bytes per tag, which it can only read, the monthly stored bytes per tag, which it can read, insert and update but never delete, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and `admin.max_replay_notifications` and `admin.record_api_instance` and `admin.forget_api_instance` and `admin.api_storage_location` and `admin.has_wrapped_locations` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps.
+- `kourou_admin` reads and writes the `admin` tables, including the install instances (the registered operators it can only add and revoke, never delete, and the [storage locations](#storage-locations), whose credentials it can write but never read), and may run `api.used_storage`, `api.downloaded_bytes`, `api.notification_retries`, `api.install_counts`, `api.install_lateness` and `api.storage_location_organizations` and nothing else in `api`, plus `admin.has_wrapped_locations`.
+- `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.add_tag_downloaded_bytes`, `api.tag_download_limits`, `api.downloaded_bytes`, `admin.service_account_active`, `admin.download_limit`, `admin.record_devices_instance`, `admin.forget_devices_instance` and `admin.devices_storage_location` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
 - The three roles belong to the cluster, so a dump leaves them out and a restore creates them first with `admin migrate roles`, whose list a test checks against the migrations' grants.
 
@@ -38,7 +38,10 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 - **`api.notification_retries`**: the API and the admin process read an organization's notification retry count, 14 when its `api.notification_settings` row does not exist.
 - **`api.install_counts`**: the admin process counts the models, uploads and pending `notify-upload` jobs of the whole install for its diagnostic, which reports only counts and never a name.
 - **`api.install_lateness`**: the admin process counts, for its diagnostic, the jobs due before `late_before` whose organization runs no job of their kind, so a busy organization's backlog never reads as stopped runners, the failing `purge-files` jobs, the unfinished uploads expired before `late_before` and the notifications older than `purge_before`, which is `late_before` minus the 30 days they are kept. It returns counts only, never a job's error text, which can hold a webhook URL or a storage key.
-- **`api.download_file`**: the devices API finds a build's file from its organization, model, version and build, without reading any table, and gets the model's tags as one JSON object, so it learns them in the read it already makes when a download starts. It also returns the build's wrapped `data_key`, NULL for a build stored in plaintext.
+- **`api.download_file`**: the devices API finds a build's file from its organization, model, version and build, without reading any table, and gets the model's tags as one JSON object, so it learns them in the read it already makes when a download starts. It also returns the build's storage location and its wrapped `data_key`, NULL for a build stored in plaintext.
+- **`admin.api_storage_location` and `admin.devices_storage_location`**: the API and the devices API read a named storage location's bucket, region, endpoint and their own key pair, never the other's.
+- **`admin.has_wrapped_locations`**: the API and the admin process learn whether any location holds an encrypted key pair, see [storage location credentials](security.md#storage-location-credentials).
+- **`api.storage_location_organizations`**: the admin process lists the organizations with files in a location, to refuse its deletion.
 - **`api.add_downloaded_bytes`**: the devices API records the bytes it served for an organization and month.
 - **`api.add_tag_downloaded_bytes`**: the devices API records the bytes it served for an organization, tag key, tag value and month, into `api.tag_download_usage`, which the API reads for the tag routes. The devices API saves it in the same transaction as the organization's bytes, so a refused save writes neither.
 - **`api.tag_download_limits`**: the devices API reads, for an organization, a month and the tags it names, the download limit and the month's saved bytes of those that carry a limit, only `kourou_devices` may run it. A tag's limits live in `api.tag_limits`, where `-1` means unlimited for `storage_limit` and `download_limit`, a row exists only while one of the two is limited and is deleted when both are lifted, and the storage check ignores `-1`. The postgres driver sets a tag and its limits in one transaction, so a refused limit leaves the tag unset.
@@ -101,6 +104,8 @@ In development, the `make migrate-*` targets run `admin migrate`, see [setup.md]
 
 `api.builds.data_key` holds the build's data key wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). It is NULL for a build stored in plaintext, which is every build stored before encryption was turned on. Canceling an upload clears it, since the row stays and its key would otherwise prevent the operator from turning encryption off. The devices role receives it only through `api.download_file`, which the migration recreated to return it.
 
+`api.builds.location` names the [storage location](../product/concepts.md#storage-locations) holding the build's file, `default` for the default one. It holds the name rather than an ID, since a name is unique and never changes and no foreign key crosses the schemas. Downloads, resumed uploads, cancels and removals use that location and never fall back to the default one. Rolling back its migration is refused while a build, an upload or a pending file removal is in a named location, since the previous release would look for it in the default one.
+
 ## Subscriptions and their wrapped secrets
 
 `api.subscriptions.wrapped_secret` holds the subscription's signing secret wrapped by the operator's master key, see [encryption at rest](security.md#encryption-at-rest). `secret` is NULL then, and a check constraint keeps exactly one of the two set. A subscription created without a master key keeps its plaintext `secret` until the next `admin migrate up` with a master key driver, which wraps it.
@@ -109,10 +114,12 @@ Rolling back the migration is refused while any secret is wrapped, as for encryp
 
 ## Storage locations
 
-`admin.storage_locations` holds the named S3 buckets an operator declares, see [concepts](../product/concepts.md#storage-locations). No build refers to one yet. The services API's key pair and the devices API's each have a plaintext column and a wrapped one, and a check constraint keeps exactly one of the two set, see [storage location credentials](security.md#storage-location-credentials).
+`admin.storage_locations` holds the named S3 buckets an operator declares, see [concepts](../product/concepts.md#storage-locations). The services API's key pair and the devices API's each have a plaintext column and a wrapped one, and a check constraint keeps exactly one of the two set, see [storage location credentials](security.md#storage-location-credentials).
 
 - `kourou_admin` inserts and deletes rows, selects every column except the four credential ones, and updates only those four.
-- `kourou_api` and `kourou_devices` have no access to the table.
+- `kourou_api` and `kourou_devices` have no access to the table, and each reads its own key pair through a [function](#functions-across-the-schemas).
+- A location cannot be deleted while it holds a stored build, an unfinished upload or a file waiting for removal.
+- The deletion locks the location's row but starting an upload does not, which is safe only while nothing puts a build in a named location.
 - Rolling back its migration drops the table and every declaration, wrapped or not.
 
 ## Rewrapping after a master key rotation

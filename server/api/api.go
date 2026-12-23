@@ -37,7 +37,7 @@ type Config struct {
 	ServiceAccounts       serviceaccount.Authenticator
 	ActiveServiceAccounts serviceaccount.ActiveChecker
 	Models                model.Repository
-	Storage               model.Storage
+	Storage               model.Resolver[model.Storage]
 	Keys                  model.Keys
 	Jobs                  job.Queue
 	Subscriptions         subscription.Repository

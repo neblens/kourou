@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"uuid"
@@ -66,14 +67,49 @@ func (r locations) SetCredentials(ctx context.Context, name string, stored locat
 }
 
 func (r locations) Delete(ctx context.Context, name string) error {
-	deleted, err := r.pool.Exec(ctx, "DELETE FROM admin.storage_locations WHERE name = $1", name)
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		deleted, err := tx.Exec(ctx, "DELETE FROM admin.storage_locations WHERE name = $1", name)
+		if err != nil {
+			return fmt.Errorf("delete storage location: %w", err)
+		}
+		if deleted.RowsAffected() == 0 {
+			return location.ErrNotFound
+		}
+		rows, err := tx.Query(ctx, `SELECT u.id::text, coalesce(o.name, '') FROM api.storage_location_organizations($1) u(id)
+			LEFT JOIN admin.organizations o ON o.id = u.id ORDER BY o.name, u.id`, name)
+		if err != nil {
+			return fmt.Errorf("list organizations of storage location: %w", err)
+		}
+		organizations, err := pgx.CollectRows(rows, pgx.RowToStructByPos[location.Organization])
+		if err != nil {
+			return fmt.Errorf("list organizations of storage location: %w", err)
+		}
+		if len(organizations) > 0 {
+			return location.InUse(organizations)
+		}
+		return nil
+	})
+}
+
+func (r locations) HasWrapped(ctx context.Context) (bool, error) {
+	var found bool
+	if err := r.pool.QueryRow(ctx, "SELECT admin.has_wrapped_locations()").Scan(&found); err != nil {
+		return false, fmt.Errorf("find wrapped storage location credentials: %w", err)
+	}
+	return found, nil
+}
+
+type places struct {
+	pool     *pgxpool.Pool
+	function string
+}
+
+func (p places) Place(ctx context.Context, name string) (location.Place, error) {
+	rows, err := p.pool.Query(ctx, "SELECT bucket, region, endpoint, coalesce(credentials, ''), coalesce(wrapped_credentials, '') FROM "+p.function+"($1)", name)
 	if err != nil {
-		return fmt.Errorf("delete storage location: %w", err)
+		return location.Place{}, fmt.Errorf("find storage location: %w", err)
 	}
-	if deleted.RowsAffected() == 0 {
-		return location.ErrNotFound
-	}
-	return nil
+	return one[location.Place](rows, errors.New("no storage location has this name"))
 }
 
 func (db *DB) PlaintextLocations(ctx context.Context) ([]PlaintextLocation, error) {

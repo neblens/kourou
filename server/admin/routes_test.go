@@ -33,6 +33,11 @@ func wantListed(t *testing.T, admin testAdmin, want organization.Organization) {
 
 func declareUpload(t *testing.T, orgID string, size int64) {
 	t.Helper()
+	declareUploadAt(t, model.DefaultLocation, orgID, size)
+}
+
+func declareUploadAt(t *testing.T, location, orgID string, size int64) {
+	t.Helper()
 	ctx := t.Context()
 	m, err := testModels.CreateModel(ctx, orgID, "detector", "detector", []model.DeclaredBuild{{Runtime: "onnxruntime", Quantizations: []string{"fp32"}}}, nil, model.Idempotency{})
 	if err != nil {
@@ -42,7 +47,7 @@ func declareUpload(t *testing.T, orgID string, size int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
+	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build", Location: location}
 	f := model.FileRef{ModelID: m.ID, VersionID: v.ID, BuildID: b.ID}
 	u := model.Upload{Size: size, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
 	if err := testModels.CreateBuild(ctx, orgID, f, b, time.Now().Add(time.Hour), u, organization.Unlimited, model.Idempotency{}); err != nil {

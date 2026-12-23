@@ -13,7 +13,7 @@ import (
 	"github.com/neblens/kourou/core/domain/subscription"
 )
 
-const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sha256, f.created_at, coalesce(f.object::text, ''), coalesce(f.data_key, '')"
+const buildColumns = "f.id, f.runtime, f.quantization, coalesce(f.size, 0), f.sha256, f.created_at, f.location, coalesce(f.object::text, ''), coalesce(f.data_key, '')"
 
 func (r models) CreateBuild(ctx context.Context, organizationID string, f model.FileRef, b model.Build, uploadExpiresAt time.Time, u model.Upload, storageLimit int64, key model.Idempotency) error {
 	return r.notifying(ctx, func(tx pgx.Tx) ([]notified, error) {
@@ -43,8 +43,8 @@ func (r models) CreateBuild(ctx context.Context, organizationID string, f model.
 		if err := reserveTagStorage(ctx, tx, organizationID, f.ModelID, u.Size); err != nil {
 			return nil, err
 		}
-		_, err = tx.Exec(ctx, "INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at, data_key) VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''))",
-			f.BuildID, f.VersionID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt, b.DataKey)
+		_, err = tx.Exec(ctx, "INSERT INTO builds (id, version_id, runtime, quantization, sha256, upload_expires_at, data_key, location) VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), $8)",
+			f.BuildID, f.VersionID, b.Runtime, b.Quantization, b.SHA256, uploadExpiresAt, b.DataKey, b.Location)
 		if isUniqueViolation(err) {
 			return nil, model.ErrBuildExists
 		}

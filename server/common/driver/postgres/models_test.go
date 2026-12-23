@@ -53,8 +53,13 @@ func newVersion(t *testing.T, repo model.Repository, orgID, modelID string) mode
 
 func pendingBuild(t *testing.T, repo model.Repository, orgID, modelID string, uploadExpiresAt time.Time) (model.FileRef, model.Upload) {
 	t.Helper()
+	return pendingBuildAt(t, model.DefaultLocation, repo, orgID, modelID, uploadExpiresAt)
+}
+
+func pendingBuildAt(t *testing.T, location string, repo model.Repository, orgID, modelID string, uploadExpiresAt time.Time) (model.FileRef, model.Upload) {
+	t.Helper()
 	v := newVersion(t, repo, orgID, modelID)
-	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
+	b := model.Build{ID: uuid.NewV7().String(), Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build", Location: location}
 	file := model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}
 	f := model.FileRef{ModelID: modelID, VersionID: v.ID, BuildID: b.ID}
 	if err := repo.CreateBuild(context.Background(), orgID, f, b, uploadExpiresAt, file, organization.Unlimited, model.Idempotency{}); err != nil {
@@ -100,14 +105,14 @@ func TestBuildPastItsLifetimeFreesItsRuntimeAndQuantizationAtOnce(t *testing.T) 
 	db, repo, orgID, modelID := modelSchema(t)
 	expired, file := pendingBuild(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
 	again := model.FileRef{ModelID: modelID, VersionID: expired.VersionID, BuildID: uuid.NewV7().String()}
-	b := model.Build{ID: again.BuildID, Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build"}
+	b := model.Build{ID: again.BuildID, Runtime: "onnxruntime", Quantization: "fp32", SHA256: "build", Location: model.DefaultLocation}
 
 	err := repo.CreateBuild(ctx, orgID, again, b, time.Now().Add(time.Hour), model.Upload{Size: 10, Object: uuid.NewV7().String(), StorageUploadID: "storage-upload"}, organization.Unlimited, model.Idempotency{})
 
 	if err != nil {
 		t.Fatalf("CreateBuild = %v, want the expired build's pair free", err)
 	}
-	want := []model.Abandoned{{OrganizationID: orgID, VersionID: expired.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID}}
+	want := []model.Abandoned{{OrganizationID: orgID, VersionID: expired.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID, Location: model.DefaultLocation}}
 	if queued := queuedPurges(t, db); !reflect.DeepEqual(queued, want) {
 		t.Fatalf("queued files = %+v, want the expired build's: %+v", queued, want)
 	}
@@ -198,7 +203,7 @@ func TestConcurrentSweepsQueueEachExpiredUploadsFilesOnce(t *testing.T) {
 	var want []model.Abandoned
 	for range 2 {
 		f, file := pendingBuild(t, repo, orgID, modelID, time.Now().Add(-time.Minute))
-		want = append(want, model.Abandoned{OrganizationID: orgID, VersionID: f.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID})
+		want = append(want, model.Abandoned{OrganizationID: orgID, VersionID: f.VersionID, Object: file.Object, StorageUploadID: file.StorageUploadID, Location: model.DefaultLocation})
 	}
 	slices.SortFunc(want, func(a, b model.Abandoned) int {
 		return cmp.Or(strings.Compare(a.VersionID, b.VersionID), strings.Compare(a.Object, b.Object))

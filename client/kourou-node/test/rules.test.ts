@@ -25,6 +25,7 @@ const build = {
 	size: 6 * mib,
 	sha256: "0".repeat(64),
 	created_at: "2026-01-01T00:00:00Z",
+	location: "default",
 };
 
 async function serve(t, handler, config = {}) {

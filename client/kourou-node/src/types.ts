@@ -34,6 +34,7 @@ export type Build = {
 	size: number;
 	sha256: string;
 	created_at: string;
+	location: string;
 };
 
 export type VersionDetail = Version & { builds: Build[] };

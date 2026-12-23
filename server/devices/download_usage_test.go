@@ -430,9 +430,9 @@ func (c *countedReads) Get(ctx context.Context, key string, offset int64) (io.Re
 }
 
 func TestADownloadRefusedAtTheLimitReadsNoStoredObject(t *testing.T) {
-	storage := &countedReads{FileReader: testConfig.Storage}
+	storage := &countedReads{FileReader: testBucket}
 	cfg := testConfig
-	cfg.Storage = storage
+	cfg.Storage = everywhere(storage)
 	server, org := serverWith(t, cfg, newDownloadTally(time.Now), idleTimeout), newTenant(t)
 	link := downloadLink(server, org, storedBuild(t, org, newArchive()))
 	patchOrganization(t, org, organization.Patch{DownloadLimit: new(int64(0))})

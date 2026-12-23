@@ -42,6 +42,10 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"admin reads the devices API's wrapped credentials", AdminRole, "SELECT devices_wrapped_credentials FROM admin.storage_locations"},
 		{"admin moves a location to another bucket", AdminRole, "UPDATE admin.storage_locations SET bucket = 'other'"},
 		{"api forgets a devices instance", APIRole, "SELECT admin.forget_devices_instance('x')"},
+		{"api reads the devices API's key pair of a location", APIRole, "SELECT * FROM admin.devices_storage_location('x')"},
+		{"api lists the organizations of a location", APIRole, "SELECT api.storage_location_organizations('x')"},
+		{"admin reads the services API's key pair of a location", AdminRole, "SELECT * FROM admin.api_storage_location('x')"},
+		{"admin reads the devices API's key pair of a location", AdminRole, "SELECT * FROM admin.devices_storage_location('x')"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,13 +58,23 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 	}
 }
 
-func TestTheAPIRoleReadsDownloadedBytesThroughItsFunction(t *testing.T) {
+func TestTheAPIRoleReadsThroughItsFunctions(t *testing.T) {
 	_, url := migratedDatabase(t)
-
-	_, err := open(t, url, APIRole).pool.Exec(context.Background(), "SELECT api.downloaded_bytes(gen_random_uuid(), '2026-01-01')")
-
-	if err != nil {
-		t.Fatalf("error = %v, want none", err)
+	api := open(t, url, APIRole)
+	tests := []struct {
+		name  string
+		query string
+	}{
+		{"downloaded bytes", "SELECT api.downloaded_bytes(gen_random_uuid(), '2026-01-01')"},
+		{"its key pair of a location", "SELECT * FROM admin.api_storage_location('x')"},
+		{"whether a location is encrypted", "SELECT admin.has_wrapped_locations()"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := api.pool.Exec(context.Background(), tt.query); err != nil {
+				t.Fatalf("error = %v, want none", err)
+			}
+		})
 	}
 }
 
@@ -81,6 +95,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"check a service account is active", "SELECT admin.service_account_active(" + id + ")"},
 		{"record its instance", "SELECT admin.record_devices_instance('x', 'dev', '{}')"},
 		{"forget its instance", "SELECT admin.forget_devices_instance('x')"},
+		{"read its key pair of a location", "SELECT * FROM admin.devices_storage_location('x')"},
 	}
 	for _, tt := range allowed {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,6 +122,9 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"read storage locations", "SELECT id FROM admin.storage_locations"},
 		{"record an api instance", "SELECT admin.record_api_instance('x', 'dev', '{}')"},
 		{"forget an api instance", "SELECT admin.forget_api_instance('x')"},
+		{"read the services API's key pair of a location", "SELECT * FROM admin.api_storage_location('x')"},
+		{"learn whether a location is encrypted", "SELECT admin.has_wrapped_locations()"},
+		{"list the organizations of a location", "SELECT api.storage_location_organizations('x')"},
 	}
 	for _, tt := range denied {
 		t.Run(tt.name, func(t *testing.T) {

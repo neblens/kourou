@@ -192,8 +192,8 @@ func (s slowAssembly) CompleteUpload(ctx context.Context, key, uploadID string, 
 
 func TestALastChunkIsHeldUntilItsFileIsAssembledEvenPastItsChunkDeadline(t *testing.T) {
 	cfg := testConfig
-	storage := slowAssembly{cfg.Storage, make(chan struct{}, 1), make(chan struct{})}
-	cfg.Storage = storage
+	storage := slowAssembly{testBucket, make(chan struct{}, 1), make(chan struct{})}
+	cfg.Storage = everywhere(storage)
 	server, watch := cuttingServer(t, cfg, func(start time.Time, _ int64) time.Time {
 		return start.Add(200 * time.Millisecond)
 	})
