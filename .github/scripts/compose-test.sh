@@ -31,7 +31,10 @@ up_answering() {
 	! grep -q "$3" "$work/up.log" || fail "up also asked: $3"
 }
 token() { sed -n "s/^$1_MASTER_KEY_TOKEN=//p" "$dir/.env"; }
-ttl() { bao token lookup -format=json "$(token "$1")" | jq .data.ttl; }
+expiry() { bao token lookup -format=json "$(token "$1")" | jq -r .data.expire_time; }
+declare -A expiries
+note_expiries() { for name in API DEVICES ADMIN BACKUP; do expiries[$name]=$(expiry "$name"); done; }
+renewed() { [[ $(expiry "$1") > ${expiries[$1]} ]]; }
 never_outlives() {
 	local tokens
 	tokens=$(bao list -format=json auth/token/accessors | jq -r '.[]' | while read -r accessor; do bao token lookup -format=json -accessor "$accessor" </dev/null; done | jq -s --arg policy "$1" '[.[].data | select(.policies | index($policy)) | .explicit_max_ttl]')
@@ -207,11 +210,15 @@ echo "== After kouadm compose down, OpenBao is still unlocked, a scheduled task 
 kouadm compose down "$dir"
 stopped
 bao status >/dev/null || fail "OpenBao is locked or stopped"
-api_ttl=$(ttl API) devices_ttl=$(ttl DEVICES) admin_ttl=$(ttl ADMIN) backup_ttl=$(ttl BACKUP)
+note_expiries
 renew_from_cron
-(($(ttl API) > api_ttl && $(ttl DEVICES) > devices_ttl && $(ttl ADMIN) > admin_ttl && $(ttl BACKUP) > backup_ttl)) || fail "a token was not renewed"
+for name in API DEVICES ADMIN BACKUP; do renewed "$name" || fail "the $name token was not renewed"; done
+note_expiries
 up_without_terminal
 answers
+
+echo "== Once started, Kourou renews its own tokens with no scheduled task"
+for name in API DEVICES ADMIN; do retry renewed "$name"; done
 
 echo "== When a release needs new rights on the master key, only the root token is asked for"
 project exec -T postgres psql -U kourou -d kourou -c "DELETE FROM admin.schema_migrations WHERE name = 'key_service_grants'"

@@ -70,7 +70,11 @@ The backup token, `BACKUP_MASTER_KEY_TOKEN`, belongs to no process, so no grant 
 
 ### Token checks
 
-The services API, the devices API and the admin process each check their own token at every instance heartbeat, and record a verdict rather than the token's lifetime: a dead token or an unreachable key service has no lifetime to record, and the install diagnostic only has to aggregate verdicts. A refused lifetime lookup does not prove the token dead, since a working token without the `default` policy is refused too, so the process then reads the master key to tell the two apart.
+The services API, the devices API and the admin process each check their own token at every instance heartbeat, and renew it at the first one, then once a tenth of its lifetime is gone, so an operator schedules nothing. Instances sharing a token read its real lifetime from the key service, so one renewal serves them all. The backup token belongs to no process, so only `kouadm` renews it.
+
+Each process records a verdict rather than the token's lifetime, since a dead token or an unreachable key service has none. When the key service refuses the lookup, the process reads the master key to tell a dead token from one that only lacks the `default` policy.
+
+A stolen token stays valid until someone revokes it, since Kourou keeps renewing it.
 
 ### Wrapping and rewrapping
 

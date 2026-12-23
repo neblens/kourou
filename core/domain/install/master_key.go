@@ -42,10 +42,17 @@ func tokenCheck(logger log.Logger, process string, masterKey model.Keys) func(co
 		return func(context.Context) *Check { return nil }
 	}
 	name := strings.ToUpper(process) + "_MASTER_KEY_TOKEN"
-	warnedUnreadable := false
+	warnedUnreadable, renewed := false, false
 	return func(ctx context.Context) *Check {
 		left, whole, err := masterKey.TokenLifetime(ctx)
-		verdict := check(tokenTrouble(name, left, whole, err))
+		var renewErr error
+		if err == nil && left > 0 && (!renewed || left < whole/10*9) {
+			if renewErr = masterKey.RenewToken(ctx, max(left, whole)); renewErr == nil {
+				renewed = true
+				left, whole, err = masterKey.TokenLifetime(ctx)
+			}
+		}
+		verdict := check(tokenTrouble(name, left, whole, err, renewErr))
 		unreadable := errors.Is(err, model.ErrTokenLifetimeUnreadable)
 		if verdict.Healthy || ctx.Err() != nil || unreadable && warnedUnreadable {
 			return &verdict
@@ -56,17 +63,21 @@ func tokenCheck(logger log.Logger, process string, masterKey model.Keys) func(co
 	}
 }
 
-func tokenTrouble(name string, left, whole time.Duration, err error) string {
+func tokenTrouble(name string, left, whole time.Duration, err, renewErr error) string {
 	neverExpires := left == 0
 	switch {
 	case errors.Is(err, model.ErrTokenRefused):
 		return name + " expired or was revoked: run kouadm compose bao configure <dir>, or replace it in your key service"
 	case errors.Is(err, model.ErrTokenLifetimeUnreadable):
-		return name + " works, but Kourou cannot read its lifetime: it lacks the default policy or was issued in a namespace, so watch its expiry in your key service"
+		return name + " works, but Kourou can neither read its lifetime nor renew it: it lacks the default policy or was issued in a namespace, so renew it in your key service"
 	case err != nil:
 		return name + " could not be checked: " + err.Error()
 	case !neverExpires && left < whole/2:
-		return name + " expires on " + time.Now().Add(left).UTC().Format(time.DateOnly) + ", with less than half of its life left: run kouadm compose bao renew <dir>, or renew it in your key service"
+		cause := "it reached its maximum lifetime, so replace it in your key service"
+		if renewErr != nil {
+			cause = renewErr.Error() + ": fix this, or replace the token in your key service"
+		}
+		return name + " expires on " + time.Now().Add(left).UTC().Format(time.DateOnly) + ", with less than half of its life left, and Kourou cannot renew it: " + cause
 	}
 	return ""
 }

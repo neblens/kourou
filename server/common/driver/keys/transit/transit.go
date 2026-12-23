@@ -32,7 +32,10 @@ type Config struct {
 
 type Keys struct{ cfg Config }
 
-var errForbidden = errors.New("403 Forbidden")
+var (
+	errBadRequest = errors.New("400 Bad Request")
+	errForbidden  = errors.New("403 Forbidden")
+)
 
 var client = &http.Client{
 	Timeout:       timeout,
@@ -143,12 +146,11 @@ func (k *Keys) Rewrap(ctx context.Context, wrapped string) (string, error) {
 }
 
 func (k *Keys) TokenLifetime(ctx context.Context) (left, whole time.Duration, err error) {
-	origin, _, _ := strings.Cut(k.cfg.URL, "/v1/")
 	var token struct {
 		TTL         *int64
 		CreationTTL *int64 `json:"creation_ttl"`
 	}
-	err = send(ctx, k.cfg.Token, http.MethodGet, origin+"/v1", "auth/token/lookup-self", nil, &token)
+	err = send(ctx, k.cfg.Token, http.MethodGet, k.tokenBase(), "auth/token/lookup-self", nil, &token)
 	if errors.Is(err, errForbidden) {
 		return 0, 0, k.explainRefusedLookup(ctx)
 	}
@@ -159,6 +161,15 @@ func (k *Keys) TokenLifetime(ctx context.Context) (left, whole time.Duration, er
 		return 0, 0, errors.New("look up the token: no lifetime in the reply")
 	}
 	return time.Duration(*token.TTL) * time.Second, time.Duration(*token.CreationTTL) * time.Second, nil
+}
+
+func (k *Keys) RenewToken(ctx context.Context, lifetime time.Duration) error {
+	return send(ctx, k.cfg.Token, http.MethodPost, k.tokenBase(), "auth/token/renew-self", map[string]string{"increment": lifetime.String()}, nil)
+}
+
+func (k *Keys) tokenBase() string {
+	origin, _, _ := strings.Cut(k.cfg.URL, "/v1/")
+	return origin + "/v1"
 }
 
 func (k *Keys) explainRefusedLookup(ctx context.Context) error {
@@ -189,7 +200,11 @@ func (k *Keys) ciphertext(ctx context.Context, action string, in any) (string, e
 
 func (k *Keys) call(ctx context.Context, method, action string, in, out any) error {
 	path := action + "/" + url.PathEscape(k.cfg.Name)
-	return send(ctx, k.cfg.Token, method, k.cfg.URL, path, in, out)
+	err := send(ctx, k.cfg.Token, method, k.cfg.URL, path, in, out)
+	if errors.Is(err, errBadRequest) {
+		return fmt.Errorf("%w: %w", model.ErrUnreadable, err)
+	}
+	return err
 }
 
 func send(ctx context.Context, token, method, base, path string, in, out any) error {
@@ -226,7 +241,7 @@ func send(ctx context.Context, token, method, base, path string, in, out any) er
 		return fmt.Errorf("transit %s: %s: %w", path, res.Status, err)
 	}
 	if res.StatusCode == http.StatusBadRequest {
-		return fmt.Errorf("transit %s: %w: %s %s", path, model.ErrUnreadable, res.Status, strings.Join(reply.Errors, "; "))
+		return fmt.Errorf("transit %s: %w %s", path, errBadRequest, strings.Join(reply.Errors, "; "))
 	}
 	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusNoContent {
 		return fmt.Errorf("transit %s: %s %s", path, res.Status, strings.Join(reply.Errors, "; "))

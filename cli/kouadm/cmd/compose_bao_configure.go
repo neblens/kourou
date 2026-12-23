@@ -35,8 +35,7 @@ Encryption cannot simply be switched off afterwards: every encrypted build, subs
 	forgetGrants      = "DO $$ BEGIN IF to_regclass('admin.schema_migrations') IS NOT NULL THEN DELETE FROM admin.schema_migrations WHERE name IN ('key_service_grants', 'admin_key_service_grant'); END IF; END $$"
 	configuredSteps   = `OpenBao is set up: Kourou stores every new build encrypted.
 Next:
-  schedule kouadm compose bao renew %[1]s every week, since Kourou's four tokens expire after 32 days
-  back up with kouadm compose backup %[1]s <archive>, which copies OpenBao but not its unseal key: keep that key apart from the archive
+  back up with kouadm compose backup %[1]s <archive> at least every 32 days, or its token expires: the archive copies OpenBao but not its unseal key, so keep that key apart from it
 `
 )
 

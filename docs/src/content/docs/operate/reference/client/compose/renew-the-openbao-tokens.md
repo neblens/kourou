@@ -7,7 +7,9 @@ sidebar:
 
 Renews `API_MASTER_KEY_TOKEN`, then `DEVICES_MASTER_KEY_TOKEN`, `ADMIN_MASTER_KEY_TOKEN` and `BACKUP_MASTER_KEY_TOKEN`, on a Compose install with [OpenBao in the project](/operate/reference/client/compose/start-a-compose-install/#with-openbao-in-the-project).
 When one of the four is not set, it renews the others, and its error names [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/).
-It runs on the Docker host, through `docker compose`, asks nothing and needs no terminal, so a [weekly scheduled task](/operate/guides/install/encrypt-a-compose-install-with-openbao/#renew-the-tokens-every-week) can run it.
+It runs on the Docker host, through `docker compose`, asks nothing and needs no terminal.
+You need not schedule it, since [Kourou renews its own tokens](/operate/guides/install/encrypt-a-compose-install-with-openbao/#how-the-tokens-stay-valid) while it runs.
+It stays useful when Kourou is stopped for long, or when backups are more than 32 days apart, since only [`compose backup`](/operate/reference/client/compose/back-up-a-compose-install/) and this command renew `BACKUP_MASTER_KEY_TOKEN`.
 
 ```sh
 kouadm compose bao renew <dir>

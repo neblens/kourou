@@ -76,8 +76,7 @@ If you lose the master key, every encrypted build is lost for good, so do not sk
    Compose project . started: the services API and the devices API answer.
    OpenBao is set up: Kourou stores every new build encrypted.
    Next:
-     schedule kouadm compose bao renew . every week, since Kourou's four tokens expire after 32 days
-     back up with kouadm compose backup . <archive>, which copies OpenBao but not its unseal key: keep that key apart from the archive
+     back up with kouadm compose backup . <archive> at least every 32 days, or its token expires: the archive copies OpenBao but not its unseal key, so keep that key apart from it
    ```
 
 </Steps>
@@ -91,41 +90,21 @@ A backup taken before still holds the key pairs of the locations declared until 
 Builds stored before stay unencrypted and keep downloading.
 In `kourou versions get`, their `ENCRYPTED` column reads `no`, and `yes` marks a build Kourou encrypted.
 
-Two things are left to do now: [schedule the renewal of the tokens](#renew-the-tokens-every-week), or encryption stops working after 32 days, and [back up OpenBao](#back-up-openbao).
+One thing is left to do now: [back up OpenBao](#back-up-openbao).
 
-## Renew the tokens every week
+## How the tokens stay valid
 
-The four tokens expire 32 days after their last renewal, and uploads, downloads, notifications, storage location declarations and backups then fail.
-Kourou does not renew them, so schedule it.
-If renewals stop, the services API, the devices API and the admin process log a warning once their token has less than half of its life left, and the [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#master-key-tokens) reports it.
+The four tokens expire 32 days after their last renewal:
 
-<Steps>
+- The services API, the devices API and the admin process each renew their own token when they start, then whenever less than 90% of its lifetime is left, about every 3 days, so you schedule nothing.
+- [`kouadm compose backup`](/operate/reference/client/compose/back-up-a-compose-install/) renews `BACKUP_MASTER_KEY_TOKEN`, so **back up at least every 32 days**: Kourou never renews that token itself.
 
-1. [Renew the tokens](/operate/reference/client/compose/renew-the-openbao-tokens/) once:
+When Kourou stays stopped for long, or your backups are further apart, run [`kouadm compose bao renew .`](/operate/reference/client/compose/renew-the-openbao-tokens/) in time.
+A stopped install keeps valid tokens for at least 28 days.
+Once they have expired, or without a renewal of the backup token, run `kouadm compose bao configure .` and paste the root token: it replaces the expired tokens and restarts Kourou.
 
-   ```sh
-   kouadm compose bao renew .
-   ```
-
-   ```txt
-   API_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
-   DEVICES_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
-   ADMIN_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
-   BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
-   ```
-
-2. Open your scheduled tasks with `crontab -e`, and add this line to renew them every Monday at 4:00:
-
-   ```txt
-   0 4 * * 1 <kouadm_path> compose bao renew <install_folder>
-   ```
-
-   `<kouadm_path>` is the full path that `command -v kouadm` prints, and `<install_folder>` the full path that `pwd` prints in the install's folder, since cron searches few folders.
-   Use the crontab of a user who can run `docker` and read `.env`.
-
-</Steps>
-
-If a token has expired, run `kouadm compose bao configure .` and paste the root token: it replaces the token and restarts Kourou.
+An unreachable or locked OpenBao shows in the logs and the [install diagnostic](/operate/reference/client/install/write-a-diagnostic/#master-key-tokens) at the next check, and Kourou recovers at the first successful one, with no restart.
+A stolen token stays usable as long as Kourou renews it, so revoke it to stop it.
 
 ## Unlock OpenBao after a restart
 

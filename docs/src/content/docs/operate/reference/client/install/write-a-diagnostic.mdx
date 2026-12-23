@@ -48,7 +48,7 @@ Wrote diagnostic.json
     },
     "master_key": {
       "healthy": false,
-      "reason": "devices: DEVICES_MASTER_KEY_TOKEN expires on 2027-01-01, with less than half of its life left: run kouadm compose bao renew <dir>, or renew it in your key service"
+      "reason": "devices: DEVICES_MASTER_KEY_TOKEN expires on 2027-01-01, with less than half of its life left, and Kourou cannot renew it: it reached its maximum lifetime, so replace it in your key service"
     },
     "counts": {
       "organizations": 12,
@@ -136,18 +136,20 @@ The storage check runs in parallel with the database's and gets the same time. I
 
 On an install with encryption, each instance of the services API, the devices API and the admin process with a master key checks its own key service token when it starts, then every 10 minutes, with OpenBao or HashiCorp Vault, run by `kouadm` or by you.
 While a token is in trouble, the instance logs a `WARN` record, `check the master key token`, with a `reason` attribute, at every check.
+It renews the token at the first check, then whenever less than 90% of its lifetime is left.
+A failed renewal does not warn by itself while more than half of the token's life is left.
 A renewed token reads healthy at the next check, with no restart.
 A services API or devices API whose token expired refuses to start, so it is missing from `install.instances` and from this check, and its log says why. The admin process still starts, and this check reports its token.
 
 | The reason says | When | What to do |
 | --- | --- | --- |
-| `<variable> expires on <date>, with less than half of its life left` | With a 32-day token renewed every week, two renewals were missed and about 16 days remain. | Run `kouadm compose bao renew <dir>`, or renew it in your key service, and check your scheduled renewal. |
+| `<variable> expires on <date>, with less than half of its life left, and Kourou cannot renew it: it reached its maximum lifetime` | The key service no longer extends the token. | Replace it in your key service and restart the process. |
+| `<variable> expires on <date>, with less than half of its life left, and Kourou cannot renew it: <error>` | The token is not renewable, or its renewals kept failing for another reason. | Fix what `<error>` reports. For `lease is not renewable`, replace the token in your key service and restart the process. |
 | `<variable> expired or was revoked` | The key service refuses the token. | Run `kouadm compose bao configure <dir>`, or replace it in your key service and restart the process. |
-| `<variable> works, but Kourou cannot read its lifetime` | The token lacks the `default` policy, or was issued in a namespace. The instance logs it once per start. | Watch its expiry in your key service. |
+| `<variable> works, but Kourou can neither read its lifetime nor renew it: it lacks the default policy or was issued in a namespace, so renew it in your key service` | The token lacks the `default` policy, or HashiCorp Vault refuses the lookup of a token issued in a namespace. The instance logs it once per start. | [Replace it or renew it yourself](/operate/guides/custom-deployment/encrypt-builds-at-rest/#renew-the-tokens). |
 | `<variable> could not be checked: <error>` | The key service did not give the lifetime, such as when it is unreachable or locked. | Fix what `<error>` reports. |
 
 `<variable>` is `API_MASTER_KEY_TOKEN`, `DEVICES_MASTER_KEY_TOKEN` or `ADMIN_MASTER_KEY_TOKEN`.
-A service whose agent renews a short-lived token after half its life warns until the renewal.
 `BACKUP_MASTER_KEY_TOKEN` is not checked, since [`kouadm compose backup`](/operate/reference/client/compose/back-up-a-compose-install/) renews it.
 
 ### Storage locations

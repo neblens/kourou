@@ -166,7 +166,7 @@ Keep your changes there, so the Compose file of a new release replaces the old o
 Encryption asks three things of you:
 
 - **Paste the unseal key after each restart of the host.** Kourou stays stopped until you run `kouadm compose up .` from a terminal, see [Unlock OpenBao after a restart](/operate/guides/install/encrypt-a-compose-install-with-openbao/#unlock-openbao-after-a-restart).
-- **Schedule `kouadm compose bao renew` every week.** Without it, uploads and downloads fail after 32 days, see [Renew the tokens every week](/operate/guides/install/encrypt-a-compose-install-with-openbao/#renew-the-tokens-every-week).
+- **Back up at least every 32 days.** The token that copies OpenBao expires otherwise, see [How the tokens stay valid](/operate/guides/install/encrypt-a-compose-install-with-openbao/#how-the-tokens-stay-valid).
 - **Keep the unseal key, away from this host and from your backups.** If you lose it, every encrypted build is lost for good.
 
 To store builds unencrypted instead, [start the install](/operate/reference/client/compose/start-a-compose-install/) without OpenBao:

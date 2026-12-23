@@ -87,6 +87,9 @@ The three processes upgrade together, never one at a time, since each refuses to
 
 </Steps>
 
+Kourou now renews its own [master key tokens](/operate/guides/install/encrypt-a-compose-install-with-openbao/#how-the-tokens-stay-valid), so you can delete a weekly `kouadm compose bao renew` task from `crontab -e`, and leaving it is harmless.
+Keep it if your backups are more than 32 days apart, since it also renews `BACKUP_MASTER_KEY_TOKEN`.
+
 An install on S3 keeps working without more settings, but its diagnostic reports the storage as failing with a credentials error until you add `ADMIN_S3_ACCESS_KEY_ID` and `ADMIN_S3_SECRET_ACCESS_KEY` to `.env`, a key allowed `s3:ListBucket` on the bucket only, see [Set up the storage](/operate/guides/custom-deployment/set-up-the-storage/).
 An install on the `storage` folder needs nothing: the admin process mounts it read-only.
 On S3, a server slower than the [S3 time limits](/operate/guides/custom-deployment/requirements/#s3-time-limits) now fails a request that used to wait.

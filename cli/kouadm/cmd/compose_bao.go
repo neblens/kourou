@@ -27,7 +27,7 @@ func baoCommand(s *session) *cobra.Command {
 	return cmdline.Group("bao", "Set up and look after the OpenBao of a project from compose init",
 		configureCommand(s),
 		rotateCommand(s),
-		leaf(s, "renew <dir>", "Renew the tokens Kourou uses the master key with and the one compose backup copies OpenBao with, asking nothing, so a weekly scheduled task can run it", renewTokens, cmdline.ExactArgs("dir")),
+		leaf(s, "renew <dir>", "Renew the tokens Kourou uses the master key with and the one compose backup copies OpenBao with, asking nothing", renewTokens, cmdline.ExactArgs("dir")),
 	)
 }
 
