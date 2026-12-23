@@ -22,7 +22,7 @@ type rewrapOutcome struct {
 	output, buildKey, plainBuildKey, secret, plainSecret, plainWrappedSecret string
 }
 
-func TestMasterKeyRewrapRewrapsEveryBuildKeyAndSubscriptionSecretAndLeavesPlaintextOnesAlone(t *testing.T) {
+func TestMasterKeyRewrapRewrapsEveryBuildKeySubscriptionSecretAndLocationAndLeavesPlaintextOnesAlone(t *testing.T) {
 	ctx := context.Background()
 	db := migratedTestDB(t)
 	masterKey, cfg := transittest.NewKeys(t)
@@ -50,6 +50,7 @@ func TestMasterKeyRewrapRewrapsEveryBuildKeyAndSubscriptionSecretAndLeavesPlaint
 	if err != nil {
 		t.Fatal(err)
 	}
+	declareLocation(t, db, masterKey, "acme-eu")
 	if err := transittest.Rotate(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func TestMasterKeyRewrapRewrapsEveryBuildKeyAndSubscriptionSecretAndLeavesPlaint
 	encrypted, plain := pendingFile(t, models, encryptedBuild), pendingFile(t, models, plainBuild)
 	encryptedSub, plainSub := storedSubscription(t, subscriptions, org, encryptedSubscription.ID), storedSubscription(t, subscriptions, org, plainSubscription.ID)
 	got := rewrapOutcome{out, unwrap(encrypted.DataKey), plain.DataKey, unwrap(encryptedSub.WrappedSecret), plainSub.Secret, plainSub.WrappedSecret}
-	want := rewrapOutcome{"rewrapped: 1 build keys, 1 subscription secrets\n", string(dataKey), "", "webhook-secret", "plain-secret", ""}
+	want := rewrapOutcome{"rewrapped: 1 build keys, 1 subscription secrets, 2 storage location key pairs\n", string(dataKey), "", "webhook-secret", "plain-secret", ""}
 	if got != want {
 		t.Fatalf("rewrap = %+v, want %+v", got, want)
 	}
@@ -98,11 +99,25 @@ func TestMasterKeyRewrapReportsAValueTheKeyServiceCannotReadAndStillRewrapsTheOt
 	if err == nil || !strings.Contains(err.Error(), "build "+corrupt.BuildID) || !errors.Is(err, model.ErrUnreadable) {
 		t.Fatalf("rewrap = %v, want an error naming build %s as unreadable", err, corrupt.BuildID)
 	}
-	if want := "rewrapped: 1 build keys, 0 subscription secrets\n"; out != want {
+	if want := "rewrapped: 1 build keys, 0 subscription secrets, 0 storage location key pairs\n"; out != want {
 		t.Fatalf("output = %q, want %q", out, want)
 	}
 	if rewrapped := pendingFile(t, models, readable).DataKey; !strings.HasPrefix(rewrapped, "vault:v2:") {
 		t.Fatalf("readable build key = %q, want it rewrapped to version 2", rewrapped)
+	}
+}
+
+func TestMasterKeyRewrapOnADatabaseWithPendingMigrationsSaysToRunThemFirst(t *testing.T) {
+	db := migratedTestDB(t)
+	masterKey, _ := transittest.NewKeys(t)
+	if _, err := db.Down(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := output(db, rewrap(masterKey))
+
+	if want := "migrations are pending: run admin migrate up, or kouadm compose up on a Compose install, then rerun"; out != "" || err == nil || err.Error() != want {
+		t.Fatalf("rewrap = %q, %v, want only %q", out, err, want)
 	}
 }
 

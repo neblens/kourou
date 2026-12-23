@@ -11,6 +11,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/neblens/kourou/core/domain/install"
+	"github.com/neblens/kourou/core/domain/location"
+	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/operator"
 	"github.com/neblens/kourou/core/domain/organization"
 	"github.com/neblens/kourou/core/domain/serviceaccount"
@@ -30,6 +32,8 @@ type Config struct {
 	ServiceAccounts serviceaccount.Repository
 	Operators       operator.Repository
 	Install         install.Repository
+	Locations       location.Repository
+	Keys            model.Keys
 	Storage         func(context.Context) error
 	Version         string
 	RateLimits      RateLimits

@@ -2,6 +2,7 @@ package keys
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/neblens/kourou/server/common/driver/keys/transit"
@@ -51,5 +52,29 @@ func TestAnUnknownMasterKeyDriverIsRefused(t *testing.T) {
 
 	if want := `master key driver "kms" is unknown: use transit`; err == nil || err.Error() != want {
 		t.Fatalf("Open = %v, want %q", err, want)
+	}
+}
+
+func TestAMasterKeyMadeWithoutContactingTheKeyServiceStillNeedsEverySetting(t *testing.T) {
+	complete := transit.Config{URL: "http://127.0.0.1:1/v1/kourou/transit", Name: "kourou", Token: "token"}
+	noURL, notAURL, noName, noToken := complete, complete, complete, complete
+	noURL.URL, notAURL.URL, noName.Name, noToken.Token = "", "openbao", "", ""
+	tests := []struct {
+		name    string
+		transit transit.Config
+	}{
+		{"no URL", noURL},
+		{"not a URL", notAURL},
+		{"no name", noName},
+		{"no token", noToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := New(Config{Driver: "transit", Transit: tt.transit})
+
+			if want := "set its URL"; got != nil || err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("New = %v, %v, want no keys and an error naming %q", got, err, want)
+			}
+		})
 	}
 }

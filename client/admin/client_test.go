@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/neblens/kourou/client/internal/rest"
+	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/organization"
 )
 
@@ -44,6 +45,11 @@ func TestIdsThatCouldReachAnotherRouteAreRefusedBeforeSending(t *testing.T) {
 			return err
 		}},
 		{"revoke operator", func(ctx context.Context, name string) error { return client.RevokeOperator(ctx, name) }},
+		{"replace a location's credentials", func(ctx context.Context, name string) error {
+			_, err := client.SetStorageLocationCredentials(ctx, name, location.CredentialPairs{})
+			return err
+		}},
+		{"delete a location", func(ctx context.Context, name string) error { return client.DeleteStorageLocation(ctx, name) }},
 		{"rotate service account", func(ctx context.Context, id string) error {
 			_, err := client.RotateServiceAccountKey(ctx, "0190a7f4-0000-7000-8000-000000000000", id, time.Hour)
 			return err

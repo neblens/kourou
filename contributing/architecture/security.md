@@ -59,27 +59,38 @@ A browser page can send chunks only when the operator opts in with `API_UPLOAD_O
 
 ## Encryption at rest
 
-A build and a subscription's signing secret are stored encrypted when the operator configures a master key in their key service, an OpenBao or Vault Transit engine. [ADR 0007](../adr/0007-build-encryption-at-rest.md) has the format and why, and [encrypt builds at rest](https://kourou.neblens.com/operate/guides/custom-deployment/encrypt-builds-at-rest/) has everything an operator sees: the variables, the policies, the rotation and each refusal to start. These rules hold in the code:
+A build, a subscription's signing secret and a [storage location's credentials](#storage-location-credentials) are stored encrypted when the operator configures a master key in their key service, an OpenBao or Vault Transit engine. [ADR 0007](../adr/0007-build-encryption-at-rest.md) has the format and why, and [encrypt builds at rest](https://kourou.neblens.com/operate/guides/custom-deployment/encrypt-builds-at-rest/) has everything an operator sees: the variables, the policies, the rotation and each refusal to start. These rules hold in the code:
 
 - Only wrapped keys and secrets are stored, so the database and the bucket together never open a build.
 - Nothing unwrapped is cached, so revoking the master key stops downloads and notifications at once.
 - A failed unwrap answers 500 with a generic body and logs the reason, so a client never learns about the key service.
-- Transit grants a right per key, not per value, so the devices API's token could also unwrap a subscription secret. Only its database role, which cannot read one, prevents it.
+- Transit grants a right per key, not per value, so the devices API's token could also unwrap a subscription secret or a storage location's credentials. Only its database role, which can read neither, prevents it.
 
-A process gets its rights on the key service from a grant step, a migration holding one policy template per token: the services API's, the devices API's and the rewrap's, see [migrations](database.md#migrations). An upgrade therefore never depends on a policy the operator copies by hand. To give a process a new right, add a grant step:
+A process gets its rights on the key service from a grant step, a migration holding one policy template per token it changes, among the services API's, the devices API's, the admin process's and the rewrap's, see [migrations](database.md#migrations). An upgrade therefore never depends on a process policy the operator copies by hand. To give a process a new right, add a grant step:
 
-- Write each of the three policies in full, since applying a step replaces the previous ones.
+- Write each policy the step holds in full, since applying it replaces the previous one.
 - Use `<mount>` and `<key>` for the operator's Transit mount and key name, which `admin migrate up` fills in.
 
-The services API and the devices API each check their own token at every instance heartbeat, and record a verdict (healthy or not, and why) rather than the token's lifetime: a dead token or an unreachable key service has no lifetime to record, and the admin process, which holds no token, only has to aggregate verdicts into the install diagnostic. A refused lifetime lookup does not prove the token dead, since a working token without the `default` policy is refused too, so the process then reads the master key to tell the two apart.
+The services API, the devices API and the admin process each check their own token at every instance heartbeat, and record a verdict (healthy or not, and why) rather than the token's lifetime: a dead token or an unreachable key service has no lifetime to record, and the install diagnostic only has to aggregate verdicts. A refused lifetime lookup does not prove the token dead, since a working token without the `default` policy is refused too, so the process then reads the master key to tell the two apart.
 
-The backup token, `BACKUP_MASTER_KEY_TOKEN`, belongs to no process, so no grant step holds its policy: `kouadm compose bao configure` writes it. It can only read `sys/storage/raft/snapshot`, the copy of OpenBao's encrypted storage that `kouadm compose backup` archives, and only `kouadm` reads it, so it never reaches a Kourou process.
+The backup token, `BACKUP_MASTER_KEY_TOKEN`, belongs to no process, so no grant step holds its policy: `kouadm compose bao configure` writes it. When that command replaces a token on an install that already used a master key, it also removes the grant steps from the migration history, so the next migration writes every policy again: a copy of OpenBao restored from before an upgrade lacks the newer ones. It can only read `sys/storage/raft/snapshot`, the copy of OpenBao's encrypted storage that `kouadm compose backup` archives, and only `kouadm` reads it, so it never reaches a Kourou process.
 
-`admin migrate up` also wraps the subscription secrets stored before the master key was set, since a SQL migration cannot reach the key service. Two runs at once are harmless.
+`admin migrate up` also wraps the subscription secrets and storage location credentials stored in plaintext before the master key was set, since a SQL migration cannot reach the key service. Two runs at once are harmless.
 
 After the operator rotates the master key, `admin master-key rewrap` updates the wrapped values and never touches a build file, see [rewrapping](database.md#rewrapping-after-a-master-key-rotation). It skips a value the key service cannot read and reports it at the end, so one corrupt value never blocks a rotation, and stops at once on any other error. It makes one call per value, which is slow on an install holding very many builds.
 
 On a Compose install with its own OpenBao, `kouadm compose bao rotate` drives the rotation. It copies OpenBao before rotating, so a failed rotation leaves a way back, and again before the rewrap, so the rewrap never puts a stored value under a key version that the copy lacks. It asks for the root token because no token in `.env` may rotate the key, and mints a one-hour token on the rewrap policy for the rewrap.
+
+## Storage location credentials
+
+An operator gives each [storage location](../product/concepts.md#storage-locations) two key pairs, which open a bucket that may belong to a client's own cloud account. The admin process only takes them in, so it is granted no way to read them back: its database role cannot select them, and its key service token reads the master key's metadata and encrypts, but never decrypts, see [ADR 0008](../adr/0008-cloud-credentials-in-the-database.md).
+
+- With a master key, each key pair is stored wrapped, key ID included. Without one, it is stored in plaintext. Bucket, region and endpoint are always readable.
+- No answer of the admin API holds a credential.
+- A write is refused with a conflict when the admin process has no master key while a recently seen instance, such as an API or devices one, reports one, so a forgotten setting does not store plaintext on an encrypted install.
+- That refusal only knows the heartbeats of the last 30 minutes (`install.LateAfter`), and a cleanly stopped instance removes its own. With the APIs stopped or silent, plaintext is accepted, and the next `admin migrate up` with a master key wraps it.
+- The admin process does not contact the key service at startup, unlike the APIs, so a locked key service or a dead token never stops an operator from withdrawing a key or running the diagnostic. Only credential writes fail, and nothing is stored in plaintext instead.
+- It still refuses to start on an incomplete master key setting, or with one while a grant step is pending.
 
 ## Telemetry
 

@@ -35,6 +35,12 @@ func TestEachRoleSeesOnlyItsSchema(t *testing.T) {
 		{"api counts what is late in the install", APIRole, "SELECT * FROM api.install_lateness(now(), now())"},
 		{"api reads the install instances", APIRole, "SELECT 1 FROM admin.install_instances"},
 		{"api records a devices instance", APIRole, "SELECT admin.record_devices_instance('x', 'dev', '{}')"},
+		{"api reads storage locations", APIRole, "SELECT id FROM admin.storage_locations"},
+		{"admin reads the services API's credentials", AdminRole, "SELECT api_credentials FROM admin.storage_locations"},
+		{"admin reads the services API's wrapped credentials", AdminRole, "SELECT api_wrapped_credentials FROM admin.storage_locations"},
+		{"admin reads the devices API's credentials", AdminRole, "SELECT devices_credentials FROM admin.storage_locations"},
+		{"admin reads the devices API's wrapped credentials", AdminRole, "SELECT devices_wrapped_credentials FROM admin.storage_locations"},
+		{"admin moves a location to another bucket", AdminRole, "UPDATE admin.storage_locations SET bucket = 'other'"},
 		{"api forgets a devices instance", APIRole, "SELECT admin.forget_devices_instance('x')"},
 	}
 	for _, tt := range tests {
@@ -98,6 +104,7 @@ func TestTheDevicesRoleRunsOnlyItsFunctions(t *testing.T) {
 		{"count the install", "SELECT * FROM api.install_counts()"},
 		{"count what is late in the install", "SELECT * FROM api.install_lateness(now(), now())"},
 		{"read the install instances", "SELECT 1 FROM admin.install_instances"},
+		{"read storage locations", "SELECT id FROM admin.storage_locations"},
 		{"record an api instance", "SELECT admin.record_api_instance('x', 'dev', '{}')"},
 		{"forget an api instance", "SELECT admin.forget_api_instance('x')"},
 	}

@@ -85,6 +85,17 @@ var (
 			badAfter: badIDs,
 		},
 		{
+			name: "locations",
+			key:  "id",
+			path: func(*testing.T, testAdmin) string { return locationsPath },
+			add: func(t *testing.T, a testAdmin, path string) string {
+				res := a.call(t, http.MethodPost, path, declaration(newLocationName()))
+				wantStatus(t, res, http.StatusCreated)
+				return decode[struct{ ID string }](t, res).ID
+			},
+			badAfter: badIDs,
+		},
+		{
 			name: "operators",
 			key:  "fingerprint",
 			path: func(*testing.T, testAdmin) string { return "/admin/operators" },

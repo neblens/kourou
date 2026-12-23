@@ -30,7 +30,7 @@ It needs no `BACKUP_MASTER_KEY_TOKEN`.
 4. Copies OpenBao to `<dir>/kourou-openbao.snap`.
 5. Rotates the master key.
 6. Copies OpenBao again, replacing the first copy.
-7. Rewraps every stored build data key and subscription secret with the new key version, through the `migrate` service.
+7. Rewraps every stored build data key, subscription secret and storage location key pair with the new key version, through the `migrate` service.
 
 Running it again after a failure or an interruption is safe: it adds one more key version, and OpenBao keeps the old ones.
 It never retires old versions: to do it yourself, see [retire old versions](/operate/guides/custom-deployment/encrypt-builds-at-rest/#retire-old-versions).
@@ -61,7 +61,7 @@ kouadm compose bao rotate kourou
 ```
 
 ```txt
-rewrapped: 12 build keys, 3 subscription secrets
+rewrapped: 12 build keys, 3 subscription secrets, 4 storage location key pairs
 The master key of kourou is rotated, and kourou/kourou-openbao.snap holds a copy of OpenBao that opens everything stored.
 Next:
   back up now with kouadm compose backup kourou <archive>, since a copy of OpenBao taken earlier opens nothing stored from now on
@@ -69,7 +69,7 @@ Next:
 
 ## Output
 
-On standard output, how many build data keys and subscription secrets were rewrapped, then the confirmation and the backup to take.
+On standard output, how many build data keys, subscription secrets and storage location key pairs, two per location, were rewrapped, then the confirmation and the backup to take.
 The prompts, the progress of Docker Compose and errors go to standard error.
 
 ## Errors
@@ -85,7 +85,9 @@ Every error exits with status 1.
 | `...: the master key is rotated, but <dir>/kourou-openbao.snap opens nothing stored from now on: rerun this command`                               | The second copy of OpenBao failed, so nothing is rewrapped.                                                                                                                                           |
 | `rewrap what Kourou stores: ...: the master key is rotated and OpenBao keeps its old versions: fix what is printed above, then rerun this command` | The rewrap failed, for the reason printed above the message.                                                                                                                                          |
 
-When the output above the rewrap error says `these values stay on their old key version, since the key service cannot read them, so delete each: ...`, delete each build or subscription it names: running the command again does not fix it.
+When the output above the rewrap error says `migrations are pending: ...`, the install was updated but not started since: run [`kouadm compose up`](/operate/reference/client/compose/start-a-compose-install/), then rotate again.
+
+When the output above the rewrap error says `these values stay on their old key version, since the key service cannot read them, so delete each, or replace a storage location's with kouadm locations set-credentials: ...`, delete each build or subscription it names, and [replace the key pair](/operate/reference/client/locations/set-storage-location-credentials/) of each storage location it names: running the command again does not fix it.
 Every other value is rewrapped, so back up once you have deleted them.
 
 Errors reading the install, unlocking OpenBao and reading the root token are those of [start a Compose install](/operate/reference/client/compose/start-a-compose-install/#errors).

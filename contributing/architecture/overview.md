@@ -20,6 +20,7 @@ flowchart LR
   api -- signed webhooks --> client
   api -. wrap and unwrap data keys .-> kms[Key service, optional]
   devices -. unwrap data keys .-> kms
+  admin -. encrypt location credentials .-> kms
 ```
 
 What each process serves and holds is in the [operator overview](https://kourou.neblens.com/operate/overview/#what-you-deploy), and Postgres also holds the [job queue](#job-queue).
@@ -80,6 +81,8 @@ The devices API serves a download link and nothing else, so the process facing t
 ### Admin process
 
 The admin process serves the admin API and terminates strict post-quantum mutual TLS itself, see [security.md](security.md#the-admin-api). What it holds is in [process separation](https://kourou.neblens.com/operate/security/process-separation/): in the database it reaches only the `admin` schema, plus each organization's used storage and downloaded bytes and the install's counts and lateness, through functions, see [database.md](database.md). It also reaches the storage, read-only and only to check it for the install diagnostic, through a list-only S3 key, which reads no file, or a read-only mount of the filesystem directory, which can read files, and it never writes one. The install diagnostic also lists the running instances of the API, the devices API and the admin process, each with its version and its environment configuration, secrets masked: every instance records itself in the `admin` schema at startup and every `job.SweepInterval`, and forgets itself on a clean stop, and the diagnostic lists those seen within 30 minutes. Masking happens in the process before the write, so no secret reaches the database, and the admin process's own record purges the rows of any process unseen for a day. Its binary also carries `admin migrate`, which applies every migration of both schemas as the database owner, never as the admin process's own login.
+
+It also declares named [storage locations](../product/concepts.md#storage-locations). No build is stored in one yet: the API and the devices API use only the default location. With a master key, the admin process holds a key service token of its own, which encrypts their credentials and cannot decrypt, see [security.md](security.md#storage-location-credentials).
 
 ### Clients
 

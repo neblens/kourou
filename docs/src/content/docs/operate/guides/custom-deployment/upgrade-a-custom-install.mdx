@@ -43,6 +43,10 @@ A Compose install from `kouadm compose init` upgrades with one command instead, 
 
    An install with a master key and a pending key service grant step also needs `MIGRATE_MASTER_KEY_TOKEN` set to an admin token, see [Grant the token policies](/operate/guides/custom-deployment/encrypt-builds-at-rest/#grant-the-token-policies).
 
+   From a release whose admin process used no master key, that token must also be allowed to write the `<key>-admin` policy, where `<key>` is the name of your Transit key.
+   Then [create the admin process's token and set its variables](/operate/guides/custom-deployment/encrypt-builds-at-rest/#upgrade-an-install-that-already-uses-a-master-key) before step 3: until you do, declaring a storage location is refused.
+   An install without encryption needs nothing more than the migrations.
+
    `migrate up` sends each login password as a SCRAM-SHA-256 verifier, and refuses a `MIGRATE_*_PASSWORD` that is not printable ASCII, so change such a password before you upgrade.
 
 3. Start all three processes on the new images.

@@ -35,6 +35,9 @@ All of them destroy data, so use them to recover a failed upgrade or to reset a 
    It prints each reverted migration, latest first, such as for `v0.1.1`:
 
    ```txt
+   migration reverted: 20270107120000_admin_key_service_grant
+   migration reverted: 20270106120000_storage_locations
+   migration reverted: 20270105120000_instance_master_key
    migration reverted: 20270104120000_forget_canceled_upload_keys
    migration reverted: 20270103120000_subscription_secret_grant
    migration reverted: 20270101120000_subscription_secrets
@@ -82,11 +85,12 @@ Without `--yes`, `migrate down`, with or without `--to`, and `migrate reset` ref
 ## What it destroys
 
 - `migrate down`, with or without `--to`, drops what each reverted migration created, such as tables and columns, with their data.
+- Reverting the storage location migration, `20270106120000_storage_locations`, deletes every declared storage location and its key pairs, encrypted or not, and leaves the buckets as they are.
 - Reverting the build encryption migration is refused while any build is encrypted, since dropping its data key would leave the file unreadable for good: delete those builds first.
 - Reverting the subscription secret encryption migration is refused while any subscription secret is encrypted, since the secret would become unreadable: delete those subscriptions first.
 - `migrate down --to` meets these two refusals when the target release predates that encryption, and so does `migrate reset`.
 - `migrate reset` drops every table, so the organizations, service accounts, operators, models, versions, builds, uploads, subscriptions and usage are gone, then recreates them empty.
-- Reverting the key service grant step only removes it from the migration history: the policies stay in your key service, with their rights.
+- Reverting a key service grant step only removes it from the migration history: the policies stay in your key service, with their rights.
 - The roles and schemas stay.
 - The stored files stay in the bucket or directory, with nothing pointing to them.
 - The three process logins and their passwords stay, so the processes connect as before.

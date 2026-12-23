@@ -20,6 +20,7 @@ const clientGroups = [
 	["Organizations", "organizations"],
 	["Service accounts", "service-accounts"],
 	["Limits", "limits"],
+	["Storage locations", "locations"],
 	["Operators", "operators"],
 	["Certificates", "certs"],
 	["Compose", "compose"],
@@ -32,6 +33,7 @@ const operateGuideGroups = [
 	["Custom deployment", "custom-deployment"],
 	["Organizations", "organizations"],
 	["Limits", "limits"],
+	["Storage locations", "storage-locations"],
 	[
 		"Operations",
 		"operations",

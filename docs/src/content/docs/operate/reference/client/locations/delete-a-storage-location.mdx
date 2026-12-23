@@ -1,0 +1,53 @@
+---
+title: Delete a storage location
+description: Delete a storage location and its key pairs, leaving its bucket as it is.
+sidebar:
+  order: 4
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Deletes the storage location `<name>` and its key pairs from the database at once, with no confirmation.
+The bucket, its files and the key pairs at your storage provider stay as they are, and the name is free again.
+
+```sh
+kouadm locations delete <name>
+```
+
+## Arguments
+
+| Argument | Required | Description                       |
+| -------- | -------- | --------------------------------- |
+| `<name>` | yes      | The name of the storage location. |
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm locations delete acme-eu
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+err := client.DeleteStorageLocation(ctx, "acme-eu")
+```
+
+</TabItem>
+</Tabs>
+
+## Output
+
+Nothing on success.
+
+## Errors
+
+| Message                      | When                        |
+| ---------------------------- | --------------------------- |
+| `storage location not found` | No location has this name.  |
+| `<name>: empty`              | The name is empty.          |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

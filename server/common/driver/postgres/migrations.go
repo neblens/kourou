@@ -18,7 +18,7 @@ var migrations embed.FS
 
 var (
 	processRoles   = []string{AdminRole, APIRole, DevicesRole}
-	policySuffixes = []string{"api", "devices", "rewrap"}
+	policySuffixes = []string{"api", "devices", "rewrap", "admin"}
 )
 
 type Grant func(ctx context.Context, policies map[string]string) error
@@ -48,10 +48,16 @@ func policyTemplates(base string) (map[string]string, error) {
 	templates := map[string]string{}
 	for _, suffix := range policySuffixes {
 		text, err := fs.ReadFile(migrations, "migrations/"+base+"."+suffix+".hcl")
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		templates[suffix] = string(text)
+	}
+	if len(templates) == 0 {
+		return nil, fmt.Errorf("grant step %s holds no policy", base)
 	}
 	return templates, nil
 }
@@ -74,7 +80,7 @@ func migrationSteps() ([]step, error) {
 				steps = append(steps, step{base: base, grants: true})
 			}
 		default:
-			return nil, fmt.Errorf("migration %s: name is not <version>_<name>.up|down.sql or <version>_<name>.api|devices|rewrap.hcl", e.Name())
+			return nil, fmt.Errorf("migration %s: name is not <version>_<name>.up|down.sql or <version>_<name>.%s.hcl", e.Name(), strings.Join(policySuffixes, "|"))
 		}
 	}
 	return steps, nil

@@ -67,7 +67,7 @@ func restoreCompose(ctx context.Context, s session, args []string) error {
 		return err
 	}
 	if saved != nil {
-		if err := s.restoreOpenBao(ctx, dir, saved); err != nil {
+		if err := s.restoreOpenBao(ctx, dir, p, saved); err != nil {
 			return err
 		}
 	}
@@ -111,7 +111,7 @@ func (s session) takeOpenBaoCopy(ctx context.Context, dir string, p project, hel
 	return saved, os.Remove(path)
 }
 
-func (s session) restoreOpenBao(ctx context.Context, dir string, saved io.Reader) error {
+func (s session) restoreOpenBao(ctx context.Context, dir string, p project, saved io.Reader) error {
 	startOver := fmt.Sprintf("run docker compose down -v in %[1]s, delete %[1]s, then restore again", dir)
 	state, err := s.runOpenBao(ctx, dir)
 	if err == nil && state.Initialized {
@@ -129,7 +129,8 @@ func (s session) restoreOpenBao(ctx context.Context, dir string, saved io.Reader
 	if err != nil {
 		return fmt.Errorf("%s restored, but OpenBao is still locked: %w: to finish, %s", dir, err, setUpOpenBao(dir))
 	}
-	if err := renewTokens(ctx, s, []string{dir}); err != nil {
+	withoutUnsetAdmin := slices.DeleteFunc(p.masterKeyTokens(), func(t masterKeyToken) bool { return t.name == adminTokenKey && t.value == "" })
+	if err := s.renewEach(ctx, dir, withoutUnsetAdmin); err != nil {
 		return fmt.Errorf("%s restored, but Kourou is not started:\n%w", dir, err)
 	}
 	return nil

@@ -93,6 +93,13 @@ diagnosed_healthy_tokens() {
 }
 stored_files() { sudo find "$dir/storage" -type f -exec sha256sum {} + | sort; }
 running_since() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' $(project ps -q api devices); }
+declare_location() { printf '%s\n' api-key-id api-secret devices-key-id devices-secret | script -qec "kouadm --profile serving locations create '$1' --bucket models" "$work/location.log"; }
+sql() { project exec -T postgres psql -U kourou -d kourou -Atc "$1"; }
+locations_encrypted() {
+	local encrypted
+	encrypted=$(sql "SELECT count(*) FROM admin.storage_locations WHERE api_credentials IS NULL AND devices_credentials IS NULL AND api_wrapped_credentials IS NOT NULL AND devices_wrapped_credentials IS NOT NULL")
+	[[ $encrypted == "$1" ]] || fail "$encrypted storage locations hold only encrypted credentials, want $1"
+}
 build_link() { kourou --json builds link "$model" "$version" "$1" | jq -r .url; }
 upload() { kourou --json builds upload "$model" "$version" onnxruntime "$1" --quantization "$2" | jq -r .id; }
 downloads() { curl -fsS "$(build_link "$1")" | cmp - "$2" || fail "build $1 does not download identical to $2"; }
@@ -131,12 +138,14 @@ stopped
 up_without_terminal
 answers
 
-echo "== An install serving a build and a subscription, whose setup is cut off as OpenBao prints its keys, goes on unencrypted"
+echo "== An install serving a build and a subscription, with a storage location, whose setup is cut off as OpenBao prints its keys, goes on unencrypted"
 serve_a_model serving
 echo "a build stored before encryption" >"$work/old.onnx"
 echo "a build stored after encryption" >"$work/new.onnx"
 old=$(upload "$work/old.onnx" fp32)
 kourou subscriptions create https://subscriber.invalid/events
+declare_location before-encryption
+[[ $(sql "SELECT count(*) FROM admin.storage_locations WHERE api_credentials IS NOT NULL AND devices_credentials IS NOT NULL") == 1 ]] || fail "the storage location was not declared in plaintext"
 configure_cut_off
 answers
 downloads "$old" "$work/old.onnx"
@@ -144,6 +153,7 @@ downloads "$old" "$work/old.onnx"
 echo "== Rerun, configure finishes with one master key, and only new builds are unreadable in storage"
 configure_answering unseal
 grep -q "subscription secrets encrypted: 1" "$work/configure.log" || fail "the subscription secret was not encrypted"
+locations_encrypted 1
 answers
 retry diagnosed_healthy_tokens
 master_key_at 1
@@ -159,6 +169,20 @@ configure </dev/null
 ! grep -q "paste its unseal key\|Paste the OpenBao root token" "$work/configure.log" || fail "configure asked for a secret"
 master_key_at 1
 
+echo "== Set up before the admin process used the master key, an install starts asking nothing, and configure adds only what the admin process needs"
+others=$(token API) others+=$(token DEVICES) others+=$(token BACKUP)
+sed -i '/^ADMIN_MASTER_KEY_/d' "$dir/.env"
+up_without_terminal
+answers
+renew_refused "ADMIN_MASTER_KEY_TOKEN is not set"
+for name in API DEVICES BACKUP; do grep -q "${name}_MASTER_KEY_TOKEN renewed" "$work/renew.log" || fail "the $name token was not renewed"; done
+configure_answering
+answers
+[[ $(token API)$(token DEVICES)$(token BACKUP) == "$others" ]] || fail "configure replaced a token that still worked"
+master_key_at 1
+retry declare_location after-encryption
+locations_encrypted 2
+
 echo "== After docker compose down, which locks OpenBao, only the unseal key is asked for"
 project down
 up_answering "$unseal_key" "paste its unseal key" "paste the OpenBao root token"
@@ -168,9 +192,9 @@ echo "== After kouadm compose down, OpenBao is still unlocked, a scheduled task 
 kouadm compose down "$dir"
 stopped
 bao status >/dev/null || fail "OpenBao is locked or stopped"
-api_ttl=$(ttl API) devices_ttl=$(ttl DEVICES) backup_ttl=$(ttl BACKUP)
+api_ttl=$(ttl API) devices_ttl=$(ttl DEVICES) admin_ttl=$(ttl ADMIN) backup_ttl=$(ttl BACKUP)
 renew_from_cron
-(($(ttl API) > api_ttl && $(ttl DEVICES) > devices_ttl && $(ttl BACKUP) > backup_ttl)) || fail "a token was not renewed"
+(($(ttl API) > api_ttl && $(ttl DEVICES) > devices_ttl && $(ttl ADMIN) > admin_ttl && $(ttl BACKUP) > backup_ttl)) || fail "a token was not renewed"
 up_without_terminal
 answers
 
@@ -201,7 +225,7 @@ grep -q "rewrapped: 1 build keys, 1 subscription secrets" "$work/rotate.log" || 
 master_key_at 2
 [[ $(stored_files) == "$files" ]] || fail "rotate changed the storage"
 [[ $(running_since) == "$since" ]] || fail "rotate restarted Kourou"
-still_old=$(project exec -T postgres psql -U kourou -d kourou -Atc "SELECT (SELECT count(*) FROM api.builds WHERE data_key LIKE 'vault:v1:%') + (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret LIKE 'vault:v1:%')")
+still_old=$(sql "SELECT (SELECT count(*) FROM api.builds WHERE data_key LIKE 'vault:v1:%') + (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret LIKE 'vault:v1:%') + (SELECT count(*) FROM admin.storage_locations WHERE api_wrapped_credentials LIKE 'vault:v1:%' OR devices_wrapped_credentials LIKE 'vault:v1:%')")
 [[ $still_old == 0 ]] || fail "$still_old values stay under the old version of the master key"
 downloads "$old" "$work/old.onnx"
 downloads "$new" "$work/new.onnx"
@@ -223,7 +247,7 @@ no_leak
 echo "== A refused token is named and the others are still renewed"
 bao token revoke "$(token DEVICES)"
 renew_refused "DEVICES_MASTER_KEY_TOKEN expired or was revoked"
-for name in API BACKUP; do grep -q "${name}_MASTER_KEY_TOKEN renewed" "$work/renew.log" || fail "the $name token was not renewed"; done
+for name in API ADMIN BACKUP; do grep -q "${name}_MASTER_KEY_TOKEN renewed" "$work/renew.log" || fail "the $name token was not renewed"; done
 
 echo "== Restoring over another OpenBao is refused, and an archive with a refused token says how to finish"
 backup_from_cron revoked
@@ -246,12 +270,13 @@ downloads "$new" "$work/new.onnx"
 echo "== Once what is encrypted is deleted, turning encryption off by hand as the guide says leaves Kourou storing new builds in plaintext"
 kourou builds delete "$model" "$version" "$new"
 kourou subscriptions delete "$(kourou --json subscriptions list | jq -r '.[0].id')"
+for location in before-encryption after-encryption; do retry kouadm --profile serving locations delete "$location"; done
 echo "VAULTWARDEN_MASTER_KEY_SECRET=mine" >>"$dir/.env"
 project stop api
-still_encrypted=$(project exec -T postgres psql -U kourou -d kourou -Atc "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL), (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL)")
-[[ $still_encrypted == "0|0" ]] || fail "encrypted builds|subscriptions left: $still_encrypted"
+still_encrypted=$(sql "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL), (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL), (SELECT count(*) FROM admin.storage_locations WHERE api_wrapped_credentials IS NOT NULL OR devices_wrapped_credentials IS NOT NULL)")
+[[ $still_encrypted == "0|0|0" ]] || fail "encrypted builds|subscriptions|storage locations left: $still_encrypted"
 bao operator seal
-sed -E -i -e '/^[[:space:]]*(export[[:space:]]+)?(API|DEVICES|MIGRATE|BACKUP)_MASTER_KEY_/d' -e '/^COMPOSE_PROFILES=openbao$/d' "$dir/.env"
+sed -E -i -e '/^[[:space:]]*(export[[:space:]]+)?(API|DEVICES|ADMIN|MIGRATE|BACKUP)_MASTER_KEY_/d' -e '/^COMPOSE_PROFILES=openbao$/d' "$dir/.env"
 grep -q "^VAULTWARDEN_MASTER_KEY_SECRET=" "$dir/.env" || fail "a setting that is not Kourou's was removed"
 up_without_terminal
 project --profile openbao rm -sf bao

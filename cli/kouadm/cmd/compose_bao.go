@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	adminTokenKey  = "ADMIN_MASTER_KEY_TOKEN"
 	backupTokenKey = "BACKUP_MASTER_KEY_TOKEN"
 	renewToken     = readBaoToken + `bao token renew -format=json`
 	tokenRefused   = "Code: 403"
@@ -39,8 +40,12 @@ func renewTokens(ctx context.Context, s session, args []string) error {
 	if !p.runsOpenBao() {
 		return fmt.Errorf("%s runs no OpenBao, so it has no token to renew", dir)
 	}
+	return s.renewEach(ctx, dir, p.masterKeyTokens())
+}
+
+func (s session) renewEach(ctx context.Context, dir string, tokens []masterKeyToken) error {
 	var failed error
-	for _, token := range p.masterKeyTokens() {
+	for _, token := range tokens {
 		validity, err := s.renewOrExplain(ctx, dir, token)
 		if err == nil {
 			_, err = fmt.Fprintf(s.stdout, "%s renewed, valid for %s.\n", token.name, validity)
@@ -54,6 +59,7 @@ func (p project) masterKeyTokens() []masterKeyToken {
 	return []masterKeyToken{
 		{"API_MASTER_KEY_TOKEN", "-api", p.Services["api"].Environment["API_MASTER_KEY_TOKEN"]},
 		{"DEVICES_MASTER_KEY_TOKEN", "-devices", p.Services["devices"].Environment["DEVICES_MASTER_KEY_TOKEN"]},
+		{adminTokenKey, "-admin", p.Services["admin"].Environment[adminTokenKey]},
 		p.backupToken,
 	}
 }

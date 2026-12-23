@@ -30,6 +30,7 @@ kouadm compose restore <dir> <archive|->
 Pass an archive that holds a copy as a file, not `-`, since the unseal key prompt needs the terminal.
 The root token is not needed, unless the tokens have expired or a migration needs it.
 An archive without a copy uses the OpenBao already on the host, if the install runs one.
+An archive with no `ADMIN_MASTER_KEY_TOKEN`, taken before the admin process had one, still restores, with no line for that token: then [create it](/operate/guides/install/upgrade-a-compose-install/#upgrade).
 
 ## Example
 
@@ -42,6 +43,7 @@ For an archive with a copy of OpenBao, once the unseal key is pasted:
 ```txt
 API_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
 DEVICES_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
+ADMIN_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
 BACKUP_MASTER_KEY_TOKEN renewed, valid for 768h0m0s.
 Compose project kourou started: the services API and the devices API answer.
 Compose project kourou restored and started.

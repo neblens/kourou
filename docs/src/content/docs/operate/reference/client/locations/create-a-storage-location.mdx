@@ -1,0 +1,88 @@
+---
+title: Create a storage location
+description: Declare an S3 bucket as a named storage location, with the key pair of each API.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Declares an S3 bucket as a named storage location, with a read-write key pair for the services API and a read-only one for the devices API.
+No build is stored in a location yet, and Kourou does not contact the bucket, so a wrong key, bucket, region or endpoint is not detected.
+[Declare a storage location](/operate/guides/storage-locations/declare-a-storage-location/) walks through it.
+
+```sh
+kouadm locations create <name> --bucket <bucket> [--region <region>] [--endpoint <url>]
+```
+
+## Arguments
+
+| Argument or flag      | Required | Description                                                                                                                                       |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<name>`              | yes      | 1 to 63 characters of `a-z`, `0-9`, `.`, `_` and `-`, starting with a letter or a digit, unique in the install. `default` is reserved.            |
+| `--bucket <bucket>`   | yes      | The S3 bucket, with no space or control character.                                                                                                 |
+| `--region <region>`   | no       | The region of the bucket, `us-east-1` by default, with no space or control character.                                                              |
+| `--endpoint <url>`    | no       | The `http` or `https` URL of an S3 service other than AWS, with a host and no user info, query or fragment, not even an empty `?` or `#`.          |
+
+## Prompts
+
+The command checks the name, bucket, region and endpoint, then asks for the two key pairs in this order.
+Nothing shows as you type, the prompts go to standard error, and no flag takes a key, so it needs a terminal.
+
+1. `Access key ID of the read-write key of the services API, nothing shows as you type: `
+2. `Secret access key of the read-write key of the services API, nothing shows as you type: `
+3. `Access key ID of the read-only key of the devices API, nothing shows as you type: `
+4. `Secret access key of the read-only key of the devices API, nothing shows as you type: `
+
+All four values are required, with no space or control character.
+
+## Example
+
+<Tabs syncKey="admin-client">
+<TabItem label="CLI">
+
+```sh
+kouadm locations create acme-eu --bucket acme-models --region eu-west-3
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+created, err := client.CreateStorageLocation(ctx, location.Declaration{
+	Name:   "acme-eu",
+	Bucket: "acme-models",
+	Region: "eu-west-3",
+	CredentialPairs: location.CredentialPairs{
+		API:     &location.Credentials{AccessKeyID: apiKeyID, SecretAccessKey: apiSecret},
+		Devices: &location.Credentials{AccessKeyID: devicesKeyID, SecretAccessKey: devicesSecret},
+	},
+})
+```
+
+`location` is `github.com/neblens/kourou/core/domain/location`, and the four variables hold the keys from your secret store.
+
+</TabItem>
+</Tabs>
+
+## Output
+
+The new location, in the columns of [list storage locations](/operate/reference/client/locations/list-storage-locations/#output), or a JSON object with `--json`.
+No output holds a key, not even its ID.
+
+## Errors
+
+| Message                                                                                                                                                                   | When                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `invalid storage location: name must be 1 to 63 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit, and not default`                                | The name breaks the rule above. No key is asked for.                                         |
+| `invalid storage location: bucket is required, without spaces or control characters`                                                                                       | `--bucket` is missing or breaks the rule. No key is asked for.                               |
+| `invalid storage location: region must hold no space or control character`                                                                                                 | The region breaks the rule. No key is asked for.                                             |
+| `invalid storage location: endpoint must be empty or an http or https URL with a host, and no user info, query or fragment`                                                | The endpoint breaks the rule. No key is asked for.                                           |
+| `invalid storage location: api_credentials needs an access_key_id and a secret_access_key, without spaces or control characters`, or the same for `devices_credentials`    | A value of that pair is empty or breaks the rule.                                            |
+| `a storage location already has this name`                                                                                                                                 | The name is taken.                                                                           |
+| `the other processes encrypt with a master key and the admin process has none, so these credentials would be stored in plaintext: set ADMIN_MASTER_KEY_DRIVER, ADMIN_MASTER_KEY_URL, ADMIN_MASTER_KEY_NAME and ADMIN_MASTER_KEY_TOKEN` | A running API has a master key and the admin process has none. Nothing is stored. On a Compose install with OpenBao, run [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/). |
+| `internal error`                                                                                                                                                           | The server failed, as when the key service is locked or refuses the admin process's token. Nothing is stored, and the admin process logs the cause. |
+| `read the access key ID: ...`, `read the secret access key: ...`                                                                                                           | A key could not be read, as when there is no terminal.                                       |
+| `<name>: empty`                                                                                                                                                            | The name is empty.                                                                           |
+
+Every other error follows the [client conventions](/operate/reference/client/conventions/#errors).

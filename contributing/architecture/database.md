@@ -15,7 +15,7 @@ No foreign key crosses the schemas. The `api` tables keep the organization ID th
 Each process connects with its own login and immediately switches to a `NOLOGIN` role that carries its privileges, while `admin migrate` connects as the database owner. The roles give each process exactly what it needs and nothing of the other schema but the functions it calls:
 
 - `kourou_api` reads and writes the `api` tables except the monthly download totals, which only the functions below reach, the monthly download bytes per tag, which it can only read, the monthly stored bytes per tag, which it can read, insert and update but never delete, and the idempotency keys, which it can only read and add, reads the migration history, and may run `admin.authenticate`, `admin.organization_rate_limits`, `admin.service_account_active` and `admin.max_pending_notifications` and `admin.max_replay_notifications` and `admin.record_api_instance` and `admin.forget_api_instance` and nothing else in `admin`, and may update only `pending` on `api.subscriptions`, the counter the `api.jobs` trigger keeps.
-- `kourou_admin` reads and writes the `admin` tables, including the install instances (the registered operators it can only add and revoke, never delete), and may run `api.used_storage`, `api.downloaded_bytes`, `api.notification_retries`, `api.install_counts` and `api.install_lateness` and nothing else in `api`.
+- `kourou_admin` reads and writes the `admin` tables, including the install instances (the registered operators it can only add and revoke, never delete, and the [storage locations](#storage-locations), whose credentials it can write but never read), and may run `api.used_storage`, `api.downloaded_bytes`, `api.notification_retries`, `api.install_counts` and `api.install_lateness` and nothing else in `api`.
 - `kourou_devices` reads no table but the migration history, and may run `api.download_file`, `api.add_downloaded_bytes`, `api.add_tag_downloaded_bytes`, `api.tag_download_limits`, `api.downloaded_bytes`, `admin.service_account_active`, `admin.download_limit`, `admin.record_devices_instance` and `admin.forget_devices_instance` and nothing else.
 - New functions are executable by no one until a migration grants them, so a function never leaks to a role by default.
 - The three roles belong to the cluster, so a dump leaves them out and a restore creates them first with `admin migrate roles`, whose list a test checks against the migrations' grants.
@@ -49,8 +49,9 @@ The schemas share data only through `SECURITY DEFINER` functions, so a role neve
 
 Both schemas share one migration history, kept in `admin.schema_migrations` and applied only by `admin migrate up|down|reset`: the API and the devices process have no `migrate` command. Each process checks at startup that the history is complete and not newer than its binary, and otherwise refuses to start and tells the operator to run `admin migrate up`. Down migrations keep the roles and the schemas.
 
-A migration is either a pair of SQL files or a grant step, three `.hcl` files holding the key service policies the processes need, see [encryption at rest](security.md#encryption-at-rest). Both run in one version order:
+A migration is either a pair of SQL files or a grant step, `.hcl` files holding key service policies, see [encryption at rest](security.md#encryption-at-rest). Both run in one version order:
 
+- A grant step holds only the policies it changes, one file each among `api`, `devices`, `rewrap` and `admin`, and one with none is refused.
 - A grant step is recorded only once the key service accepted its policies.
 - Without a master key it stays pending, which stops only a process that has one from starting.
 - Reverting one deletes only its history row, since the rights stay in the key service.
@@ -106,6 +107,14 @@ In development, the `make migrate-*` targets run `admin migrate`, see [setup.md]
 
 Rolling back the migration is refused while any secret is wrapped, as for encrypted builds, since the plaintext cannot be restored without the key service.
 
+## Storage locations
+
+`admin.storage_locations` holds the named S3 buckets an operator declares, see [concepts](../product/concepts.md#storage-locations). No build refers to one yet. The services API's key pair and the devices API's each have a plaintext column and a wrapped one, and a check constraint keeps exactly one of the two set, see [storage location credentials](security.md#storage-location-credentials).
+
+- `kourou_admin` inserts and deletes rows, selects every column except the four credential ones, and updates only those four.
+- `kourou_api` and `kourou_devices` have no access to the table.
+- Rolling back its migration drops the table and every declaration, wrapped or not.
+
 ## Rewrapping after a master key rotation
 
-`admin master-key rewrap` rewrites `api.builds.data_key` and `api.subscriptions.wrapped_secret` after the operator rotates the master key, see [encryption at rest](security.md#encryption-at-rest). It connects as the database owner, like `admin migrate`, so no process role gains an `UPDATE` on `wrapped_secret`. It updates a value only if it still equals the one it read, so a concurrent change wins and the run is safe while the services run.
+`admin master-key rewrap` rewrites `api.builds.data_key`, `api.subscriptions.wrapped_secret` and the wrapped credentials of `admin.storage_locations` after the operator rotates the master key, see [encryption at rest](security.md#encryption-at-rest). It connects as the database owner, like `admin migrate`, so no process role gains an `UPDATE` on `wrapped_secret`. It updates a value only if it still equals the one it read, so a concurrent change wins and the run is safe while the services run.

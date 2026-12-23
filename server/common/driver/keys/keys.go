@@ -14,7 +14,15 @@ type Config struct {
 	Transit transit.Config
 }
 
+func New(cfg Config) (model.Keys, error) {
+	return pick(cfg, transit.New)
+}
+
 func Open(ctx context.Context, cfg Config) (model.Keys, error) {
+	return pick(cfg, func(cfg transit.Config) (model.Keys, error) { return transit.Open(ctx, cfg) })
+}
+
+func pick(cfg Config, open func(transit.Config) (model.Keys, error)) (model.Keys, error) {
 	switch cfg.Driver {
 	case "":
 		if cfg.Transit != (transit.Config{}) {
@@ -22,7 +30,7 @@ func Open(ctx context.Context, cfg Config) (model.Keys, error) {
 		}
 		return nil, nil
 	case "transit":
-		return transit.Open(ctx, cfg.Transit)
+		return open(cfg.Transit)
 	default:
 		return nil, fmt.Errorf("master key driver %q is unknown: use transit", cfg.Driver)
 	}

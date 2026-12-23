@@ -19,7 +19,7 @@ const (
 	keysNotice = `OpenBao now prints its unseal key and its root token, once.
 Save both in a password manager, never on this host: without the unseal key, every encrypted build is lost.
 You paste both back next, and Kourou stays as it is until then.
-Encryption cannot simply be switched off afterwards: every encrypted build and subscription must be deleted first.
+Encryption cannot simply be switched off afterwards: every encrypted build, subscription and storage location must be deleted first.
 
 `
 	setUpRootAsk    = "Paste the OpenBao root token, nothing shows as you paste: "
@@ -32,9 +32,10 @@ Encryption cannot simply be switched off afterwards: every encrypted build and s
 	createBackupToken = readBaoToken + writeBaoPolicy + createRenewable
 	historyExists     = "SELECT to_regclass('admin.schema_migrations') IS NOT NULL"
 	keyGranted        = "SELECT EXISTS (SELECT 1 FROM admin.schema_migrations WHERE name = 'key_service_grants')"
+	forgetGrants      = "DO $$ BEGIN IF to_regclass('admin.schema_migrations') IS NOT NULL THEN DELETE FROM admin.schema_migrations WHERE name IN ('key_service_grants', 'admin_key_service_grant'); END IF; END $$"
 	configuredSteps   = `OpenBao is set up: Kourou stores every new build encrypted.
 Next:
-  schedule kouadm compose bao renew %[1]s every week, since Kourou's three tokens expire after 32 days
+  schedule kouadm compose bao renew %[1]s every week, since Kourou's four tokens expire after 32 days
   back up with kouadm compose backup %[1]s <archive>, which copies OpenBao but not its unseal key: keep that key apart from the archive
 `
 )
@@ -89,7 +90,7 @@ func configureOpenBao(ctx context.Context, s session, args []string) error {
 		return err
 	}
 	rootToken := ""
-	var settings []string
+	settings := p.unsetAdminSettings()
 	if !configured {
 		settings = slices.Clone(openBaoSettings)
 	}
@@ -102,6 +103,11 @@ func configureOpenBao(ctx context.Context, s session, args []string) error {
 			return err
 		}
 		settings = append(settings, created...)
+		if keyInUse {
+			if err := s.dockerCompose(ctx, dir, nil, io.Discard, postgresExec("psql", "-v", "ON_ERROR_STOP=1", "-c", forgetGrants)...); err != nil {
+				return fmt.Errorf("have the migration write the policies of the tokens again: %w", err)
+			}
+		}
 	}
 	if len(settings) > 0 {
 		if err := s.switchToOpenBao(ctx, dir, settings); err != nil {
@@ -111,7 +117,7 @@ func configureOpenBao(ctx context.Context, s session, args []string) error {
 	if p, err = s.readProject(ctx, dir); err != nil {
 		return err
 	}
-	if p.checkMasterKey(dir) != nil {
+	if p.checkMasterKey(dir) != nil || len(p.unsetAdminSettings()) > 0 {
 		return fmt.Errorf("%s does not use the settings written to .env, so Kourou is not started: remove the MASTER_KEY variables from your shell and from compose.override.yaml, then rerun this command", dir)
 	}
 	if err := s.startProject(ctx, dir, p, rootToken); err != nil {
@@ -134,8 +140,10 @@ func (s session) checkTerminal(ctx context.Context) error {
 }
 
 func (p project) alreadyConfigured(dir string) (bool, error) {
-	if _, shipped := p.Services[openBaoService]; !shipped {
-		return false, fmt.Errorf("%s has a Compose file without OpenBao: run kouadm compose update %[1]s first", dir)
+	_, shipped := p.Services[openBaoService]
+	_, passed := p.Services["admin"].Environment["ADMIN_MASTER_KEY_DRIVER"]
+	if !shipped || !passed {
+		return false, fmt.Errorf("%s has a Compose file from an older release: run kouadm compose update %[1]s first", dir)
 	}
 	if p.Services["api"].Environment["API_MASTER_KEY_DRIVER"] == "" {
 		return false, nil

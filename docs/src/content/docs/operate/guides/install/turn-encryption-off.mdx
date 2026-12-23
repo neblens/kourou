@@ -7,13 +7,14 @@ sidebar:
 
 import { Steps } from '@astrojs/starlight/components';
 
-By the end, Kourou runs without OpenBao and stores every new build and subscription secret in plaintext.
+By the end, Kourou runs without OpenBao and stores every new build, subscription secret and storage location key pair in plaintext.
 
 Everything encrypted has to be deleted first, since Kourou cannot decrypt in place what it stored.
 
 ## Before you start
 
 - A Compose install [encrypted with its own OpenBao](/operate/guides/install/encrypt-a-compose-install-with-openbao/).
+- A `kouadm` profile that reaches the admin process, and the key pairs of any [storage location](/operate/guides/storage-locations/declare-a-storage-location/) you want to declare again.
 - The agreement of the teams calling Kourou: they lose every build stored since encryption was turned on, and every subscription, until they create them again.
 
 You need neither the unseal key nor the root token, and OpenBao can be locked, unless step 5 makes you go back to encryption.
@@ -29,18 +30,20 @@ You need neither the unseal key nor the root token, and OpenBao can be locked, u
    A canceled upload clears at once, and an expired one within 10 minutes while Kourou runs.
    Ask the teams to create subscriptions and upload builds again only once encryption is off, since anything created before it is encrypted again.
 
+   Delete every storage location too: [list them](/operate/reference/client/locations/list-storage-locations/) with `kouadm locations list`, then [delete each](/operate/reference/client/locations/delete-a-storage-location/) with `kouadm locations delete <name>`, where `<name>` is its name.
+
 2. In the install's folder, count what is still encrypted, uploads in progress included:
 
    ```sh
-   docker compose exec -T postgres psql -U kourou -d kourou -c "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL) AS builds, (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL) AS subscriptions"
+   docker compose exec -T postgres psql -U kourou -d kourou -c "SELECT (SELECT count(*) FROM api.builds WHERE data_key IS NOT NULL) AS builds, (SELECT count(*) FROM api.subscriptions WHERE wrapped_secret IS NOT NULL) AS subscriptions, (SELECT count(*) FROM admin.storage_locations WHERE api_wrapped_credentials IS NOT NULL OR devices_wrapped_credentials IS NOT NULL) AS storage_locations"
    ```
 
-   Go on only once both counts are 0, and until then have the rest deleted as in step 1 and count again:
+   Go on only once the three counts are 0, and until then have the rest deleted as in step 1 and count again:
 
    ```txt
-    builds | subscriptions
-   --------+---------------
-         0 |             0
+    builds | subscriptions | storage_locations
+   --------+---------------+-------------------
+         0 |             0 |                 0
    (1 row)
    ```
 
@@ -57,7 +60,7 @@ You need neither the unseal key nor the root token, and OpenBao can be locked, u
 
    ```sh
    cp -p .env .env.encrypted
-   sed -E -i -e '/^[[:space:]]*(export[[:space:]]+)?(API|DEVICES|MIGRATE|BACKUP)_MASTER_KEY_/d' -e '/^COMPOSE_PROFILES=openbao$/d' .env
+   sed -E -i -e '/^[[:space:]]*(export[[:space:]]+)?(API|DEVICES|ADMIN|MIGRATE|BACKUP)_MASTER_KEY_/d' -e '/^COMPOSE_PROFILES=openbao$/d' .env
    ```
 
    If `COMPOSE_PROFILES` lists other profiles too, remove only `openbao` from it.
@@ -75,7 +78,12 @@ You need neither the unseal key nor the root token, and OpenBao can be locked, u
    Compose project . started: the services API and the devices API answer.
    ```
 
-   While something encrypted is left, the services API refuses to start rather than store new data in plaintext, and the command fails after 2 minutes.
+   While an encrypted build or subscription is left, the services API refuses to start rather than store new data in plaintext, and the command fails after 2 minutes.
+
+   :::caution
+   Kourou does not refuse to start while an encrypted storage location remains, and its key pairs become unreadable, so check that its count was 0.
+   :::
+
    To go back to encryption, run `mv .env.encrypted .env`, then `kouadm compose up .`, which needs a terminal and your unseal key if OpenBao is locked.
 
 6. Remove the OpenBao container, which keeps its volume, and the copy of `.env`, which holds tokens and passwords:
@@ -92,6 +100,7 @@ You need neither the unseal key nor the root token, and OpenBao can be locked, u
 8. Tell the teams calling Kourou to create their subscriptions again, and to upload again the builds they still need.
 
    A new subscription has a new secret, so its receivers must be given it.
+   [Declare your storage locations](/operate/guides/storage-locations/declare-a-storage-location/) again, knowing their key pairs are now stored in plaintext.
 
 </Steps>
 

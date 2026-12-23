@@ -32,7 +32,7 @@ func newRestoredHost(t *testing.T) *fakeInstall {
 		dir:      filepath.Join(t.TempDir(), "kourou"),
 		services: []string{openBaoService},
 		sealed:   true,
-		valid:    []string{"s.api", "s.devices", "s.backup"},
+		valid:    []string{"s.api", "s.devices", "s.admin", "s.backup"},
 		granted:  true,
 		kourou:   "absent",
 		volumes:  "kourou_metrics\n",
@@ -127,18 +127,26 @@ func TestComposeBackupThatCannotCopyOpenBaoStopsNothingAndLeavesNoArchive(t *tes
 }
 
 func TestComposeRestoreBringsBackOpenBaoAskingOnlyForItsUnsealKey(t *testing.T) {
-	f, o := newRestoredHost(t), &typist{}
-
-	out, err := f.restore(t, o, backUp(t, backupReadyEnv, encryptedProject))
-
-	if err != nil || f.kourou != "encrypting" || f.loaded != openBaoCopy {
-		t.Fatalf("restore = %v, Kourou %s, OpenBao loaded with %q, want Kourou encrypting with %q", err, f.kourou, f.loaded, openBaoCopy)
+	tests := []struct{ name, env, config string }{
+		{"every process set up", backupReadyEnv, encryptedProject},
+		{"set up before the admin process used the master key", olderEnv, setUpBeforeAdminKey},
 	}
-	if strings.Count(o.screen, lockedNotice) != 1 || strings.Contains(o.screen, "root token") {
-		t.Fatalf("screen = %q, want the unseal key asked for once and nothing else", o.screen)
-	}
-	if !strings.HasSuffix(out, "Compose project "+f.dir+" restored and started.\nNext:\n  kouadm organizations list\n") {
-		t.Fatalf("output = %q, want the next steps last", out)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, o := newRestoredHost(t), &typist{}
+
+			out, err := f.restore(t, o, backUp(t, tt.env, tt.config))
+
+			if err != nil || f.kourou != "encrypting" || f.loaded != openBaoCopy {
+				t.Fatalf("restore = %v, Kourou %s, OpenBao loaded with %q, want Kourou encrypting with %q", err, f.kourou, f.loaded, openBaoCopy)
+			}
+			if strings.Count(o.screen, lockedNotice) != 1 || strings.Contains(o.screen, "root token") {
+				t.Fatalf("screen = %q, want the unseal key asked for once and nothing else", o.screen)
+			}
+			if !strings.HasSuffix(out, "Compose project "+f.dir+" restored and started.\nNext:\n  kouadm organizations list\n") {
+				t.Fatalf("output = %q, want the next steps last", out)
+			}
+		})
 	}
 }
 
@@ -175,7 +183,7 @@ func TestComposeRestoreThatCannotFinishWithOpenBaoChangesNothing(t *testing.T) {
 }
 
 func TestComposeRestoreOfAnArchiveWithoutACopyUsesTheOpenBaoOfTheHost(t *testing.T) {
-	archive := backUp(t, configuredEnv, strings.Replace(encryptedProject, "transit", "", 1))
+	archive := backUp(t, configuredEnv, strings.Replace(encryptedProject, `"API_MASTER_KEY_DRIVER":"transit"`, `"API_MASTER_KEY_DRIVER":""`, 1))
 	f := newRestoredHost(t)
 	f.volumes, f.initialized, f.noTerminal = keysVolume+"\n", true, true
 	f.sealed = false
@@ -193,7 +201,7 @@ func TestComposeRestoreThatCannotStartKourouNamesTheCommandThatFinishes(t *testi
 		want   []string
 	}{
 		{"expired tokens", []string{"s.api"}, &typist{}, []string{"restored, but Kourou is not started", "DEVICES_MASTER_KEY_TOKEN expired or was revoked", "BACKUP_MASTER_KEY_TOKEN expired or was revoked"}},
-		{"no unseal key", []string{"s.api", "s.devices", "s.backup"}, &typist{gone: "unseal key"}, []string{"restored, but OpenBao is still locked"}},
+		{"no unseal key", []string{"s.api", "s.devices", "s.admin", "s.backup"}, &typist{gone: "unseal key"}, []string{"restored, but OpenBao is still locked"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/neblens/kourou/cli/internal/cmdline"
@@ -21,6 +22,7 @@ const (
 	migratePolicy   = `path "sys/policies/acl/` + openBaoKey + `-api" { capabilities = ["create", "read", "update"] }
 path "sys/policies/acl/` + openBaoKey + `-devices" { capabilities = ["create", "read", "update"] }
 path "sys/policies/acl/` + openBaoKey + `-rewrap" { capabilities = ["create", "read", "update"] }
+path "sys/policies/acl/` + openBaoKey + `-admin" { capabilities = ["create", "read", "update"] }
 path "` + openBaoMount + `/keys/` + openBaoKey + `" { capabilities = ["read"] }
 path "` + openBaoMount + `/encrypt/` + openBaoKey + `" { capabilities = ["update"] }
 `
@@ -37,13 +39,14 @@ path "` + openBaoMount + `/encrypt/` + openBaoKey + `" { capabilities = ["update
 	createMigrateToken = readBaoToken + writeBaoPolicy + `bao token create -policy="$0" -ttl=15m -field=token`
 )
 
-var openBaoSettings = []string{
-	"API_MASTER_KEY_DRIVER=transit",
-	"API_MASTER_KEY_URL=" + openBaoOrigin + "/v1/" + openBaoMount,
-	"API_MASTER_KEY_NAME=" + openBaoKey,
-	"DEVICES_MASTER_KEY_DRIVER=transit",
-	"DEVICES_MASTER_KEY_URL=" + openBaoOrigin + "/v1/" + openBaoMount,
-	"DEVICES_MASTER_KEY_NAME=" + openBaoKey,
+var openBaoSettings = slices.Concat(masterKeySettings("API"), masterKeySettings("DEVICES"), masterKeySettings("ADMIN"))
+
+func masterKeySettings(process string) []string {
+	return []string{
+		process + "_MASTER_KEY_DRIVER=transit",
+		process + "_MASTER_KEY_URL=" + openBaoOrigin + "/v1/" + openBaoMount,
+		process + "_MASTER_KEY_NAME=" + openBaoKey,
+	}
 }
 
 type openBaoState struct{ Initialized, Sealed bool }
@@ -63,10 +66,18 @@ func (p project) runsOpenBao() bool {
 	return err == nil && env["API_MASTER_KEY_DRIVER"] == "transit" && address.Hostname() == openBaoService && inProject
 }
 
+func (p project) unsetAdminSettings() []string {
+	return slices.DeleteFunc(masterKeySettings("ADMIN"), func(setting string) bool {
+		name, _, _ := strings.Cut(setting, "=")
+		return p.Services["admin"].Environment[name] != ""
+	})
+}
+
 func (p project) checkMasterKey(dir string) error {
 	for _, setting := range openBaoSettings {
 		name, want, _ := strings.Cut(setting, "=")
-		if cmp.Or(p.Services["api"].Environment[name], p.Services["devices"].Environment[name]) != want {
+		got := cmp.Or(p.Services["api"].Environment[name], p.Services["devices"].Environment[name], p.Services["admin"].Environment[name])
+		if got != want && (got != "" || !strings.HasPrefix(name, "ADMIN_")) {
 			return fmt.Errorf("%s sets %s to another master key than the one kouadm manages: %s", dir, name, externalKeyGuide)
 		}
 	}

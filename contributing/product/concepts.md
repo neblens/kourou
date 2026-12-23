@@ -15,18 +15,19 @@ erDiagram
 
 ## At a glance
 
-| Concept         | Definition                                                              | Example                                                        |
-| --------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Organization    | A company or team using Kourou, owning its service accounts and models  | A machine maker, or one of its divisions                       |
-| Service account | The identity a client calls with, holding its own key                   | The training pipeline's account                                |
-| Model           | A named trained model, declaring at creation which builds it accepts    | A person detector declaring `onnxruntime` in `fp32` and `int8` |
-| Version         | A trained iteration of a model, a label that gathers its builds         | The detector's version `1.2.0`                                 |
-| Build           | One file for one version, runtime and quantization                      | Version `1.2.0` of the detector for `onnxruntime` in `int8`    |
-| Upload          | A build's file sent in byte ranges, resumable until it completes        | A 4 GB build cut halfway and resumed                           |
-| Signed link     | A short-lived URL opening one build's file, to upload or download it    | A link a device downloads a build with, valid an hour          |
-| Tag             | A key with one value set on a model, to group models and report on them | `project=acme`                                                 |
-| Idempotency key | A client-chosen label on a creation, so a retry finds the object made   | A pipeline's run ID sent with each version it creates          |
-| Subscription    | An organization's webhook, called each time a build is stored           | The fleet platform's webhook endpoint                          |
+| Concept          | Definition                                                              | Example                                                        |
+| ---------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Organization     | A company or team using Kourou, owning its service accounts and models  | A machine maker, or one of its divisions                       |
+| Service account  | The identity a client calls with, holding its own key                   | The training pipeline's account                                |
+| Model            | A named trained model, declaring at creation which builds it accepts    | A person detector declaring `onnxruntime` in `fp32` and `int8` |
+| Version          | A trained iteration of a model, a label that gathers its builds         | The detector's version `1.2.0`                                 |
+| Build            | One file for one version, runtime and quantization                      | Version `1.2.0` of the detector for `onnxruntime` in `int8`    |
+| Upload           | A build's file sent in byte ranges, resumable until it completes        | A 4 GB build cut halfway and resumed                           |
+| Signed link      | A short-lived URL opening one build's file, to upload or download it    | A link a device downloads a build with, valid an hour          |
+| Tag              | A key with one value set on a model, to group models and report on them | `project=acme`                                                 |
+| Idempotency key  | A client-chosen label on a creation, so a retry finds the object made   | A pipeline's run ID sent with each version it creates          |
+| Subscription     | An organization's webhook, called each time a build is stored           | The fleet platform's webhook endpoint                          |
+| Storage location | A named S3 bucket an operator declares for the install                  | A client's bucket in its own cloud account                     |
 
 A typical flow: an operator registers a service account for the training pipeline; the pipeline registers a model once, creates a version for each training run, and uploads one build per runtime and quantization; the fleet platform, notified by webhook, mints a signed link for each device that needs the build.
 
@@ -99,6 +100,14 @@ A subscription also has a cap on its pending notifications, so a receiver that i
 Kourou also keeps every notification of an organization for 30 days, delivered or not, including those skipped by the cap, so a receiver that was down or is new can catch up. A replay queues a subscription's organization's kept notifications since an instant, oldest first, and a replayed notification keeps its id so a receiver drops one it already processed, as for a retry. A replay is bounded by the room under the cap and by a per-organization batch, an operator setting of 1,000 by default, and answers where to resume. Deleting a subscription keeps the notifications.
 
 See [the events](https://kourou.neblens.com/use/reference/api/subscriptions/events/), [create a subscription](https://kourou.neblens.com/use/reference/api/subscriptions/create-a-subscription/) and [replay notifications](https://kourou.neblens.com/use/guides/replay-notifications/).
+
+## Storage locations
+
+A storage location is a named S3 bucket, with its region, its endpoint and two key pairs: a read-write one for the services API and a read-only one for the devices API. It exists so that an install can later keep some models in a given region or in a client's own cloud account. Today an operator can only declare locations: no build is stored in one, and no organization is attached to one.
+
+The **default location** is the bucket or directory set by the `*_STORAGE_*` and `*_S3_*` settings of each process, where every build is stored. It is not declared, and no storage location can take the name `default`.
+
+See [security](../architecture/security.md#storage-location-credentials) for how the credentials are kept.
 
 ## Names
 

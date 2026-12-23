@@ -18,7 +18,7 @@ A profile is a folder of `$KOUADM_HOME` holding the admin process's URL and an o
 | `--home <dir>`     | Read and write the profiles in this folder instead of `$KOUADM_HOME`, never empty  |
 | `$KOUADM_HOME`     | The folder holding the profiles, `kouadm` in your user config directory by default |
 
-- The `organizations`, `service-accounts`, `limits` and `operators` commands need a profile, except `operators link`, and the `profiles`, `certs` and `compose` commands work offline, except that `operators add` registers the new operator unless you pass `--no-link`.
+- The `organizations`, `service-accounts`, `limits`, `locations` and `operators` commands need a profile, except `operators link`, and the `profiles`, `certs` and `compose` commands work offline, except that `operators add` registers the new operator unless you pass `--no-link`.
 - Without `--profile`, a command uses the profile [pick the default profile](/operate/reference/client/profiles/pick-the-default-profile/) names.
 - A profile, a key or a certificate is never overwritten.
 - An operator's certificate and the admin server certificate are valid for 365 days by default, set with `--days`, and the CA for 3650 days.

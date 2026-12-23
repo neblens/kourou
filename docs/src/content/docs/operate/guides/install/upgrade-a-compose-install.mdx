@@ -63,7 +63,19 @@ The three processes upgrade together, never one at a time, since each refuses to
    `up` applies the new migrations, starts the three processes and checks that both APIs answer.
    Start the proxy again afterwards, with a fixed `ipv4_address`, see [run behind a proxy](/operate/guides/install/run-behind-a-proxy/#with-docker-compose).
 
-3. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do, and `kouadm` prints `Unauthorized`:
+3. With OpenBao beside the install, upgraded from a release whose admin process used no master key, create the admin process's token from the install's folder, in a terminal:
+
+   ```sh
+   kouadm compose bao configure .
+   ```
+
+   It asks for the root token again, adds the `ADMIN_MASTER_KEY_*` lines to `.env`, and restarts Kourou.
+   Until then, [declaring a storage location](/operate/guides/storage-locations/declare-a-storage-location/) is refused, and `kouadm compose bao renew` renews the other tokens but exits with an error naming `ADMIN_MASTER_KEY_TOKEN`.
+
+   With any other key service, add the `<key>-admin` line to `migrate.hcl` before you run `migrate up` in step 2, then set the [admin process's variables and token](/operate/guides/custom-deployment/encrypt-builds-at-rest/#upgrade-an-install-that-already-uses-a-master-key) and run `docker compose up -d`.
+   Without encryption, there is nothing more to do.
+
+4. After upgrading from a release that predates operator registration, register each existing operator once, since the admin process answers `401` to every certificate until you do, and `kouadm` prints `Unauthorized`:
 
    ```sh
    kouadm operators link <name>
