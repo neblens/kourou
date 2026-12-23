@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/log/logtest"
 
+	"github.com/neblens/kourou/core/domain/job"
 	"github.com/neblens/kourou/core/domain/location"
 	"github.com/neblens/kourou/core/domain/model"
 	"github.com/neblens/kourou/core/domain/organization"
@@ -101,30 +102,62 @@ func TestAnUnavailableLocationAsksOnlyItsOrganizationToRetryLaterAndLogsWhy(t *t
 	newTarget(t, server, other).upload(t, server, other.key, newArchive())
 }
 
-func TestAFileIsRemovedWhileASilentLocationHoldsMoreRemovalsThanLoops(t *testing.T) {
-	server, org, stuck := newServer(t), newTenant(t), newTenant(t)
+type slowDeletes struct{ model.Storage }
+
+func (slowDeletes) Delete(ctx context.Context, _ ...string) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(200 * time.Millisecond):
+		return nil
+	}
+}
+
+func TestAFileIsRemovedWhileAnotherOrganizationsLocationHoldsMoreRemovalsThanLoops(t *testing.T) {
+	const slow, shortLease = "slow", 300 * time.Millisecond
 	silent := declareLocation(t, nil, s3test.Silent(t))
-	t.Cleanup(func() { seedRows(t, "DELETE FROM api.jobs WHERE organization_id = $1::uuid", stuck.id) })
-	seedRows(t, `INSERT INTO api.jobs (id, organization_id, kind, payload) SELECT uuidv7(), $1::uuid, $2::text, jsonb_build_array(jsonb_build_object('version_id', uuidv7(), 'object', uuidv7(), 'location', $3::text)) FROM generate_series(1, $4)`,
-		stuck.id, model.KindPurgeFiles, silent, jobLoops+1)
-	tg := newTarget(t, server, org)
-	tg.upload(t, server, org.key, newArchive())
-	wantStatus(t, call(t, http.MethodDelete, modelURL(server, tg.modelID), org.key, nil), http.StatusNoContent)
-	ctx, cancel := context.WithCancel(context.Background())
-	var loops sync.WaitGroup
-	t.Cleanup(loops.Wait)
-	t.Cleanup(cancel)
-
-	loops.Go(func() {
-		runJobs(ctx, testConfig.Logs, testConfig.Jobs, 10*time.Millisecond, jobHandlers(testConfig, testWebhooks, time.Now))
-	})
-
-	deadline := time.Now().Add(5 * time.Second)
-	for len(filesIn(t, testS3.Bucket, tg.prefix)) > 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("the file waited behind the removals of the silent location")
+	cfg := testConfig
+	cfg.Storage = func(ctx context.Context, at string) (model.Storage, error) {
+		if at == slow {
+			return slowDeletes{}, nil
 		}
-		time.Sleep(20 * time.Millisecond)
+		return testConfig.Storage(ctx, at)
+	}
+	for _, tt := range []struct {
+		name, location string
+		files          int
+		lease, head    time.Duration
+	}{
+		{"silent location", silent, 1, jobLease, 0},
+		{"slow location whose removals outlast their lease", slow, 100, shortLease, jobLoops / job.MaxRunningPerOrganization * shortLease},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			server, org, stuck := newServer(t), newTenant(t), newTenant(t)
+			t.Cleanup(func() { seedRows(t, "DELETE FROM api.jobs WHERE organization_id = $1::uuid", stuck.id) })
+			seedRows(t, `INSERT INTO api.jobs (id, organization_id, kind, payload)
+				SELECT uuidv7(), $1::uuid, $2::text, (SELECT jsonb_agg(jsonb_build_object('version_id', uuidv7(), 'object', uuidv7(), 'location', $3::text)) FROM generate_series(1, $5)) FROM generate_series(1, $4)`,
+				stuck.id, model.KindPurgeFiles, tt.location, jobLoops+1, tt.files)
+			tg := newTarget(t, server, org)
+			tg.upload(t, server, org.key, newArchive())
+			ctx, cancel := context.WithCancel(context.Background())
+			var loops sync.WaitGroup
+			t.Cleanup(loops.Wait)
+			t.Cleanup(cancel)
+
+			loops.Go(func() {
+				runJobs(ctx, cfg.Logs, cfg.Jobs, 10*time.Millisecond, tt.lease, jobHandlers(cfg, testWebhooks, time.Now))
+			})
+			time.Sleep(tt.head)
+			wantStatus(t, call(t, http.MethodDelete, modelURL(server, tg.modelID), org.key, nil), http.StatusNoContent)
+
+			deadline := time.Now().Add(5 * time.Second)
+			for len(filesIn(t, testS3.Bucket, tg.prefix)) > 0 {
+				if time.Now().After(deadline) {
+					t.Fatal("the file waited behind the removals of the other organization's location")
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		})
 	}
 }
 

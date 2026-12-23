@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sync"
 	"testing"
@@ -111,6 +112,62 @@ func TestLeasedJobIsClaimedAgainOnlyOnceItsLeaseExpires(t *testing.T) {
 
 	if leased || !reclaimed || again.ID != expired.ID || again.Attempts != 2 {
 		t.Fatalf("leased claimed = %v, expired reclaimed = %v (%+v), want false, then %s on attempt 2", leased, reclaimed, again, expired.ID)
+	}
+}
+
+func TestRenewedJobsCountAgainstTheirOrganizationsLimitPastTheirFirstLease(t *testing.T) {
+	db, queue := newQueue(t)
+	busy, other := defaultOrganization(t, db), uuid.NewV7().String()
+	for range job.MaxRunningPerOrganization + 1 {
+		enqueueJobOf(t, db, "purge-files", busy)
+	}
+	waiting := enqueueJobOf(t, db, "purge-files", other)
+	const lease = 500 * time.Millisecond
+	for range job.MaxRunningPerOrganization {
+		j, _ := claim(t, queue, "purge-files", lease)
+		if _, err := queue.Renew(context.Background(), j.ID, j.ClaimedUntil, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(lease)
+
+	next, ok := claim(t, queue, "purge-files", time.Minute)
+	extra, over := claim(t, queue, "purge-files", time.Minute)
+
+	if !ok || next.ID != waiting.ID || over {
+		t.Fatalf("claimed %v (%+v) then %v (%+v), want only %s of the other organization", ok, next, over, extra, waiting.ID)
+	}
+}
+
+func TestLostClaimIsNeverTakenBack(t *testing.T) {
+	tests := []struct {
+		name string
+		lose func(t *testing.T, queue job.Queue, id string)
+	}{
+		{"expired", func(*testing.T, job.Queue, string) {}},
+		{"taken by another consumer", func(t *testing.T, queue job.Queue, _ string) {
+			claim(t, queue, "purge-files", time.Minute)
+		}},
+		{"released by a late consumer then taken at the same attempt", func(t *testing.T, queue job.Queue, id string) {
+			if err := queue.Release(context.Background(), id); err != nil {
+				t.Fatal(err)
+			}
+			claim(t, queue, "purge-files", time.Minute)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db, queue := newQueue(t)
+			enqueueJob(t, db, "purge-files")
+			held, _ := claim(t, queue, "purge-files", 0)
+			tt.lose(t, queue, held.ID)
+
+			_, err := queue.Renew(context.Background(), held.ID, held.ClaimedUntil, time.Minute)
+
+			if !errors.Is(err, job.ErrClaimLost) {
+				t.Fatalf("renewal = %v, want %v", err, job.ErrClaimLost)
+			}
+		})
 	}
 }
 

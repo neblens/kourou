@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -21,6 +22,8 @@ const (
 	firstRetryDelay = 10 * time.Second
 	maxRetryDelay   = 24 * time.Hour
 
+	renewalsPerLease = 3
+
 	MaxRunningPerOrganization = 2
 	SweepInterval             = 10 * time.Minute
 )
@@ -32,11 +35,15 @@ type Job struct {
 	Payload        json.RawMessage
 	Attempts       int
 	QueuedAt       time.Time
+	ClaimedUntil   time.Time
 }
 
 type Handler func(ctx context.Context, j Job) error
 
-var ErrGaveUp = errors.New("gave up")
+var (
+	ErrGaveUp    = errors.New("gave up")
+	ErrClaimLost = errors.New("claim lost")
+)
 
 type RetryLater struct {
 	Err   error
@@ -53,6 +60,7 @@ func GiveUp(err error) error {
 
 type Queue interface {
 	Claim(ctx context.Context, kinds []string, lease time.Duration) (Job, bool, error)
+	Renew(ctx context.Context, id string, until time.Time, lease time.Duration) (time.Time, error)
 	Done(ctx context.Context, id string) error
 	Retry(ctx context.Context, id string, delay time.Duration, reason string) error
 	Release(ctx context.Context, id string) error
@@ -66,8 +74,10 @@ func Drain(ctx context.Context, logs log.LoggerProvider, queue Queue, lease time
 		if err != nil || !ok {
 			return err
 		}
-		err = handlers[j.Kind](ctx, j)
+		err, lost := handleClaimed(ctx, queue, lease, j, handlers[j.Kind])
 		switch {
+		case lost != nil:
+			return lost
 		case err == nil:
 			err = queue.Done(ctx, j.ID)
 		case ctx.Err() != nil:
@@ -77,6 +87,42 @@ func Drain(ctx context.Context, logs log.LoggerProvider, queue Queue, lease time
 		}
 		if err != nil {
 			return err
+		}
+	}
+}
+
+func handleClaimed(ctx context.Context, queue Queue, lease time.Duration, j Job, handle Handler) (failed, lost error) {
+	handling, cancel := context.WithCancel(ctx)
+	defer cancel()
+	handled := make(chan struct{})
+	var renewals sync.WaitGroup
+	renewals.Go(func() {
+		if lost = keepClaim(context.WithoutCancel(ctx), handled, queue, lease, j); lost != nil {
+			cancel()
+		}
+	})
+	failed = handle(handling, j)
+	close(handled)
+	renewals.Wait()
+	return failed, lost
+}
+
+func keepClaim(ctx context.Context, handled <-chan struct{}, queue Queue, lease time.Duration, j Job) error {
+	interval := lease / renewalsPerLease
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-handled:
+			return nil
+		case <-ticker.C:
+			renewing, cancel := context.WithTimeout(ctx, interval)
+			until, err := queue.Renew(renewing, j.ID, j.ClaimedUntil, lease)
+			cancel()
+			if err != nil {
+				return err
+			}
+			j.ClaimedUntil = until
 		}
 	}
 }

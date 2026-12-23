@@ -404,7 +404,9 @@ func TestFilePurgeRunsWhileADeliveryToAHangingSubscriberIsInProgress(t *testing.
 	ctx, cancel := context.WithCancel(context.Background())
 	var loops sync.WaitGroup
 	t.Cleanup(func() { cancel(); loops.Wait() })
-	loops.Go(func() { runJobs(ctx, cfg.Logs, cfg.Jobs, time.Millisecond, jobHandlers(cfg, testWebhooks, time.Now)) })
+	loops.Go(func() {
+		runJobs(ctx, cfg.Logs, cfg.Jobs, time.Millisecond, jobLease, jobHandlers(cfg, testWebhooks, time.Now))
+	})
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
