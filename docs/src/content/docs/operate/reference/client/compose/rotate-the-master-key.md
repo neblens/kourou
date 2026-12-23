@@ -26,7 +26,7 @@ It needs no `BACKUP_MASTER_KEY_TOKEN`.
 
 1. Checks that the project runs its own OpenBao, with the master key `kouadm compose bao configure` created, and changes nothing otherwise.
 2. Starts Postgres and OpenBao if they are stopped, and unlocks OpenBao when it is locked.
-3. Asks for the root token, and creates with it a token valid for 1 hour, which carries the `kourou-rewrap` policy.
+3. Asks for the root token, and creates with it a token valid for 1 hour and not renewable past it, which carries the `kourou-rewrap` policy.
 4. Copies OpenBao to `<dir>/kourou-openbao.snap`.
 5. Rotates the master key.
 6. Copies OpenBao again, replacing the first copy.

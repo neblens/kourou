@@ -32,6 +32,11 @@ up_answering() {
 }
 token() { sed -n "s/^$1_MASTER_KEY_TOKEN=//p" "$dir/.env"; }
 ttl() { bao token lookup -format=json "$(token "$1")" | jq .data.ttl; }
+never_outlives() {
+	local tokens
+	tokens=$(bao list -format=json auth/token/accessors | jq -r '.[]' | while read -r accessor; do bao token lookup -format=json -accessor "$accessor" </dev/null; done | jq -s --arg policy "$1" '[.[].data | select(.policies | index($policy)) | .explicit_max_ttl]')
+	[[ $tokens != "[]" ]] && jq -e --argjson most "$2" 'all(. == $most)' <<<"$tokens" >/dev/null || fail "a $1 token can be renewed past $2 seconds: $tokens"
+}
 renew_from_cron() { env -i HOME="$HOME" PATH=/usr/bin:/bin "$work/bin/kouadm" compose bao renew "$dir" </dev/null 2>&1; }
 renew_refused() {
 	! renew_from_cron >"$work/renew.log" || fail "renew succeeded, want: $1"
@@ -211,6 +216,7 @@ answers
 echo "== When a release needs new rights on the master key, only the root token is asked for"
 project exec -T postgres psql -U kourou -d kourou -c "DELETE FROM admin.schema_migrations WHERE name = 'key_service_grants'"
 up_answering "$root_token" "paste the OpenBao root token" "paste its unseal key"
+never_outlives kourou-migrate 900
 answers
 
 echo "== With OpenBao locked, a renewal fails and a backup is refused before Kourou stops"
@@ -230,6 +236,7 @@ bao policy write kourou-rewrap - <<<"$rewrap_policy"
 echo "== Rotating the master key rewraps what is stored, without rewriting a file or restarting Kourou"
 files=$(stored_files) since=$(running_since)
 rotate
+never_outlives kourou-rewrap 3600
 grep -q "rewrapped: 1 build keys, 1 subscription secrets" "$work/rotate.log" || fail "rotate did not rewrap 1 build key and 1 subscription secret"
 [[ -s $dir/kourou-openbao.snap ]] || fail "rotate left no copy of OpenBao"
 master_key_at 2
