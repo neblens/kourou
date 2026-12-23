@@ -62,6 +62,7 @@ A browser page can send chunks only when the operator opts in with `API_UPLOAD_O
 A build, a subscription's signing secret and a [storage location's credentials](#storage-location-credentials) are stored encrypted when the operator configures a master key in their key service, an OpenBao or Vault Transit engine. [ADR 0007](../adr/0007-build-encryption-at-rest.md) has the format and why, and [encrypt builds at rest](https://kourou.neblens.com/operate/guides/custom-deployment/encrypt-builds-at-rest/) has everything an operator sees: the variables, the policies, the rotation and each refusal to start. These rules hold in the code:
 
 - Only wrapped keys and secrets are stored, so the database and the bucket together never open a build.
+- A client reads a build as `encrypted` when it has a wrapped data key, not from the current settings, so the answer stays true when those change and needs no call to the key service. The key itself is never returned.
 - Nothing unwrapped is cached, so revoking the master key stops downloads and notifications at once.
 - A failed unwrap answers 500 with a generic body and logs the reason, so a client never learns about the key service.
 - Transit grants a right per key, not per value, so the devices API's token could also unwrap a subscription secret or the services API's key pair of a storage location. Only its database role, which can read neither, prevents it.
