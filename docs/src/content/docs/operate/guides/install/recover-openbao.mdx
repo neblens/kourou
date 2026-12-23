@@ -30,7 +30,13 @@ Without a copy, or without the unseal key that OpenBao printed when you set it u
 
 <Steps>
 
-1. Take out the most recent copy of OpenBao you have.
+1. Make the files this terminal creates readable by your account only, since the copy you take out next holds the sealed master key:
+
+   ```sh
+   umask 077
+   ```
+
+2. Take out the most recent copy of OpenBao you have.
 
    From an archive of `kouadm compose backup`, where `<archive>` is its path:
 
@@ -47,7 +53,7 @@ Without a copy, or without the unseal key that OpenBao printed when you set it u
    A copy taken before a rotation opens nothing stored after it.
    If the last rotation stopped before its end, the copy it left can date from before it: prefer a newer archive if you have one.
 
-2. Start a new OpenBao, initialize it and unlock it with the unseal key it prints:
+3. Start a new OpenBao, initialize it and unlock it with the unseal key it prints:
 
    ```sh
    docker compose up -d bao
@@ -58,21 +64,21 @@ Without a copy, or without the unseal key that OpenBao printed when you set it u
    This unseal key and root token are temporary.
    Do not run `kouadm compose bao configure` before the copy is loaded.
 
-3. Run this line alone, paste the temporary root token, and press Enter; nothing shows as you paste:
+4. Run this line alone, paste the temporary root token, and press Enter; nothing shows as you paste:
 
    ```sh
-   read -rs BAO_TOKEN
+   read -rs BAO_TOKEN && export BAO_TOKEN
    ```
 
-4. Load the copy, then make your terminal forget the token:
+5. Load the copy, then make your terminal forget the token:
 
    ```sh
-   docker compose cp ../openbao.snap bao:/tmp/openbao.snap
-   docker compose exec -T -e BAO_TOKEN="$BAO_TOKEN" bao bao operator raft snapshot restore -force /tmp/openbao.snap
+   docker compose exec -T bao sh -c 'umask 077 && cat > /tmp/openbao.snap' < ../openbao.snap
+   docker compose exec -T -e BAO_TOKEN bao bao operator raft snapshot restore -force /tmp/openbao.snap
    unset BAO_TOKEN
    ```
 
-5. Unlock OpenBao and start Kourou:
+6. Unlock OpenBao and start Kourou:
 
    ```sh
    kouadm compose bao configure .
@@ -81,6 +87,13 @@ Without a copy, or without the unseal key that OpenBao printed when you set it u
    Paste your original unseal key when it asks.
    Your original root token works again, and the temporary values no longer do.
    The command asks for your original root token when a token is missing or refused, as when the copy is more than 32 days old.
+
+7. Once that command succeeds, remove both copies:
+
+   ```sh
+   docker compose exec -T bao rm -f /tmp/openbao.snap
+   rm ../openbao.snap
+   ```
 
 </Steps>
 

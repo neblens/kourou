@@ -160,10 +160,11 @@ Never run `docker compose down -v` on this install, unless `kouadm compose resto
 1. From the folder above the install's, with OpenBao unlocked, [back up the install](/operate/guides/install/back-up-and-restore-a-compose-install/#back-up):
 
    ```sh
-   sudo kouadm compose backup kourou - | ssh <backup_host> 'cat > kourou-<date>.tar'
+   sudo kouadm compose backup kourou - | ssh <backup_host> 'umask 077 && cat > kourou-<date>.tar'
    ```
 
    `<backup_host>` is the machine that keeps your archives, and `<date>` tells them apart.
+   `umask 077` makes the archive readable by your account only on the backup host, since it holds `.env`, the link signing key and the database.
    It asks for no key.
    When it cannot copy OpenBao, it fails and leaves no archive.
 

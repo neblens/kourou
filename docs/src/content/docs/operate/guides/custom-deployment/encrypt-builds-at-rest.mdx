@@ -82,10 +82,11 @@ Kourou manages four policies named after the key: `<key>-api` for the services A
 
    ```sh
    bao policy write <key>-migrate migrate.hcl
-   bao token create -policy=<key>-migrate -ttl=15m -field=token
+   bao token create -policy=<key>-migrate -ttl=15m -explicit-max-ttl=15m -field=token
    ```
 
    The second command prints the token, a value such as `s.<random>`, used as `<migrate_token>` below.
+   `-explicit-max-ttl` keeps a renewal from extending the token past that time.
 
 3. Run `migrate up` with that token.
    On a Compose install, the `migrate` service reads the driver, the URL and the name from the `API_MASTER_KEY_*` lines of `.env`:
@@ -340,7 +341,7 @@ For the OpenBao that `kouadm` set up, [`kouadm compose bao rotate`](/operate/ref
 2. Create a token for the `<key>-rewrap` policy that Kourou wrote, apart from the three processes' tokens:
 
    ```sh
-   bao token create -policy=<key>-rewrap -ttl=1h -field=token
+   bao token create -policy=<key>-rewrap -ttl=1h -explicit-max-ttl=1h -field=token
    ```
 
 3. Rewrap every stored build data key, subscription secret and storage location key pair with the latest version, through the admin image's `master-key rewrap` command.

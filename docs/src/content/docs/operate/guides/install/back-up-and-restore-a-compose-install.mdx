@@ -48,17 +48,19 @@ Restore only an archive you made and kept that way: restoring runs its Compose f
 1. From the folder above the install's, back up the install and stream the archive to the machine that keeps your archives:
 
    ```sh
-   sudo kouadm compose backup kourou - | ssh <backup_host> 'cat > kourou-<date>.tar'
+   sudo kouadm compose backup kourou - | ssh <backup_host> 'umask 077 && cat > kourou-<date>.tar'
    ```
 
    - `<backup_host>` is the machine that keeps your archives.
    - `<date>` tells your archives apart, such as `2026-12-14`.
 
+   `umask 077` makes the archive readable by your account only on the backup host.
+
    With the builds in the `storage` folder, the command asks before it stops the services API, the one process that writes build files, so no build is uploaded or deleted between the database and the files it saves, and starts it again.
    For a scheduled run, such as from cron, where nobody answers, add `--yes`:
 
    ```sh
-   sudo kouadm compose backup --yes kourou - | ssh <backup_host> 'cat > kourou-<date>.tar'
+   sudo kouadm compose backup --yes kourou - | ssh <backup_host> 'umask 077 && cat > kourou-<date>.tar'
    ```
 
    With the builds in a bucket, the command asks nothing and leaves the services API running.
@@ -160,6 +162,7 @@ If a proxy ran in front of the install, start it again, see [Run Kourou behind a
 - Every registered operator, revoked ones staying revoked.
 - Every link issued before the backup that has not expired.
 - With OpenBao beside the install, its master key as it was at the backup, opened by the same unseal key.
+- With OpenBao beside the install, every OpenBao token is as it was at the backup, so one you revoked since works again, the root token included: revoke it again, then run [`kouadm compose bao configure`](/operate/reference/client/compose/set-up-openbao/), which replaces a revoked token of `.env`.
 - Webhook deliveries still queued when you backed up are sent again, under the same event ID, which receivers already use to drop duplicates.
 - Everything done after the backup is lost: uploads, deletions, new service accounts and usage.
 - With a bucket, the restored `.env` points the install at the same bucket, so its build files are as your provider kept them.

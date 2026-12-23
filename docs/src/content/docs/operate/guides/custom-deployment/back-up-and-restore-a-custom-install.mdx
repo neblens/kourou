@@ -30,8 +30,10 @@ A Compose install from `kouadm compose init` backs up as in [Back up and restore
 2. Save the database as its owner:
 
    ```sh
-   pg_dump -d "$MIGRATE_DATABASE_URL" -Fc -f kourou.dump
+   (umask 077 && pg_dump -d "$MIGRATE_DATABASE_URL" -Fc -f kourou.dump)
    ```
+
+   `umask 077` makes the dump readable by your account only.
 
 3. Copy the bucket, or the storage directory keeping its owner.
 
