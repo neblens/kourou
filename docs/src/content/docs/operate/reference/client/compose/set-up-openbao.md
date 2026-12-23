@@ -88,8 +88,7 @@ Once both APIs answer, on standard output:
 Compose project kourou started: the services API and the devices API answer.
 OpenBao is set up: Kourou stores every new build encrypted.
 Next:
-  schedule kouadm compose bao renew kourou every week, since Kourou's four tokens expire after 32 days
-  back up with kouadm compose backup kourou <archive>, which copies OpenBao but not its unseal key: keep that key apart from the archive
+  back up with kouadm compose backup kourou <archive> at least every 32 days, or its token expires: the archive copies OpenBao but not its unseal key, so keep that key apart from it
 ```
 
 The prompts, the keys OpenBao prints, the progress of Docker Compose and everything else go to standard error.

@@ -118,7 +118,7 @@ You need neither the unseal key nor the root token, and OpenBao can be locked, u
 
    The tokens taken out of `.env` are not revoked: they expire 32 days after their last renewal.
 
-10. Open your scheduled tasks with `crontab -e`, and remove the line that runs `kouadm compose bao renew`, which fails once encryption is off.
+10. If you scheduled `kouadm compose bao renew`, which fails once encryption is off, open your scheduled tasks with `crontab -e` and remove its line.
 
 11. Tell the teams calling Kourou to create their subscriptions again, and to upload again the builds they still need.
 
